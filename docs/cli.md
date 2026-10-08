@@ -1,0 +1,37 @@
+# CLI (planned interface)
+
+Built with Typer + Rich. Commands appear as milestones land (see [ROADMAP.md](../ROADMAP.md)).
+
+```text
+glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB
+glassbox profile data.csv
+glassbox plan data.csv --target churn              # writes plan.yaml for review
+glassbox clean data.csv --out cleaned.parquet
+glassbox features plan.yaml --out model_ready.parquet
+glassbox train plan.yaml --mode auto               # auto | in_memory | sampled | out_of_core
+glassbox compare EXP-2026-00042 EXP-2026-00043 --metric f1
+glassbox verify exp_2026_00042/
+glassbox profile-diff <dataset_v1> <dataset_v2>
+```
+
+## Presets
+
+`quick` (small samples, 2-3 models), `balanced` (halving, all eligible models), `thorough` (full-data finalists, tuning).
+
+## plan.yaml (human review gate)
+
+```yaml
+target: churn
+problem_type: binary_classification   # detected; reason in ledger
+primary_metric: f1
+columns:
+  customer_id: {role: identifier, include: false}
+  refund_status: {include: false, acknowledge_leakage: true}
+split: {strategy: stratified, test_size: 0.2, seed: 42}
+models: [logistic, lightgbm, random_forest]
+limits: {memory_gb: 4, threads: 4, time_minutes: 20}
+```
+
+## Configuration
+
+Environment variables use the `GLASSBOX_` prefix (for example `GLASSBOX_HOME`, `GLASSBOX_MEMORY_GB`, `GLASSBOX_THREADS`). Defaults live in `configs/`.

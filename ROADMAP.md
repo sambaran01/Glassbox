@@ -1,0 +1,72 @@
+# ROADMAP.md
+
+Milestones for Glassbox. Weeks assume part-time work and are guides, not promises. Each milestone ends with a demo and a measurable exit criterion. Status values: Not started, In progress, Done.
+
+## Principles
+
+- Layer 1 (core library + CLI) is finished before Layer 3 (API, UI, cloud) begins.
+- Benchmarks start in M0 and run in CI from then on.
+- Each milestone must leave the repository in a working, tested state.
+
+## Milestones
+
+| ID | Name | Weeks | Status |
+|---|---|---|---|
+| M0 | Foundations and benchmark harness | 1 | Not started |
+| M1 | Walking skeleton | 2-4 | Not started |
+| M2 | Intelligence | 5-7 | Not started |
+| M3 | Data products (clean, features) | 8-9 | Not started |
+| M4 | Out-of-core training | 10-12 | Not started |
+| M5 | Reproducibility and plugins | 13-14 | Not started |
+| M6 | Service layer (API, jobs, UI) | 15-17 | Not started |
+| M7 | Cloud and operations | 18-20 | Not started |
+
+### M0 Foundations and benchmark harness
+
+Scope: repo tooling, CI, `ResourceBudget`, config, logging, errors, synthetic data generator, benchmark harness.
+Exit criterion: DuckDB scans a 2M-row Parquet under a fixed memory limit and the peak RSS is recorded in `docs/benchmarks.md`.
+Details: [docs/milestones/M0.md](docs/milestones/M0.md).
+
+### M1 Walking skeleton
+
+Scope: ingestion (CSV to Parquet), dataset registry and hashes, profiler, column classifier, minimal ledger, problem-type detection, basic preprocessing, LightGBM and logistic in memory, generate-then-execute `training.py`, basic package.
+Exit criterion: `glassbox run data.csv --target y` produces a runnable artifact on 2M rows within budget.
+Details: [docs/milestones/M1.md](docs/milestones/M1.md).
+
+### M2 Intelligence
+
+Scope: cost-model planner, full analyzer set, leakage tiers 1-3, split strategies, successive halving, metrics with bootstrap CIs, static HTML report.
+Exit criterion: complete report and ledger; fault-injection suite passes; failed analyzers never break a run.
+
+### M3 Data products
+
+Scope: `glassbox clean`, opt-in feature engineering module, cleaned and model-ready dataset export.
+Exit criterion: feature steps appear in the ledger and in generated `preprocessing.py`; exports are reproducible.
+
+### M4 Out-of-core training
+
+Scope: shard writer, `BatchSource`, LightGBM `Sequence`, XGBoost external memory, SGD models, batched evaluation, planner mode selection.
+Exit criterion: a 2M-row run completes under a tight memory cap with metrics within tolerance of the in-memory run.
+
+### M5 Reproducibility and plugins
+
+Scope: manifest with SHA-256 hashes, `glassbox verify`, tiers T1/T2/T3, presets, trainer and analyzer plugin registry via entry points, `.pkl` export.
+Exit criterion: a package reproduces on a clean machine at tier T2; an example third-party trainer plugin works.
+
+### M6 Service layer
+
+Scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, minimal React UI, Docker Compose with profiles.
+Exit criterion: the full flow works through the browser using the same core.
+
+### M7 Cloud and operations
+
+Scope: S3 and SQS adapters, ECS/Fargate, RDS, Terraform, CloudWatch, release pipeline.
+Exit criterion: one-command deploy; the 2M-row benchmark repeated on cloud with a published table.
+
+## Later (not scheduled)
+
+Optuna tuning, SHAP and feature importance reports, drift monitoring using stored profiles, Polars engine, AWS Batch, multi-user roles, text and time-series support.
+
+## Changing the roadmap
+
+Update this file and STATE.md together. Record structural changes with an ADR.

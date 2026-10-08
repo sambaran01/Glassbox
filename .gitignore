@@ -1,0 +1,28 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Glassbox runtime data (never commit datasets or artifacts)
+.glassbox/
+*.parquet
+*.csv
+*.joblib
+*.pkl
+tmp/
+
+# Allow tiny test fixtures
+!tests/fixtures/*.csv
+!tests/fixtures/*.parquet
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+.env
