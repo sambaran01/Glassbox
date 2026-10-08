@@ -1,9 +1,11 @@
 """Immutable, validated decision records."""
 
 from datetime import UTC, datetime
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+Actor = Literal["system", "user"]
 
 
 def _json_value(value: Any) -> Any:
@@ -32,7 +34,7 @@ class LedgerEntry(BaseModel):
     alternatives: list[str] = Field(default_factory=list)
     overridable: bool = True
     overrides: int | None = Field(default=None, ge=1)
-    actor: str = "system"
+    actor: Actor = "system"
     reason_for_override: str | None = None
     timestamp: datetime = Field(default_factory=lambda: datetime.now(UTC))
 

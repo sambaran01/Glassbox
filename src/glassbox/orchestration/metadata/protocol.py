@@ -1,0 +1,48 @@
+"""Metadata persistence boundary used by orchestration."""
+
+from datetime import datetime
+from typing import Protocol
+
+from glassbox.ledger.store import LedgerStore
+
+
+class MetadataStore(Protocol):
+    """Dataset and run metadata operations."""
+
+    def register_dataset(
+        self,
+        *,
+        name: str,
+        dataset_hash: str,
+        schema_hash: str,
+        source_sha256: str,
+        rows: int,
+        columns: int,
+        size_bytes: int,
+        storage_uri: str,
+    ) -> tuple[str, str, bool]: ...
+
+    def get_dataset_version(self, dataset_hash: str) -> dict[str, object] | None: ...
+
+    def find_versions_by_prefix(self, prefix: str) -> list[dict[str, object]]: ...
+
+    def list_datasets(self) -> list[dict[str, object]]: ...
+
+    def create_run(
+        self, *, kind: str, dataset_version_id: str | None, code_version: str
+    ) -> str: ...
+
+    def finish_run(self, run_id: str, status: str) -> None: ...
+
+    def get_run(self, run_id: str) -> dict[str, object] | None: ...
+
+    def run_ids_for_version(self, version_id: str) -> list[str]: ...
+
+    def ledger_store_for(self, run_id: str) -> LedgerStore: ...
+
+
+def utc_now() -> datetime:
+    """Return a timezone-aware UTC timestamp."""
+    from datetime import UTC
+
+    return datetime.now(UTC)

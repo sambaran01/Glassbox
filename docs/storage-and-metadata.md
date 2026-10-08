@@ -23,15 +23,19 @@ Override the root with `GLASSBOX_HOME`.
 | Table | Key columns |
 |---|---|
 | datasets | id, name, created_at |
-| dataset_versions | id, dataset_id, dataset_hash, schema_hash, source_sha256, rows, columns, size_bytes, storage_uri |
-| dataset_columns | version_id, name, dtype, role, confidence, stats_json |
-| analysis_runs | id, version_id, planner_version, status, started_at, finished_at |
-| analysis_results | run_id, analyzer, mode, status, failure_reason, result_uri |
-| ledger_entries | id, run_id, stage, subject, decision, reasons_json, confidence, overridden_by |
-| experiments | id (EXP-YYYY-NNNNN), version_id, task, split_json, config_json, code_version, seed, status |
-| experiment_runs | experiment_id, model, rung, params_json, metrics_json, train_seconds, peak_rss_mb |
-| artifacts | id, experiment_id, uri, manifest_sha256, tier |
-| jobs | id, kind, state, progress, heartbeat_at, failure_reason, attempts |
+| dataset_versions | id, dataset_id, dataset_hash (unique), schema_hash, source_sha256, rows, columns, size_bytes, storage_uri, created_at |
+| runs | id, kind, nullable dataset_version_id, status, started_at, finished_at, code_version |
+| ledger_entries | id, run_id, seq, stage, subject, decision, reasons_json, evidence_json, confidence, alternatives_json, overridable, overrides_seq, actor, reason_for_override, timestamp |
+
+The SQLite store lives at `GLASSBOX_HOME/glassbox.db`. It owns its SQLAlchemy
+engine and applies the package's Alembic migrations on open. Foreign keys,
+WAL mode and a 30-second busy timeout are configured on each connection.
+Dataset versions are idempotent by `dataset_hash`; only the hash is used as a
+dataset storage directory name. A run references a version optionally, and
+ledger sequences are unique within a run.
+
+The `runs` table is the minimal run abstraction used for ingestion now; profiler
+and experiment-specific tables will be added with their milestones.
 
 SQLAlchemy 2 + Alembic on SQLite first; PostgreSQL later through the same models ([ADR-0004](adr/0004-sqlite-first-metadata.md)).
 

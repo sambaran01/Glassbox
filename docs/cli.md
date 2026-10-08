@@ -1,6 +1,19 @@
-# CLI (planned interface)
+# CLI
 
 Built with Typer + Rich. Commands appear as milestones land (see [ROADMAP.md](../ROADMAP.md)).
+The currently implemented M1 commands are:
+
+```text
+glassbox version
+glassbox ingest PATH
+glassbox datasets list
+glassbox ledger show DATASET_PREFIX [--stage STAGE] [--format text|json|markdown]
+```
+
+`ingest` stores the normalized dataset, registers its metadata version, creates
+an ingestion run, and persists ingestion decisions to that run's ledger. Ledger
+prefixes are hexadecimal, at least eight characters, and must resolve to
+exactly one dataset version.
 
 ```text
 glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB

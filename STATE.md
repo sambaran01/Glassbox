@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-08
 **Current milestone:** M1 Walking skeleton
-**Overall status:** M0 complete; M1 ingestion and dataset identity are complete; M1 work continues.
+**Overall status:** M0 complete; M1 ingestion, dataset identity, metadata and ledger are complete; M1 work continues.
 
 ## Summary
 
@@ -22,17 +22,16 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M0 exit criterion: 2M-row `row_count_schema` at 3 GB took 1.568 seconds with 108.2 MB sampled peak RSS and 0.00 MB peak temp directory, measured on code commit `3d7db61702e115745ce2fd02235f2c08f106f1c8` with a clean working tree; results are committed in `aec8029`
 - [x] M1 part 1: magic-byte validation, streaming CSV-to-Parquet conversion, type fallback decisions, source/schema/dataset hashes, atomic local registration, storage protocol, and `glassbox ingest`
 - [x] M1 ingestion benchmarks: 100K-2M CSV ingestion and dataset hashing at 3 GB, 1 GB, and 0.5 GB; corrected results are in `benchmarks/results/latest.json` and [docs/benchmarks.md](docs/benchmarks.md)
+- [x] M1 part 2: append-only Decision Ledger, in-memory and SQLite stores, metadata migrations, ingestion registration bridge, and dataset/ledger CLI commands
 
 ## In progress
 
-- M1 Walking skeleton continues; ingestion, dataset identity, and local dataset storage are complete.
+- M1 Walking skeleton continues; ingestion, dataset identity, local dataset storage, metadata persistence, and ledger are complete.
 
 ## Next up (ordered)
 
-1. Add the minimal SQLite metadata store for datasets, versions, and experiments.
-2. Add Decision Ledger models, SQLite storage, and JSON export.
-3. Implement the batched DuckDB profiler and `profile.json`.
-4. Add column classification with confidence, reasons, and ledger entries.
+1. Implement the batched DuckDB profiler and `profile.json`.
+2. Add column classification with confidence, reasons, and ledger entries.
 
 Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
@@ -49,6 +48,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | M0 audit | DuckDB `approx_count_distinct` had 6.9574% median and 33.8569% maximum relative error on this data; use exact counts for decisions. Approximate counts for float columns may be used as a screening signal only. |
 | M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. If sampled CSV types conflict and DuckDB does not identify a column, retry with all columns as VARCHAR. |
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
+| M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 
 ## Open questions
 
@@ -70,6 +70,8 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - CSV ingestion assumes comma-delimited records and a header row. DuckDB uses a 100,000-row inference sample; malformed rows fail with DuckDB's diagnostic unless explicit `lenient=True` is used.
 - `schema_hash` uses ordered Arrow logical types and field nullability. `dataset_hash` feeds fixed 65,536-row Arrow IPC column batches into SHA-256 across Parquet row-group boundaries; CSV and Parquet identities differ when CSV inference changes a logical dtype.
 - CSV conversion is a write operation beyond the read-only `DataEngine` protocol, exposed on `DuckDBEngine`; the protocol remains read-only.
+- SQLite does not preserve timezone offsets in `DateTime` values; ledger reads interpret stored timestamp values as UTC. All writer timestamps are normalized to UTC before insertion.
+- Ingestion registration uses the escaped `source_filename` as `datasets.name` because the current ingest report has no separate display-name field. The SQLite `runs` table stays generic/minimal until experiment-specific metadata is implemented.
 - Dataset hashing must construct `ParquetFile(pre_buffer=False)`: PyArrow's default pre-buffering accumulated source column buffers across a file (2M/4M end RSS 638.7/804.1 MB). The bounded reader retains the same hash with end RSS 221.5/216.7 MB and Arrow pool high-water mark 102.7 MB; Arrow allocated bytes at completion are zero.
 - Calibration: no tested fraction (0.5, 0.6, 0.7) met the all-scenario success/no-spill and <=0.85 RSS/budget criterion at 1 GB. At 0.5, exact distinct and duplicate scans spilled; at 0.6 exact distinct failed typed; at 0.7 exact duplicates spilled and peaked at 870.7 MB (0.8503 ratio). At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 

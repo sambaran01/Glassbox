@@ -1,0 +1,286 @@
+"""SQLite-backed metadata and append-only ledger storage."""
+
+from __future__ import annotations
+
+import json
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any, cast
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import URL, Engine, create_engine, event, func, insert, select
+from sqlalchemy.orm import Session
+
+from glassbox.ledger.models import Actor, LedgerEntry
+from glassbox.ledger.store import LedgerStore
+from glassbox.orchestration.metadata.models import (
+    Dataset,
+    DatasetVersion,
+    LedgerRecord,
+    Run,
+)
+from glassbox.orchestration.metadata.protocol import MetadataStore
+
+
+def _as_entry(row: LedgerRecord) -> LedgerEntry:
+    timestamp = row.timestamp
+    if timestamp.tzinfo is None:
+        timestamp = timestamp.replace(tzinfo=UTC)
+    return LedgerEntry(
+        run_id=row.run_id,
+        seq=row.seq,
+        stage=row.stage,
+        subject=row.subject,
+        decision=row.decision,
+        reasons=json.loads(row.reasons_json),
+        evidence=json.loads(row.evidence_json),
+        confidence=row.confidence,
+        alternatives=json.loads(row.alternatives_json),
+        overridable=row.overridable,
+        overrides=row.overrides_seq,
+        actor=cast(Actor, row.actor),
+        reason_for_override=row.reason_for_override,
+        timestamp=timestamp,
+    )
+
+
+class _SQLiteLedgerStore:
+    def __init__(self, engine: Engine, run_id: str) -> None:
+        self._engine = engine
+        self._run_id = run_id
+
+    def append(self, entry: LedgerEntry) -> LedgerEntry:
+        if entry.run_id != self._run_id:
+            raise ValueError("ledger entry belongs to another run")
+        values: dict[str, Any] = {
+            "run_id": entry.run_id,
+            "seq": entry.seq,
+            "stage": entry.stage,
+            "subject": entry.subject,
+            "decision": entry.decision,
+            "reasons_json": json.dumps(entry.reasons, ensure_ascii=False),
+            "evidence_json": json.dumps(entry.evidence, ensure_ascii=False),
+            "confidence": entry.confidence,
+            "alternatives_json": json.dumps(entry.alternatives, ensure_ascii=False),
+            "overridable": entry.overridable,
+            "overrides_seq": entry.overrides,
+            "actor": entry.actor,
+            "reason_for_override": entry.reason_for_override,
+            "timestamp": entry.timestamp,
+        }
+        with self._engine.connect() as connection:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            try:
+                latest = connection.execute(
+                    select(func.max(LedgerRecord.seq)).where(
+                        LedgerRecord.run_id == self._run_id
+                    )
+                ).scalar_one()
+                expected = (latest or 0) + 1
+                if entry.seq != expected:
+                    entry = entry.model_copy(update={"seq": expected})
+                    values["seq"] = expected
+                connection.execute(insert(LedgerRecord).values(**values))
+                connection.commit()
+                return entry
+            except Exception:
+                connection.rollback()
+                raise
+
+    def list_for_run(self, run_id: str) -> list[LedgerEntry]:
+        with Session(self._engine) as session:
+            rows = session.scalars(
+                select(LedgerRecord)
+                .where(LedgerRecord.run_id == run_id)
+                .order_by(LedgerRecord.seq)
+            ).all()
+            return [_as_entry(row) for row in rows]
+
+    def get(self, run_id: str, seq: int) -> LedgerEntry | None:
+        with Session(self._engine) as session:
+            row = session.scalar(
+                select(LedgerRecord).where(
+                    LedgerRecord.run_id == run_id, LedgerRecord.seq == seq
+                )
+            )
+            return _as_entry(row) if row is not None else None
+
+
+class SQLiteMetadataStore(MetadataStore):
+    """Own a SQLite engine, applying packaged Alembic migrations on open."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        db_url = URL.create("sqlite", database=str(self.path.resolve()))
+        migration_dir = Path(__file__).parent / "migrations"
+        config = Config(str(migration_dir / "alembic.ini"))
+        config.set_main_option("script_location", str(migration_dir))
+        config.set_main_option(
+            "sqlalchemy.url",
+            db_url.render_as_string(hide_password=False).replace("%", "%%"),
+        )
+        command.upgrade(config, "head")
+        self.engine = create_engine(db_url, connect_args={"timeout": 30})
+
+        @event.listens_for(self.engine, "connect")
+        def set_sqlite_pragmas(dbapi_connection: Any, _record: Any) -> None:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA busy_timeout=30000")
+            cursor.close()
+
+    def __enter__(self) -> SQLiteMetadataStore:
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        self.engine.dispose()
+
+    def register_dataset(
+        self,
+        *,
+        name: str,
+        dataset_hash: str,
+        schema_hash: str,
+        source_sha256: str,
+        rows: int,
+        columns: int,
+        size_bytes: int,
+        storage_uri: str,
+    ) -> tuple[str, str, bool]:
+        with Session(self.engine) as session:
+            with session.begin():
+                found = session.scalar(
+                    select(DatasetVersion).where(
+                        DatasetVersion.dataset_hash == dataset_hash
+                    )
+                )
+                if found is not None:
+                    return found.dataset_id, found.id, False
+                dataset_id, version_id = uuid.uuid4().hex, uuid.uuid4().hex
+                now = datetime.now(UTC)
+                session.add(Dataset(id=dataset_id, name=name, created_at=now))
+                session.add(
+                    DatasetVersion(
+                        id=version_id,
+                        dataset_id=dataset_id,
+                        dataset_hash=dataset_hash,
+                        schema_hash=schema_hash,
+                        source_sha256=source_sha256,
+                        rows=rows,
+                        columns=columns,
+                        size_bytes=size_bytes,
+                        storage_uri=storage_uri,
+                        created_at=now,
+                    )
+                )
+                return dataset_id, version_id, True
+
+    @staticmethod
+    def _version_dict(row: DatasetVersion) -> dict[str, object]:
+        return {
+            "id": row.id,
+            "dataset_id": row.dataset_id,
+            "dataset_hash": row.dataset_hash,
+            "schema_hash": row.schema_hash,
+            "source_sha256": row.source_sha256,
+            "rows": row.rows,
+            "columns": row.columns,
+            "size_bytes": row.size_bytes,
+            "storage_uri": row.storage_uri,
+            "created_at": row.created_at,
+        }
+
+    def get_dataset_version(self, dataset_hash: str) -> dict[str, object] | None:
+        with Session(self.engine) as session:
+            row = session.scalar(
+                select(DatasetVersion).where(
+                    DatasetVersion.dataset_hash == dataset_hash
+                )
+            )
+            return self._version_dict(row) if row is not None else None
+
+    def find_versions_by_prefix(self, prefix: str) -> list[dict[str, object]]:
+        with Session(self.engine) as session:
+            rows = session.scalars(
+                select(DatasetVersion).where(
+                    DatasetVersion.dataset_hash.startswith(prefix)
+                )
+            ).all()
+            return [self._version_dict(row) for row in rows]
+
+    def list_datasets(self) -> list[dict[str, object]]:
+        with Session(self.engine) as session:
+            rows = session.execute(
+                select(Dataset, DatasetVersion)
+                .join(DatasetVersion, Dataset.id == DatasetVersion.dataset_id)
+                .order_by(Dataset.created_at)
+            ).all()
+            return [
+                {**self._version_dict(version), "name": dataset.name}
+                for dataset, version in rows
+            ]
+
+    def create_run(
+        self, *, kind: str, dataset_version_id: str | None, code_version: str
+    ) -> str:
+        run_id = uuid.uuid4().hex
+        with Session(self.engine) as session:
+            with session.begin():
+                session.add(
+                    Run(
+                        id=run_id,
+                        kind=kind,
+                        dataset_version_id=dataset_version_id,
+                        status="running",
+                        started_at=datetime.now(UTC),
+                        finished_at=None,
+                        code_version=code_version,
+                    )
+                )
+        return run_id
+
+    def finish_run(self, run_id: str, status: str) -> None:
+        with Session(self.engine) as session:
+            with session.begin():
+                run = session.get(Run, run_id)
+                if run is None:
+                    raise KeyError("run not found")
+                run.status = status
+                run.finished_at = datetime.now(UTC)
+
+    def get_run(self, run_id: str) -> dict[str, object] | None:
+        with Session(self.engine) as session:
+            run = session.get(Run, run_id)
+            if run is None:
+                return None
+            return {
+                "id": run.id,
+                "kind": run.kind,
+                "dataset_version_id": run.dataset_version_id,
+                "status": run.status,
+                "started_at": run.started_at,
+                "finished_at": run.finished_at,
+                "code_version": run.code_version,
+            }
+
+    def run_ids_for_version(self, version_id: str) -> list[str]:
+        with Session(self.engine) as session:
+            return list(
+                session.scalars(
+                    select(Run.id)
+                    .where(Run.dataset_version_id == version_id)
+                    .order_by(Run.started_at)
+                )
+            )
+
+    def ledger_store_for(self, run_id: str) -> LedgerStore:
+        if self.get_run(run_id) is None:
+            raise KeyError("run not found")
+        return _SQLiteLedgerStore(self.engine, run_id)

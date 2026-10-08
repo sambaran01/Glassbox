@@ -1,0 +1,246 @@
+"""SQLite metadata persistence and migration tests."""
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+
+import pytest
+from alembic.autogenerate import compare_metadata
+from alembic.migration import MigrationContext
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.exc import IntegrityError
+
+from glassbox.ledger import InMemoryLedgerStore, Ledger
+from glassbox.orchestration.metadata.models import Base
+from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+
+
+def _store(path: Path) -> SQLiteMetadataStore:
+    return SQLiteMetadataStore(path)
+
+
+@pytest.mark.parametrize("sqlite", [False, True], ids=["memory", "sqlite"])
+def test_ledger_store_contract(tmp_path: Path, sqlite: bool) -> None:
+    if sqlite:
+        store: object = _store(tmp_path / "metadata.db")
+        metadata = store
+        dataset, version, _ = metadata.register_dataset(
+            name="name",
+            dataset_hash="a" * 64,
+            schema_hash="b" * 64,
+            source_sha256="c" * 64,
+            rows=1,
+            columns=1,
+            size_bytes=2,
+            storage_uri="somewhere",
+        )
+        run_id = metadata.create_run(
+            kind="test", dataset_version_id=version, code_version="test"
+        )
+        ledger_store = metadata.ledger_store_for(run_id)
+    else:
+        ledger_store = InMemoryLedgerStore()
+        run_id = "run"
+    ledger = Ledger(ledger_store, run_id, lambda: datetime(2026, 1, 1, tzinfo=UTC))
+    one = ledger.record(
+        stage="s",
+        subject="sub",
+        decision="one",
+        reasons=["why"],
+        evidence={"x": [1, "two"]},
+    )
+    two = ledger.record(
+        stage="s", subject="sub2", decision="two", reasons=["why"], evidence={}
+    )
+    assert [row.seq for row in ledger.query()] == [1, 2]
+    assert ledger_store.get(run_id, one.seq) == one
+    assert ledger_store.list_for_run(run_id) == [one, two]
+    replacement = ledger.override(1, "replacement", "shared contract override")
+    assert replacement.overrides == 1
+    assert {row.decision for row in ledger.effective()} == {"replacement", "two"}
+    restored = Ledger.from_json(ledger.export_json(), InMemoryLedgerStore(), run_id)
+    assert restored.store.list_for_run(run_id) == ledger.store.list_for_run(run_id)
+    if sqlite:
+        metadata.close()
+
+
+def test_metadata_idempotence_persistence_prefix_and_hostile_values(
+    tmp_path: Path,
+) -> None:
+    db = tmp_path / "glassbox.db"
+    store = _store(db)
+    hostile = "x'; DROP TABLE datasets; -- ü " + "v" * 10000
+    dataset, version, created = store.register_dataset(
+        name=hostile,
+        dataset_hash="1" * 64,
+        schema_hash="2" * 64,
+        source_sha256="3" * 64,
+        rows=3,
+        columns=1,
+        size_bytes=2,
+        storage_uri=hostile,
+    )
+    assert created
+    assert store.register_dataset(
+        name="new name",
+        dataset_hash="1" * 64,
+        schema_hash="2" * 64,
+        source_sha256="3" * 64,
+        rows=3,
+        columns=1,
+        size_bytes=2,
+        storage_uri="uri",
+    ) == (dataset, version, False)
+    assert store.find_versions_by_prefix("1" * 8)[0]["id"] == version
+    run_id = store.create_run(
+        kind="ingest", dataset_version_id=version, code_version="v"
+    )
+    ledger = Ledger(store.ledger_store_for(run_id), run_id)
+    entry = ledger.record(
+        stage="ingestion",
+        subject=hostile,
+        decision=hostile,
+        reasons=[hostile],
+        evidence={"hostile": hostile},
+    )
+    store.close()
+    reopened = _store(db)
+    assert reopened.list_datasets()[0]["name"] == hostile
+    assert reopened.ledger_store_for(run_id).get(run_id, 1) == entry
+    reopened.close()
+
+
+def test_sqlite_foreign_keys_and_unique_hash(tmp_path: Path) -> None:
+    store = _store(tmp_path / "meta.db")
+    dataset_id, _, _ = store.register_dataset(
+        name="n",
+        dataset_hash="h" * 64,
+        schema_hash="s" * 64,
+        source_sha256="x" * 64,
+        rows=1,
+        columns=1,
+        size_bytes=1,
+        storage_uri="u",
+    )
+    with store.engine.connect() as conn:
+        assert conn.exec_driver_sql("PRAGMA foreign_keys").scalar_one() == 1
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    "INSERT INTO dataset_versions "
+                    "(id,dataset_id,dataset_hash,schema_hash,source_sha256,rows,columns,"
+                    "size_bytes,storage_uri,created_at) VALUES "
+                    "('v','missing','h','s','x',0,0,0,'u','2026-01-01')"
+                )
+            )
+        conn.rollback()
+        with pytest.raises(IntegrityError):
+            conn.execute(
+                text(
+                    "INSERT INTO dataset_versions "
+                    "(id,dataset_id,dataset_hash,schema_hash,source_sha256,rows,columns,"
+                    "size_bytes,storage_uri,created_at) VALUES "
+                    "('v',:dataset_id,:hash,'s','x',0,0,0,'u','2026-01-01')"
+                ),
+                {"dataset_id": dataset_id, "hash": "h" * 64},
+            )
+    store.close()
+
+
+def test_concurrent_appends_do_not_lose_sequences(tmp_path: Path) -> None:
+    store = _store(tmp_path / "meta.db")
+    version: str
+    _, version, _ = store.register_dataset(
+        name="n",
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        source_sha256="c" * 64,
+        rows=1,
+        columns=1,
+        size_bytes=1,
+        storage_uri="u",
+    )
+    run_ids = [
+        store.create_run(kind="x", dataset_version_id=version, code_version="v")
+        for _ in range(2)
+    ]
+
+    def append(run_id: str) -> None:
+        ledger = Ledger(store.ledger_store_for(run_id), run_id)
+        for index in range(100):
+            ledger.record(
+                stage="s", subject=str(index), decision="d", reasons=["r"], evidence={}
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        list(executor.map(append, run_ids))
+    for run_id in run_ids:
+        entries = store.ledger_store_for(run_id).list_for_run(run_id)
+        assert len(entries) == 100
+        assert [entry.seq for entry in entries] == list(range(1, 101))
+    store.close()
+
+
+def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
+    db = tmp_path / "new.db"
+    store = _store(db)
+    store.close()
+    store = _store(db)
+    store.close()
+    engine = create_engine(f"sqlite:///{db}")
+    inspector = inspect(engine)
+    assert set(inspector.get_table_names()) == {
+        "alembic_version",
+        "datasets",
+        "dataset_versions",
+        "runs",
+        "ledger_entries",
+    }
+    # SQLAlchemy metadata is the same declarative metadata used as Alembic's target.
+    assert set(Base.metadata.tables) == {
+        "datasets",
+        "dataset_versions",
+        "runs",
+        "ledger_entries",
+    }
+    with engine.connect() as connection:
+        context = MigrationContext.configure(connection)
+        assert compare_metadata(context, Base.metadata) == []
+    engine.dispose()
+
+
+@pytest.mark.slow
+def test_ten_thousand_entry_round_trip_timing(tmp_path: Path) -> None:
+    import time
+
+    store = _store(tmp_path / "meta.db")
+    version: str
+    _, version, _ = store.register_dataset(
+        name="n",
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        source_sha256="c" * 64,
+        rows=1,
+        columns=1,
+        size_bytes=1,
+        storage_uri="u",
+    )
+    run = store.create_run(kind="test", dataset_version_id=version, code_version="v")
+    ledger = Ledger(store.ledger_store_for(run), run)
+    started = time.perf_counter()
+    for index in range(10_000):
+        ledger.record(
+            stage="test",
+            subject=str(index),
+            decision="done",
+            reasons=["recorded"],
+            evidence={"index": index},
+        )
+    entries = ledger.query(include_superseded=True)
+    elapsed = time.perf_counter() - started
+    print(f"10,000 SQLite ledger appends and readback: {elapsed:.3f}s")
+    assert len(entries) == 10_000
+    assert entries[-1].seq == 10_000
+    # Recorded for the requested final report; avoid a speed threshold.
+    assert elapsed > 0
+    store.close()

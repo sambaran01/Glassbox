@@ -1,41 +1,52 @@
 # Decision Ledger
 
-The ledger is the transparency core of Glassbox. Every automatic decision becomes an entry; user overrides are entries too.
+The ledger is an append-only record of automatic choices and explicit user
+overrides. Its package is independent of persistence: `glassbox.ledger` defines
+the entry model, `LedgerStore` protocol, in-memory store, query operations and
+renderers. SQLite persistence is implemented in
+`glassbox.orchestration.metadata`; orchestration bridges ingestion reports to
+the ledger. Ingest does not import orchestration.
 
 ## Entry schema
 
-```yaml
-id: D-0042
-stage: column_classification
-subject: customer_id
-decision: role=IDENTIFIER, exclude_from_training=true
-reasons:
-  - unique_ratio=1.0
-  - name matches identifier pattern
-  - weak relation to target (MI=0.001)
-evidence: {unique_ratio: 1.0, mutual_information: 0.001}
-confidence: 0.97
-alternatives: [NUMERICAL]
-overridable: true
-overridden_by: null
-timestamp: 2026-10-08T10:00:00Z
+```text
+run_id, seq, stage, subject, decision, reasons, evidence, confidence,
+alternatives, overridable, overrides, actor, reason_for_override, timestamp
 ```
 
-## Stages that write entries
+`seq` starts at 1 independently for each run. The display id is derived as
+`D-0001`, `D-0002`, and so on; it is not a separately stored identifier.
+Reasons must be non-empty, evidence must be JSON serializable, confidence is
+in `[0, 1]`, and timestamps are timezone-aware UTC.
 
-ingestion (type fallbacks), classification, analysis planning (mode choices and caps), leakage, cleaning, feature engineering, split strategy, preprocessing profile, model eligibility, training mode, successive-halving rungs, model selection, artifact packaging.
+## Overrides
 
-## Rules
+An override appends a new entry with `overrides` pointing at the sequence it
+replaces. It records the actor and reason. The original entry is never modified
+or removed. `query()` hides superseded entries by default; pass
+`include_superseded=True` to view the complete history. `effective()` returns the
+latest decision for each `(stage, subject)` pair.
 
-- No silent decisions. If code chooses between alternatives, it logs.
-- Reasons are human-readable; evidence is machine-readable.
-- Overrides come from `plan.yaml` and are stored with who/when/why.
-- The ledger is stored in SQLite (`ledger_entries`), exported as `ledger.json`, rendered in reports and shipped in every artifact.
+## SQLite schema
 
-## Interface (sketch)
+The `ledger_entries` table stores one row per decision and has a unique
+`(run_id, seq)` constraint plus an index on `(run_id, stage, subject)`. JSON
+arrays and evidence are stored in JSON text columns. SQLite assigns each append
+the next sequence inside a write transaction.
+
+## Usage
 
 ```python
-ledger.record(stage, subject, decision, reasons, evidence, confidence, alternatives)
-ledger.override(entry_id, new_decision, reason)
-ledger.query(stage=None, subject=None)
+ledger.record(
+    stage="ingestion",
+    subject="csv_type_inference",
+    decision="inferred_types",
+    reasons=["DuckDB inferred types from the sample"],
+    evidence={"fallback": False},
+)
+ledger.override(seq=1, new_decision="varchar", reason="Keep source values")
+ledger.query(stage="ingestion", subject="csv_type_inference")
 ```
+
+Markdown and HTML fragment renderers are available. The HTML renderer escapes
+all data-derived text before emitting it.

@@ -74,3 +74,10 @@ class MissingFileError(GlassboxError):
 class DuckDBFailureError(GlassboxError):
     def __init__(self, message: str) -> None:
         super().__init__(FailureReason.DUCKDB_FAILURE, message)
+
+
+class DatasetPrefixError(GlassboxError):
+    """A dataset hash prefix is invalid, unknown, or ambiguous."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(FailureReason.DATA_ERROR, message)

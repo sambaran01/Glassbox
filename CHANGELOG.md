@@ -4,6 +4,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- M1 metadata and Decision Ledger: append-only validated decisions, override history, safe Markdown/HTML rendering, SQLite persistence with packaged Alembic migrations, ingestion registration, and `glassbox datasets list` / `glassbox ledger show`
+
 ### Fixed
 - Bounded dataset-hash memory by disabling PyArrow Parquet pre-buffering; added hash identity and bounded-memory regression tests
 

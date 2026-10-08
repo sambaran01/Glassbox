@@ -6,7 +6,7 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from glassbox.ledger.models import LedgerEntry
+from glassbox.ledger.models import Actor, LedgerEntry
 from glassbox.ledger.store import LedgerStore
 
 
@@ -22,6 +22,7 @@ class Ledger:
         self.store = store
         self.run_id = run_id
         self.clock = clock or (lambda: datetime.now(UTC))
+        self._next_seq = len(store.list_for_run(run_id)) + 1
 
     def record(
         self,
@@ -34,12 +35,12 @@ class Ledger:
         confidence: float = 1.0,
         alternatives: list[str] | None = None,
         overridable: bool = True,
-        actor: str = "system",
+        actor: Actor = "system",
         overrides: int | None = None,
         reason_for_override: str | None = None,
     ) -> LedgerEntry:
         """Append a validated entry to this run."""
-        seq = len(self.store.list_for_run(self.run_id)) + 1
+        seq = self._next_seq
         entry = LedgerEntry(
             run_id=self.run_id,
             seq=seq,
@@ -56,11 +57,12 @@ class Ledger:
             reason_for_override=reason_for_override,
             timestamp=self.clock(),
         )
-        self.store.append(entry)
-        return entry
+        stored = self.store.append(entry)
+        self._next_seq += 1
+        return stored
 
     def override(
-        self, seq: int, new_decision: str, reason: str, actor: str = "user"
+        self, seq: int, new_decision: str, reason: str, actor: Actor = "user"
     ) -> LedgerEntry:
         """Append a replacement decision without mutating its target."""
         target = self.store.get(self.run_id, seq)
