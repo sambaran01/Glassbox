@@ -1,21 +1,70 @@
 """Render benchmark result JSON as the published benchmark tables."""
 
-# Table rows are intentionally emitted as single Markdown source lines.
+# The renderer intentionally emits single-line Markdown table rows.
 # ruff: noqa: E501
 
 from __future__ import annotations
 
 import argparse
 import json
+import statistics
 from pathlib import Path
 from typing import Any
+
+
+def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
+    matching = [record for record in records if record.get("memory_gb") == budget]
+    groups: dict[tuple[int, str], list[dict[str, Any]]] = {}
+    for record in matching:
+        key = (int(record.get("rows", 0)), str(record.get("scenario", "")))
+        groups.setdefault(key, []).append(record)
+
+    lines: list[str] = []
+    for (rows, scenario), repeated in sorted(groups.items()):
+        metrics = [record.get("metrics", {}) for record in repeated]
+        walls = [float(item.get("wall_seconds", 0)) for item in metrics]
+        rss = [float(item.get("peak_rss_mb", 0)) for item in metrics]
+        os_rss = [
+            float(item["peak_rss_mb_os"])
+            for item in metrics
+            if item.get("peak_rss_mb_os") is not None
+        ]
+        temp_peaks = [float(record.get("peak_temp_dir_mb", 0)) for record in repeated]
+        statuses = {str(record.get("status", "unknown")) for record in repeated}
+        status = next(
+            (value for value in ("failed_typed", "failed") if value in statuses),
+            "spilled" if "spilled" in statuses else "succeeded",
+        )
+        lines.append(
+            "| {rows} | {scenario} | {wall:.3f} | {rss:.1f} | {os_rss} | {temp:.2f} | {ratio:.3f} | {cpu:.2f} | {rate:.1f} | {spilled} | {status} |".format(
+                rows=rows,
+                scenario=scenario,
+                wall=statistics.median(walls),
+                rss=max(rss, default=0),
+                os_rss=f"{max(os_rss):.1f}" if os_rss else "n/a",
+                temp=max(temp_peaks, default=0),
+                ratio=max(rss, default=0) / (budget * 1024),
+                cpu=statistics.median(
+                    float(item.get("cpu_utilization", 0)) for item in metrics
+                ),
+                rate=statistics.median(
+                    float(record.get("rows_per_second", 0)) for record in repeated
+                ),
+                spilled=any(bool(record.get("spill_detected")) for record in repeated),
+                status=status,
+            )
+        )
+    return lines
 
 
 def render_report(results: dict[str, Any]) -> str:
     """Render one run payload without inventing missing measurements."""
     environment = results.get("environment", {})
     versions = environment.get("versions", {})
-    cpu_cores = f"{environment.get('physical_cores', 'unknown')} physical / {environment.get('logical_cores', 'unknown')} logical"
+    cpu_cores = (
+        f"{environment.get('physical_cores', 'unknown')} physical / "
+        f"{environment.get('logical_cores', 'unknown')} logical"
+    )
     ram_gb = float(environment.get("total_ram_bytes", 0)) / (1024**3)
     lines = [
         "# Benchmarks",
@@ -24,7 +73,7 @@ def render_report(results: dict[str, Any]) -> str:
         "",
         "## Method",
         "",
-        "Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in its own subprocess; RSS and CPU are sampled across the process tree. Dataset file size and detected temporary spill are recorded with each result.",
+        "Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in its own subprocess; RSS and CPU are sampled across the process tree. The worker samples total bytes in DuckDB's temp directory at the same interval; a peak above 1 MiB marks a spill.",
         "",
         "## Environment",
         "",
@@ -48,62 +97,128 @@ def render_report(results: dict[str, Any]) -> str:
         "",
     ]
     records = results.get("results", [])
-    budgets = results.get("memory_budgets_gb", [])
-    for budget in budgets:
+    for budget in results.get("memory_budgets_gb", []):
         lines.extend(
             [
                 f"### Memory budget: {budget} GB",
                 "",
-                "| Rows | Scenario | Wall s | Peak RSS MB | CPU util | Rows/s | Status |",
-                "|---:|---|---:|---:|---:|---:|---|",
+                "| Rows | Scenario | Wall s (median) | Peak RSS MB | OS peak working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |",
+                "|---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|",
+                *_scenario_rows(records, budget),
+                "",
             ]
         )
-        matching = [record for record in records if record.get("memory_gb") == budget]
-        for record in matching:
-            metrics = record.get("metrics", {})
-            lines.append(
-                "| {rows} | {scenario} | {wall:.3f} | {rss:.1f} | {cpu:.2f} | {rate:.1f} | {status} |".format(
-                    rows=record.get("rows", ""),
-                    scenario=record.get("scenario", ""),
-                    wall=float(metrics.get("wall_seconds", 0)),
-                    rss=float(metrics.get("peak_rss_mb", 0)),
-                    cpu=float(metrics.get("cpu_utilization", 0)),
-                    rate=float(record.get("rows_per_second", 0)),
-                    status=record.get("status", "unknown"),
-                )
-            )
-        lines.append("")
-    criterion = next(
-        (
-            record
-            for record in records
-            if record.get("rows") == 2_000_000
-            and record.get("memory_gb") == 3
-            and record.get("scenario") == "row_count_schema"
-        ),
-        None,
-    )
+
+    criterion_group = [
+        record
+        for record in records
+        if record.get("rows") == 2_000_000
+        and record.get("memory_gb") == 3
+        and record.get("scenario") == "row_count_schema"
+    ]
     lines.extend(
         [
             "## M0 exit criterion",
             "",
-            "| Rows | Memory GB | Scenario | Wall s | Peak RSS MB | Status |",
-            "|---:|---:|---|---:|---:|---|",
+            "| Rows | Memory GB | Scenario | Wall s median | Peak RSS MB | Peak temp dir MB | Status |",
+            "|---:|---:|---|---:|---:|---:|---|",
         ]
     )
-    if criterion is None:
-        lines.append(
-            "| 2,000,000 | 3 | row_count_schema | not measured | not measured | missing |"
+    if criterion_group:
+        criterion_metrics = [item.get("metrics", {}) for item in criterion_group]
+        statuses = {str(item.get("status", "unknown")) for item in criterion_group}
+        status = (
+            "failed"
+            if any(s.startswith("failed") for s in statuses)
+            else next(iter(statuses))
         )
-    else:
-        metrics = criterion.get("metrics", {})
         lines.append(
-            "| 2,000,000 | 3 | row_count_schema | {wall:.3f} | {rss:.1f} | {status} |".format(
-                wall=float(metrics.get("wall_seconds", 0)),
-                rss=float(metrics.get("peak_rss_mb", 0)),
-                status=criterion.get("status", "unknown"),
+            "| 2,000,000 | 3 | row_count_schema | {wall:.3f} | {rss:.1f} | {temp:.2f} | {status} |".format(
+                wall=statistics.median(
+                    float(item.get("wall_seconds", 0)) for item in criterion_metrics
+                ),
+                rss=max(
+                    float(item.get("peak_rss_mb", 0)) for item in criterion_metrics
+                ),
+                temp=max(
+                    float(item.get("peak_temp_dir_mb", 0)) for item in criterion_group
+                ),
+                status=status,
             )
         )
+    else:
+        lines.append(
+            "| 2,000,000 | 3 | row_count_schema | not measured | not measured | n/a | missing |"
+        )
+
+    validation = results.get("validation", [])
+    if validation:
+        lines.extend(
+            [
+                "",
+                "## Dataset result validation",
+                "",
+                "| Check | Result | Observed |",
+                "|---|---|---|",
+            ]
+        )
+        lines.extend(
+            f"| {item.get('name')} | {'PASS' if item.get('passed') else 'FAIL'} | {item.get('observed')} |"
+            for item in validation
+        )
+
+    stress_records = [
+        record for record in records if float(record.get("memory_gb", 10)) < 1
+    ]
+    if stress_records:
+        lines.extend(
+            [
+                "",
+                "## Low-memory stress outcomes",
+                "",
+                "| Scenario | Memory GB | Repeat | Status | Process killed | Error |",
+                "|---|---:|---:|---|---|---|",
+            ]
+        )
+        lines.extend(
+            "| {scenario} | {memory} | {repeat} | {status} | {killed} | {error} |".format(
+                scenario=record.get("scenario", ""),
+                memory=record.get("memory_gb", ""),
+                repeat=record.get("repeat_index", 0),
+                status=record.get("status", "unknown"),
+                killed=record.get("process_killed", "unknown"),
+                error=record.get("error") or "—",
+            )
+            for record in stress_records
+        )
+
+    spill_probe = results.get("spill_probe", {})
+    if spill_probe:
+        small_probe = spill_probe.get("small_group_by", {})
+        large_probe = spill_probe.get("large_group_by", {})
+        lines.extend(
+            [
+                "",
+                "## Spill detector probe",
+                "",
+                "| Probe | Rows | Memory GB | Result | Peak temp dir MB | Detail |",
+                "|---|---:|---:|---|---:|---|",
+                "| Unique-key group-by | {rows} | {memory} | {result} | {peak:.2f} | returned {returned} rows |".format(
+                    rows=small_probe.get("rows", ""),
+                    memory=small_probe.get("memory_gb", ""),
+                    result=small_probe.get("result", "unknown"),
+                    peak=float(small_probe.get("peak_temp_dir_mb", 0)),
+                    returned=small_probe.get("rows_returned", ""),
+                ),
+                "| Unique-key group-by | {rows} | {memory} | {result} | n/a | {error} |".format(
+                    rows=large_probe.get("rows", ""),
+                    memory=large_probe.get("memory_gb", ""),
+                    result=large_probe.get("result", "unknown"),
+                    error=large_probe.get("error", "unknown"),
+                ),
+            ]
+        )
+
     lines.extend(
         ["", "## Ingestion and profiling", "", "Not measured yet (milestone M1+).", ""]
     )
@@ -147,9 +262,9 @@ def render_report(results: dict[str, Any]) -> str:
             "",
             "| Rows | Mode | Peak RSS MB | Train s | Metric | Delta vs in-memory |",
             "|---:|---|---:|---:|---:|---:|",
+            "| 2M | | | | | |",
         ]
     )
-    lines.append("| 2M | | | | | |")
     return "\n".join(lines) + "\n"
 
 

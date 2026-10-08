@@ -14,7 +14,8 @@ from typing import BinaryIO
 import psutil
 
 MB = 1024 * 1024
-TAIL_BYTES = 16_384
+TAIL_BYTES = 1024 * 1024
+SAMPLE_INTERVAL_SECONDS = 0.05
 
 
 @dataclass(frozen=True)
@@ -52,7 +53,7 @@ def _read_tail(stream: BinaryIO) -> str:
 def measure_subprocess(
     cmd: Sequence[str],
     cwd: str | Path | None = None,
-    sample_interval: float = 0.05,
+    sample_interval: float = SAMPLE_INTERVAL_SECONDS,
 ) -> SubprocessResult:
     """Run and measure a command, summing resources across its process tree."""
     if not cmd:

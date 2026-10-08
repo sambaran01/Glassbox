@@ -5,6 +5,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M0 benchmark verification: 50 ms DuckDB temp-directory spill sampling with a 1 MiB threshold, dataset result validator, and 1M/2M low-memory stress measurements
+- Benchmark audit fix: capture up to 1 MiB of worker stdout so full `corr_matrix` JSON is parsed; invalid or truncated worker output is now a failed run instead of a default-success result
 - M0 benchmark harness with process-tree resource measurement, eight DuckDB scan scenarios, environment capture, memory-budget sweeps, generated report, benchmark CI workflows, and recorded results
 - M0 synthetic dataset generator: chunked deterministic Parquet output with mixed columns and ground-truth metadata sidecars
 - M0 DataEngine: safe identifier quoting, validated Parquet and aggregate types, protocol, configured DuckDB scans, aggregation, deterministic sampling, and Arrow projection

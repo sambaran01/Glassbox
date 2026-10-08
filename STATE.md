@@ -22,7 +22,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 ## In progress
 
 - M0 complete: package and core foundations, DataEngine, deterministic synthetic data generator, process-tree benchmark harness, eight engine scan scenarios, CI workflows, and published results.
-- M0 exit criterion measured on commit `d88b46a824c923fb169ec3cb24bba680697d7467` with a dirty working tree: 2M-row `row_count_schema` scan at 3 GB took 1.554 seconds with 107.8 MB sampled peak RSS (111.8 MB Windows peak working set cross-check). All 64 size/budget/scenario runs succeeded with no detected spill.
+- M0 exit criterion re-verified on commit `828c33b4cc671285531c523e8736b4ea410adac0` with a dirty working tree: 2M-row `row_count_schema` scan at 3 GB took 1.800 seconds with 110.3 MB sampled peak RSS (112.7 MB Windows peak working-set cross-check). The 1M/2M full runs and low-memory stress runs completed without detected spill.
 
 ## Next up (ordered)
 
@@ -62,6 +62,11 @@ Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 - Out-of-core training (M4) is the highest-effort item; keep it behind the `BatchSource` interface.
 - Subprocess memory limits differ on Windows; plan a watchdog (psutil) fallback.
 - Reproducibility is tiered (T1/T2/T3); never claim bit-exact results across machines.
+- On the 2M-row validation, DuckDB `approx_count_distinct(customer_id)` returned 1,866,926 (6.6537% below 2M), outside the requested 5% check; high-cardinality estimates and other distinct checks passed.
+- `corr_matrix` validation failed: 37 of 465 correlations were undefined/NaN, including correlations against `constant_value`, and the constant column's diagonal was NaN. No engine or generator change was made during this audit.
+- All six requested low-memory scenarios completed at 0.25 GB and 0.1 GB with no detected temp spill. At 0.1 GB, sampled process-tree RSS was 1.588x-2.478x the DuckDB memory setting; this setting is not an OS process-memory cap.
+- Spill detection samples total temp-directory bytes every 50 ms and marks a spill above 1 MiB. No real DuckDB spill was observed: a 100K unique-key group-by at 0.01 GB wrote no temp files, while a 2M unique-key group-by at 0.01 GB failed with typed `DUCKDB_FAILURE` before a spill file was observed. The monitor threshold itself is covered by a temp-file test; end-to-end spill integration remains unverified.
+- `approx_count_distinct` expected range for high-cardinality columns uses the generator's documented 50,000 levels and intended null rate; the metadata sidecar records role/null rate but not the cardinality count.
 
 ## Benchmarks
 

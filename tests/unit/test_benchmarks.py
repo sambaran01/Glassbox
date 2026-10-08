@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,8 @@ from benchmarks.harness import measure_subprocess
 from benchmarks.report import render_report
 from benchmarks.run import collect_environment, run_benchmarks
 from benchmarks.scenarios import SCENARIOS
+from benchmarks.validate import validate_dataset
+from benchmarks.worker import SpillMonitor
 
 
 def test_harness_measures_sleep_and_failure() -> None:
@@ -70,6 +73,16 @@ def test_environment_has_expected_keys() -> None:
     } <= environment["versions"].keys()  # type: ignore[operator]
 
 
+def test_spill_monitor_uses_peak_temp_directory_size(tmp_path: Path) -> None:
+    monitor = SpillMonitor(tmp_path, interval=0.01)
+    monitor.start()
+    (tmp_path / "duckdb-spill.tmp").write_bytes(b"x" * (1024 * 1024 + 1))
+    time.sleep(0.04)
+    monitor.stop()
+    assert monitor.peak_temp_dir_mb > 1
+    assert monitor.spilled
+
+
 @pytest.mark.parametrize("scenario", tuple(SCENARIOS))
 def test_worker_runs_each_scenario(tmp_path: Path, scenario: str) -> None:
     dataset = tmp_path / "small.parquet"
@@ -103,16 +116,32 @@ def test_run_orchestration_writes_expected_json(tmp_path: Path) -> None:
         [200],
         [1.0],
         1,
-        ["row_count_schema"],
+        ["corr_matrix"],
         output,
         root=Path.cwd(),
         dataset_dir=tmp_path / "data",
+        repeat_successes=2,
     )
     payload = json.loads(result_path.read_text(encoding="utf-8"))
     assert (output / "latest.json").is_file()
-    assert payload["results"][0]["scenario"] == "row_count_schema"
+    assert len(payload["results"]) == 3
+    assert payload["results"][0]["scenario"] == "corr_matrix"
     assert payload["results"][0]["rows"] == 200
+    assert payload["results"][0]["rows_processed"] == 200
+    assert payload["results"][0]["worker"]["pairs"] == 465
+    assert "peak_temp_dir_mb" in payload["results"][0]
     assert payload["environment"]["git_commit"]
+
+
+def test_validator_runs_on_small_dataset(tmp_path: Path) -> None:
+    dataset = tmp_path / "small.parquet"
+    generate(rows=5000, cols=50, out=dataset, seed=42, chunk_rows=1000)
+    checks = validate_dataset(dataset)
+    assert len(checks) == 12
+    assert all(check.observed for check in checks)
+    assert next(
+        check for check in checks if check.name == "exact_distinct_target"
+    ).passed
 
 
 def test_report_renders_measured_values_and_unmeasured_sections() -> None:
@@ -136,5 +165,8 @@ def test_report_renders_measured_values_and_unmeasured_sections() -> None:
         ],
     }
     report = render_report(fake)
-    assert "| 2,000,000 | 3 | row_count_schema | 8.000 | 300.0 | succeeded |" in report
+    assert (
+        "| 2,000,000 | 3 | row_count_schema | 8.000 | 300.0 | 0.00 | succeeded |"
+        in report
+    )
     assert "Not measured yet (milestone M1+)." in report

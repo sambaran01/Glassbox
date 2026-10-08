@@ -1,0 +1,314 @@
+"""Validate scan scenario results against generator ground-truth metadata."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from benchmarks.scenarios import (
+    approx_distinct,
+    corr_matrix,
+    exact_distinct_target,
+    null_minmax_mean,
+    quantiles,
+)
+from glassbox.core.budget import ResourceBudget
+from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.types import AggSpec, DatasetRef
+
+QUANTILE_LEVELS = (0.01, 0.25, 0.5, 0.75, 0.99)
+HIGH_CARDINALITY = 50_000
+
+
+@dataclass(frozen=True)
+class ValidationCheck:
+    """One result check and the observed values supporting its verdict."""
+
+    name: str
+    passed: bool
+    observed: str
+
+
+def _aggregate_null_fractions(
+    engine: DuckDBEngine, dataset: DatasetRef, rows: int, columns: list[str]
+) -> dict[str, float]:
+    fractions: dict[str, float] = {}
+    for start in range(0, len(columns), 20):
+        batch = columns[start : start + 20]
+        specs = [
+            AggSpec(func="count_nulls", column=name, alias=f"n{index}")
+            for index, name in enumerate(batch)
+        ]
+        counts = engine.aggregate(dataset, specs).to_pylist()[0]
+        fractions.update(
+            {name: int(counts[f"n{index}"]) / rows for index, name in enumerate(batch)}
+        )
+    return fractions
+
+
+def _flatten_batches(batches: list[dict[str, Any]]) -> dict[str, Any]:
+    return {name: value for batch in batches for name, value in batch.items()}
+
+
+def _high_cardinality_expected(rows: int, null_rate: float) -> float:
+    valid_rows = rows * (1 - null_rate)
+    return HIGH_CARDINALITY * (1 - (1 - 1 / HIGH_CARDINALITY) ** valid_rows)
+
+
+def validate_dataset(
+    dataset_path: str | Path,
+    metadata_path: str | Path | None = None,
+) -> list[ValidationCheck]:
+    """Run the required result checks against a generated Parquet dataset."""
+    dataset_file = Path(dataset_path)
+    sidecar = (
+        Path(metadata_path)
+        if metadata_path is not None
+        else Path(f"{dataset_file}.meta.json")
+    )
+    metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+    intended: dict[str, dict[str, Any]] = metadata["columns"]
+    ref = DatasetRef(path=dataset_file)
+    checks: list[ValidationCheck] = []
+    with DuckDBEngine(
+        ResourceBudget(memory_gb=3, threads=4, time_minutes=60), dataset_file.parent
+    ) as engine:
+        rows = engine.row_count(ref)
+        schema = engine.schema(ref)
+        actual_columns = [name for name, _ in schema]
+
+        fractions = _aggregate_null_fractions(engine, ref, rows, actual_columns)
+        differences = {
+            name: round(fractions[name] - float(info["null_rate"]), 6)
+            for name, info in intended.items()
+        }
+        null_ok = all(abs(value) <= 0.01 for value in differences.values())
+        checks.append(
+            ValidationCheck(
+                "null_minmax_mean null fractions",
+                null_ok,
+                f"max_abs_delta={max(abs(v) for v in differences.values()):.6f}; "
+                f"columns={len(differences)}",
+            )
+        )
+
+        numeric_results = null_minmax_mean(engine, ref)
+        numeric_batches = numeric_results["batches"]
+        numeric = _flatten_batches(numeric_batches)  # type: ignore[arg-type]
+        constant = numeric["constant_value"]
+        id_values = numeric["customer_id"]
+        constant_ok = constant["min"] == constant["max"]
+        id_ok = id_values["min"] in (0, 1) and id_values["max"] in (
+            rows - 1,
+            rows,
+        )
+        checks.append(
+            ValidationCheck(
+                "null_minmax_mean constant and customer_id bounds",
+                constant_ok and id_ok,
+                f"constant_min={constant['min']}; constant_max={constant['max']}; "
+                f"customer_id_min={id_values['min']}; "
+                f"customer_id_max={id_values['max']}; "
+                f"rows={rows}",
+            )
+        )
+
+        distinct_results = approx_distinct(engine, ref)
+        distinct = _flatten_batches(distinct_results["batches"])  # type: ignore[arg-type]
+        customer_distinct = int(distinct["customer_id"])
+        customer_ok = abs(customer_distinct - rows) <= rows * 0.05
+        constant_distinct = int(distinct["constant_value"])
+        high_values = {
+            name: int(distinct[name])
+            for name, info in intended.items()
+            if info["role"] == "high_cardinality"
+        }
+        high_ranges = {
+            name: (
+                _high_cardinality_expected(rows, float(intended[name]["null_rate"]))
+                * 0.9,
+                _high_cardinality_expected(rows, float(intended[name]["null_rate"]))
+                * 1.1,
+            )
+            for name in high_values
+        }
+        high_ok = all(
+            low <= high_values[name] <= high
+            for name, (low, high) in high_ranges.items()
+        )
+        checks.extend(
+            [
+                ValidationCheck(
+                    "approx_distinct customer_id within 5%",
+                    customer_ok,
+                    f"observed={customer_distinct}; expected={rows}; "
+                    f"relative_error={abs(customer_distinct - rows) / rows:.6f}",
+                ),
+                ValidationCheck(
+                    "approx_distinct constant column",
+                    constant_distinct == 1,
+                    f"observed={constant_distinct}; expected=1",
+                ),
+                ValidationCheck(
+                    "approx_distinct high-cardinality columns",
+                    high_ok,
+                    f"observed={high_values}; expected_ranges={high_ranges}",
+                ),
+            ]
+        )
+
+        quantile_results = quantiles(engine, ref)
+        quantile_columns = _flatten_batches(quantile_results["batches"])  # type: ignore[arg-type]
+        bad_quantiles = {
+            name: values
+            for name, values in quantile_columns.items()
+            if any(value is None for value in values.values())
+            or list(values.values()) != sorted(values.values())
+        }
+        checks.append(
+            ValidationCheck(
+                "quantiles monotonic",
+                not bad_quantiles,
+                f"columns_checked={len(quantile_columns)}; violations={bad_quantiles}",
+            )
+        )
+
+        correlation_results = corr_matrix(engine, ref)["correlations"]
+        correlation_rows = list(correlation_results)  # type: ignore[arg-type]
+        correlation_map = {
+            (item["left"], item["right"]): item["correlation"]
+            for item in correlation_rows
+        }
+        range_failures = [
+            pair
+            for pair, value in correlation_map.items()
+            if value is None
+            or not math.isfinite(float(value))
+            or not -1 <= float(value) <= 1
+        ]
+        numeric_names = {left for left, _ in correlation_map}
+        diagonal_failures = {
+            name: correlation_map.get((name, name))
+            for name in numeric_names
+            if correlation_map.get((name, name)) is None
+            or not math.isclose(float(correlation_map[(name, name)]), 1.0, abs_tol=1e-6)
+        }
+        reverse_specs = [
+            AggSpec(
+                func="corr",
+                column=str(item["right"]),
+                alias=f"r{index}",
+                params={"other_column": str(item["left"])},
+            )
+            for index, item in enumerate(correlation_rows)
+        ]
+        reverse_map: dict[tuple[str, str], Any] = {}
+        for start in range(0, len(reverse_specs), 20):
+            reverse_batch = reverse_specs[start : start + 20]
+            reverse_values = engine.aggregate(ref, reverse_batch).to_pylist()[0]
+            for spec in reverse_batch:
+                other = str((spec.params or {})["other_column"])
+                reverse_map[(other, spec.column)] = reverse_values[spec.alias]
+        symmetry_failures = [
+            (
+                left,
+                right,
+                correlation_map[(left, right)],
+                reverse_map.get((left, right)),
+            )
+            for left, right in correlation_map
+            if correlation_map[(left, right)] is None
+            or reverse_map.get((left, right)) is None
+            or not math.isclose(
+                float(correlation_map[(left, right)]),
+                float(reverse_map[(left, right)]),
+                abs_tol=1e-6,
+            )
+        ]
+        values_in_range = not range_failures
+        diagonal_ok = not diagonal_failures
+        symmetric_ok = not symmetry_failures
+        checks.extend(
+            [
+                ValidationCheck(
+                    "corr_matrix values within [-1, 1]",
+                    values_in_range,
+                    f"pairs={len(correlation_map)}; "
+                    f"undefined_or_out_of_range={len(range_failures)}; "
+                    f"examples={range_failures[:3]}",
+                ),
+                ValidationCheck(
+                    "corr_matrix diagonal equals 1",
+                    diagonal_ok,
+                    f"diagonal_failures={diagonal_failures}",
+                ),
+                ValidationCheck(
+                    "corr_matrix symmetric",
+                    symmetric_ok,
+                    f"symmetry_failures={len(symmetry_failures)}; "
+                    f"examples={symmetry_failures[:3]}",
+                ),
+            ]
+        )
+
+        exact = exact_distinct_target(engine, ref)
+        target = str(exact["target"])
+        target_distinct = int(exact["distinct_counts"]["target_distinct"])  # type: ignore[index]
+        checks.append(
+            ValidationCheck(
+                "exact_distinct_target",
+                target_distinct == 2,
+                f"target={target}; distinct={target_distinct}",
+            )
+        )
+
+        sample_one = engine.sample(ref, fraction=0.05, seed=42)
+        sample_two = engine.sample(ref, fraction=0.05, seed=42)
+        expected_sample_rows = rows * 0.05
+        sample_count_ok = (
+            abs(sample_one.num_rows - expected_sample_rows)
+            <= expected_sample_rows * 0.1
+        )
+        checks.append(
+            ValidationCheck(
+                "sample_5pct size and determinism",
+                sample_count_ok and sample_one.equals(sample_two),
+                f"sample_rows={sample_one.num_rows}; "
+                f"expected={expected_sample_rows:g}; "
+                f"repeat_equal={sample_one.equals(sample_two)}",
+            )
+        )
+
+        projection_columns = actual_columns[:10]
+        projection = engine.to_arrow(ref, columns=projection_columns)
+        projection_ok = (
+            len(projection.column_names) == 10 and projection.num_rows == rows
+        )
+        checks.append(
+            ValidationCheck(
+                "projection_read",
+                projection_ok,
+                f"columns={len(projection.column_names)}; rows={projection.num_rows}; "
+                f"expected_rows={rows}",
+            )
+        )
+    return checks
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", type=Path, required=True)
+    parser.add_argument("--meta", type=Path)
+    args = parser.parse_args()
+    checks = validate_dataset(args.dataset, args.meta)
+    for check in checks:
+        print(f"{'PASS' if check.passed else 'FAIL'} {check.name}: {check.observed}")
+    return 0 if all(check.passed for check in checks) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

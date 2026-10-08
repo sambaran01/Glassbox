@@ -8,23 +8,37 @@ import tempfile
 import threading
 from pathlib import Path
 
+from benchmarks.harness import SAMPLE_INTERVAL_SECONDS
 from benchmarks.scenarios import SCENARIOS
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import GlassboxError
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
 
+MIB = 1024 * 1024
+SPILL_THRESHOLD_BYTES = MIB
+
 
 class SpillMonitor:
     """Track the largest temporary spill footprint observed during a scenario."""
 
-    def __init__(self, directory: Path, interval: float = 0.02) -> None:
+    def __init__(
+        self, directory: Path, interval: float = SAMPLE_INTERVAL_SECONDS
+    ) -> None:
         self.directory = directory
         self.interval = interval
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._poll, daemon=True)
         self.peak_bytes = 0
         self._started = False
+
+    @property
+    def peak_temp_dir_mb(self) -> float:
+        return self.peak_bytes / MIB
+
+    @property
+    def spilled(self) -> bool:
+        return self.peak_bytes > SPILL_THRESHOLD_BYTES
 
     def start(self) -> None:
         self._thread.start()
@@ -84,13 +98,14 @@ def main() -> int:
             with DuckDBEngine(budget, temp_path) as engine:
                 monitor.start()
                 result = SCENARIOS[args.scenario](engine, ref)
-                monitor.stop()
+            monitor.stop()
             result.update(
                 {
                     "scenario": args.scenario,
                     "status": "succeeded",
-                    "spill_detected": monitor.peak_bytes > 0,
+                    "spill_detected": monitor.spilled,
                     "spill_bytes_peak": monitor.peak_bytes,
+                    "peak_temp_dir_mb": monitor.peak_temp_dir_mb,
                 }
             )
             print(json.dumps(result, default=str, separators=(",", ":")))
@@ -105,6 +120,9 @@ def main() -> int:
                     "status": "failed_typed",
                     "error_reason": exc.reason.value,
                     "error": str(exc),
+                    "spill_detected": monitor.spilled if monitor else False,
+                    "spill_bytes_peak": monitor.peak_bytes if monitor else 0,
+                    "peak_temp_dir_mb": monitor.peak_temp_dir_mb if monitor else 0.0,
                 },
                 separators=(",", ":"),
             )
@@ -120,6 +138,9 @@ def main() -> int:
                     "status": "failed",
                     "error_type": type(exc).__name__,
                     "error": str(exc),
+                    "spill_detected": monitor.spilled if monitor else False,
+                    "spill_bytes_peak": monitor.peak_bytes if monitor else 0,
+                    "peak_temp_dir_mb": monitor.peak_temp_dir_mb if monitor else 0.0,
                 },
                 separators=(",", ":"),
             )

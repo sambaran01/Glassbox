@@ -104,6 +104,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--scenarios", nargs="+", choices=("all", *SCENARIOS), default=["all"]
     )
     parser.add_argument("--out", type=Path, default=Path("benchmarks/results"))
+    parser.add_argument("--repeat-successes", type=int, default=0)
     return parser.parse_args(argv)
 
 
@@ -120,6 +121,7 @@ def run_benchmarks(
     *,
     root: str | Path | None = None,
     dataset_dir: str | Path | None = None,
+    repeat_successes: int = 0,
 ) -> Path:
     """Generate missing datasets and measure each size/budget/scenario tuple."""
     project_root = (
@@ -163,50 +165,82 @@ def run_benchmarks(
                     "--threads",
                     str(threads),
                 ]
-                measured = measure_subprocess(command, cwd=project_root)
-                worker_result: dict[str, object] = {}
-                try:
-                    parsed = json.loads(measured.stdout_tail.strip().splitlines()[-1])
-                    if isinstance(parsed, dict):
-                        worker_result = parsed
-                except (IndexError, json.JSONDecodeError):
-                    pass
+                for repeat_index in range(repeat_successes + 1):
+                    measured = measure_subprocess(command, cwd=project_root)
+                    worker_result: dict[str, object] = {}
+                    worker_output_valid = False
+                    try:
+                        parsed = json.loads(
+                            measured.stdout_tail.strip().splitlines()[-1]
+                        )
+                        if isinstance(parsed, dict):
+                            worker_result = parsed
+                            worker_output_valid = True
+                    except (IndexError, json.JSONDecodeError):
+                        pass
 
-                exit_code = measured.exit_code
-                spill_detected = bool(worker_result.get("spill_detected", False))
-                worker_status = worker_result.get("status")
-                if exit_code == 0 and spill_detected:
-                    status = "spilled"
-                elif exit_code == 0:
-                    status = "succeeded"
-                elif worker_status == "failed_typed":
-                    status = "failed_typed"
-                else:
-                    status = "failed"
-                processed = int(worker_result.get("rows_processed", rows))
-                records.append(
-                    {
-                        "rows": rows,
-                        "scenario": scenario,
-                        "memory_gb": budget_gb,
-                        "threads": threads,
-                        "dataset": str(dataset),
-                        "dataset_file_bytes": dataset_bytes,
-                        "rows_processed": processed,
-                        "rows_per_second": (
-                            processed / measured.wall_seconds
-                            if measured.wall_seconds > 0
-                            else 0.0
-                        ),
-                        "status": status,
-                        "spill_detected": spill_detected,
-                        "spill_bytes_peak": worker_result.get("spill_bytes_peak", 0),
-                        "error_reason": worker_result.get("error_reason"),
-                        "error": worker_result.get("error"),
-                        "metrics": measured.as_dict(),
-                        "worker": worker_result,
-                    }
-                )
+                    exit_code = measured.exit_code
+                    spill_detected = bool(worker_result.get("spill_detected", False))
+                    worker_status = worker_result.get("status")
+                    if exit_code == 0 and not worker_output_valid:
+                        status = "failed"
+                    elif exit_code == 0 and spill_detected:
+                        status = "spilled"
+                    elif exit_code == 0:
+                        status = "succeeded"
+                    elif worker_status == "failed_typed":
+                        status = "failed_typed"
+                    else:
+                        status = "failed"
+                    processed = int(worker_result.get("rows_processed", 0))
+                    records.append(
+                        {
+                            "rows": rows,
+                            "scenario": scenario,
+                            "memory_gb": budget_gb,
+                            "threads": threads,
+                            "repeat_index": repeat_index,
+                            "dataset": str(dataset),
+                            "dataset_file_bytes": dataset_bytes,
+                            "rows_processed": processed,
+                            "rows_per_second": (
+                                processed / measured.wall_seconds
+                                if measured.wall_seconds > 0
+                                else 0.0
+                            ),
+                            "rss_budget_ratio": (
+                                measured.peak_rss_mb / (budget_gb * 1024)
+                                if budget_gb > 0
+                                else None
+                            ),
+                            "status": status,
+                            "spill_detected": spill_detected,
+                            "spill_bytes_peak": worker_result.get(
+                                "spill_bytes_peak", 0
+                            ),
+                            "peak_temp_dir_mb": worker_result.get(
+                                "peak_temp_dir_mb", 0.0
+                            ),
+                            "process_killed": (
+                                True
+                                if exit_code in {-9, 137} and not worker_result
+                                else False
+                                if worker_result
+                                else None
+                            ),
+                            "error_reason": worker_result.get("error_reason"),
+                            "error": worker_result.get("error")
+                            or (
+                                "Worker output did not contain valid JSON"
+                                if not worker_output_valid
+                                else None
+                            ),
+                            "metrics": measured.as_dict(),
+                            "worker": worker_result,
+                        }
+                    )
+                    if exit_code != 0:
+                        break
 
     timestamp = datetime.now(UTC)
     payload: dict[str, object] = {
@@ -235,6 +269,7 @@ def main() -> None:
         threads=args.threads,
         scenarios=args.scenarios,
         out=args.out,
+        repeat_successes=args.repeat_successes,
     )
 
 
