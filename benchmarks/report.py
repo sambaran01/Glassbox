@@ -202,7 +202,7 @@ def render_report(results: dict[str, Any]) -> str:
         prior_environment = prior_m0.get("environment", {})
         lines.extend(
             [
-                f"Carried forward from commit `{prior_environment.get('git_commit', 'unknown')}` measured at {prior_m0.get('timestamp', 'unknown')}; ingestion and hash results below are from the current run.",
+                f"Engine scan results carried forward from commit `{prior_environment.get('git_commit', 'unknown')}` measured at {prior_m0.get('timestamp', 'unknown')}; hashing diagnostics and memory calibration below are from the current clean run.",
                 "",
             ]
         )
@@ -446,7 +446,7 @@ def render_report(results: dict[str, Any]) -> str:
             lines.append(
                 f"| {budget:g} | {fraction:g} | {scenario} | {'/'.join(statuses)} | "
                 f"{walls[len(walls) // 2]:.3f} | {max(rss_values):.1f} | "
-                f"{max(ratios):.3f} | {any(bool(item.get('spill_detected')) for item in trials)} |"
+                f"{max(ratios):.4f} | {any(bool(item.get('spill_detected')) for item in trials)} |"
             )
 
     hash_memory = results.get("hash_memory_measurements", [])

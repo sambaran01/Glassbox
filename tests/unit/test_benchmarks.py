@@ -307,7 +307,10 @@ def test_report_preserves_prior_m0_provenance() -> None:
             },
         }
     )
-    assert "Carried forward from commit `m0commit` measured at m0 then" in report
+    assert (
+        "Engine scan results carried forward from commit `m0commit` measured at m0 then"
+        in report
+    )
     assert "| 2,000,000 | 3 | row_count_schema | 1.000 | 100.0 |" in report
 
 
@@ -348,7 +351,7 @@ def test_report_renders_memory_calibration_and_hash_diagnostics() -> None:
     )
     assert "## DuckDB memory calibration" in report
     assert (
-        "| 1 | 0.7 | exact_duplicates | succeeded | 5.000 | 768.0 | 0.750 | False |"
+        "| 1 | 0.7 | exact_duplicates | succeeded | 5.000 | 768.0 | 0.7500 | False |"
         in report
     )
     assert "## Dataset hash memory calibration" in report
