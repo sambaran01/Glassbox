@@ -116,22 +116,109 @@ Engine scan results carried forward from commit `3d7db61702e115745ce2fd02235f2c0
 
 ## Profiling
 
-Measured on commit `9aeb5ba9cd6a6b1dbaf9e614bd4fd3ee0ccdbd7b` with working tree `clean`.
+Measured on commit `df11042c1697cf14e1ed865029d408e423db0fdf` with working tree `clean`.
 
 | Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Queries | Rows/s | Status |
 |---:|---:|---:|---:|---:|---:|---:|---|
-| 100000 | 2 | 8.094 | 369.3 | 0.06 | 31 | 12354.6 | succeeded |
-| 100000 | 3 | 8.174 | 372.3 | 0.06 | 31 | 12233.8 | succeeded |
-| 500000 | 2 | 17.190 | 689.7 | 0.06 | 31 | 29087.1 | succeeded |
-| 500000 | 3 | 17.107 | 620.1 | 0.06 | 31 | 29228.4 | succeeded |
-| 1000000 | 2 | 21.426 | 707.5 | 0.06 | 31 | 46672.4 | succeeded |
-| 1000000 | 3 | 21.355 | 701.3 | 0.06 | 31 | 46827.7 | succeeded |
-| 2000000 | 2 | 32.428 | 1065.9 | 0.06 | 31 | 61675.6 | succeeded |
-| 2000000 | 3 | 31.109 | 1061.5 | 0.06 | 31 | 64290.4 | succeeded |
+| 100000 | 2 | 9.389 | 235.9 | 0.06 | 28 | 10650.9 | succeeded |
+| 100000 | 3 | 9.496 | 239.6 | 0.06 | 28 | 10530.9 | succeeded |
+| 500000 | 2 | 17.334 | 592.6 | 0.06 | 28 | 28845.5 | succeeded |
+| 500000 | 3 | 17.694 | 590.1 | 0.06 | 28 | 28258.9 | succeeded |
+| 1000000 | 2 | 23.234 | 648.0 | 0.06 | 28 | 43039.9 | succeeded |
+| 1000000 | 3 | 23.925 | 664.3 | 0.06 | 28 | 41797.7 | succeeded |
+| 2000000 | 2 | 31.872 | 1054.5 | 0.06 | 28 | 62750.2 | succeeded |
+| 2000000 | 3 | 34.206 | 1057.1 | 0.06 | 28 | 58469.8 | succeeded |
 
-2M cache-hit profile/classify median: 11.992 s.
+2M cache-hit profile/classify median: 0.079 s.
+The prior instrumented baseline cache-hit time was 25.226 s at 2M; the clean-tree 3 GB cache-hit median is 0.088 s, with zero engine queries (the 0.079 s line above pools both budgets).
+Total uncached profile time changed from 16.133 s to 9.496 s at 100K and from 55.106 s to 34.206 s at 2M (3 GB); engine queries changed from 31 to 28.
 2M ground-truth classification: 50 comparisons; 0 disagreements.
 2M duplicate summary: 0 full-row duplicates; 9959 excluding identifiers (0.004980).
+
+### Profiler stage timings
+
+Before values are the instrumented pre-optimization runs (dirty tree); after values are clean-tree post-commit runs. RSS is the maximum sampled RSS for that stage.
+
+| Phase | Rows | Stage | Wall s | Peak RSS MB |
+|---|---:|---|---:|---:|
+| before | 100000 | aggregate_batch_numeric_1 | 2.360 | 231.7 |
+| before | 100000 | aggregate_batch_numeric_2 | 1.467 | 179.9 |
+| before | 100000 | aggregate_batch_simple_1 | 0.037 | 125.6 |
+| before | 100000 | aggregate_batch_string_1 | 0.231 | 145.5 |
+| before | 100000 | cache_read | 0.006 | 111.4 |
+| before | 100000 | cache_write | 0.023 | 127.9 |
+| before | 100000 | classification_and_datetime_parsing | 9.672 | 365.5 |
+| before | 100000 | classification_ledger_writing | 0.501 | 205.4 |
+| before | 100000 | distinct_counts_and_quantiles | 0.006 | 123.1 |
+| before | 100000 | duplicates | 0.401 | 192.1 |
+| before | 100000 | ledger_writing | 0.001 | 127.6 |
+| before | 100000 | row_count | 0.003 | 111.7 |
+| before | 100000 | sample | 0.115 | 144.5 |
+| before | 100000 | schema | 1.026 | 111.3 |
+| before | 100000 | top_values | 0.266 | 124.3 |
+| before | 2000000 | aggregate_batch_numeric_1 | 12.545 | 656.5 |
+| before | 2000000 | aggregate_batch_numeric_2 | 7.496 | 414.7 |
+| before | 2000000 | aggregate_batch_simple_1 | 0.147 | 176.4 |
+| before | 2000000 | aggregate_batch_string_1 | 1.614 | 350.8 |
+| before | 2000000 | cache_read | 0.005 | 112.6 |
+| before | 2000000 | cache_write | 0.023 | 162.3 |
+| before | 2000000 | classification_and_datetime_parsing | 23.811 | 624.1 |
+| before | 2000000 | classification_ledger_writing | 3.215 | 1025.5 |
+| before | 2000000 | distinct_counts_and_quantiles | 0.007 | 176.4 |
+| before | 2000000 | duplicates | 3.818 | 1042.8 |
+| before | 2000000 | ledger_writing | 0.001 | 161.8 |
+| before | 2000000 | row_count | 0.004 | 112.9 |
+| before | 2000000 | sample | 0.991 | 471.1 |
+| before | 2000000 | schema | 0.759 | 112.5 |
+| before | 2000000 | top_values | 0.647 | 180.7 |
+| after | 100000 | aggregate_batch_numeric_1 | 2.284 | 234.9 |
+| after | 100000 | aggregate_batch_numeric_2 | 1.891 | 180.9 |
+| after | 100000 | aggregate_batch_simple_1 | 0.044 | 126.8 |
+| after | 100000 | aggregate_batch_string_1 | 0.278 | 146.5 |
+| after | 100000 | cache_read | 0.006 | 78.4 |
+| after | 100000 | cache_write | 0.029 | 125.1 |
+| after | 100000 | classification_and_datetime_parsing | 2.747 | 198.3 |
+| after | 100000 | classification_ledger_writing | 0.492 | 226.0 |
+| after | 100000 | classifier_cache_read | 0.019 | 122.4 |
+| after | 100000 | classifier_cache_write | 0.024 | 157.9 |
+| after | 100000 | classifier_sample_mode_shares | 0.872 | 185.5 |
+| after | 100000 | datetime_parsing_and_text_scan | 1.713 | 198.3 |
+| after | 100000 | distinct_counts | 0.021 | 124.3 |
+| after | 100000 | duplicates | 0.001 | 124.8 |
+| after | 100000 | duplicates_cache_read | 0.018 | 157.0 |
+| after | 100000 | duplicates_cache_write | 0.020 | 162.1 |
+| after | 100000 | duplicates_excluding_identifiers | 0.450 | 226.0 |
+| after | 100000 | ledger_writing | 0.001 | 124.8 |
+| after | 100000 | quantiles | 0.014 | 123.8 |
+| after | 100000 | row_count | 0.003 | 111.8 |
+| after | 100000 | sample | 0.098 | 146.2 |
+| after | 100000 | schema | 1.026 | 111.5 |
+| after | 100000 | top_values | 0.320 | 125.5 |
+| after | 100000 | engine_top_values queries (sum) | 0.291 | 125.5 |
+| after | 2000000 | aggregate_batch_numeric_1 | 12.111 | 675.0 |
+| after | 2000000 | aggregate_batch_numeric_2 | 7.052 | 411.1 |
+| after | 2000000 | aggregate_batch_simple_1 | 0.158 | 177.5 |
+| after | 2000000 | aggregate_batch_string_1 | 1.379 | 350.1 |
+| after | 2000000 | cache_read | 0.005 | 78.3 |
+| after | 2000000 | cache_write | 0.022 | 181.6 |
+| after | 2000000 | classification_and_datetime_parsing | 6.480 | 310.0 |
+| after | 2000000 | classification_ledger_writing | 3.184 | 1056.5 |
+| after | 2000000 | classifier_cache_read | 0.013 | 163.6 |
+| after | 2000000 | classifier_cache_write | 0.023 | 207.4 |
+| after | 2000000 | classifier_sample_mode_shares | 3.461 | 310.0 |
+| after | 2000000 | datetime_parsing_and_text_scan | 2.832 | 286.8 |
+| after | 2000000 | distinct_counts | 0.018 | 177.1 |
+| after | 2000000 | duplicates | 0.000 | 181.3 |
+| after | 2000000 | duplicates_cache_read | 0.013 | 207.4 |
+| after | 2000000 | duplicates_cache_write | 0.021 | 217.3 |
+| after | 2000000 | duplicates_excluding_identifiers | 3.143 | 1056.5 |
+| after | 2000000 | ledger_writing | 0.001 | 181.3 |
+| after | 2000000 | quantiles | 0.013 | 165.6 |
+| after | 2000000 | row_count | 0.004 | 113.3 |
+| after | 2000000 | sample | 1.037 | 545.9 |
+| after | 2000000 | schema | 0.789 | 112.8 |
+| after | 2000000 | top_values | 0.643 | 181.3 |
+| after | 2000000 | engine_top_values queries (sum) | 0.620 | 181.3 |
 ## Distinct-count accuracy
 
 | Column | Approx count | Exact count | Relative error |

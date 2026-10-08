@@ -28,7 +28,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## In progress
 
-- M1 part 3 is complete. The 2M profile/classifier benchmark succeeded at both 3 GB and 2 GB with three trials per budget and zero metadata-role disagreements.
+- M1 part 3 is complete. The profiler audit pinned 20K seed-42 profile/classification goldens; the clean-tree 2M profile benchmark succeeded at both 3 GB and 2 GB with three trials per budget and zero metadata-role disagreements. The 3 GB 2M median was 34.206 s and max sampled RSS was 1,057.1 MB, measured on `df11042` with a clean tree.
 
 ## Next up (ordered)
 
@@ -53,6 +53,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
 | Profiler performance audit | High-cardinality validation compares exact cardinalities with the uniform occupancy expectation `levels * (1 - exp(-nonnull_rows / levels))` at 10% tolerance; approximate sketches are not suitable for that validation at small row counts. Approximate profile counts are clamped to non-null rows but remain marked approximate. |
+| Profiler performance audit | Reuse one deterministic Arrow sample for sampled mode shares, cache classifier evidence and identifier-excluded duplicates by the full relevant inputs, and skip the full-row duplicate scan when an exact unique column proves there are no full-row duplicates. Golden fixtures change only with explained profiling behavior changes. |
 
 ## Open questions
 
@@ -89,6 +90,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - The classifier correctly does not call `email_domain_id` or `merchant_id` identifiers at 20K: the exact non-null unique ratios (0.828191 and 0.835775) are below the configured 0.99 identifier threshold. Their identifier-like names alone are insufficient.
 - `approx_count_distinct` can overestimate beyond the non-null row count; profile counts are now clamped while retaining `distinct_is_exact=false`.
 - Profile timing records include sampled in-process RSS. The exact identifier-excluded duplicate aggregation is still the largest remaining RSS stage; profile/cache code keeps no per-row result lists on the optimized path.
+- Clean-tree profiling took 34.206 s median at 2M/3 GB and 31.872 s at 2M/2 GB; stage timings show identifier-excluded duplicate aggregation peaked at 1,056.5 MB. RSS remained near the old ~1.06 GB 2M level after optimizations because that exact DuckDB aggregate dominates; this is below the 2 GB nominal budget's 85% watchdog threshold (1,054.5/2,048 = 0.515), and is within the 3 GB budget. At 1M/2 GB, maximum RSS was 648.0 MB versus the prior 707.5 MB result. PyArrow retained zero allocated bytes at process end with a 16.3 MB pool high-water mark; RSS start/end at 2M was about 73/170 MB, so Python-held Arrow data does not explain the ~1.06 GB stage peak.
 
 - Out-of-core training (M4) is the highest-effort item; keep it behind the `BatchSource` interface.
 - Subprocess memory limits differ on Windows; plan a watchdog (psutil) fallback.
@@ -101,7 +103,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
 ## Benchmarks
 
-M0 engine scan scenarios and historical ingestion measurements are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The clean-tree hashing and memory calibration run is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `9b72bd7672a157251ef992520075f84d99e29f10` with `working_tree_dirty: false`; the file embeds the prior M0 result payload and prior ingestion provenance.
+M0 engine scan scenarios and historical ingestion measurements are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The clean-tree profiler run is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `df11042c1697cf14e1ed865029d408e423db0fdf` with `working_tree_dirty: false`; the file embeds the prior M0 and ingestion payloads and the instrumented pre-optimization profiler baseline.
 
 ## How to update this file
 
