@@ -68,6 +68,15 @@ class MetadataStore(Protocol):
         failure_reason: str | None = None,
     ) -> int: ...
 
+    def update_experiment_run(
+        self,
+        experiment_run_id: int,
+        *,
+        metrics_json: str,
+        status: str | None = None,
+        failure_reason: str | None = None,
+    ) -> None: ...
+
     def get_experiment(self, experiment_id: str) -> dict[str, object] | None: ...
 
     def list_experiments(

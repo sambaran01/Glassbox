@@ -1,0 +1,101 @@
+"""Generated-source and monitored-runner regression coverage."""
+
+from __future__ import annotations
+
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from glassbox.core.budget import ResourceBudget
+from glassbox.core.errors import FailureReason
+from glassbox.orchestration.runner import RunnerFailure, run_subprocess
+
+
+def test_runner_captures_progress_and_nonzero_exit() -> None:
+    result = run_subprocess(
+        [sys.executable, "-c", "import json; print(json.dumps({'stage':'ready'}))"],
+        cwd=".",
+        env={},
+        timeout=10,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+    )
+    assert result.progress == ({"stage": "ready"},)
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [
+                sys.executable,
+                "-c",
+                "import sys; print('bad', file=sys.stderr); sys.exit(3)",
+            ],
+            cwd=".",
+            env={},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
+    assert captured.value.reason == FailureReason.DATA_ERROR
+    assert "bad" in captured.value.result.stderr_tail
+
+
+def test_runner_timeout_is_typed() -> None:
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [sys.executable, "-c", "import time; time.sleep(5)"],
+            cwd=".",
+            env={},
+            timeout=0.1,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
+    assert captured.value.reason == FailureReason.TIMEOUT
+
+
+def test_runner_memory_watchdog_kills_process_tree(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import psutil
+
+    monkeypatch.setattr(ResourceBudget, "watchdog_memory_gb", lambda self: 0.1)
+    marker = tmp_path / "grandchild.pid"
+    inner = (
+        "import os,time; x=bytearray(160*1024*1024); "
+        f"open({str(marker)!r},'w').write(str(os.getpid())); time.sleep(30)"
+    )
+    script = (
+        "import subprocess,sys,time; "
+        f"subprocess.Popen([sys.executable,'-c',{inner!r}]); time.sleep(30)"
+    )
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [sys.executable, "-c", script],
+            cwd=tmp_path,
+            env={},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
+    assert captured.value.reason == FailureReason.MEMORY_LIMIT
+    if marker.exists():
+        pid = int(marker.read_text())
+        time.sleep(0.1)
+        assert not psutil.pid_exists(pid)
+
+
+@pytest.mark.parametrize(
+    ("exit_code", "reason"),
+    [
+        (1, FailureReason.TRAINER_ERROR),
+        (2, FailureReason.INVALID_CONFIG),
+        (3, FailureReason.DATA_ERROR),
+        (4, FailureReason.INVALID_CONFIG),
+    ],
+)
+def test_runner_maps_exit_codes(exit_code: int, reason: FailureReason) -> None:
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [sys.executable, "-c", f"raise SystemExit({exit_code})"],
+            cwd=".",
+            env={},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
+    assert captured.value.reason == reason

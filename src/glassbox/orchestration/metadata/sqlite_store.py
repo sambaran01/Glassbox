@@ -355,7 +355,12 @@ class SQLiteMetadataStore(MetadataStore):
                 if record is None:
                     raise KeyError("experiment not found")
                 record.status = status
-                if status in {"succeeded", "failed", "cancelled"}:
+                if status in {
+                    "succeeded",
+                    "completed_with_warnings",
+                    "failed",
+                    "cancelled",
+                }:
                     record.finished_at = datetime.now(UTC)
 
     def add_experiment_run(
@@ -388,6 +393,25 @@ class SQLiteMetadataStore(MetadataStore):
                 session.add(record)
                 session.flush()
                 return int(record.id)
+
+    def update_experiment_run(
+        self,
+        experiment_run_id: int,
+        *,
+        metrics_json: str,
+        status: str | None = None,
+        failure_reason: str | None = None,
+    ) -> None:
+        with Session(self.engine) as session:
+            with session.begin():
+                record = session.get(ExperimentRun, experiment_run_id)
+                if record is None:
+                    raise KeyError("experiment run not found")
+                record.metrics_json = metrics_json
+                if status is not None:
+                    record.status = status
+                if failure_reason is not None:
+                    record.failure_reason = failure_reason
 
     @staticmethod
     def _experiment_dict(row: Experiment) -> dict[str, object]:

@@ -1,0 +1,819 @@
+"""Generate and execute each model run, select on validation, evaluate test once."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, Protocol, cast
+
+from glassbox import __version__
+from glassbox.artifacts.generator import generate_sources
+from glassbox.artifacts.package import build_package
+from glassbox.core.budget import ResourceBudget
+from glassbox.core.errors import DataError, InvalidConfigError, ResourceEstimateError
+from glassbox.core.settings import Settings
+from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.types import AggSpec, DatasetRef
+from glassbox.experiments.compare import compare_runs
+from glassbox.ingest.registry import ingest_dataset
+from glassbox.ledger import Ledger
+from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
+from glassbox.modeling.preprocessing.memory import MIN_SAMPLED_ROWS
+from glassbox.modeling.preprocessing.planner import (
+    estimate_memory_bytes,
+    plan_preprocessing,
+)
+from glassbox.modeling.preprocessing.spec import (
+    ModelFamily,
+    PreprocessingConfig,
+    TrainingMode,
+)
+from glassbox.modeling.problem import ProblemConfig, detect_problem
+from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
+from glassbox.modeling.trainers import default_registry
+from glassbox.profiling import (
+    ClassifierConfig,
+    ProfilerConfig,
+    classify_columns,
+    profile_dataset,
+)
+from glassbox.profiling.ledgering import write_classification_ledger
+from glassbox.storage.local import LocalDatasetStorage
+
+
+class ExperimentMetadata(Protocol):
+    def create_experiment(self, **kwargs: Any) -> str: ...
+    def update_experiment(self, experiment_id: str, *, status: str) -> None: ...
+    def add_experiment_run(self, **kwargs: Any) -> int: ...
+    def update_experiment_run(self, experiment_run_id: int, **kwargs: Any) -> None: ...
+    def find_versions_by_prefix(self, prefix: str) -> list[dict[str, object]]: ...
+    def get_dataset_version(self, dataset_hash: str) -> dict[str, object] | None: ...
+    def create_run(self, **kwargs: Any) -> str: ...
+    def finish_run(self, run_id: str, status: str) -> None: ...
+    def ledger_store_for(self, run_id: str) -> Any: ...
+    def list_runs(self, experiment_id: str) -> list[dict[str, object]]: ...
+
+
+Runner = Callable[..., Any]
+Progress = Callable[[dict[str, object]], None]
+Registration = Callable[[ExperimentMetadata, Any, str], object]
+
+
+def _code_version() -> str:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=3,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    return result.stdout.strip() if result.returncode == 0 else "unknown"
+
+
+def _model_spec(
+    name: str,
+    trainer: Any,
+    profile: Any,
+    problem: Any,
+    budget: ResourceBudget,
+    seed: int,
+) -> ModelSpec:
+    params = trainer.default_params(profile, budget)
+    params["task"] = problem.task
+    if name == "dummy" and problem.task == "regression":
+        params["strategy"] = "mean"
+    if name == "lightgbm":
+        for key in (
+            "seed",
+            "feature_fraction_seed",
+            "bagging_seed",
+            "data_random_seed",
+            "drop_seed",
+            "extra_seed",
+            "objective_seed",
+        ):
+            params[key] = seed
+        params["num_threads"] = budget.threads
+    return ModelSpec(
+        name=name,
+        params=params,
+        seed=seed,
+        threads=budget.threads,
+        early_stopping={"enabled": name == "lightgbm", "patience": 50},
+    )
+
+
+def _combined_memory(
+    spec: Any, trainer: Any, model: ModelSpec, rows: int, profile: Any
+) -> int:
+    return int(
+        max(
+            estimate_memory_bytes(spec, rows, profile),
+            trainer.estimate_memory_bytes(model, rows),
+        )
+    )
+
+
+def _select_shared_rows(
+    candidates: list[dict[str, Any]],
+    requested_rows: int,
+    budget: ResourceBudget,
+    profile: Any,
+    ledger: Ledger,
+) -> tuple[int, str]:
+    allowed = int(budget.memory_gb * 1024**3 * 0.7)
+    minimum = min(MIN_SAMPLED_ROWS, requested_rows)
+    estimates: dict[str, int] = {}
+
+    def fits(rows: int) -> bool:
+        return all(
+            _combined_memory(
+                item["preprocessing"], item["trainer"], item["model"], rows, profile
+            )
+            <= allowed
+            for item in candidates
+        )
+
+    for item in candidates:
+        estimates[item["model"].name] = _combined_memory(
+            item["preprocessing"], item["trainer"], item["model"], minimum, profile
+        )
+    if not fits(minimum):
+        rejected = [
+            item
+            for item in candidates
+            if _combined_memory(
+                item["preprocessing"], item["trainer"], item["model"], minimum, profile
+            )
+            > allowed
+        ]
+        for item in rejected:
+            ledger.record(
+                stage="model_selection",
+                subject=item["model"].name,
+                decision="rejected=shared_sample_minimum_exceeds_budget",
+                reasons=[
+                    "Trainer cannot fit the minimum shared sample; "
+                    "remaining models retain their size"
+                ],
+                evidence={
+                    "minimum_rows": minimum,
+                    "estimated_peak_bytes": estimates[item["model"].name],
+                    "allowed_bytes": allowed,
+                },
+            )
+        candidates[:] = [item for item in candidates if item not in rejected]
+        if not candidates:
+            raise ResourceEstimateError(
+                f"No trainer fits {minimum:,} rows within {allowed:,} bytes; "
+                "out-of-core training arrives in M4"
+            )
+        estimates = {
+            item["model"].name: _combined_memory(
+                item["preprocessing"], item["trainer"], item["model"], minimum, profile
+            )
+            for item in candidates
+        }
+        if not fits(minimum):
+            raise ResourceEstimateError(
+                "The remaining trainer set cannot fit the minimum shared sample"
+            )
+    low, high = minimum, requested_rows
+    while low < high:
+        mid = (low + high + 1) // 2
+        if fits(mid):
+            low = mid
+        else:
+            high = mid - 1
+    mode = "IN_MEMORY" if low == requested_rows else "SAMPLED"
+    chosen_estimates = {
+        item["model"].name: _combined_memory(
+            item["preprocessing"], item["trainer"], item["model"], low, profile
+        )
+        for item in candidates
+    }
+    ledger.record(
+        stage="training_mode",
+        subject="shared_train_rows",
+        decision=f"rows={low}; mode={mode}",
+        reasons=[
+            "All selected models use the same deterministic nested train sample "
+            "sized to fit the highest per-model estimate"
+        ],
+        evidence={
+            "estimates_by_trainer_bytes": chosen_estimates,
+            "estimates_at_minimum_bytes": estimates,
+            "rows_requested": requested_rows,
+            "rows_used": low,
+            "allowed_peak_bytes": allowed,
+            "sampling_method": "nested_stratified" if mode == "SAMPLED" else "none",
+        },
+        confidence=1.0,
+        overridable=False,
+    )
+    return low, mode
+
+
+def run_experiment(
+    path_or_prefix: str | Path,
+    *,
+    target: str,
+    metadata: ExperimentMetadata,
+    settings: Settings,
+    budget: ResourceBudget,
+    runner: Runner,
+    register: Registration,
+    models: list[str] | None = None,
+    excludes: list[str] | None = None,
+    includes: list[str] | None = None,
+    seed: int = 42,
+    out: str | Path | None = None,
+    on_progress: Progress | None = None,
+) -> dict[str, Any]:
+    """Execute generated model programs, compare validation scores and package."""
+    started = time.perf_counter()
+    timings: dict[str, float] = {}
+    storage = LocalDatasetStorage(settings.home)
+    candidate_path = Path(path_or_prefix)
+    if candidate_path.is_file():
+        setup_started = time.perf_counter()
+        report = ingest_dataset(candidate_path, storage, settings, budget)
+        register(
+            metadata,
+            report,
+            str(storage.dataset_path(report.dataset_hash)),
+        )
+        version = metadata.get_dataset_version(report.dataset_hash)
+        if version is None:
+            raise DataError("Registered dataset version could not be read back")
+        dataset_hash = report.dataset_hash
+        timings["ingest_and_register"] = time.perf_counter() - setup_started
+    else:
+        prefix = str(path_or_prefix)
+        if len(prefix) < 8 or any(ch not in "0123456789abcdefABCDEF" for ch in prefix):
+            raise DataError(
+                "Dataset prefix must contain at least 8 hexadecimal characters"
+            )
+        matches = metadata.find_versions_by_prefix(prefix.lower())
+        if len(matches) != 1:
+            raise DataError("Dataset prefix is unknown or ambiguous")
+        version = matches[0]
+        dataset_hash = str(version["dataset_hash"])
+    version_id = str(version.get("id", version.get("dataset_version_id", "")))
+    schema_identity = str(version["schema_hash"])
+    dataset = DatasetRef(path=storage.dataset_path(dataset_hash) / "data.parquet")
+    code_version = _code_version()
+    run_id = metadata.create_run(
+        kind="experiment", dataset_version_id=version_id, code_version=code_version
+    )
+    ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+    base_dir = (settings.home / "experiments").resolve()
+    base_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        profile_started = time.perf_counter()
+        with DuckDBEngine(budget, settings.home / "tmp", settings=settings) as engine:
+            profile = profile_dataset(
+                engine,
+                dataset,
+                ledger,
+                ProfilerConfig(),
+                budget,
+                storage=storage,
+                dataset_hash=dataset_hash,
+                schema_hash=schema_identity,
+            )
+            classifications = classify_columns(
+                profile,
+                ClassifierConfig(),
+                target=target,
+                engine=engine,
+                dataset_ref=dataset,
+                storage=storage,
+            )
+            profile = write_classification_ledger(
+                ledger, profile, classifications, engine, dataset, storage=storage
+            )
+            counts = engine.aggregate(
+                dataset,
+                [AggSpec(func="count", column=target, alias="count")],
+                group_by=[target],
+            )
+            target_counts = {
+                str(row[target]): int(row["count"]) for row in counts.to_pylist()
+            }
+            problem = detect_problem(
+                profile,
+                classifications,
+                target,
+                ledger=ledger,
+                config=ProblemConfig(),
+                target_counts=target_counts,
+            )
+            label_table = engine.to_arrow(dataset, columns=[target])
+            series = label_table[target].to_pandas()
+            labels = series.dropna().to_numpy()
+            split_resolution = resolve_split_strategy(
+                labels, SplitSpec(seed=seed), task=problem.task, ledger=ledger
+            )
+            split = make_split(labels, split_resolution.spec, run_id=run_id)
+        timings["profile_and_problem_detection"] = time.perf_counter() - profile_started
+        registry = default_registry()
+        planning_started = time.perf_counter()
+        requested_names = models or ["dummy", "logistic", "lightgbm"]
+        candidates: list[dict[str, Any]] = []
+        family_plan: dict[str, Any] = {}
+        for name in requested_names:
+            try:
+                trainer = registry.get(name)
+            except KeyError:
+                ledger.record(
+                    stage="model_selection",
+                    subject=name,
+                    decision="rejected=not_implemented",
+                    reasons=["Trainer is not registered"],
+                    evidence={"name": name},
+                )
+                continue
+            eligibility = trainer.eligible(profile, problem, budget)
+            if not eligibility.ok:
+                ledger.record(
+                    stage="model_selection",
+                    subject=name,
+                    decision="rejected=ineligible",
+                    reasons=eligibility.reasons,
+                    evidence={"task": problem.task, "rows": profile.rows},
+                )
+                continue
+            family: ModelFamily = "gbdt" if trainer.family == "gbdt" else "linear"
+            preprocessing = family_plan.get(family)
+            if preprocessing is None:
+                overrides: dict[str, str | bool] = {
+                    column: "exclude" for column in (excludes or [])
+                }
+                overrides.update({column: "include" for column in (includes or [])})
+                preprocessing = plan_preprocessing(
+                    profile,
+                    classifications,
+                    problem,
+                    family,
+                    PreprocessingConfig(),
+                    overrides=overrides,
+                    ledger=ledger,
+                )
+                family_plan[family] = preprocessing
+            model = _model_spec(name, trainer, profile, problem, budget, seed)
+            candidates.append(
+                {
+                    "trainer": trainer,
+                    "model": model,
+                    "preprocessing": preprocessing,
+                    "family": family,
+                }
+            )
+        if not any(item["model"].name == "dummy" for item in candidates):
+            raise InvalidConfigError("The dummy baseline must be selected and eligible")
+        rows_used, selected_mode = _select_shared_rows(
+            candidates, len(split.train_indices), budget, profile, ledger
+        )
+        training_mode = cast(TrainingMode, selected_mode)
+        timings["planning"] = time.perf_counter() - planning_started
+        configurations: dict[str, ExperimentConfig] = {}
+        for item in candidates:
+            configurations[item["model"].name] = ExperimentConfig(
+                dataset_hash=dataset_hash,
+                schema_hash=schema_identity,
+                problem=problem,
+                split=split_resolution.spec,
+                preprocessing=item["preprocessing"].model_copy(
+                    update={"training_mode": training_mode}
+                ),
+                training_mode=training_mode,
+                sample_rows=rows_used,
+                sample_seed=seed,
+                model=item["model"],
+                budget=budget,
+                seed=seed,
+                primary_metric=problem.primary_metric,
+                glassbox_version=__version__,
+                code_version=code_version,
+            )
+        parent_config = {
+            name: config.model_dump(mode="json")
+            for name, config in configurations.items()
+        }
+        parent_json = json.dumps(
+            parent_config, sort_keys=True, separators=(",", ":"), allow_nan=False
+        )
+        parent_hash = hashlib.sha256(parent_json.encode("utf-8")).hexdigest()
+        experiment_id = metadata.create_experiment(
+            run_id=run_id,
+            dataset_version_id=version_id,
+            task=problem.task,
+            config_json=parent_json,
+            config_hash=parent_hash,
+            seed=seed,
+            code_version=code_version,
+        )
+        experiment_dir = (base_dir / experiment_id).resolve()
+        if not experiment_dir.is_relative_to(base_dir):
+            raise DataError("Experiment path escaped GLASSBOX_HOME/experiments")
+        experiment_dir.mkdir(parents=True, exist_ok=False)
+        ledger.record(
+            stage="experiment",
+            subject=experiment_id,
+            decision="started",
+            reasons=["Generated sources will be trained in monitored subprocesses"],
+            evidence={
+                "models": list(configurations),
+                "shared_train_rows": rows_used,
+                "training_mode": training_mode,
+            },
+        )
+        run_records: list[dict[str, Any]] = []
+        work: dict[str, tuple[Path, Path, ExperimentConfig, int]] = {}
+        for item in candidates:
+            name = item["model"].name
+            remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
+            if remaining < 1:
+                reason = "Time budget is exhausted before this model could start"
+                ledger.record(
+                    stage="experiment",
+                    subject=name,
+                    decision="skipped=time_budget",
+                    reasons=[reason],
+                    evidence={"seconds_remaining": remaining},
+                )
+                metadata.add_experiment_run(
+                    experiment_id=experiment_id,
+                    model=name,
+                    rung=None,
+                    params_json=json.dumps(item["model"].model_dump(mode="json")),
+                    metrics_json="{}",
+                    train_seconds=None,
+                    peak_rss_mb=None,
+                    status="skipped",
+                    failure_reason=reason,
+                )
+                continue
+            config = configurations[name]
+            source_dir = experiment_dir / "runs" / name
+            source_dir.mkdir(parents=True, exist_ok=True)
+            source_files, config_json = generate_sources(
+                config, item["model"], item["trainer"]
+            )
+            for filename, source in source_files.items():
+                (source_dir / filename).write_text(
+                    source, encoding="utf-8", newline="\n"
+                )
+            (source_dir / "config.json").write_text(
+                config_json, encoding="utf-8", newline="\n"
+            )
+            output_dir = source_dir / "output"
+            command = [
+                sys.executable,
+                str(source_dir / "training.py"),
+                "--data",
+                str(dataset.path),
+                "--out",
+                str(output_dir),
+                "--threads",
+                str(budget.threads),
+            ]
+            try:
+                result = runner(
+                    command,
+                    cwd=source_dir,
+                    env={},
+                    timeout=remaining,
+                    budget=budget,
+                    on_progress=on_progress,
+                )
+                timings[f"training_{name}"] = result.wall_seconds
+                run_metrics = json.loads(
+                    (output_dir / "metrics.json").read_text(encoding="utf-8")
+                )
+                run_info = json.loads(
+                    (output_dir / "run_info.json").read_text(encoding="utf-8")
+                )
+                validation_metrics = run_metrics["validation"]
+                detail = {
+                    "validation_metrics": validation_metrics,
+                    "config_hash": config.config_hash,
+                    "n_iter": validation_metrics.get("n_iter"),
+                    "converged": validation_metrics.get("converged"),
+                    "warnings": validation_metrics.get("warnings", []),
+                    "run_info": run_info,
+                    "stdout_tail": result.stdout_tail,
+                    "peak_rss_mb": result.peak_rss_mb,
+                    "train_seconds": result.wall_seconds,
+                }
+                experiment_run_id = metadata.add_experiment_run(
+                    experiment_id=experiment_id,
+                    model=name,
+                    rung=None,
+                    params_json=json.dumps(
+                        item["model"].model_dump(mode="json"), ensure_ascii=False
+                    ),
+                    metrics_json=json.dumps(
+                        detail, ensure_ascii=False, allow_nan=False
+                    ),
+                    train_seconds=result.wall_seconds,
+                    peak_rss_mb=result.peak_rss_mb,
+                    status="succeeded",
+                )
+                work[name] = (source_dir, output_dir, config, experiment_run_id)
+                run_records.append(
+                    {
+                        "model": name,
+                        "validation_metrics": validation_metrics,
+                        **detail,
+                        "status": "succeeded",
+                    }
+                )
+                for message in validation_metrics.get("warnings", []):
+                    ledger.record(
+                        stage="training",
+                        subject=name,
+                        decision="warning=trainer",
+                        reasons=[str(message)],
+                        evidence={
+                            "n_iter": validation_metrics.get("n_iter"),
+                            "converged": validation_metrics.get("converged"),
+                            "warnings": validation_metrics.get("warnings", []),
+                        },
+                    )
+                if validation_metrics.get("converged") is False:
+                    ledger.record(
+                        stage="training",
+                        subject=name,
+                        decision="warning=not_converged",
+                        reasons=["Estimator reached its iteration limit"],
+                        evidence={
+                            "n_iter": validation_metrics.get("n_iter"),
+                            "config_hash": config.config_hash,
+                        },
+                    )
+            except Exception as exc:
+                process_result = getattr(exc, "result", None)
+                reason_value = getattr(
+                    getattr(exc, "reason", None), "value", "TRAINER_ERROR"
+                )
+                reason = f"{reason_value}: {exc}"
+                tail = getattr(process_result, "stderr_tail", "")
+                seconds = getattr(process_result, "wall_seconds", None)
+                peak = getattr(process_result, "peak_rss_mb", None)
+                metadata.add_experiment_run(
+                    experiment_id=experiment_id,
+                    model=name,
+                    rung=None,
+                    params_json=json.dumps(
+                        item["model"].model_dump(mode="json"), ensure_ascii=False
+                    ),
+                    metrics_json=json.dumps(
+                        {
+                            "config_hash": config.config_hash,
+                            "stdout_tail": getattr(process_result, "stdout_tail", ""),
+                            "stderr_tail": tail,
+                        }
+                    ),
+                    train_seconds=seconds,
+                    peak_rss_mb=peak,
+                    status="failed",
+                    failure_reason=reason,
+                )
+                ledger.record(
+                    stage="training",
+                    subject=name,
+                    decision="warning=run_failed",
+                    reasons=[reason],
+                    evidence={
+                        "stdout_tail": getattr(process_result, "stdout_tail", ""),
+                        "stderr_tail": tail,
+                    },
+                )
+                run_records.append(
+                    {
+                        "model": name,
+                        "validation_metrics": {},
+                        "status": "failed",
+                        "failure_reason": reason,
+                        "config_hash": config.config_hash,
+                    }
+                )
+        comparison = compare_runs(
+            run_records, problem.primary_metric, problem.metric_direction, ledger=ledger
+        )
+        winner = comparison.selected_model
+        if winner is None or winner not in work:
+            raise DataError(
+                "No trained model, including dummy, is available to package"
+            )
+        winner_source, winner_output, winner_config, winner_run_id = work[winner]
+        remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
+        if remaining < 1:
+            raise DataError("Time budget expired before final test evaluation")
+        final_command = [
+            sys.executable,
+            str(winner_source / "evaluation.py"),
+            "--final",
+            "--data",
+            str(dataset.path),
+            "--model",
+            str(winner_output / "model"),
+            "--out",
+            str(winner_output),
+        ]
+        final_result = runner(
+            final_command,
+            cwd=winner_source,
+            env={},
+            timeout=remaining,
+            budget=budget,
+            on_progress=on_progress,
+        )
+        timings["final_test_evaluation"] = final_result.wall_seconds
+        combined_metrics = json.loads(
+            (winner_output / "metrics.json").read_text(encoding="utf-8")
+        )
+        test_metrics = combined_metrics["test"]
+        all_db_runs = metadata.list_runs(experiment_id)
+        winner_db_run = next(
+            row
+            for row in all_db_runs
+            if row["model"] == winner and row["status"] == "succeeded"
+        )
+        metadata.update_experiment_run(
+            int(cast(int, winner_db_run["id"])),
+            metrics_json=json.dumps(
+                {
+                    "validation_metrics": combined_metrics["validation"],
+                    "test_metrics": test_metrics,
+                    "config_hash": winner_config.config_hash,
+                    "final_evaluation_seconds": final_result.wall_seconds,
+                },
+                ensure_ascii=False,
+                allow_nan=False,
+            ),
+        )
+        comparison_doc = {
+            "ranking": [entry.model_dump(mode="json") for entry in comparison.ranking],
+            "selected_model": comparison.selected_model,
+            "warning": comparison.warning,
+            "runs": [
+                {
+                    "model": row["model"],
+                    "validation_metrics": row.get("validation_metrics"),
+                    "config_hash": row.get("config_hash"),
+                    "status": row.get("status"),
+                }
+                for row in run_records
+            ],
+        }
+        warning_completion = comparison.warning is not None or any(
+            row.get("status") != "succeeded" for row in run_records
+        )
+        ledger.record(
+            stage="artifact",
+            subject=experiment_id,
+            decision="package_created",
+            reasons=[
+                "Generated source, validation comparison and one-time test metrics "
+                "were packaged"
+            ],
+            evidence={
+                "winner": winner,
+                "test_evaluation_seconds": final_result.wall_seconds,
+            },
+        )
+        version_details = metadata.get_dataset_version(dataset_hash) or version
+        package_dir = experiment_dir / "package"
+        winner_config_json = (
+            json.dumps(
+                winner_config.model_dump(mode="json"),
+                sort_keys=True,
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n"
+        )
+        metadata_files = {
+            "dataset.json": {
+                "dataset_hash": dataset_hash,
+                "schema_hash": schema_identity,
+                "rows": profile.rows,
+                "columns": profile.columns,
+                "source": version_details,
+            },
+            "experiment.json": {
+                "experiment_id": experiment_id,
+                "config_hash": winner_config.config_hash,
+                "run_id": run_id,
+                "winner": winner,
+                "status": "completed_with_warnings"
+                if warning_completion
+                else "succeeded",
+            },
+            "model.json": {
+                "name": winner,
+                "params": winner_config.model.params,
+                "task": problem.task,
+            },
+            "features.json": json.loads(
+                (winner_output / "features.json").read_text(encoding="utf-8")
+            ),
+            "ledger.json": [
+                entry.model_dump(mode="json")
+                for entry in ledger.query(include_superseded=True)
+            ],
+        }
+        package_environment = {
+            "threads": budget.threads,
+            "seed": seed,
+            "git_commit": code_version,
+            "glassbox_version": __version__,
+        }
+        package_started = time.perf_counter()
+        build_package(
+            package_dir,
+            source_files={
+                name: (winner_source / name).read_text(encoding="utf-8")
+                for name in (
+                    "training.py",
+                    "preprocessing.py",
+                    "evaluation.py",
+                    "predict.py",
+                )
+            },
+            config_json=winner_config_json,
+            model_dir=winner_output / "model",
+            metadata_files=metadata_files,
+            comparison=comparison_doc,
+            metrics=combined_metrics,
+            environment=package_environment,
+            model_name=winner,
+        )
+        timings["package"] = time.perf_counter() - package_started
+        if out is not None:
+            destination = Path(out).resolve()
+            if destination.exists():
+                raise DataError(
+                    f"Output package destination already exists: {destination}"
+                )
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copytree(package_dir, destination)
+            package_dir = destination
+        status = "completed_with_warnings" if warning_completion else "succeeded"
+        metadata.update_experiment(experiment_id, status=status)
+        metadata.finish_run(run_id, "succeeded")
+        ledger.record(
+            stage="experiment",
+            subject=experiment_id,
+            decision=f"finished={status}",
+            reasons=[comparison.warning or "Experiment completed successfully"],
+            evidence={
+                "winner": winner,
+                "package": str(package_dir),
+                "elapsed_seconds": time.perf_counter() - started,
+            },
+        )
+        size_bytes = sum(
+            path.stat().st_size for path in package_dir.rglob("*") if path.is_file()
+        )
+        return {
+            "experiment_id": experiment_id,
+            "run_id": run_id,
+            "dataset_hash": dataset_hash,
+            "problem": problem.model_dump(mode="json"),
+            "primary_metric": problem.primary_metric,
+            "preprocessing": winner_config.preprocessing.model_dump(mode="json"),
+            "split": {
+                "train_rows": len(split.train_indices),
+                "valid_rows": len(split.valid_indices),
+                "test_rows": split.test_set.count,
+            },
+            "training_mode": training_mode,
+            "training_rows_used": rows_used,
+            "runs": run_records,
+            "comparison": comparison_doc,
+            "winner": winner,
+            "test_metrics": test_metrics,
+            "package_path": str(package_dir),
+            "package_size_bytes": size_bytes,
+            "manifest": json.loads(
+                (package_dir / "manifest.json").read_text(encoding="utf-8")
+            ),
+            "elapsed_seconds": time.perf_counter() - started,
+            "timings": timings,
+        }
+    except Exception:
+        metadata.finish_run(run_id, "failed")
+        raise
