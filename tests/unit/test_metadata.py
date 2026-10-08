@@ -240,6 +240,8 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "dataset_versions",
         "runs",
         "ledger_entries",
+        "experiments",
+        "experiment_runs",
     }
     # SQLAlchemy metadata is the same declarative metadata used as Alembic's target.
     assert set(Base.metadata.tables) == {
@@ -247,11 +249,65 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "dataset_versions",
         "runs",
         "ledger_entries",
+        "experiments",
+        "experiment_runs",
     }
     with engine.connect() as connection:
         context = MigrationContext.configure(connection)
         assert compare_metadata(context, Base.metadata) == []
     engine.dispose()
+
+
+def test_experiment_ids_are_unique_concurrently(tmp_path: Path) -> None:
+    store = _store(tmp_path / "experiments.db")
+    _, version, _ = store.register_dataset(
+        name="d",
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        source_sha256="c" * 64,
+        rows=1,
+        columns=1,
+        size_bytes=1,
+        storage_uri="uri",
+    )
+    runs = [
+        store.create_run(
+            kind="experiment", dataset_version_id=version, code_version="v"
+        )
+        for _ in range(6)
+    ]
+
+    def create(run_id: str) -> str:
+        return store.create_experiment(
+            run_id=run_id,
+            dataset_version_id=version,
+            task="regression",
+            config_json="{}",
+            config_hash="d" * 64,
+            seed=4,
+            code_version="v",
+        )
+
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        ids = list(pool.map(create, runs))
+    assert len(set(ids)) == 6
+    assert all(value.startswith("EXP-") for value in ids)
+    experiment_id = ids[0]
+    store.add_experiment_run(
+        experiment_id=experiment_id,
+        model="dummy",
+        rung=None,
+        params_json="{}",
+        metrics_json='{"rmse": 1.0}',
+        train_seconds=0.1,
+        peak_rss_mb=12,
+        status="succeeded",
+    )
+    assert len(store.list_runs(experiment_id)) == 1
+    assert store.get_experiment(experiment_id) is not None
+    store.update_experiment(experiment_id, status="succeeded")
+    assert store.get_experiment(experiment_id)["status"] == "succeeded"
+    store.close()
 
 
 @pytest.mark.slow

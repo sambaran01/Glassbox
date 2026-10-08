@@ -27,6 +27,8 @@ Override the root with `GLASSBOX_HOME`.
 | dataset_versions | id, dataset_id, dataset_hash (unique), schema_hash, source_sha256, rows, columns, size_bytes, storage_uri, created_at |
 | runs | id, kind, nullable dataset_version_id, status, started_at, finished_at, code_version |
 | ledger_entries | id, run_id, seq, stage, subject, decision, reasons_json, evidence_json, confidence, alternatives_json, overridable, overrides_seq, actor, reason_for_override, timestamp |
+| experiments | id (`EXP-YYYY-NNNNN`), run_id, dataset_version_id, task, config_json, config_hash, status, seed, code_version, created_at, finished_at |
+| experiment_runs | id, experiment_id, model, rung, params_json, metrics_json, train_seconds, peak_rss_mb, status, failure_reason, created_at |
 
 The SQLite store lives at `GLASSBOX_HOME/glassbox.db`. It owns its SQLAlchemy
 engine and applies the package's Alembic migrations on open. Foreign keys,
@@ -37,6 +39,12 @@ ledger sequences are unique within a run.
 
 The `runs` table is the minimal run abstraction used for ingestion now; profiler
 and experiment-specific tables will be added with their milestones.
+
+Experiment IDs are allocated as a per-year increasing sequence inside a
+`BEGIN IMMEDIATE` transaction. Each experiment run stores validation and (once
+available) test metrics in its JSON payload; model selection consumes only the
+validation portion. Experiment decision history reuses the generic
+`ledger_entries` rows associated with the experiment's `run_id`.
 
 SQLAlchemy 2 + Alembic on SQLite first; PostgreSQL later through the same models ([ADR-0004](adr/0004-sqlite-first-metadata.md)).
 

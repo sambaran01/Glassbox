@@ -40,6 +40,42 @@ class MetadataStore(Protocol):
 
     def ledger_store_for(self, run_id: str) -> LedgerStore: ...
 
+    def create_experiment(
+        self,
+        *,
+        run_id: str,
+        dataset_version_id: str,
+        task: str,
+        config_json: str,
+        config_hash: str,
+        seed: int,
+        code_version: str,
+    ) -> str: ...
+
+    def update_experiment(self, experiment_id: str, *, status: str) -> None: ...
+
+    def add_experiment_run(
+        self,
+        *,
+        experiment_id: str,
+        model: str,
+        rung: int | None,
+        params_json: str,
+        metrics_json: str,
+        train_seconds: float | None,
+        peak_rss_mb: float | None,
+        status: str,
+        failure_reason: str | None = None,
+    ) -> int: ...
+
+    def get_experiment(self, experiment_id: str) -> dict[str, object] | None: ...
+
+    def list_experiments(
+        self, dataset_version_id: str | None = None
+    ) -> list[dict[str, object]]: ...
+
+    def list_runs(self, experiment_id: str) -> list[dict[str, object]]: ...
+
 
 def utc_now() -> datetime:
     """Return a timezone-aware UTC timestamp."""

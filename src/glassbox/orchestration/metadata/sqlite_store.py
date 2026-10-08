@@ -18,6 +18,8 @@ from glassbox.ledger.store import LedgerStore
 from glassbox.orchestration.metadata.models import (
     Dataset,
     DatasetVersion,
+    Experiment,
+    ExperimentRun,
     LedgerRecord,
     Run,
 )
@@ -295,3 +297,150 @@ class SQLiteMetadataStore(MetadataStore):
         if self.get_run(run_id) is None:
             raise KeyError("run not found")
         return _SQLiteLedgerStore(self.engine, run_id)
+
+    def create_experiment(
+        self,
+        *,
+        run_id: str,
+        dataset_version_id: str,
+        task: str,
+        config_json: str,
+        config_hash: str,
+        seed: int,
+        code_version: str,
+    ) -> str:
+        """Allocate the next annual experiment identifier atomically."""
+        year = datetime.now(UTC).year
+        prefix = f"EXP-{year}-"
+        with self.engine.connect() as connection:
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+            try:
+                identifiers = (
+                    connection.execute(
+                        select(Experiment.id).where(Experiment.id.startswith(prefix))
+                    )
+                    .scalars()
+                    .all()
+                )
+                maximum = max(
+                    (int(identifier.rsplit("-", 1)[1]) for identifier in identifiers),
+                    default=0,
+                )
+                experiment_id = f"{prefix}{maximum + 1:05d}"
+                connection.execute(
+                    insert(Experiment).values(
+                        id=experiment_id,
+                        run_id=run_id,
+                        dataset_version_id=dataset_version_id,
+                        task=task,
+                        config_json=config_json,
+                        config_hash=config_hash,
+                        status="created",
+                        seed=seed,
+                        code_version=code_version,
+                        created_at=datetime.now(UTC),
+                        finished_at=None,
+                    )
+                )
+                connection.commit()
+                return experiment_id
+            except Exception:
+                connection.rollback()
+                raise
+
+    def update_experiment(self, experiment_id: str, *, status: str) -> None:
+        with Session(self.engine) as session:
+            with session.begin():
+                record = session.get(Experiment, experiment_id)
+                if record is None:
+                    raise KeyError("experiment not found")
+                record.status = status
+                if status in {"succeeded", "failed", "cancelled"}:
+                    record.finished_at = datetime.now(UTC)
+
+    def add_experiment_run(
+        self,
+        *,
+        experiment_id: str,
+        model: str,
+        rung: int | None,
+        params_json: str,
+        metrics_json: str,
+        train_seconds: float | None,
+        peak_rss_mb: float | None,
+        status: str,
+        failure_reason: str | None = None,
+    ) -> int:
+        with Session(self.engine) as session:
+            with session.begin():
+                record = ExperimentRun(
+                    experiment_id=experiment_id,
+                    model=model,
+                    rung=rung,
+                    params_json=params_json,
+                    metrics_json=metrics_json,
+                    train_seconds=train_seconds,
+                    peak_rss_mb=peak_rss_mb,
+                    status=status,
+                    failure_reason=failure_reason,
+                    created_at=datetime.now(UTC),
+                )
+                session.add(record)
+                session.flush()
+                return int(record.id)
+
+    @staticmethod
+    def _experiment_dict(row: Experiment) -> dict[str, object]:
+        return {
+            "id": row.id,
+            "run_id": row.run_id,
+            "dataset_version_id": row.dataset_version_id,
+            "task": row.task,
+            "config_json": row.config_json,
+            "config_hash": row.config_hash,
+            "status": row.status,
+            "seed": row.seed,
+            "code_version": row.code_version,
+            "created_at": row.created_at,
+            "finished_at": row.finished_at,
+        }
+
+    def get_experiment(self, experiment_id: str) -> dict[str, object] | None:
+        with Session(self.engine) as session:
+            row = session.get(Experiment, experiment_id)
+            return self._experiment_dict(row) if row is not None else None
+
+    def list_experiments(
+        self, dataset_version_id: str | None = None
+    ) -> list[dict[str, object]]:
+        with Session(self.engine) as session:
+            statement = select(Experiment).order_by(Experiment.created_at)
+            if dataset_version_id is not None:
+                statement = statement.where(
+                    Experiment.dataset_version_id == dataset_version_id
+                )
+            return [self._experiment_dict(row) for row in session.scalars(statement)]
+
+    def list_runs(self, experiment_id: str) -> list[dict[str, object]]:
+        with Session(self.engine) as session:
+            rows = session.scalars(
+                select(ExperimentRun)
+                .where(ExperimentRun.experiment_id == experiment_id)
+                .order_by(ExperimentRun.id)
+            )
+            return [
+                {
+                    "id": row.id,
+                    "experiment_id": row.experiment_id,
+                    "model": row.model,
+                    "rung": row.rung,
+                    "params_json": row.params_json,
+                    "metrics_json": row.metrics_json,
+                    "train_seconds": row.train_seconds,
+                    "peak_rss_mb": row.peak_rss_mb,
+                    "status": row.status,
+                    "failure_reason": row.failure_reason,
+                    "created_at": row.created_at,
+                }
+                for row in rows
+            ]

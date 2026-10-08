@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-08
 **Current milestone:** M1 Walking skeleton
-**Overall status:** M0 complete; M1 ingestion, metadata, ledger, profiling, problem detection, split planning and preprocessing specification/builders are implemented. Trainers, evaluation and artifact execution remain.
+**Overall status:** M0 complete; M1 ingestion, metadata, ledger, profiling, modeling plans, trainers, evaluation, experiment tracking and model comparison are implemented. Generated artifact execution remains.
 
 ## Summary
 
@@ -26,16 +26,17 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 part 3: batched ledger appends, typed batched profiler, profile-only cache, column classifier, classification ledger entries, and `glassbox profile`
 - [x] M1 profiling benchmark: 100K-2M at 3 GB and 2 GB, three 2M runs per budget, cache-hit timing, and 2M ground-truth validation; results are in [docs/benchmarks.md](docs/benchmarks.md)
 - [x] M1 part 4: problem type detection and ledgered metric/imbalance decisions; deterministic train/validation/test split core with one-use test lockbox; frozen linear/GBDT preprocessing specs, planner, train-fitted transformers, builder, projected feature loader, and `glassbox plan`
+- [x] M1 part 5: frozen experiment specs, Dummy/Logistic/LightGBM trainers, evaluation and validation-only model comparison, experiment tracking tables, and models/experiments CLI
 
 ## In progress
 
-- M1 part 4 is implemented and benchmarked. The clean-tree 2M profile/load/fit matrix completed at both 3 GB and 2 GB for linear and GBDT; the per-run results and summaries are in [docs/benchmarks.md](docs/benchmarks.md), measured on `c3dd271` with `working_tree_dirty: false`.
+- M1 part 5 implementation is complete; the clean-tree training benchmark matrix is pending.
 
 ## Next up (ordered)
 
-1. Implement Dummy, Logistic and LightGBM in-memory trainers using the frozen problem, split and preprocessing specs.
-2. Add evaluation that uses validation for selection and opens the test lockbox exactly once.
-3. Generate self-contained training artifacts, then add the subprocess runner and `glassbox run` after the preceding pieces are complete.
+1. Generate self-contained `training.py`, `preprocessing.py` and `evaluation.py` from frozen specs and validate source round trips.
+2. Add the subprocess runner with timeout and memory watchdog.
+3. Package artifacts and implement `glassbox run`.
 
 Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 

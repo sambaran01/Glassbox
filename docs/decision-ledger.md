@@ -64,3 +64,15 @@ each column's inclusion or exclusion and a dataset-level warning that leakage
 detection has not run (plus configured suspect-name warnings). `glassbox plan`
 creates a fresh run, so cached profiling never reuses old classification or
 planning ledger decisions.
+
+M1 part 5 adds `model_selection` entries for eligible/rejected trainer choices,
+validation rankings, final selection, and a warning when the best validation
+score does not beat the dummy baseline. `training_mode` entries record estimated
+peak versus budget allowance, requested and selected train rows, and sampling
+method. Logistic convergence warnings are represented as run-result ledger data.
+
+M1 part 5 adds `model_selection` entries for eligible/rejected trainer choices,
+validation rankings, final selection, and a warning when the best validation
+score does not beat the dummy baseline. `training_mode` entries record estimated
+peak versus budget allowance, requested and selected train rows, and sampling
+method. Logistic convergence warnings are represented as run-result ledger data.

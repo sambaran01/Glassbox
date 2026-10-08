@@ -5,6 +5,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M1 experiment specifications with canonical config hashes; Dummy, Logistic/Ridge, and deterministic LightGBM trainer implementations and rendered-constructor parity
+- Self-contained classification/regression metrics, validation-only threshold tuning and run comparison, one-use test lockbox evaluation, and experiment/run metadata tables
+- `glassbox models list`, `glassbox experiments list`, and `glassbox experiments show`; training benchmark scenarios and reporting
+
+### Added
 - Calibrated peak-RSS preprocessing estimate, deterministic sampled training mode, selected-row DuckDB reads, and plan budget/include/exclude flags
 - Stage timings and object-size diagnostics for preprocessing benchmarks; plan, load and fit stages now report separate operation times
 - M1 problem detection, immutable problem/split specs, deterministic train/validation splitting with one-use test lockbox, linear/GBDT preprocessing planners and builders, train-fitted portable transformers, projected feature loading, and `glassbox plan`
