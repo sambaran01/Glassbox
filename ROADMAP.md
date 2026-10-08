@@ -12,8 +12,8 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 
 | ID | Name | Weeks | Status |
 |---|---|---|---|
-| M0 | Foundations and benchmark harness | 1 | Not started |
-| M1 | Walking skeleton | 2-4 | Not started |
+| M0 | Foundations and benchmark harness | 1 | Done |
+| M1 | Walking skeleton | 2-4 | In progress |
 | M2 | Intelligence | 5-7 | Not started |
 | M3 | Data products (clean, features) | 8-9 | Not started |
 | M4 | Out-of-core training | 10-12 | Not started |

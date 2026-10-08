@@ -4,6 +4,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+- Closed M0 with clean-tree 1M/2M scan results, low-memory stress measurements, exact distinct-count accuracy results, baseline RSS measurements, and documented memory-limit policy
+
+### Fixed
+- Added scalar SQL duplicate-row counting with NULL-equal semantics and mapped DuckDB out-of-memory exceptions to `MEMORY_LIMIT`
+- Corrected correlation validation to allow undefined values only for constant or near-constant columns and fixed reverse-direction symmetry lookup
+- Recorded and detected real DuckDB spill files during exact duplicate scans at 1 GB, 0.5 GB, and 0.25 GB
+
 ### Added
 - M0 benchmark verification: 50 ms DuckDB temp-directory spill sampling with a 1 MiB threshold, dataset result validator, and 1M/2M low-memory stress measurements
 - Benchmark audit fix: capture up to 1 MiB of worker stdout so full `corr_matrix` JSON is parsed; invalid or truncated worker output is now a failed run instead of a default-success result
