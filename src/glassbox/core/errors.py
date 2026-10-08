@@ -16,6 +16,7 @@ class FailureReason(StrEnum):
     INVALID_COLUMN = "INVALID_COLUMN"
     MISSING_FILE = "MISSING_FILE"
     DUCKDB_FAILURE = "DUCKDB_FAILURE"
+    UNSUPPORTED_OPERATION = "UNSUPPORTED_OPERATION"
 
 
 class GlassboxError(Exception):
@@ -74,6 +75,11 @@ class MissingFileError(GlassboxError):
 class DuckDBFailureError(GlassboxError):
     def __init__(self, message: str) -> None:
         super().__init__(FailureReason.DUCKDB_FAILURE, message)
+
+
+class UnsupportedOperationError(GlassboxError):
+    def __init__(self, message: str) -> None:
+        super().__init__(FailureReason.UNSUPPORTED_OPERATION, message)
 
 
 class DatasetPrefixError(GlassboxError):
