@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-08
 **Current milestone:** M0 Foundations and benchmark harness (in progress)
-**Overall status:** M0 parts 1 and 2 complete; benchmark harness remains.
+**Overall status:** M0 parts 1, 2, and 3 complete; benchmark harness remains.
 
 ## Summary
 
@@ -23,14 +23,14 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 - M0 part 1 complete: dependency setup, package metadata, version CLI, core budget/settings/errors/logging, and unit tests.
 - M0 part 2 complete: safe identifiers, typed dataset and aggregate specs, the `DataEngine` protocol, configured `DuckDBEngine`, and engine tests.
+- M0 part 3 complete: deterministic chunked synthetic Parquet generator, target/leakage ground truth, JSON metadata, and generator tests.
 
 ## Next up (ordered)
 
 1. Create GitHub repo `Glassbox`, push this skeleton.
-2. M0: synthetic data generator (100K, 500K, 1M, 2M rows x ~50 mixed columns) in `benchmarks/`.
-3. M0: benchmark harness recording time, peak RSS, disk, rows/sec.
-4. M0: DuckDB scan of 2M-row Parquet under a fixed memory limit; record result in `docs/benchmarks.md`.
-5. CI workflow: lint, type check, unit tests.
+2. M0: benchmark harness recording time, peak RSS, disk, rows/sec.
+3. M0: DuckDB scan of 2M-row Parquet under a fixed memory limit; record result in `docs/benchmarks.md`.
+4. CI workflow: lint, type check, unit tests.
 
 Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 
@@ -51,6 +51,8 @@ Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 - Minimum Python version is Python >=3.11 as requested; maintain Python 3.11 compatibility.
 - ResourceBudget uses positive finite `memory_gb` and `time_minutes`, and an integer `threads >= 1`; watchdog memory threshold is returned in GB as 85% of the configured memory.
 - Deterministic sampling uses DuckDB `file_row_number` (available in the installed DuckDB 1.5.6); results are tied to Parquet row order and are not invariant to rewriting rows in a different order.
+- Generator duplicates copy all feature values and missingness but assign a new `customer_id`, reconciling duplicate feature rows with the required unique identifier.
+- The generator keeps all 44 required special columns when `--cols` is smaller than 44; requested and effective counts are both written to the metadata sidecar.
 - Which real dataset will be used for the demo besides synthetic data? YES
 - Primary development OS (affects path handling and subprocess limits; `resource` limits are Unix-only)? WINDOWS 11
 - Will the React UI be needed for the portfolio, or is CLI + HTML report enough? REACT UI NEEDED

@@ -11,6 +11,7 @@ htmlcov/
 
 # Glassbox runtime data (never commit datasets or artifacts)
 .glassbox/
+data/
 *.parquet
 *.csv
 *.joblib
