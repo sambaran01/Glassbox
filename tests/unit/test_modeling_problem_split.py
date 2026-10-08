@@ -203,15 +203,17 @@ def test_problem_detection_requires_target_role_and_name() -> None:
 def test_splits_are_deterministic_disjoint_and_stratified() -> None:
     y = np.repeat(np.array(["a", "b"]), 100)
     spec = SplitSpec(seed=7)
-    first = make_split(y, spec)
-    second = make_split(y, spec)
-    assert all(np.array_equal(a, b) for a, b in zip(first, second, strict=True))
-    train, valid, test = first
+    first = make_split(y, spec, run_id="first")
+    second = make_split(y, spec, run_id="second")
+    assert np.array_equal(first.train_indices, second.train_indices)
+    assert np.array_equal(first.valid_indices, second.valid_indices)
+    train, valid = first.train_indices, first.valid_indices
+    test = first.test_set.access("first")
     assert set(train).isdisjoint(valid)
     assert set(train).isdisjoint(test)
     assert set(valid).isdisjoint(test)
     assert set(np.concatenate([train, valid, test])) == set(range(len(y)))
-    for indices in first:
+    for indices in (train, valid, test):
         values, counts = np.unique(y[indices], return_counts=True)
         assert dict(zip(values, counts, strict=True)) == {
             "a": len(indices) // 2,
@@ -225,7 +227,8 @@ def test_split_fallback_unsupported_and_resolution_ledger() -> None:
     y = np.array(["rare"] * 8 + ["common"] * 92)
     result = make_split(y, SplitSpec())
     assert result.fallback_reason is not None
-    assert sum(map(len, result)) == len(y)
+    test = result.test_set.access("default")
+    assert len(result.train_indices) + len(result.valid_indices) + len(test) == len(y)
     with pytest.raises(UnsupportedSplitStrategyError, match="until M2"):
         make_split(y, SplitSpec(strategy="temporal"))
     ledger = Ledger(InMemoryLedgerStore(), "split")

@@ -4,6 +4,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- M1 problem detection, immutable problem/split specs, deterministic train/validation splitting with one-use test lockbox, linear/GBDT preprocessing planners and builders, train-fitted portable transformers, projected feature loading, and `glassbox plan`
+- Preprocessing benchmark scenarios for planning, projected loading, and train-only fit/transform across linear and GBDT profiles
+
+### Fixed
+- Linear boolean features now convert to float32 before imputation, avoiding scikit-learn's unsupported boolean input while preserving nullable booleans for GBDT
+
 ### Fixed
 - Clamped approximate distinct estimates to each column's non-null row count, corrected high-cardinality validation to compare exact counts with the uniform-occupancy expectation, and added 20K profile/classification golden fixtures
 - Reduced classifier sample materialization with Arrow frequency counts over one deterministic sample; cached derived classifier evidence and identifier-excluded duplicate counts so an unchanged profile cache hit performs no engine query

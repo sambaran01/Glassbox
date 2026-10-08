@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-08
 **Current milestone:** M1 Walking skeleton
-**Overall status:** M0 complete; M1 ingestion, dataset identity, metadata, ledger, profiling, classification and profiling measurements are complete.
+**Overall status:** M0 complete; M1 ingestion, metadata, ledger, profiling, problem detection, split planning and preprocessing specification/builders are implemented. Trainers, evaluation and artifact execution remain.
 
 ## Summary
 
@@ -25,15 +25,17 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 part 2: append-only Decision Ledger, in-memory and SQLite stores, metadata migrations, ingestion registration bridge, and dataset/ledger CLI commands
 - [x] M1 part 3: batched ledger appends, typed batched profiler, profile-only cache, column classifier, classification ledger entries, and `glassbox profile`
 - [x] M1 profiling benchmark: 100K-2M at 3 GB and 2 GB, three 2M runs per budget, cache-hit timing, and 2M ground-truth validation; results are in [docs/benchmarks.md](docs/benchmarks.md)
+- [x] M1 part 4: problem type detection and ledgered metric/imbalance decisions; deterministic train/validation/test split core with one-use test lockbox; frozen linear/GBDT preprocessing specs, planner, train-fitted transformers, builder, projected feature loader, and `glassbox plan`
 
 ## In progress
 
-- M1 part 3 is complete. The profiler audit pinned 20K seed-42 profile/classification goldens; the clean-tree 2M profile benchmark succeeded at both 3 GB and 2 GB with three trials per budget and zero metadata-role disagreements. The 3 GB 2M median was 34.206 s and max sampled RSS was 1,057.1 MB, measured on `df11042` with a clean tree.
+- M1 part 4 implementation and tests are complete. Preprocessing measurements are pending their post-code-commit clean-tree run; see [docs/benchmarks.md](docs/benchmarks.md) after results are recorded.
 
 ## Next up (ordered)
 
-1. Implement problem-type detection with reasons and ledger entries.
-2. Add the train-only linear/GBDT preprocessing profile and Dummy, Logistic and LightGBM in-memory trainers.
+1. Implement Dummy, Logistic and LightGBM in-memory trainers using the frozen problem, split and preprocessing specs.
+2. Add evaluation that uses validation for selection and opens the test lockbox exactly once.
+3. Generate self-contained training artifacts, then add the subprocess runner and `glassbox run` after the preceding pieces are complete.
 
 Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
@@ -52,6 +54,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
+| M1 modeling | Problem, split and preprocessing choices are frozen JSON-safe specs; learned transformer state is fitted on train only. The in-memory preprocessor refuses estimates above 60% of budget; out-of-core behavior is deferred to M4. |
 | Profiler performance audit | High-cardinality validation compares exact cardinalities with the uniform occupancy expectation `levels * (1 - exp(-nonnull_rows / levels))` at 10% tolerance; approximate sketches are not suitable for that validation at small row counts. Approximate profile counts are clamped to non-null rows but remain marked approximate. |
 | Profiler performance audit | Reuse one deterministic Arrow sample for sampled mode shares, cache classifier evidence and identifier-excluded duplicates by the full relevant inputs, and skip the full-row duplicate scan when an exact unique column proves there are no full-row duplicates. Golden fixtures change only with explained profiling behavior changes. |
 
@@ -59,6 +62,8 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
 - Generator metadata roles `leaky` and `temporal_leaky` are compared to BOOLEAN and DATETIME respectively because the generator's metadata describes their leakage purpose while the current classifier only assigns underlying column types; the target maps to TARGET.
 - Profile cache filenames use the first 20 hex characters of validated profiler/config hashes to keep paths usable on Windows; full hash inputs still determine the cache key material.
+- `glassbox plan` is an M1 planning preview and writes `spec.json`; the separate `plan.yaml` human review gate remains an M2 design step. An explicit attempt to include the target as a predictor is rejected to prevent target leakage even though other default exclusions may be overridden.
+- Temporal and group split strategies are rejected until M2; regression defaults to random splitting because quantile stratification is not implemented.
 
 - License (Apache-2.0)?
 - Minimum Python version is Python >=3.11 as requested; maintain Python 3.11 compatibility.

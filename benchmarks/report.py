@@ -317,6 +317,56 @@ def render_report(results: dict[str, Any]) -> str:
     elif not any(line.startswith("## Profiling") for line in lines):
         lines.extend(["## Profiling", "", "Not measured yet.", ""])
 
+    preprocessing_records = [
+        item
+        for item in current_records
+        if item.get("scenario") in {"plan", "load_features", "fit_transform"}
+    ]
+    if preprocessing_records:
+        lines.extend(
+            [
+                "## Preprocessing",
+                "",
+                f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree dirty flag `{environment.get('working_tree_dirty', 'unknown')}`.",
+                "",
+                "| Rows | Family | Scenario | Memory GB | Wall s (median) | Peak RSS MB | Rows/s | Features | Estimate MB | Actual frame MB | Status |",
+                "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        groups: dict[tuple[int, str, str, float], list[dict[str, Any]]] = {}
+        for item in preprocessing_records:
+            key = (
+                int(item.get("rows", 0)),
+                str(item.get("family", "unknown")),
+                str(item.get("scenario", "unknown")),
+                float(item.get("memory_gb", 0)),
+            )
+            groups.setdefault(key, []).append(item)
+        for (rows, family, scenario, budget), trials in sorted(groups.items()):
+            workers = [item.get("worker", {}) for item in trials]
+            walls = [
+                float(item.get("metrics", {}).get("wall_seconds", 0)) for item in trials
+            ]
+            rss = max(
+                float(item.get("metrics", {}).get("peak_rss_mb", 0)) for item in trials
+            )
+            statuses = "/".join(
+                sorted({str(item.get("status", "unknown")) for item in trials})
+            )
+            worker = workers[0]
+            actual = worker.get(
+                "actual_train_frame_bytes", worker.get("actual_loaded_frame_bytes")
+            )
+            rows_per_second = (
+                rows / statistics.median(walls) if statistics.median(walls) else 0
+            )
+            lines.append(
+                f"| {rows} | {family} | {scenario} | {budget:g} | {statistics.median(walls):.3f} | {rss:.1f} | {rows_per_second:.1f} | {worker.get('feature_count', 'n/a')} | {float(worker.get('memory_estimate_bytes', 0)) / 1024**2:.2f} | {float(actual) / 1024**2 if actual is not None else 'n/a'} | {statuses} |"
+            )
+        lines.append("")
+    else:
+        lines.extend(["## Preprocessing", "", "Not measured yet.", ""])
+
     distinct_records = [
         item
         for item in records

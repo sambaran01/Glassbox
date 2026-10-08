@@ -96,8 +96,18 @@ def test_spill_monitor_can_exclude_staged_dataset_files(tmp_path: Path) -> None:
     assert not monitor.spilled
 
 
-@pytest.mark.parametrize("scenario", (*SCENARIOS, "profile"))
-def test_worker_runs_each_scenario(tmp_path: Path, scenario: str) -> None:
+@pytest.mark.parametrize(
+    ("scenario", "family"),
+    [
+        *((scenario, "linear") for scenario in (*SCENARIOS, "profile")),
+        *(
+            (scenario, family)
+            for scenario in ("plan", "load_features", "fit_transform")
+            for family in ("linear", "gbdt")
+        ),
+    ],
+)
+def test_worker_runs_each_scenario(tmp_path: Path, scenario: str, family: str) -> None:
     dataset = tmp_path / "small.parquet"
     generate(rows=5000, cols=50, out=dataset, seed=42, chunk_rows=1000)
     completed = subprocess.run(
@@ -113,6 +123,8 @@ def test_worker_runs_each_scenario(tmp_path: Path, scenario: str) -> None:
             "2",
             "--threads",
             "1",
+            "--family",
+            family,
         ],
         check=False,
         capture_output=True,

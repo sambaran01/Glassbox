@@ -56,3 +56,11 @@ those appends. Dataset-level profiling entries capture duplicate counts,
 high-missingness findings, and columns that failed an analysis. User role
 overrides are appended as new entries that override the corresponding system
 classification; the original classification remains in history.
+
+M1 modeling uses `problem_detection` entries for the selected task, metric,
+class balance and dropped target rows; `split` records the resolved strategy,
+sizes, seed and fallback reason. The `preprocessing` stage records one entry for
+each column's inclusion or exclusion and a dataset-level warning that leakage
+detection has not run (plus configured suspect-name warnings). `glassbox plan`
+creates a fresh run, so cached profiling never reuses old classification or
+planning ledger decisions.

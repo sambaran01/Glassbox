@@ -61,6 +61,26 @@ Rung 1: all eligible models on ~5% of train. Rung 2: top half on ~20%. Rung 3: t
 - Final report includes bootstrap confidence intervals.
 - A dummy baseline and a simple linear baseline always run first.
 
+## M1 problem detection and split implementation
+
+`ProblemSpec` and `SplitSpec` are frozen, JSON-serializable configuration objects;
+they contain choices and thresholds, never fitted values. Problem detection
+requires the requested target to have the `TARGET` role, rejects all-null or
+constant targets and targets with more than 50% nulls, and requires at least 10
+rows in every class. Two-valued targets are binary; strings/booleans with 3-50
+classes are multiclass; integer targets with 3-20 values are multiclass with a
+review warning, while larger integer targets and float/decimal targets are
+regression. String targets above 50 levels are unsupported. Binary problems use
+average precision below a 20% minority share and ROC-AUC otherwise; multiclass
+uses macro F1 and regression uses RMSE.
+
+The split core is a pure NumPy/scikit-learn function. Classification defaults to
+stratified 60/20/20; regression uses random splitting because quantile
+stratification is not implemented. If a class cannot meet the minimum size in
+each partition, the split falls back to random and records the reason. Temporal
+and group splits are deferred until M2. The test indices are held by a run-scoped
+`TestSet`; its accessor exposes them once, preventing repeated test evaluation.
+
 ## Metrics
 
 Classification: accuracy, precision, recall, F1, ROC-AUC, PR-AUC, confusion matrix. Regression: MAE, MSE, RMSE, R2, MAPE where appropriate. Inappropriate metrics are not reported.

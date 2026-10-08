@@ -108,14 +108,26 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument(
+        "--families", choices=("linear", "gbdt"), nargs="+", default=["linear", "gbdt"]
+    )
+    parser.add_argument(
         "--scenarios",
         nargs="+",
-        choices=("all", *SCENARIOS, "profile", *sorted(INGEST_SCENARIOS)),
+        choices=(
+            "all",
+            *SCENARIOS,
+            "profile",
+            "plan",
+            "load_features",
+            "fit_transform",
+            *sorted(INGEST_SCENARIOS),
+        ),
         default=["all"],
     )
     parser.add_argument("--out", type=Path, default=Path("benchmarks/results"))
     parser.add_argument("--repeat-successes", type=int, default=0)
     parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--repeat-2m", type=int, default=3)
     parser.add_argument("--repeat-failures", action="store_true")
     return parser.parse_args(argv)
 
@@ -154,8 +166,10 @@ def run_benchmarks(
     dataset_dir: str | Path | None = None,
     repeat_successes: int = 0,
     repeats: int = 1,
+    repeat_2m: int = 3,
     repeat_failures: bool = False,
     duckdb_memory_fractions: list[float] | None = None,
+    families: list[str] | None = None,
 ) -> Path:
     """Generate missing datasets and measure each size/budget/scenario tuple."""
     project_root = (
@@ -168,6 +182,13 @@ def run_benchmarks(
     )
     datasets_dir.mkdir(parents=True, exist_ok=True)
     selected_scenarios = _scenario_names(scenarios)
+    model_scenarios = {"plan", "load_features", "fit_transform"}
+    selected_families = families or ["linear", "gbdt"]
+    scenario_jobs = [
+        (scenario, family)
+        for scenario in selected_scenarios
+        for family in (selected_families if scenario in model_scenarios else [None])
+    ]
     memory_fractions = duckdb_memory_fractions or [0.7]
     datasets: dict[int, Path] = {}
     for rows in sizes:
@@ -195,7 +216,7 @@ def run_benchmarks(
         dataset = datasets[rows]
         for budget_gb in memory_gb:
             for memory_fraction in memory_fractions:
-                for scenario in selected_scenarios:
+                for scenario, family in scenario_jobs:
                     input_dataset = (
                         csv_datasets[rows] if scenario == "ingest_csv" else dataset
                     )
@@ -215,9 +236,12 @@ def run_benchmarks(
                         "--threads",
                         str(threads),
                     ]
+                    if family is not None:
+                        command.extend(["--family", family])
                     if repeats < 1:
                         raise ValueError("repeats must be at least 1")
-                    repeat_count = max(repeat_successes + 1, repeats)
+                    configured_repeats = repeat_2m if rows == 2_000_000 else repeats
+                    repeat_count = max(repeat_successes + 1, configured_repeats)
                     for repeat_index in range(repeat_count):
                         measured = measure_subprocess(command, cwd=project_root)
                         worker_result: dict[str, object] = {}
@@ -239,6 +263,11 @@ def run_benchmarks(
                         worker_status = worker_result.get("status")
                         if exit_code == 0 and not worker_output_valid:
                             status = "failed"
+                        elif exit_code == 0 and worker_status not in {
+                            None,
+                            "succeeded",
+                        }:
+                            status = str(worker_status)
                         elif exit_code == 0 and spill_detected:
                             status = "spilled"
                         elif exit_code == 0:
@@ -265,6 +294,7 @@ def run_benchmarks(
                             {
                                 "rows": rows,
                                 "scenario": scenario,
+                                "family": family,
                                 "memory_gb": budget_gb,
                                 "duckdb_memory_fraction": memory_fraction,
                                 "threads": threads,
@@ -331,6 +361,7 @@ def run_benchmarks(
         "threads": threads,
         "sizes": sizes,
         "scenarios": selected_scenarios,
+        "families": selected_families,
         "results": records,
     }
     filename = f"run-{timestamp.strftime('%Y%m%dT%H%M%S%fZ')}.json"
@@ -353,8 +384,10 @@ def main() -> None:
         out=args.out,
         repeat_successes=args.repeat_successes,
         repeats=args.repeats,
+        repeat_2m=args.repeat_2m,
         repeat_failures=args.repeat_failures,
         duckdb_memory_fractions=args.duckdb_memory_fraction,
+        families=args.families,
     )
 
 

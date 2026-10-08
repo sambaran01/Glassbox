@@ -8,6 +8,7 @@ glassbox version
 glassbox ingest PATH
 glassbox datasets list
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--format text|json]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--format text|json]
 glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--format text|json|markdown]
 ```
 
@@ -18,6 +19,15 @@ exactly one dataset version. `profile` ingests and registers a path before
 profiling, or profiles an existing registered dataset prefix; `--force` skips
 the profile cache. Ledger display defaults to the latest run for the dataset;
 `--all` selects every run, while `--run` selects one run explicitly.
+
+`plan` resolves a registered dataset prefix, runs profile/classification (using
+the profile cache where available), detects the problem and split, and writes a
+frozen preprocessing spec below
+`GLASSBOX_HOME/plans/<dataset_hash>/<plan_id>/spec.json`. It prints problem,
+metric, split sizes, included/excluded columns, estimated memory and warnings;
+`--format json` emits the spec summary as JSON. This M1 command is a planning
+preview only. It is **not** the M2 `plan.yaml` human review gate and does not
+train a model or generate `training.py`.
 
 ```text
 glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB

@@ -15,6 +15,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from benchmarks.harness import SAMPLE_INTERVAL_SECONDS
+from benchmarks.modeling_scenarios import run_modeling_scenario
 from benchmarks.scenarios import SCENARIOS
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import GlassboxError
@@ -341,13 +342,21 @@ def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--scenario",
-        choices=(*SCENARIOS, "profile", *sorted(INGEST_SCENARIOS)),
+        choices=(
+            *SCENARIOS,
+            "profile",
+            "plan",
+            "load_features",
+            "fit_transform",
+            *sorted(INGEST_SCENARIOS),
+        ),
         required=True,
     )
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--memory-gb", type=float, required=True)
     parser.add_argument("--duckdb-memory-fraction", type=float, default=0.7)
     parser.add_argument("--threads", type=int, required=True)
+    parser.add_argument("--family", choices=("linear", "gbdt"), default="linear")
     return parser.parse_args()
 
 
@@ -376,6 +385,25 @@ def main() -> int:
                 settings=Settings(duckdb_memory_fraction=args.duckdb_memory_fraction),
             ) as engine:
                 monitor.start()
+                if args.scenario in {"plan", "load_features", "fit_transform"}:
+                    result = run_modeling_scenario(
+                        args.scenario,
+                        engine,
+                        ref,
+                        args.family,
+                        budget,
+                    )
+                    monitor.stop()
+                    result.update(
+                        {
+                            "status": result.get("status", "succeeded"),
+                            "spill_detected": monitor.spilled,
+                            "spill_bytes_peak": monitor.peak_bytes,
+                            "peak_temp_dir_mb": monitor.peak_temp_dir_mb,
+                        }
+                    )
+                    print(json.dumps(result, default=str, separators=(",", ":")))
+                    return 0
                 result = SCENARIOS[args.scenario](engine, ref)
             monitor.stop()
             result.update(

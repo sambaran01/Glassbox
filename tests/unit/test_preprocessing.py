@@ -1,0 +1,560 @@
+"""Preprocessing planner, transformer, and portable spec tests."""
+
+from __future__ import annotations
+
+import ast
+import inspect
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from pandas.testing import assert_frame_equal
+
+from glassbox.core.budget import ResourceBudget
+from glassbox.core.errors import DataError, ResourceEstimateError
+from glassbox.core.settings import Settings
+from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.types import DatasetRef
+from glassbox.ingest.registry import ingest_dataset
+from glassbox.ledger.ledger import Ledger
+from glassbox.ledger.store import InMemoryLedgerStore
+from glassbox.modeling.preprocessing.builder import build_preprocessor
+from glassbox.modeling.preprocessing.loader import load_features
+from glassbox.modeling.preprocessing.planner import (
+    check_fits,
+    estimate_memory_bytes,
+    plan_preprocessing,
+)
+from glassbox.modeling.preprocessing.spec import (
+    PreprocessingSpec,
+)
+from glassbox.modeling.preprocessing.transformers import (
+    BooleanCaster,
+    CategoryCaster,
+    DatetimeFeatures,
+    FrequencyEncoder,
+    MissingIndicator,
+)
+from glassbox.modeling.problem import ProblemSpec, detect_problem
+from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
+from glassbox.profiling import (
+    ClassifierConfig,
+    ProfilerConfig,
+    classify_columns,
+    profile_dataset,
+)
+from glassbox.profiling.models import (
+    AnalysisStatus,
+    ColumnClassification,
+    ColumnProfile,
+    ColumnRole,
+    DatasetProfile,
+    DuplicateSummary,
+    MissingnessSummary,
+)
+
+
+def _profile(
+    specs: list[tuple[str, str, ColumnRole, int, float]], rows: int = 100
+) -> tuple[DatasetProfile, list[ColumnClassification]]:
+    columns: list[ColumnProfile] = []
+    classifications: list[ColumnClassification] = []
+    for name, dtype, role, distinct, null_pct in specs:
+        columns.append(
+            ColumnProfile(
+                name=name,
+                dtype=dtype,
+                null_count=int(rows * null_pct),
+                null_pct=null_pct,
+                distinct_count=distinct,
+                distinct_is_exact=True,
+                unique_ratio=distinct / max(1, rows - int(rows * null_pct)),
+                avg_length=12.0 if dtype == "VARCHAR" else None,
+            )
+        )
+        classifications.append(
+            ColumnClassification(
+                name=name,
+                role=role,
+                confidence=0.9,
+                reasons=[f"test role {role.value}"],
+                evidence={"dtype": dtype},
+            )
+        )
+    return (
+        DatasetProfile(
+            profiler_version="test",
+            dataset_hash="a" * 64,
+            schema_hash="b" * 64,
+            rows=rows,
+            columns=len(columns),
+            file_size_bytes=100,
+            estimated_memory_bytes=rows * len(columns) * 8,
+            missingness=MissingnessSummary(
+                columns_with_nulls=sum(item.null_count > 0 for item in columns),
+                worst_columns=[],
+                total_null_cells=sum(item.null_count or 0 for item in columns),
+            ),
+            duplicates=DuplicateSummary(
+                full_row_duplicates=0, full_row_duplicate_fraction=0
+            ),
+            column_profiles=columns,
+            seconds=0,
+            analysis_status={"profile": AnalysisStatus.SUCCESS},
+        ),
+        classifications,
+    )
+
+
+def _problem() -> ProblemSpec:
+    return ProblemSpec(
+        target="target",
+        task="binary_classification",
+        classes=["no", "yes"],
+        positive_class="yes",
+        primary_metric="roc_auc",
+        metric_direction="maximize",
+        n_target_rows_dropped=0,
+    )
+
+
+def _spec(family: str) -> PreprocessingSpec:
+    return PreprocessingSpec(
+        model_family=family,  # type: ignore[arg-type]
+        included_columns=['measure "🧪', "kind", "many", "when", "flag"],
+        excluded_columns=[],
+        numeric_columns=['measure "🧪'],
+        boolean_columns=["flag"],
+        categorical_low_columns=["kind"] if family == "linear" else [],
+        categorical_high_columns=["many"],
+        datetime_columns=["when"],
+        gbdt_categorical_columns=["kind"] if family == "gbdt" else [],
+        target="target",
+        numeric_impute_strategy="median",
+        scale_numeric=family == "linear",
+        log_transform_numeric=False,
+        min_frequency=2,
+        frequency_smoothing=1,
+        missing_indicator_columns=['measure "🧪', "kind", "when"],
+        nan_policy="impute_and_indicate" if family == "linear" else "preserve",
+        low_cardinality_max=30,
+        gbdt_category_max_levels=5000,
+    )
+
+
+def test_train_fitted_transformers_learn_only_training_rows() -> None:
+    train = pd.DataFrame(
+        {
+            'kind "☃': ["a", "a", "b"],
+            "when": pd.to_datetime(["2020-01-01", "2020-01-03", None]),
+        }
+    )
+    original = train.copy(deep=True)
+    frequency = FrequencyEncoder(smoothing=1).fit(train[['kind "☃']])
+    dates = DatetimeFeatures().fit(train[["when"]])
+    categories = CategoryCaster().fit(train[['kind "☃']])
+    learned_frequency = frequency.frequencies_.copy()
+    learned_minimum = dates.training_min_.copy()
+    learned_categories = categories.categories_.copy()
+
+    validation = pd.DataFrame(
+        {
+            'kind "☃': ["new", None],
+            "when": pd.to_datetime(["2030-01-01", "2040-01-01"]),
+        }
+    )
+    frequency.transform(validation[['kind "☃']])
+    dates.transform(validation[["when"]])
+    categories.transform(validation[['kind "☃']])
+    assert frequency.frequencies_ == learned_frequency
+    assert dates.training_min_ == learned_minimum
+    assert categories.categories_ == learned_categories
+    assert_frame_equal(train, original)
+    assert frequency.transform(validation[['kind "☃']]).iloc[0, 0] == 0
+    assert pd.isna(categories.transform(validation[['kind "☃']]).iloc[0, 0])
+    assert dates.transform(validation[["when"]]).iloc[0, -1] > 0
+
+
+def test_pipeline_learns_statistics_only_from_training_rows() -> None:
+    train = pd.DataFrame(
+        {
+            'measure "🧪': [1.0, 3.0, np.nan, 5.0],
+            "kind": ["a", "a", "b", "b"],
+            "many": ["x", "x", "y", "y"],
+            "when": pd.to_datetime(["2020-01-01", "2020-01-03", None, "2020-01-05"]),
+            "flag": [True, False, True, False],
+        }
+    )
+    pipeline = build_preprocessor(_spec("linear")).fit(train)
+    numeric = pipeline.named_transformers_["numeric"]
+    categorical = pipeline.named_transformers_["categorical_low"]
+    high = pipeline.named_transformers_["categorical_high"]
+    dates = pipeline.named_transformers_["datetime"].named_steps["parts"]
+    learned = (
+        numeric.named_steps["impute"].statistics_.copy(),
+        numeric.named_steps["scale"].mean_.copy(),
+        [values.copy() for values in categorical.categories_],
+        high.frequencies_.copy(),
+        dates.training_min_.copy(),
+    )
+    changed_valid_test = pd.DataFrame(
+        {
+            'measure "🧪': [1000.0, 2000.0],
+            "kind": ["unseen", "unseen"],
+            "many": ["new", "new"],
+            "when": pd.to_datetime(["2040-01-01", "2050-01-01"]),
+            "flag": [None, True],
+        }
+    )
+    output = pipeline.transform(changed_valid_test)
+    assert output.shape[0] == 2
+    assert np.array_equal(numeric.named_steps["impute"].statistics_, learned[0])
+    assert np.array_equal(numeric.named_steps["scale"].mean_, learned[1])
+    assert all(
+        np.array_equal(actual, before)
+        for actual, before in zip(categorical.categories_, learned[2], strict=True)
+    )
+    assert high.frequencies_ == learned[3]
+    assert dates.training_min_ == learned[4]
+
+
+def test_transformers_support_all_null_empty_and_hostile_columns() -> None:
+    empty = pd.DataFrame({'name with spaces "雪': pd.Series(dtype=object)})
+    for transformer in (
+        BooleanCaster(),
+        FrequencyEncoder(),
+        CategoryCaster(),
+        MissingIndicator(),
+    ):
+        fitted = transformer.fit(empty)
+        assert fitted.transform(empty).empty
+        assert len(fitted.get_feature_names_out()) == 1
+
+    all_null = pd.DataFrame({"all-null": [None, None]})
+    encoded = FrequencyEncoder().fit_transform(all_null)
+    cast = CategoryCaster().fit_transform(all_null)
+    flags = MissingIndicator().fit_transform(all_null)
+    assert encoded["all-null"].tolist() == [0.0, 0.0]
+    assert cast["all-null"].isna().all()
+    assert flags["all-null__missing"].tolist() == [True, True]
+
+
+def test_datetime_features_use_train_min_and_emit_names() -> None:
+    train = pd.DataFrame({"event date": pd.to_datetime(["2020-03-04", "2020-03-05"])})
+    transformer = DatetimeFeatures().fit(train)
+    validation = pd.DataFrame({"event date": pd.to_datetime(["2020-03-07", None])})
+    transformed = transformer.transform(validation)
+    assert transformed.loc[0, "event date__days_since_train_min"] == 3
+    assert transformed.loc[1].isna().all()
+    assert list(transformer.get_feature_names_out()) == [
+        "event date__year",
+        "event date__month",
+        "event date__day",
+        "event date__weekday",
+        "event date__hour",
+        "event date__days_since_train_min",
+    ]
+
+
+def test_transformer_sources_only_import_supported_dependencies() -> None:
+    classes = [
+        BooleanCaster,
+        FrequencyEncoder,
+        DatetimeFeatures,
+        CategoryCaster,
+        MissingIndicator,
+    ]
+    for transformer in classes:
+        source = inspect.getsource(transformer)
+        ast.parse(source)
+    module = Path(inspect.getsourcefile(FrequencyEncoder) or "").read_text()
+    tree = ast.parse(module)
+    allowed = {"numpy", "pandas", "sklearn", "__future__"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            assert all(alias.name.split(".")[0] in allowed for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            assert node.module.split(".")[0] in allowed
+
+
+def test_planner_routes_columns_records_exclusions_and_round_trips() -> None:
+    profile, classes = _profile(
+        [
+            ("target", "VARCHAR", ColumnRole.TARGET, 2, 0),
+            ("customer_id", "BIGINT", ColumnRole.IDENTIFIER, 100, 0),
+            ("constant", "DOUBLE", ColumnRole.CONSTANT, 1, 0),
+            ("measure", "DOUBLE", ColumnRole.NUMERICAL, 80, 0.1),
+            ("flag", "BOOLEAN", ColumnRole.BOOLEAN, 2, 0),
+            ("few", "VARCHAR", ColumnRole.CATEGORICAL, 5, 0),
+            ("many", "VARCHAR", ColumnRole.HIGH_CARDINALITY, 100, 0),
+            ("merchant_code", "VARCHAR", ColumnRole.HIGH_CARDINALITY, 50_000, 0),
+            ("when", "TIMESTAMP", ColumnRole.DATETIME, 100, 0.1),
+            ("free text", "VARCHAR", ColumnRole.TEXT, 90, 0),
+        ]
+    )
+    ledger = Ledger(InMemoryLedgerStore(), "planner")
+    linear = plan_preprocessing(profile, classes, _problem(), "linear", ledger=ledger)
+    gbdt = plan_preprocessing(profile, classes, _problem(), "gbdt")
+    assert "customer_id" not in linear.included_columns
+    assert "constant" not in linear.included_columns
+    assert linear.categorical_low_columns == ["few"]
+    assert linear.categorical_high_columns == ["many", "merchant_code"]
+    assert "many" in gbdt.gbdt_categorical_columns
+    assert "merchant_code" in gbdt.categorical_high_columns
+    assert linear.missing_indicator_columns == ["measure", "when"]
+    assert any("Constant" in item.reason for item in linear.excluded_columns)
+    assert (
+        len(
+            [
+                item
+                for item in ledger.query(stage="preprocessing")
+                if item.subject not in {"leakage_detection"}
+            ]
+        )
+        >= profile.columns
+    )
+    encoded = linear.model_dump_json()
+    assert type(linear).model_validate_json(encoded) == linear
+
+    forced = plan_preprocessing(
+        profile,
+        classes,
+        _problem(),
+        "linear",
+        overrides={"customer_id": "include"},
+        ledger=ledger,
+    )
+    assert "customer_id" in forced.numeric_columns
+    assert any(item.actor == "user" for item in ledger.query(include_superseded=True))
+    with pytest.raises(DataError, match="unknown columns"):
+        plan_preprocessing(
+            profile,
+            classes,
+            _problem(),
+            "linear",
+            overrides={"missing": "include"},
+        )
+
+
+def test_estimate_and_budget_guard_report_bytes_and_m4() -> None:
+    profile, classes = _profile(
+        [
+            ("target", "DOUBLE", ColumnRole.TARGET, 100, 0),
+            ("x", "DOUBLE", ColumnRole.NUMERICAL, 100, 0),
+        ],
+        rows=1_000,
+    )
+    spec = plan_preprocessing(profile, classes, _problem(), "linear")
+    estimate = estimate_memory_bytes(spec, 1_000, profile)
+    assert estimate == 8_000
+    check_fits(ResourceBudget(memory_gb=2, threads=1, time_minutes=1), estimate)
+    with pytest.raises(
+        ResourceEstimateError, match="out-of-core execution arrives in M4"
+    ):
+        check_fits(ResourceBudget(memory_gb=2, threads=1, time_minutes=1), 2**31)
+
+
+def test_loader_projects_columns_drops_null_targets_and_uses_float32(
+    tmp_path: Path,
+) -> None:
+    profile, classifications = _profile(
+        [
+            ("target", "INTEGER", ColumnRole.TARGET, 2, 0.25),
+            ("measure", "DOUBLE", ColumnRole.NUMERICAL, 3, 0),
+            ("row key", "BIGINT", ColumnRole.IDENTIFIER, 4, 0),
+        ],
+        rows=4,
+    )
+    path = tmp_path / "loader.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "target": [0, None, 1, 1],
+                "measure": [1.0, 2.0, None, 4.0],
+                "row key": [10, 11, 12, 13],
+            }
+        ),
+        path,
+    )
+    problem = ProblemSpec(
+        target="target",
+        task="binary_classification",
+        classes=["0", "1"],
+        positive_class="1",
+        primary_metric="roc_auc",
+        metric_direction="maximize",
+        n_target_rows_dropped=1,
+    )
+    spec = plan_preprocessing(profile, classifications, problem, "linear")
+    budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
+    with DuckDBEngine(budget, tmp_path) as engine:
+        X, y, row_index = load_features(
+            engine,
+            DatasetRef(path=path),
+            spec,
+            problem,
+            profile=profile,
+            budget=budget,
+        )
+    assert list(X.columns) == ["measure"]
+    assert str(X["measure"].dtype) == "float32"
+    assert y.tolist() == [0.0, 1.0, 1.0]
+    assert row_index.tolist() == [0, 2, 3]
+
+
+@pytest.mark.slow
+def test_generated_data_end_to_end_for_both_preprocessing_families(
+    tmp_path: Path,
+) -> None:
+    from benchmarks.generate import generate
+
+    from glassbox.storage.local import LocalDatasetStorage
+
+    budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=20)
+    settings = Settings(home=tmp_path / "home", _env_file=None)
+    storage = LocalDatasetStorage(settings.home)
+    source = generate(20_000, tmp_path / "generated.parquet", seed=42)
+    report = ingest_dataset(source, storage, settings, budget)
+    dataset_ref = DatasetRef(
+        path=storage.dataset_path(report.dataset_hash) / "data.parquet"
+    )
+    ledger = Ledger(InMemoryLedgerStore(), "end-to-end")
+    with DuckDBEngine(budget, tmp_path / "temp", settings=settings) as engine:
+        profile = profile_dataset(
+            engine,
+            dataset_ref,
+            ledger,
+            ProfilerConfig(),
+            budget,
+            storage=storage,
+            dataset_hash=report.dataset_hash,
+            schema_hash=report.schema_hash,
+        )
+        classifications = classify_columns(
+            profile,
+            ClassifierConfig(),
+            target="churn",
+            engine=engine,
+            dataset_ref=dataset_ref,
+            storage=storage,
+        )
+        target_counts = {
+            str(value.value): value.count
+            for value in next(
+                column for column in profile.column_profiles if column.name == "churn"
+            ).top_values
+        }
+        problem = detect_problem(
+            profile,
+            classifications,
+            "churn",
+            ledger=ledger,
+            target_counts=target_counts,
+        )
+        labels = (
+            engine.to_arrow(dataset_ref, columns=["churn"])
+            .to_pandas()["churn"]
+            .dropna()
+        )
+        resolution = resolve_split_strategy(
+            labels.to_numpy(), SplitSpec(), task=problem.task, ledger=ledger
+        )
+        split = make_split(labels.to_numpy(), resolution.spec, run_id="end-to-end")
+        X_by_family: dict[str, pd.DataFrame] = {}
+        for family in ("linear", "gbdt"):
+            preprocessing = plan_preprocessing(
+                profile,
+                classifications,
+                problem,
+                family,  # type: ignore[arg-type]
+                ledger=ledger,
+            )
+            X, y_values, _ = load_features(
+                engine,
+                dataset_ref,
+                preprocessing,
+                problem,
+                profile=profile,
+                budget=budget,
+            )
+            train = X.iloc[split.train_indices]
+            valid = X.iloc[split.valid_indices]
+            test_indices = (
+                split.test_set.access("end-to-end") if family == "linear" else None
+            )
+            if test_indices is None:
+                # Use a separate split/lockbox for the second family in the test.
+                split_for_gbdt = make_split(
+                    y_values.to_numpy(), resolution.spec, run_id="end-to-end-gbdt"
+                )
+                test_indices = split_for_gbdt.test_set.access("end-to-end-gbdt")
+                train = X.iloc[split_for_gbdt.train_indices]
+                valid = X.iloc[split_for_gbdt.valid_indices]
+            test = X.iloc[test_indices]
+            transformer = build_preprocessor(preprocessing).fit(train)
+            transformed_train = transformer.transform(train)
+            transformed_valid = transformer.transform(valid)
+            transformed_test = transformer.transform(test)
+            assert transformed_train.shape[0] == len(train)
+            assert transformed_valid.shape[0] == len(valid)
+            assert transformed_test.shape[0] == len(test)
+            assert len(y_values) == profile.rows - problem.n_target_rows_dropped
+            assert not set(
+                preprocessing.excluded_columns[i].name
+                for i in range(len(preprocessing.excluded_columns))
+            ) & set(X.columns)
+            if family == "linear":
+                assert not transformed_train.isna().any().any()
+                assert not transformed_valid.isna().any().any()
+                assert not transformed_test.isna().any().any()
+            else:
+                category_names = preprocessing.gbdt_categorical_columns
+                assert all(
+                    transformed_train[name].dtype.name == "category"
+                    for name in category_names
+                )
+                assert transformed_train.isna().any().any()
+            estimated = estimate_memory_bytes(preprocessing, len(X), profile)
+            actual = int(
+                transformed_train.memory_usage(deep=True).sum()
+                + transformed_valid.memory_usage(deep=True).sum()
+                + transformed_test.memory_usage(deep=True).sum()
+                + y_values.memory_usage(deep=True)
+            )
+            assert actual * 0.5 <= estimated <= actual * 2.0
+            X_by_family[family] = X
+        assert problem.task == "binary_classification"
+        assert X_by_family["linear"].shape[1] == X_by_family["gbdt"].shape[1]
+
+
+@pytest.mark.parametrize("family", ["linear", "gbdt"])
+def test_built_pipeline_is_deterministic_and_respects_nan_policy(family: str) -> None:
+    spec = _spec(family)
+    train = pd.DataFrame(
+        {
+            'measure "🧪': [1.0, np.nan, 3.0, 4.0],
+            "kind": ["a", "a", "b", None],
+            "many": pd.Categorical(["x", "x", "y", "z"]),
+            "when": pd.to_datetime(["2020-01-01", None, "2020-01-03", "2020-01-04"]),
+            "flag": pd.Series([True, False, True, None], dtype="boolean"),
+        }
+    )
+    validation = train.iloc[[0, 1]].copy()
+    validation.loc[0, "kind"] = "unseen"
+    validation["many"] = validation["many"].astype(object)
+    validation.loc[0, "many"] = "unseen-level"
+    fitted = build_preprocessor(spec).fit(train)
+    first = fitted.transform(validation)
+    second = fitted.transform(validation)
+    assert_frame_equal(first, second)
+    assert len(fitted.get_feature_names_out()) == first.shape[1]
+    if family == "linear":
+        assert not first.isna().any().any()
+        assert any("kind_" in name for name in first.columns)
+    else:
+        assert first["kind"].dtype.name == "category"
+        assert pd.isna(first.loc[0, "kind"])
+        assert first.isna().any().any()

@@ -46,17 +46,17 @@ class SplitSpec(BaseModel):
 
 @dataclass(frozen=True)
 class SplitResult:
-    """Three partitions plus an optional stratification fallback explanation."""
+    """Train and validation indices plus a one-time test lockbox."""
 
     train_indices: np.ndarray[tuple[int, ...], np.dtype[np.int64]]
     valid_indices: np.ndarray[tuple[int, ...], np.dtype[np.int64]]
-    test_indices: np.ndarray[tuple[int, ...], np.dtype[np.int64]]
+    test_set: TestSet
     fallback_reason: str | None = None
 
-    def __iter__(self) -> Iterator[np.ndarray[tuple[int, ...], np.dtype[np.int64]]]:
+    def __iter__(self) -> Iterator[object]:
         yield self.train_indices
         yield self.valid_indices
-        yield self.test_indices
+        yield self.test_set
 
 
 @dataclass(frozen=True)
@@ -137,7 +137,7 @@ def split_indices(
     )
 
 
-def make_split(y: object, spec: SplitSpec) -> SplitResult:
+def make_split(y: object, spec: SplitSpec, *, run_id: str = "default") -> SplitResult:
     """Create deterministic row indices; stratify where every split can support it."""
     labels = np.asarray(y)
     if len(labels) == 0:
@@ -157,7 +157,12 @@ def make_split(y: object, spec: SplitSpec) -> SplitResult:
                 f"Split strategy {spec.strategy!r} is unsupported until M2"
             ) from exc
         raise
-    return SplitResult(train, valid, test, fallback_reason=reason)
+    return SplitResult(
+        train,
+        valid,
+        TestSet(run_id, test),
+        fallback_reason=reason,
+    )
 
 
 def resolve_split_strategy(
@@ -216,6 +221,8 @@ def resolve_split_strategy(
 class TestSet:
     """Run-scoped lockbox that exposes its indices once."""
 
+    __test__ = False
+
     def __init__(
         self,
         run_id: str,
@@ -224,6 +231,14 @@ class TestSet:
         self.run_id = run_id
         self._indices = indices.copy()
         self._accessed = False
+
+    @property
+    def count(self) -> int:
+        """Return the lockbox size without revealing its row indices."""
+        return len(self._indices)
+
+    def __len__(self) -> int:
+        return self.count
 
     def access(self, run_id: str) -> np.ndarray[tuple[int, ...], np.dtype[np.int64]]:
         if run_id != self.run_id:

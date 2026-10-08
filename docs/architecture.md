@@ -67,6 +67,14 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `cli` | Typer commands |
 | `api` | FastAPI app (M6) |
 
+The M1 modeling package separates target rules (`modeling/problem.py`), the
+copyable deterministic split core (`modeling/split.py`), and preprocessing
+specification, planning, portable transformers, sklearn builder and projected
+feature loader under `modeling/preprocessing/`. Specs contain only JSON-safe
+choices; fitted transformer state is learned from training rows at runtime.
+The CLI composes these library operations but does not generate or execute a
+training artifact in M1 part 4.
+
 ## Key interfaces
 
 | Interface | Methods (sketch) |

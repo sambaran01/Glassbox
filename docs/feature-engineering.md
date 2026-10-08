@@ -39,3 +39,30 @@ Opt-in steps, each logged in the ledger and written to the generated `preprocess
 | Random forest | median impute | ordinal codes |
 
 All learned transforms are fitted on train only. Leakage probes rerun after feature engineering.
+
+### Implemented M1 profiles
+
+The current frozen `PreprocessingSpec` supports `linear` and `gbdt` families.
+Linear numeric features use median imputation and scaling by default, with
+optional log transform disabled by default. Missing indicators are planned for
+columns above 5% nulls. Low-cardinality strings (at most 30 observed levels by
+default) use one-hot encoding with an explicit rare-level minimum and
+`handle_unknown=ignore`; high-cardinality strings use smoothed frequency
+encoding fitted on training data. Date/time columns yield year, month, day,
+weekday, hour, and days since the training minimum.
+
+The GBDT profile keeps numeric NaNs, stores categoricals as pandas `category`
+with categories learned on train only, and maps unseen categories to missing.
+High-cardinality categoricals at up to 5,000 levels use category dtype; larger
+columns use frequency encoding. The planner excludes identifiers, constants,
+near-constants, text, unknown roles and the target by default. These are
+ledgered, and exclusions can be overridden where doing so does not put the
+target among predictors. Leakage detection is deferred to M2; configured
+`suspect_names` produce warning ledger entries.
+
+The in-memory estimate uses 4 bytes per numeric/frequency/date feature, 4 bytes
+per observed one-hot level (capped by the configured low-cardinality boundary),
+4 bytes per GBDT category code, one byte per boolean or missing indicator, and
+4 bytes per linear or 8 bytes per GBDT target value. It multiplies the resulting
+per-row width by the row count. Plans above 60% of the explicit memory budget
+are refused; out-of-core preprocessing is deferred to M4.

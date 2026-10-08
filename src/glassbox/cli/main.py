@@ -1,5 +1,6 @@
 """Glassbox command line interface."""
 
+import hashlib
 import json
 import re
 import time
@@ -9,13 +10,21 @@ import typer
 
 from glassbox import __version__
 from glassbox.core.budget import ResourceBudget
-from glassbox.core.errors import DatasetPrefixError
+from glassbox.core.errors import DatasetPrefixError, ResourceEstimateError
 from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
-from glassbox.engine.types import DatasetRef
+from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger.ledger import Ledger
 from glassbox.ledger.render import render_markdown
+from glassbox.modeling.preprocessing.planner import (
+    check_fits,
+    estimate_memory_bytes,
+    plan_preprocessing,
+)
+from glassbox.modeling.preprocessing.spec import ModelFamily, PreprocessingConfig
+from glassbox.modeling.problem import ProblemConfig, detect_problem
+from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
 from glassbox.profiling import (
@@ -211,6 +220,199 @@ def profile(
     )
     if warnings:
         typer.echo("Warnings: " + "; ".join(warnings))
+    typer.echo(f"Elapsed: {time.perf_counter() - started:.3f}s; run {run_id}")
+
+
+@app.command()
+def plan(
+    dataset_prefix: str,
+    target: str = typer.Option(..., "--target"),
+    family: ModelFamily = typer.Option("linear", "--family"),  # noqa: B008
+    output_format: str = typer.Option("text", "--format"),
+) -> None:
+    """Detect a problem and plan a portable preprocessing specification."""
+    if output_format not in {"text", "json"}:
+        raise typer.BadParameter("format must be text or json")
+    if len(dataset_prefix) < 8 or re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix) is None:
+        raise typer.BadParameter(
+            "dataset prefix must be at least 8 hexadecimal characters"
+        )
+    started = time.perf_counter()
+    settings = Settings()
+    storage = LocalDatasetStorage(settings.home)
+    budget = ResourceBudget(memory_gb=2.0, threads=4, time_minutes=60.0)
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
+        if len(matches) != 1:
+            raise typer.BadParameter("dataset prefix is unknown or ambiguous")
+        version = matches[0]
+        dataset_hash = str(version["dataset_hash"])
+        schema_hash = str(version["schema_hash"])
+        version_id = str(version["id"])
+        dataset_ref = DatasetRef(
+            path=storage.dataset_path(dataset_hash) / "data.parquet"
+        )
+        run_id = metadata.create_run(
+            kind="plan", dataset_version_id=version_id, code_version=__version__
+        )
+        try:
+            with DuckDBEngine(
+                budget, settings.home / "tmp", settings=settings
+            ) as engine:
+                ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+                profile_result = profile_dataset(
+                    engine,
+                    dataset_ref,
+                    ledger,
+                    ProfilerConfig(),
+                    budget,
+                    storage=storage,
+                    dataset_hash=dataset_hash,
+                    schema_hash=schema_hash,
+                )
+                classifications = classify_columns(
+                    profile_result,
+                    ClassifierConfig(),
+                    target=target,
+                    engine=engine,
+                    dataset_ref=dataset_ref,
+                    storage=storage,
+                )
+                profile_result = write_classification_ledger(
+                    ledger, profile_result, classifications, engine, dataset_ref
+                )
+                target_counts_table = engine.aggregate(
+                    dataset_ref,
+                    [AggSpec(func="count", column=target, alias="count")],
+                    group_by=[target],
+                )
+                target_counts = {
+                    str(row[target]): int(row["count"])
+                    for row in target_counts_table.to_pylist()
+                }
+                problem = detect_problem(
+                    profile_result,
+                    classifications,
+                    target,
+                    ledger=ledger,
+                    config=ProblemConfig(),
+                    target_counts=target_counts,
+                )
+                labels_table = engine.to_arrow(dataset_ref, columns=[target])
+                labels = labels_table.to_pandas()[target].dropna().to_numpy()
+                split_resolution = resolve_split_strategy(
+                    labels,
+                    SplitSpec(),
+                    task=problem.task,
+                    ledger=ledger,
+                )
+                split_result = make_split(labels, split_resolution.spec)
+                preprocessing = plan_preprocessing(
+                    profile_result,
+                    classifications,
+                    problem,
+                    family,
+                    PreprocessingConfig(),
+                    ledger=ledger,
+                )
+                estimate = estimate_memory_bytes(
+                    preprocessing, len(labels), profile_result
+                )
+                run_entries = ledger.query()
+                problem_reasons = next(
+                    (
+                        entry.reasons
+                        for entry in run_entries
+                        if entry.stage == "problem_detection"
+                        and entry.subject == target
+                    ),
+                    [],
+                )
+                warnings = [
+                    f"{entry.subject}: {entry.reasons[0]}"
+                    for entry in run_entries
+                    if entry.decision.startswith("warning=")
+                ]
+                try:
+                    check_fits(budget, estimate)
+                    fits = True
+                    fit_reason = None
+                except ResourceEstimateError as exc:
+                    fits = False
+                    fit_reason = str(exc)
+                    ledger.record(
+                        stage="preprocessing",
+                        subject="memory_estimate",
+                        decision="warning=does_not_fit_in_memory",
+                        reasons=[fit_reason],
+                        evidence={
+                            "estimate_bytes": estimate,
+                            "budget_gb": budget.memory_gb,
+                        },
+                        overridable=False,
+                    )
+                train_indices, valid_indices = (
+                    split_result.train_indices,
+                    split_result.valid_indices,
+                )
+            plan_id = hashlib.sha256(f"{dataset_hash}:{run_id}".encode()).hexdigest()
+            plans_root = (settings.home / "plans").resolve()
+            output_dir = (plans_root / dataset_hash / plan_id).resolve()
+            if not output_dir.is_relative_to(plans_root):
+                raise ValueError("Plan path escaped GLASSBOX_HOME/plans")
+            output_dir.mkdir(parents=True, exist_ok=True)
+            document = {
+                "dataset_hash": dataset_hash,
+                "run_id": run_id,
+                "problem": problem.model_dump(mode="json"),
+                "problem_reasons": problem_reasons,
+                "split": split_resolution.spec.model_dump(mode="json"),
+                "preprocessing": preprocessing.model_dump(mode="json"),
+                "split_rows": {
+                    "train": len(train_indices),
+                    "valid": len(valid_indices),
+                    "test": split_result.test_set.count,
+                    "fallback_reason": split_result.fallback_reason,
+                },
+                "memory_estimate_bytes": estimate,
+                "memory_budget_gb": budget.memory_gb,
+                "fits_in_memory": fits,
+                "memory_warning": fit_reason,
+                "warnings": warnings,
+            }
+            (output_dir / "spec.json").write_text(
+                json.dumps(document, ensure_ascii=False, indent=2) + "\n",
+                encoding="utf-8",
+            )
+            metadata.finish_run(run_id, "succeeded")
+        except Exception:
+            metadata.finish_run(run_id, "failed")
+            raise
+    if output_format == "json":
+        typer.echo(json.dumps(document, ensure_ascii=False))
+        return
+    typer.echo(f"Problem: {problem.task} (target={problem.target})")
+    typer.echo(f"Why: {'; '.join(problem_reasons)}")
+    typer.echo(f"Metric: {problem.primary_metric} ({problem.metric_direction})")
+    typer.echo(
+        f"Split: {split_resolution.spec.strategy} "
+        f"train={len(train_indices)} valid={len(valid_indices)} "
+        f"test={split_result.test_set.count}"
+    )
+    typer.echo(f"Preprocessing family: {family}")
+    typer.echo(f"Included: {', '.join(preprocessing.included_columns)}")
+    typer.echo(
+        "Excluded: "
+        + "; ".join(
+            f"{item.name} ({item.reason})" for item in preprocessing.excluded_columns
+        )
+    )
+    typer.echo(f"Estimated memory: {estimate:,} bytes; fits in memory: {fits}")
+    if fit_reason:
+        typer.echo(f"Warning: {fit_reason}")
+    if warnings:
+        typer.echo("Warnings: " + "; ".join(warnings))
+    typer.echo(f"Spec: {output_dir / 'spec.json'}")
     typer.echo(f"Elapsed: {time.perf_counter() - started:.3f}s; run {run_id}")
 
 

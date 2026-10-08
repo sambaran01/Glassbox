@@ -82,6 +82,11 @@ class UnsupportedOperationError(GlassboxError):
         super().__init__(FailureReason.UNSUPPORTED_OPERATION, message)
 
 
+class ResourceEstimateError(GlassboxError):
+    def __init__(self, message: str) -> None:
+        super().__init__(FailureReason.MEMORY_LIMIT, message)
+
+
 class DatasetPrefixError(GlassboxError):
     """A dataset hash prefix is invalid, unknown, or ambiguous."""
 
