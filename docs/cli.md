@@ -10,6 +10,9 @@ glassbox datasets list
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--format text|json]
 glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--include COLUMN] [--format text|json]
 glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--format text|json|markdown]
+glassbox models list
+glassbox experiments list [DATASET_PREFIX]
+glassbox experiments show EXP_ID
 ```
 
 `ingest` stores the normalized dataset, registers its metadata version, creates
@@ -28,6 +31,12 @@ metric, split sizes, included/excluded columns, estimated memory and warnings;
 `--format json` emits the spec summary as JSON. This M1 command is a planning
 preview only. It is **not** the M2 `plan.yaml` human review gate and does not
 train a model or generate `training.py`.
+
+`models list` reports the M1 baseline, linear and GBDT trainers. `experiments
+list` displays tracked experiment records, optionally restricted to a dataset
+prefix. `experiments show EXP_ID` prints its frozen config, model-run metrics,
+and ledgered model selection. Training and experiment creation are library APIs
+in this milestone; generated-script execution remains part 6.
 
 ```text
 glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB

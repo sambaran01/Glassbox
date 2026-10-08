@@ -122,6 +122,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "load_features",
             "fit_transform",
             "plan_end_to_end",
+            "train_model",
             *sorted(INGEST_SCENARIOS),
         ),
         default=["all"],
@@ -186,11 +187,23 @@ def run_benchmarks(
     selected_scenarios = _scenario_names(scenarios)
     model_scenarios = {"plan", "load_features", "fit_transform", "plan_end_to_end"}
     selected_families = families or ["linear", "gbdt"]
-    scenario_jobs = [
-        (scenario, family)
-        for scenario in selected_scenarios
-        for family in (selected_families if scenario in model_scenarios else [None])
-    ]
+    scenario_jobs: list[tuple[str, str | None, str | None]] = []
+    for scenario in selected_scenarios:
+        if scenario == "train_model":
+            scenario_jobs.extend(
+                [
+                    (scenario, "linear", "dummy"),
+                    (scenario, "linear", "logistic"),
+                    (scenario, "gbdt", "lightgbm"),
+                ]
+            )
+        else:
+            scenario_jobs.extend(
+                (scenario, family, None)
+                for family in (
+                    selected_families if scenario in model_scenarios else [None]
+                )
+            )
     memory_fractions = duckdb_memory_fractions or [0.7]
     datasets: dict[int, Path] = {}
     for rows in sizes:
@@ -218,7 +231,7 @@ def run_benchmarks(
         dataset = datasets[rows]
         for budget_gb in memory_gb:
             for memory_fraction in memory_fractions:
-                for scenario, family in scenario_jobs:
+                for scenario, family, model_name in scenario_jobs:
                     input_dataset = (
                         csv_datasets[rows] if scenario == "ingest_csv" else dataset
                     )
@@ -242,6 +255,8 @@ def run_benchmarks(
                     ]
                     if family is not None:
                         command.extend(["--family", family])
+                    if model_name is not None:
+                        command.extend(["--model", model_name])
                     if repeats < 1:
                         raise ValueError("repeats must be at least 1")
                     configured_repeats = repeat_2m if rows == 2_000_000 else repeats
@@ -302,6 +317,7 @@ def run_benchmarks(
                                 "load_features",
                                 "fit_transform",
                                 "plan_end_to_end",
+                                "train_model",
                             }
                             else measured.wall_seconds
                         )
@@ -309,6 +325,7 @@ def run_benchmarks(
                             {
                                 "rows": rows,
                                 "scenario": scenario,
+                                "model": model_name,
                                 "family": family,
                                 "memory_gb": budget_gb,
                                 "duckdb_memory_fraction": memory_fraction,
@@ -352,7 +369,7 @@ def run_benchmarks(
                                         int(worker_result["memory_estimate_bytes"]),
                                         measured.peak_rss_mb,
                                     )
-                                    if scenario == "fit_transform"
+                                    if scenario in {"fit_transform", "train_model"}
                                     and worker_result.get("memory_estimate_bytes")
                                     else "not_applicable"
                                 ),

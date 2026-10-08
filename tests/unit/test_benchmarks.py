@@ -158,6 +158,46 @@ def test_run_orchestration_writes_expected_json(tmp_path: Path) -> None:
     assert payload["environment"]["git_commit"]
 
 
+@pytest.mark.parametrize("model", ["dummy", "logistic", "lightgbm"])
+def test_train_model_worker_reports_validation_metrics(
+    tmp_path: Path, model: str
+) -> None:
+    dataset = tmp_path / "train-small.parquet"
+    generate(rows=5000, cols=50, out=dataset, seed=42, chunk_rows=1000)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "benchmarks.worker",
+            "--scenario",
+            "train_model",
+            "--model",
+            model,
+            "--dataset",
+            str(dataset),
+            "--memory-gb",
+            "2",
+            "--threads",
+            "1",
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    result = json.loads(completed.stdout)
+    assert result["model"] == model
+    assert result["rows_processed"] == 5000
+    assert result["validation_metrics"]["average_precision"] is not None
+    assert {
+        "load_train",
+        "fit_preprocessor",
+        "transform_train",
+        "fit_model",
+        "predict_valid",
+    } <= result["stage_timings"].keys()
+
+
 def test_ingest_and_hash_benchmark_scenarios(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
     result_path = run_benchmarks(

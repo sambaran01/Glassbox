@@ -17,6 +17,7 @@ import pyarrow.parquet as pq
 from benchmarks.harness import SAMPLE_INTERVAL_SECONDS
 from benchmarks.modeling_scenarios import run_modeling_scenario
 from benchmarks.scenarios import SCENARIOS
+from benchmarks.training_scenarios import run_train_model
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import GlassboxError
 from glassbox.core.settings import Settings
@@ -349,6 +350,7 @@ def _parse_args() -> argparse.Namespace:
             "load_features",
             "fit_transform",
             "plan_end_to_end",
+            "train_model",
             *sorted(INGEST_SCENARIOS),
         ),
         required=True,
@@ -358,6 +360,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--duckdb-memory-fraction", type=float, default=0.7)
     parser.add_argument("--threads", type=int, required=True)
     parser.add_argument("--family", choices=("linear", "gbdt"), default="linear")
+    parser.add_argument("--model", choices=("dummy", "logistic", "lightgbm"))
     parser.add_argument("--profile-cache-dir", type=Path)
     return parser.parse_args()
 
@@ -410,6 +413,28 @@ def main() -> int:
                     result.update(
                         {
                             "status": result.get("status", "succeeded"),
+                            "spill_detected": monitor.spilled,
+                            "spill_bytes_peak": monitor.peak_bytes,
+                            "peak_temp_dir_mb": monitor.peak_temp_dir_mb,
+                        }
+                    )
+                    print(json.dumps(result, default=str, separators=(",", ":")))
+                    return 0
+                if args.scenario == "train_model":
+                    cache = LocalDatasetStorage(
+                        args.profile_cache_dir
+                        if args.profile_cache_dir is not None
+                        else temp_path / "profile-cache"
+                    )
+                    if args.model is None:
+                        raise ValueError("train_model requires --model")
+                    result = run_train_model(
+                        engine, ref, args.model, budget, cache, temp_dir=temp_path
+                    )
+                    monitor.stop()
+                    result.update(
+                        {
+                            "status": "succeeded",
                             "spill_detected": monitor.spilled,
                             "spill_bytes_peak": monitor.peak_bytes,
                             "peak_temp_dir_mb": monitor.peak_temp_dir_mb,

@@ -60,7 +60,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `leakage` | Tiered leakage detectors and probes |
 | `cleaning` | Non-destructive cleaning, cleaning log |
 | `features` | Feature engineering steps, selection |
-| `modeling` | Splits, preprocessing profiles, trainers, registry, evaluation |
+| `modeling` | Problem and split specs, preprocessing, frozen experiment config, trainers and registry, evaluation |
 | `experiments` | Successive halving, runner, tracking |
 | `artifacts` | Templates, code generator, manifest, verify |
 | `orchestration` | `JobQueue`, subprocess runner, watchdog, `MetadataStore` |

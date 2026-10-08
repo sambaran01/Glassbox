@@ -443,6 +443,131 @@ def render_report(results: dict[str, Any]) -> str:
     else:
         lines.extend(["## Preprocessing", "", "Not measured yet.", ""])
 
+    training_records = [
+        item for item in current_records if item.get("scenario") == "train_model"
+    ]
+    if training_records:
+        dirty = environment.get("working_tree_dirty", "unknown")
+        state = "clean" if dirty is False else "dirty" if dirty is True else "unknown"
+        lines.extend(
+            [
+                "## Training",
+                "",
+                f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree `{state}`.",
+                "",
+                "Preparation (ingest/profile/classify/plan/split) is outside the operation wall timer. Process-tree peak RSS covers the whole worker process, including setup.",
+                "",
+                "| Rows | GB | Model | Wall s (median) | Peak RSS MB | RSS / budget | Mode / train rows | Validation primary metric | Estimate / actual | Status |",
+                "|---:|---:|---|---:|---:|---:|---|---:|---:|---|",
+            ]
+        )
+        groups: dict[tuple[int, float, str], list[dict[str, Any]]] = {}
+        for item in training_records:
+            key = (
+                int(item.get("rows", 0)),
+                float(item.get("memory_gb", 0)),
+                str(item.get("model", "unknown")),
+            )
+            groups.setdefault(key, []).append(item)
+        for (rows, budget, model), trials in sorted(groups.items()):
+            worker_results = [item.get("worker", {}) for item in trials]
+            peak = max(
+                float(item.get("metrics", {}).get("peak_rss_mb", 0)) for item in trials
+            )
+            wall = statistics.median(
+                float(item.get("operation_seconds", 0)) for item in trials
+            )
+            worker = worker_results[0]
+            train_rows = worker.get("train_rows_used", 0)
+            mode = worker.get("training_mode", "n/a")
+            metric_name = str(worker.get("primary_metric", ""))
+            metric_values = [
+                item.get("validation_metrics", {}).get(metric_name)
+                for item in worker_results
+            ]
+            numeric_metrics = [
+                float(value) for value in metric_values if value is not None
+            ]
+            metric_value = (
+                f"{statistics.median(numeric_metrics):.5f}"
+                if numeric_metrics
+                else "undefined"
+            )
+            estimate = float(worker.get("memory_estimate_bytes", 0)) / 1024**2
+            estimate_ratio = estimate / peak if peak else 0.0
+            statuses = "/".join(
+                sorted({str(item.get("status", "unknown")) for item in trials})
+            )
+            lines.append(
+                f"| {rows} | {budget:g} | {model} | {wall:.3f} | {peak:.1f} | "
+                f"{peak / (budget * 1024):.3f} | {mode} / {train_rows} | "
+                f"{metric_value} ({metric_name}) | {estimate_ratio:.3f} | {statuses} |"
+            )
+        flagged: list[str] = []
+        for item in training_records:
+            peak = float(item.get("metrics", {}).get("peak_rss_mb", 0))
+            budget = float(item.get("memory_gb", 0))
+            operation = float(item.get("operation_seconds", 0))
+            ratio = float(item.get("estimate_to_peak_rss_ratio") or 0)
+            reasons: list[str] = []
+            if budget and peak > 0.85 * budget * 1024:
+                reasons.append(
+                    f"RSS/budget={peak / (budget * 1024):.3f} exceeds watchdog"
+                )
+            if operation > 60:
+                reasons.append(f"operation wall={operation:.3f}s exceeds 60s")
+            if ratio < 1:
+                reasons.append(f"estimate under by ratio {ratio:.3f}")
+            if reasons:
+                flagged.append(
+                    f"- {item.get('rows')} rows, {budget:g} GB, {item.get('model')}: "
+                    + "; ".join(reasons)
+                )
+        if flagged:
+            lines.extend(["", "Training flags:", "", *sorted(set(flagged))])
+
+        stage_rows = [
+            item
+            for item in training_records
+            if int(item.get("rows", 0)) == 2_000_000
+            and float(item.get("memory_gb", 0)) == 3.0
+        ]
+        if stage_rows:
+            lines.extend(
+                [
+                    "",
+                    "2M training stage breakdown at 3 GB (median wall; maximum in-process stage RSS):",
+                    "",
+                    "| Model | Stage | Wall s | Peak RSS MB |",
+                    "|---|---|---:|---:|",
+                ]
+            )
+            stage_names = [
+                "load_train",
+                "fit_preprocessor",
+                "transform_train",
+                "load_valid",
+                "transform_valid",
+                "fit_model",
+                "predict_valid",
+            ]
+            for model in sorted({str(item.get("model")) for item in stage_rows}):
+                repeated = [item for item in stage_rows if item.get("model") == model]
+                for stage in stage_names:
+                    details = [
+                        item.get("worker", {}).get("stage_timings", {}).get(stage, {})
+                        for item in repeated
+                    ]
+                    times = [float(value.get("wall_seconds", 0)) for value in details]
+                    rss_values = [
+                        float(value.get("peak_rss_mb", 0)) for value in details
+                    ]
+                    if any(times):
+                        lines.append(
+                            f"| {model} | {stage} | {statistics.median(times):.3f} | {max(rss_values):.1f} |"
+                        )
+        lines.append("")
+
     distinct_records = [
         item
         for item in records

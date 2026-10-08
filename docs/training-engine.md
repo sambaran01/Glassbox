@@ -7,20 +7,54 @@
 | Classification | Dummy, Logistic Regression (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Logistic (SGD), LightGBM, XGBoost |
 | Regression | Dummy, Linear/Ridge (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Linear (SGD), LightGBM, XGBoost |
 
+M1 currently implements Dummy, `LogisticRegression`/Ridge and LightGBM in
+memory. The other table entries are design targets and are not selectable yet.
+
 Kernel SVM and KNN are rejected for large data, with the reason logged. New trainers register through Python entry points.
 
-## Trainer protocol (sketch)
+## Trainer protocol
 
 ```python
 class Trainer(Protocol):
     name: str
-    task: set[str]
+    tasks: tuple[str, ...]
+    family: str
     supports_out_of_core: bool
 
     def eligible(self, profile, budget) -> Eligibility: ...
     def default_params(self, profile, budget) -> dict: ...
+    def estimate_memory_bytes(self, spec, rows) -> int: ...
+    def build_estimator(self, model_spec): ...
     def render_code(self, cfg) -> CodeFragment: ...
 ```
+
+M1 registers `dummy`, `logistic`, and `lightgbm` explicitly in a per-caller
+registry. Entry-point plugin loading is deferred to M5. The logistic trainer uses
+`LogisticRegression(solver="lbfgs", max_iter=1000)` for classification and
+`Ridge` for regression. It reports convergence warnings as ledger warning data.
+On the measured scikit-learn 1.9.1 environment, float32 input produced float32
+coefficients; the estimate conservatively reserves float64 solver workspace as
+well. This is a version-specific measurement, not a promise about internal
+solver allocations.
+
+LightGBM sets deterministic row-wise mode, the budget thread count, and all
+supported seed parameters from the model seed. Early stopping uses validation
+callbacks with 50-round patience. No class weighting is applied by default:
+weights distort probability calibration, which matters for threshold and
+probability-based metrics. Native pandas categoricals are retained for GBDT.
+`build_estimator` and `render_code` consume the same frozen `ModelSpec`; parity
+tests compare estimator parameters for all three trainers and all tasks.
+
+## Evaluation and selection
+
+Metrics return JSON-safe finite numbers. Undefined metrics return `null` with a
+`*_reason` field. Binary threshold tuning uses validation F1 and evaluates the
+distinct observed scores; exact ties select the largest threshold. Predictions
+can be processed in bounded batches. Model comparison reads validation metrics
+only, ranks by the primary metric, breaks ties by model name, and includes the
+dummy baseline. It writes a warning if the selected model does not beat dummy.
+`TestSet` indices are exposed once per run through the lockbox accessor.
+Bootstrap intervals remain deferred to M2.
 
 ## Training modes
 

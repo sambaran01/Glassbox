@@ -36,8 +36,12 @@ from glassbox.storage.local import LocalDatasetStorage
 app = typer.Typer(no_args_is_help=True)
 datasets_app = typer.Typer(no_args_is_help=True)
 ledger_app = typer.Typer(no_args_is_help=True)
+models_app = typer.Typer(no_args_is_help=True)
+experiments_app = typer.Typer(no_args_is_help=True)
 app.add_typer(datasets_app, name="datasets")
 app.add_typer(ledger_app, name="ledger")
+app.add_typer(models_app, name="models")
+app.add_typer(experiments_app, name="experiments")
 
 
 @app.callback()
@@ -429,6 +433,86 @@ def list_datasets() -> None:
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
         typer.echo(
             json.dumps(metadata.list_datasets(), ensure_ascii=False, default=str)
+        )
+
+
+@models_app.command("list")
+def list_models() -> None:
+    """List registered M1 trainers and their supported tasks."""
+    from glassbox.modeling.trainers import default_registry
+
+    typer.echo(
+        json.dumps(
+            [
+                {
+                    "name": trainer.name,
+                    "tasks": list(trainer.tasks),
+                    "family": trainer.family,
+                    "notes": trainer.notes,
+                }
+                for trainer in default_registry().list_trainers()
+            ],
+            ensure_ascii=False,
+        )
+    )
+
+
+@experiments_app.command("list")
+def list_experiments(dataset_prefix: str | None = typer.Argument(None)) -> None:
+    """List recorded experiments, optionally filtered by dataset prefix."""
+    settings = Settings()
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        version_id = None
+        if dataset_prefix is not None:
+            if (
+                len(dataset_prefix) < 8
+                or re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix) is None
+            ):
+                raise typer.BadParameter(
+                    "dataset prefix must contain at least 8 hexadecimal characters"
+                )
+            found = metadata.find_versions_by_prefix(dataset_prefix.lower())
+            if len(found) != 1:
+                state = "unknown" if not found else "ambiguous"
+                typer.echo(f"Dataset prefix {dataset_prefix!r} is {state}", err=True)
+                raise typer.Exit(code=2)
+            version_id = str(found[0]["id"])
+        typer.echo(
+            json.dumps(
+                metadata.list_experiments(version_id), ensure_ascii=False, default=str
+            )
+        )
+
+
+@experiments_app.command("show")
+def show_experiment(experiment_id: str) -> None:
+    """Show an experiment configuration, runs and its ledgered selection."""
+    settings = Settings()
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        experiment = metadata.get_experiment(experiment_id)
+        if experiment is None:
+            typer.echo(f"Unknown experiment {experiment_id!r}", err=True)
+            raise typer.Exit(code=2)
+        runs = metadata.list_runs(experiment_id)
+        ledger = Ledger(
+            metadata.ledger_store_for(str(experiment["run_id"])),
+            str(experiment["run_id"]),
+        )
+        selection = [
+            entry.model_dump(mode="json")
+            for entry in ledger.query(stage="model_selection")
+        ]
+        config = json.loads(str(experiment["config_json"]))
+        typer.echo(
+            json.dumps(
+                {
+                    "experiment": {**experiment, "config_json": config},
+                    "runs": runs,
+                    "selection": selection,
+                },
+                ensure_ascii=False,
+                default=str,
+            )
         )
 
 
