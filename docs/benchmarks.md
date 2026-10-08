@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on commit `828c33b4cc671285531c523e8736b4ea410adac0` at 2026-10-08T06:54:24.609685+00:00.
+Measured on commit `3d7db61702e115745ce2fd02235f2c08f106f1c8` at 2026-10-08T07:38:35.301361+00:00.
 
 ## Method
 
@@ -12,14 +12,14 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|
 | CPU / cores | Intel64 Family 6 Model 154 Stepping 4, GenuineIntel / 10 physical / 12 logical |
 | RAM | 7.73 GiB |
-| Disk total / free | 322.69 / 193.07 GiB |
+| Disk total / free | 322.69 / 191.40 GiB |
 | OS | Windows-11-10.0.26300-SP0 |
 | Python | 3.12.10 |
 | DuckDB / PyArrow / LightGBM | 1.5.6 / 25.0.1 / 4.7.0 |
 | NumPy / scikit-learn / Glassbox | 2.5.3 / 1.9.1 / 0.0.1 |
-| Memory budgets | 3.0, 1.0, 0.25, 0.1 GB |
-| Git commit | `828c33b4cc671285531c523e8736b4ea410adac0` |
-| Working tree dirty at measurement | True |
+| Memory budgets | 3.0, 1.0, 0.5, 0.25, 0.1 GB |
+| Git commit | `3d7db61702e115745ce2fd02235f2c08f106f1c8` |
+| Working tree at measurement | working tree: clean |
 
 ## Engine scan scenarios
 
@@ -27,71 +27,144 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 
 | Rows | Scenario | Wall s (median) | Peak RSS MB | OS peak working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| 1000000 | approx_distinct | 2.128 | 155.3 | 185.7 | 0.00 | 0.051 | 1.34 | 470020.5 | False | succeeded |
-| 1000000 | corr_matrix | 5.126 | 166.0 | 174.0 | 0.00 | 0.054 | 2.61 | 195086.8 | False | succeeded |
-| 1000000 | exact_distinct_target | 1.689 | 153.5 | 164.3 | 0.00 | 0.050 | 0.87 | 592180.5 | False | succeeded |
-| 1000000 | null_minmax_mean | 2.397 | 209.7 | 218.5 | 0.00 | 0.068 | 1.64 | 417236.0 | False | succeeded |
-| 1000000 | projection_read | 1.845 | 161.1 | 173.8 | 0.00 | 0.052 | 0.80 | 541930.7 | False | succeeded |
-| 1000000 | quantiles | 5.316 | 171.7 | 184.8 | 0.00 | 0.056 | 2.70 | 188127.9 | False | succeeded |
-| 1000000 | row_count_schema | 1.670 | 108.4 | 113.9 | 0.00 | 0.035 | 0.75 | 598948.7 | False | succeeded |
-| 1000000 | sample_5pct | 2.337 | 225.1 | 227.5 | 0.00 | 0.073 | 0.90 | 427978.1 | False | succeeded |
-| 2000000 | approx_distinct | 3.058 | 165.3 | 178.4 | 0.00 | 0.054 | 1.56 | 653960.9 | False | succeeded |
-| 2000000 | corr_matrix | 7.703 | 186.1 | 198.8 | 0.00 | 0.061 | 3.09 | 259646.2 | False | succeeded |
-| 2000000 | exact_distinct_target | 1.847 | 173.5 | 188.5 | 0.00 | 0.056 | 0.93 | 1083126.5 | False | succeeded |
-| 2000000 | null_minmax_mean | 3.041 | 215.1 | 227.5 | 0.00 | 0.070 | 2.03 | 657670.4 | False | succeeded |
-| 2000000 | projection_read | 2.313 | 207.6 | 215.7 | 0.00 | 0.068 | 0.80 | 864682.7 | False | succeeded |
-| 2000000 | quantiles | 8.120 | 178.1 | 192.1 | 0.00 | 0.058 | 3.22 | 246310.6 | False | succeeded |
-| 2000000 | row_count_schema | 1.800 | 110.3 | 112.7 | 0.00 | 0.036 | 0.80 | 1111318.1 | False | succeeded |
-| 2000000 | sample_5pct | 3.826 | 245.3 | 256.4 | 0.00 | 0.080 | 0.91 | 522749.4 | False | succeeded |
+| 1000000 | approx_distinct | 2.099 | 161.6 | 170.4 | 0.00 | 0.053 | 1.26 | 476483.0 | False | succeeded |
+| 1000000 | corr_matrix | 5.050 | 169.4 | 180.9 | 0.00 | 0.055 | 2.51 | 198026.0 | False | succeeded |
+| 1000000 | exact_distinct_all | 3.732 | 592.9 | 602.2 | 0.00 | 0.193 | 2.15 | 267971.3 | False | succeeded |
+| 1000000 | exact_distinct_target | 1.671 | 146.0 | 162.7 | 0.00 | 0.048 | 0.87 | 598398.4 | False | succeeded |
+| 1000000 | exact_duplicates | 2.536 | 581.0 | 584.6 | 0.00 | 0.189 | 1.67 | 394295.7 | False | succeeded |
+| 1000000 | null_minmax_mean | 2.265 | 203.2 | 219.1 | 0.00 | 0.066 | 1.50 | 441461.4 | False | succeeded |
+| 1000000 | projection_read | 1.828 | 164.8 | 166.3 | 0.00 | 0.054 | 0.80 | 547066.2 | False | succeeded |
+| 1000000 | quantiles | 4.770 | 171.7 | 177.3 | 0.00 | 0.056 | 2.52 | 209654.5 | False | succeeded |
+| 1000000 | row_count_schema | 1.615 | 108.5 | 114.0 | 0.00 | 0.035 | 0.75 | 619125.9 | False | succeeded |
+| 1000000 | sample_5pct | 2.254 | 216.5 | 224.5 | 0.00 | 0.070 | 0.89 | 443607.7 | False | succeeded |
+| 2000000 | approx_distinct | 2.417 | 171.8 | 179.5 | 0.00 | 0.056 | 1.65 | 827518.0 | False | succeeded |
+| 2000000 | corr_matrix | 7.647 | 183.2 | 193.3 | 0.00 | 0.060 | 3.11 | 261528.1 | False | succeeded |
+| 2000000 | exact_distinct_all | 5.404 | 825.8 | 831.9 | 0.00 | 0.269 | 2.83 | 370083.4 | False | succeeded |
+| 2000000 | exact_distinct_target | 1.675 | 170.1 | 190.7 | 0.00 | 0.055 | 0.89 | 1194326.2 | False | succeeded |
+| 2000000 | exact_duplicates | 3.496 | 978.5 | 989.2 | 0.00 | 0.319 | 2.34 | 572006.7 | False | succeeded |
+| 2000000 | null_minmax_mean | 3.016 | 216.8 | 228.5 | 0.00 | 0.071 | 2.00 | 663177.9 | False | succeeded |
+| 2000000 | projection_read | 2.044 | 210.5 | 218.1 | 0.00 | 0.069 | 0.86 | 978309.2 | False | succeeded |
+| 2000000 | quantiles | 7.092 | 178.8 | 184.8 | 0.00 | 0.058 | 3.18 | 281995.6 | False | succeeded |
+| 2000000 | row_count_schema | 1.568 | 108.2 | 115.0 | 0.00 | 0.035 | 0.70 | 1275264.6 | False | succeeded |
+| 2000000 | sample_5pct | 2.938 | 251.7 | 258.3 | 0.00 | 0.082 | 0.87 | 680778.2 | False | succeeded |
 
 ### Memory budget: 1.0 GB
 
 | Rows | Scenario | Wall s (median) | Peak RSS MB | OS peak working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| 1000000 | approx_distinct | 2.228 | 153.6 | 171.6 | 0.00 | 0.150 | 1.37 | 448910.1 | False | succeeded |
-| 1000000 | corr_matrix | 5.197 | 173.5 | 187.2 | 0.00 | 0.169 | 2.53 | 192432.7 | False | succeeded |
-| 1000000 | exact_distinct_target | 1.804 | 148.6 | 160.3 | 0.00 | 0.145 | 0.82 | 554211.3 | False | succeeded |
-| 1000000 | null_minmax_mean | 2.600 | 200.1 | 210.3 | 0.00 | 0.195 | 1.55 | 384577.8 | False | succeeded |
-| 1000000 | projection_read | 2.089 | 165.4 | 173.1 | 0.00 | 0.162 | 0.86 | 478648.1 | False | succeeded |
-| 1000000 | quantiles | 5.316 | 167.9 | 184.7 | 0.00 | 0.164 | 2.59 | 188124.8 | False | succeeded |
-| 1000000 | row_count_schema | 1.947 | 108.0 | 114.8 | 0.00 | 0.106 | 0.75 | 513496.1 | False | succeeded |
-| 1000000 | sample_5pct | 2.629 | 217.8 | 226.8 | 0.00 | 0.213 | 0.86 | 380379.3 | False | succeeded |
-| 2000000 | approx_distinct | 2.184 | 172.0 | 178.6 | 0.00 | 0.168 | 1.66 | 915853.0 | False | succeeded |
-| 2000000 | corr_matrix | 7.701 | 183.9 | 189.7 | 0.00 | 0.180 | 3.09 | 259703.7 | False | succeeded |
-| 2000000 | exact_distinct_target | 2.410 | 170.1 | 180.8 | 0.00 | 0.166 | 0.88 | 829761.7 | False | succeeded |
-| 2000000 | null_minmax_mean | 3.598 | 216.3 | 219.1 | 0.00 | 0.211 | 2.05 | 555840.8 | False | succeeded |
-| 2000000 | projection_read | 2.510 | 209.9 | 216.5 | 0.00 | 0.205 | 0.84 | 796788.9 | False | succeeded |
-| 2000000 | quantiles | 7.610 | 175.4 | 183.5 | 0.00 | 0.171 | 3.30 | 262824.5 | False | succeeded |
-| 2000000 | row_count_schema | 2.004 | 108.5 | 110.5 | 0.00 | 0.106 | 0.71 | 997915.7 | False | succeeded |
-| 2000000 | sample_5pct | 3.468 | 246.3 | 257.4 | 0.00 | 0.241 | 0.94 | 576717.2 | False | succeeded |
+| 1000000 | approx_distinct | 2.101 | 155.5 | 171.7 | 0.00 | 0.152 | 1.34 | 475904.5 | False | succeeded |
+| 1000000 | corr_matrix | 5.036 | 170.0 | 180.9 | 0.00 | 0.166 | 2.55 | 198587.8 | False | succeeded |
+| 1000000 | exact_distinct_all | 3.389 | 409.5 | 425.0 | 0.00 | 0.400 | 2.19 | 295057.4 | False | succeeded |
+| 1000000 | exact_distinct_target | 1.679 | 140.8 | 156.8 | 0.00 | 0.138 | 0.74 | 595581.0 | False | succeeded |
+| 1000000 | exact_duplicates | 2.601 | 571.2 | 576.8 | 0.00 | 0.558 | 1.64 | 384491.1 | False | succeeded |
+| 1000000 | null_minmax_mean | 2.306 | 201.9 | 211.5 | 0.00 | 0.197 | 1.57 | 433694.0 | False | succeeded |
+| 1000000 | projection_read | 1.837 | 161.6 | 173.9 | 0.00 | 0.158 | 0.86 | 544274.6 | False | succeeded |
+| 1000000 | quantiles | 4.799 | 174.6 | 181.4 | 0.00 | 0.171 | 2.57 | 208363.0 | False | succeeded |
+| 1000000 | row_count_schema | 1.615 | 108.0 | 112.0 | 0.00 | 0.105 | 0.79 | 619287.0 | False | succeeded |
+| 1000000 | sample_5pct | 2.256 | 215.4 | 234.2 | 0.00 | 0.210 | 0.86 | 443234.0 | False | succeeded |
+| 2000000 | approx_distinct | 2.478 | 167.8 | 179.2 | 0.00 | 0.164 | 1.77 | 807209.8 | False | succeeded |
+| 2000000 | corr_matrix | 7.642 | 184.9 | 188.5 | 0.00 | 0.181 | 3.08 | 261704.2 | False | succeeded |
+| 2000000 | exact_distinct_all | 5.237 | 675.7 | 680.9 | 0.00 | 0.660 | 2.76 | 381895.3 | False | succeeded |
+| 2000000 | exact_distinct_target | 1.680 | 153.8 | 187.1 | 0.00 | 0.150 | 0.89 | 1190520.1 | False | succeeded |
+| 2000000 | exact_duplicates | 5.320 | 1028.0 | 1034.5 | 154.03 | 1.004 | 2.50 | 375919.8 | True | spilled |
+| 2000000 | null_minmax_mean | 2.796 | 215.1 | 222.1 | 0.00 | 0.210 | 2.06 | 715329.0 | False | succeeded |
+| 2000000 | projection_read | 2.082 | 212.6 | 215.4 | 0.00 | 0.208 | 0.88 | 960700.4 | False | succeeded |
+| 2000000 | quantiles | 7.149 | 178.7 | 188.4 | 0.00 | 0.174 | 3.17 | 279751.0 | False | succeeded |
+| 2000000 | row_count_schema | 1.784 | 109.1 | 115.7 | 0.00 | 0.107 | 0.74 | 1120798.3 | False | succeeded |
+| 2000000 | sample_5pct | 2.997 | 250.3 | 258.9 | 0.00 | 0.244 | 0.95 | 667297.0 | False | succeeded |
+
+### Memory budget: 0.5 GB
+
+| Rows | Scenario | Wall s (median) | Peak RSS MB | OS peak working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|
+| 2000000 | corr_matrix | 7.687 | 185.1 | 197.5 | 0.00 | 0.361 | 3.08 | 260169.7 | False | succeeded |
+| 2000000 | exact_distinct_all | 6.149 | 649.5 | 656.6 | 25.19 | 1.268 | 2.84 | 319226.7 | True | failed_typed |
+| 2000000 | exact_distinct_target | 1.674 | 157.6 | 182.8 | 0.00 | 0.308 | 0.92 | 1194814.1 | False | succeeded |
+| 2000000 | exact_duplicates | 4.933 | 659.9 | 663.0 | 453.19 | 1.289 | 2.44 | 405454.9 | True | spilled |
+| 2000000 | null_minmax_mean | 2.941 | 217.1 | 220.2 | 0.00 | 0.424 | 2.03 | 680134.6 | False | succeeded |
+| 2000000 | projection_read | 2.038 | 209.9 | 216.1 | 0.00 | 0.410 | 0.88 | 981432.8 | False | succeeded |
+| 2000000 | quantiles | 7.104 | 181.7 | 185.5 | 0.00 | 0.355 | 3.20 | 281529.1 | False | succeeded |
+| 2000000 | sample_5pct | 2.986 | 251.1 | 261.3 | 0.00 | 0.490 | 0.93 | 669815.3 | False | succeeded |
 
 ### Memory budget: 0.25 GB
 
 | Rows | Scenario | Wall s (median) | Peak RSS MB | OS peak working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| 2000000 | corr_matrix | 7.795 | 189.6 | 194.0 | 0.00 | 0.741 | 3.05 | 256572.9 | False | succeeded |
-| 2000000 | exact_distinct_target | 1.800 | 172.8 | 180.9 | 0.00 | 0.675 | 0.91 | 1111272.7 | False | succeeded |
-| 2000000 | null_minmax_mean | 2.976 | 217.7 | 222.4 | 0.00 | 0.850 | 2.04 | 671988.8 | False | succeeded |
-| 2000000 | projection_read | 2.169 | 209.7 | 219.0 | 0.00 | 0.819 | 0.84 | 921935.3 | False | succeeded |
-| 2000000 | quantiles | 7.828 | 178.8 | 193.8 | 0.00 | 0.699 | 3.21 | 255485.9 | False | succeeded |
-| 2000000 | sample_5pct | 3.308 | 248.7 | 260.0 | 0.00 | 0.971 | 0.90 | 604540.5 | False | succeeded |
+| 2000000 | corr_matrix | 7.639 | 185.1 | 191.4 | 0.00 | 0.723 | 3.09 | 261830.2 | False | succeeded |
+| 2000000 | exact_distinct_all | 2.470 | 362.5 | 372.8 | 0.00 | 1.416 | 1.84 | 0.0 | False | failed_typed |
+| 2000000 | exact_distinct_target | 1.734 | 174.2 | 182.6 | 0.00 | 0.680 | 0.94 | 1153218.0 | False | succeeded |
+| 2000000 | exact_duplicates | 4.870 | 433.0 | 443.5 | 498.56 | 1.692 | 2.51 | 410660.9 | True | spilled |
+| 2000000 | null_minmax_mean | 2.786 | 218.7 | 224.6 | 0.00 | 0.854 | 2.05 | 717958.1 | False | succeeded |
+| 2000000 | projection_read | 2.041 | 210.0 | 217.2 | 0.00 | 0.820 | 0.83 | 980133.9 | False | succeeded |
+| 2000000 | quantiles | 7.081 | 182.9 | 190.7 | 0.00 | 0.715 | 3.16 | 282453.0 | False | succeeded |
+| 2000000 | sample_5pct | 2.982 | 247.4 | 263.7 | 0.00 | 0.966 | 0.91 | 670725.4 | False | succeeded |
 
 ### Memory budget: 0.1 GB
 
 | Rows | Scenario | Wall s (median) | Peak RSS MB | OS peak working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |
 |---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| 2000000 | corr_matrix | 7.797 | 182.2 | 190.9 | 0.00 | 1.779 | 3.07 | 256514.9 | False | succeeded |
-| 2000000 | exact_distinct_target | 1.764 | 171.4 | 189.9 | 0.00 | 1.673 | 0.96 | 1133609.2 | False | succeeded |
-| 2000000 | null_minmax_mean | 2.945 | 216.4 | 224.7 | 0.00 | 2.113 | 2.09 | 679068.5 | False | succeeded |
-| 2000000 | projection_read | 2.087 | 211.8 | 217.9 | 0.00 | 2.069 | 0.90 | 958276.9 | False | succeeded |
-| 2000000 | quantiles | 7.124 | 176.5 | 193.3 | 0.00 | 1.723 | 3.19 | 280736.5 | False | succeeded |
-| 2000000 | sample_5pct | 3.051 | 253.8 | 260.9 | 0.00 | 2.478 | 0.89 | 655629.7 | False | succeeded |
+| 2000000 | corr_matrix | 7.600 | 184.6 | 193.9 | 0.00 | 1.803 | 3.07 | 263154.1 | False | succeeded |
+| 2000000 | exact_distinct_all | 1.983 | 170.2 | 202.1 | 0.00 | 1.662 | 1.31 | 0.0 | False | failed_typed |
+| 2000000 | exact_distinct_target | 1.714 | 163.6 | 183.5 | 0.00 | 1.598 | 0.90 | 1167097.6 | False | succeeded |
+| 2000000 | exact_duplicates | 2.524 | 280.7 | 294.6 | 210.03 | 2.741 | 1.69 | 0.0 | True | failed_typed |
+| 2000000 | null_minmax_mean | 2.786 | 214.2 | 228.7 | 0.00 | 2.092 | 2.08 | 717991.8 | False | succeeded |
+| 2000000 | projection_read | 2.030 | 210.5 | 216.5 | 0.00 | 2.056 | 0.84 | 985002.9 | False | succeeded |
+| 2000000 | quantiles | 7.095 | 181.8 | 195.9 | 0.00 | 1.776 | 3.17 | 281902.0 | False | succeeded |
+| 2000000 | sample_5pct | 2.991 | 251.2 | 264.6 | 0.00 | 2.454 | 0.92 | 668783.0 | False | succeeded |
 
+## Distinct-count accuracy
+
+| Column | Approx count | Exact count | Relative error |
+|---|---:|---:|---:|
+| customer_id | 1866926 | 2000000 | 0.066537 |
+| days_since_signup | 4335 | 3650 | 0.187671 |
+| email_domain_id | 53424 | 50000 | 0.068480 |
+| event_date | 5741 | 4376 | 0.311929 |
+| filler_numeric_01 | 1662969 | 1478191 | 0.125003 |
+| filler_numeric_02 | 2279319 | 1866594 | 0.221111 |
+| filler_numeric_03 | 2010122 | 1671569 | 0.202536 |
+| filler_numeric_04 | 1322836 | 1477808 | 0.104866 |
+| filler_numeric_05 | 1652244 | 1866337 | 0.114713 |
+| heavy_outlier_value | 1790458 | 1672281 | 0.070668 |
+| lognormal_value | 1806246 | 1753020 | 0.030362 |
+| merchant_id | 53424 | 50000 | 0.068480 |
+| normal_01 | 1901881 | 1963517 | 0.031391 |
+| normal_02 | 1724556 | 1866501 | 0.076049 |
+| normal_03 | 1530335 | 1769320 | 0.135072 |
+| normal_04 | 2238052 | 1671974 | 0.338569 |
+| normal_05 | 1696927 | 1963239 | 0.135649 |
+| normal_06 | 1710246 | 1866903 | 0.083913 |
+| normal_07 | 1564038 | 1768926 | 0.115826 |
+| normal_08 | 1484862 | 1671553 | 0.111687 |
+| normal_09 | 1623776 | 1963215 | 0.172900 |
+| normal_10 | 2026600 | 1866003 | 0.086065 |
+| normal_12 | 1895699 | 1671801 | 0.133926 |
+| normal_13 | 2050067 | 1963237 | 0.044228 |
+| normal_15 | 1884815 | 1769789 | 0.064994 |
+| normal_16 | 2080701 | 1672616 | 0.243980 |
+| post_event_date | 5807 | 4441 | 0.307588 |
+| purchase_count | 13 | 12 | 0.083333 |
+| signup_date | 4598 | 3650 | 0.259726 |
+| support_tickets | 9 | 8 | 0.125000 |
+| visit_count | 18 | 16 | 0.125000 |
+| zero_inflated_count | 13 | 12 | 0.083333 |
+Sidecar true distinct-count fields present for 0 columns.
+
+| All-column error summary | Value |
+|---|---:|
+| Minimum relative error | 0.000000 |
+| Median relative error | 0.069574 |
+| Maximum relative error | 0.338569 |
+
+| Memory GB | Exact all-column wall s (median) | Peak RSS MB |
+|---:|---:|---:|
+| 3 | 5.404 | 825.8 |
+| 1 | 5.237 | 675.7 |
 ## M0 exit criterion
 
 | Rows | Memory GB | Scenario | Wall s median | Peak RSS MB | Peak temp dir MB | Status |
 |---:|---:|---|---:|---:|---:|---|
-| 2,000,000 | 3 | row_count_schema | 1.800 | 110.3 | 0.00 | succeeded |
+| 2,000,000 | 3 | row_count_schema | 1.568 | 108.2 | 0.00 | succeeded |
 
 ## Dataset result validation
 
@@ -99,14 +172,17 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|---|
 | null_minmax_mean null fractions | PASS | max_abs_delta=0.000359; columns=50 |
 | null_minmax_mean constant and customer_id bounds | PASS | constant_min=1.0; constant_max=1.0; customer_id_min=0; customer_id_max=1999999; rows=2000000 |
-| approx_distinct customer_id within 5% | FAIL | observed=1866926; expected=2000000; relative_error=0.066537 |
+| approx_distinct customer_id measured error | PASS | approx=1866926; exact=2000000; relative_error=0.066537 |
+| distinct policy identifies customer_id as unique | PASS | approx_unique_ratio=0.933463; exact_unique_ratio=1.000000; policy=exact when approximate ratio >= 0.5 |
 | approx_distinct constant column | PASS | observed=1; expected=1 |
 | approx_distinct high-cardinality columns | PASS | observed={'email_domain_id': 53424, 'merchant_id': 53424}; expected_ranges={'email_domain_id': (45000.0, 55000.00000000001), 'merchant_id': (44999.999999999985, 54999.999999999985)} |
 | quantiles monotonic | PASS | columns_checked=34; violations={} |
-| corr_matrix values within [-1, 1] | FAIL | pairs=465; undefined_or_out_of_range=37; examples=[('customer_id', 'customer_id'), ('customer_id', 'constant_value'), ('normal_01', 'constant_value')] |
-| corr_matrix diagonal equals 1 | FAIL | diagonal_failures={'constant_value': nan} |
-| corr_matrix symmetric | FAIL | symmetry_failures=30; examples=[('customer_id', 'constant_value', nan, nan), ('normal_01', 'constant_value', nan, nan), ('normal_02', 'constant_value', nan, nan)] |
+| corr_matrix values within [-1, 1] | PASS | pairs=465; violations=[] |
+| corr_matrix undefined only for degenerate roles | PASS | expected_undefined_count=30; unexpected_undefined=[] |
+| corr_matrix diagonal equals 1 | PASS | diagonal_failures=[] |
+| corr_matrix symmetric | PASS | symmetry_failures=[] |
 | exact_distinct_target | PASS | target=churn; distinct=2 |
+| exact_duplicates approximately 0.5% | PASS | duplicate_rows=9959; rows=2000000; fraction=0.004980 |
 | sample_5pct size and determinism | PASS | sample_rows=100247; expected=100000; repeat_equal=True |
 | projection_read | PASS | columns=10; rows=2000000; expected_rows=2000000 |
 
@@ -114,6 +190,37 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 
 | Scenario | Memory GB | Repeat | Status | Process killed | Error |
 |---|---:|---:|---|---|---|
+| null_minmax_mean | 0.5 | 0 | succeeded | False | — |
+| null_minmax_mean | 0.5 | 1 | succeeded | False | — |
+| null_minmax_mean | 0.5 | 2 | succeeded | False | — |
+| quantiles | 0.5 | 0 | succeeded | False | — |
+| quantiles | 0.5 | 1 | succeeded | False | — |
+| quantiles | 0.5 | 2 | succeeded | False | — |
+| corr_matrix | 0.5 | 0 | succeeded | False | — |
+| corr_matrix | 0.5 | 1 | succeeded | False | — |
+| corr_matrix | 0.5 | 2 | succeeded | False | — |
+| exact_distinct_target | 0.5 | 0 | succeeded | False | — |
+| exact_distinct_target | 0.5 | 1 | succeeded | False | — |
+| exact_distinct_target | 0.5 | 2 | succeeded | False | — |
+| exact_distinct_all | 0.5 | 0 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: could not allocate block of size 256.0 KiB (477.0 MiB/476.8 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_distinct_all | 0.5 | 1 | spilled | False | — |
+| exact_distinct_all | 0.5 | 2 | spilled | False | — |
+| exact_duplicates | 0.5 | 0 | spilled | False | — |
+| exact_duplicates | 0.5 | 1 | spilled | False | — |
+| exact_duplicates | 0.5 | 2 | spilled | False | — |
+| projection_read | 0.5 | 0 | succeeded | False | — |
+| projection_read | 0.5 | 1 | succeeded | False | — |
+| projection_read | 0.5 | 2 | succeeded | False | — |
+| sample_5pct | 0.5 | 0 | succeeded | False | — |
+| sample_5pct | 0.5 | 1 | succeeded | False | — |
+| sample_5pct | 0.5 | 2 | succeeded | False | — |
 | null_minmax_mean | 0.25 | 0 | succeeded | False | — |
 | null_minmax_mean | 0.25 | 1 | succeeded | False | — |
 | null_minmax_mean | 0.25 | 2 | succeeded | False | — |
@@ -126,6 +233,33 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 | exact_distinct_target | 0.25 | 0 | succeeded | False | — |
 | exact_distinct_target | 0.25 | 1 | succeeded | False | — |
 | exact_distinct_target | 0.25 | 2 | succeeded | False | — |
+| exact_distinct_all | 0.25 | 0 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: could not allocate block of size 256.0 KiB (238.5 MiB/238.4 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_distinct_all | 0.25 | 1 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: could not allocate block of size 256.0 KiB (238.2 MiB/238.4 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_distinct_all | 0.25 | 2 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: could not allocate block of size 256.0 KiB (238.2 MiB/238.4 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_duplicates | 0.25 | 0 | spilled | False | — |
+| exact_duplicates | 0.25 | 1 | spilled | False | — |
+| exact_duplicates | 0.25 | 2 | spilled | False | — |
 | projection_read | 0.25 | 0 | succeeded | False | — |
 | projection_read | 0.25 | 1 | succeeded | False | — |
 | projection_read | 0.25 | 2 | succeeded | False | — |
@@ -144,19 +278,60 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 | exact_distinct_target | 0.1 | 0 | succeeded | False | — |
 | exact_distinct_target | 0.1 | 1 | succeeded | False | — |
 | exact_distinct_target | 0.1 | 2 | succeeded | False | — |
+| exact_distinct_all | 0.1 | 0 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: could not allocate block of size 256.0 KiB (95.3 MiB/95.3 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_distinct_all | 0.1 | 1 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: could not allocate block of size 256.0 KiB (95.3 MiB/95.3 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_distinct_all | 0.1 | 2 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: failed to allocate data of size 256.0 KiB (95.3 MiB/95.3 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_duplicates | 0.1 | 0 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: failed to allocate data of size 512.0 KiB (94.8 MiB/95.3 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_duplicates | 0.1 | 1 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: could not allocate block of size 4.0 KiB (95.4 MiB/95.3 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
+| exact_duplicates | 0.1 | 2 | failed_typed | False | DuckDB exceeded its configured memory limit: Out of Memory Error: failed to allocate data of size 512.0 KiB (95.1 MiB/95.3 MiB used)
+
+Possible solutions:
+* Reducing the number of threads (SET threads=X)
+* Disabling insertion-order preservation (SET preserve_insertion_order=false)
+* Increasing the memory limit (SET memory_limit='...GB')
+
+See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads |
 | projection_read | 0.1 | 0 | succeeded | False | — |
 | projection_read | 0.1 | 1 | succeeded | False | — |
 | projection_read | 0.1 | 2 | succeeded | False | — |
 | sample_5pct | 0.1 | 0 | succeeded | False | — |
 | sample_5pct | 0.1 | 1 | succeeded | False | — |
 | sample_5pct | 0.1 | 2 | succeeded | False | — |
-
-## Spill detector probe
-
-| Probe | Rows | Memory GB | Result | Peak temp dir MB | Detail |
-|---|---:|---:|---|---:|---|
-| Unique-key group-by | 100000 | 0.01 | succeeded | 0.00 | returned 100000 rows |
-| Unique-key group-by | 2000000 | 0.01 | failed_typed | n/a | DuckDB query failed; DuckDB cause: Out of Memory Error: failed to allocate data of size 4.0 MiB (6.6 MiB/9.5 MiB used) |
 
 ## Ingestion and profiling
 

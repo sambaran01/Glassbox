@@ -28,6 +28,44 @@ Samples are deterministic: `hash(row_id, seed) % N`, optionally stratified on th
 - Use projections, float32 and category dtypes; avoid copies.
 - Quote all identifiers; parameterize values.
 
+`duplicate_row_count` returns only scalar counts from DuckDB. It compares complete
+row structs and treats NULL values in the same field as equal, so repeated rows with
+the same missing-value pattern count as duplicates. A unique identifier must be
+excluded when measuring duplicate feature rows.
+
+## Distinct-count policy
+
+The 2M-row, 50-column audit ran exact and approximate distinct counts for every
+column through `DataEngine`. DuckDB's approximate estimates were not accurate enough
+to present as cardinalities: 32 of 50 columns differed from exact counts by more
+than 2%; median relative error was 6.9574%, maximum was 33.8569%, and the estimate
+for `customer_id` was 6.6537% low. The generator sidecar has no true distinct-count
+fields, so this comparison uses exact counts from the engine.
+
+Use exact `count_distinct` for all columns by default when the DuckDB budget is at
+least 1 GB. On this dataset, the all-column scan took 5.404 seconds and peaked at
+825.8 MB RSS with a 3 GB setting, and took 5.237 seconds and peaked at 675.7 MB RSS
+with a 1 GB setting. When the caller cannot afford an exact full scan, approximate
+counts are only a screening signal; follow with exact counts for any column whose
+estimated unique ratio is at least 0.5, and never publish an approximate estimate as
+the exact cardinality. At a 0.5 GB setting the all-column scenario spilled in two of
+three trials and failed with `MEMORY_LIMIT` in one; at 0.25 GB and 0.1 GB it failed
+in all trials. Glassbox therefore does not support budgets below 0.5 GB.
+
+## Baseline process memory and limits
+
+Three fresh subprocesses imported DuckDB, PyArrow, and Glassbox, opened a
+`DuckDBEngine`, and counted ten rows in a tiny Parquet file. Sampled process-tree
+peak RSS was 105.566, 107.234, and 105.707 MB (median 105.707 MB); the Windows peak
+working-set cross-check was 110.336, 111.035, and 109.348 MB. This includes Python
+and library import/runtime memory before any material scan. DuckDB `memory_limit`
+bounds DuckDB buffers only; it is not a cap on process RSS. Budgets below 0.5 GB are
+not supported.
+
+DuckDB's `_duckdb.OutOfMemoryException` maps to the typed `MEMORY_LIMIT` reason. The
+regression test matches the exception type and the observed message substring
+`Out of Memory Error` (DuckDB 1.5.6).
+
 ## Sizing reference (2M rows x 50 columns)
 
 About 400 MB as float32 (800 MB as float64) in memory; a few hundred MB as Parquet. These are estimates until measured in [benchmarks.md](benchmarks.md).
