@@ -7,13 +7,17 @@ The currently implemented M1 commands are:
 glassbox version
 glassbox ingest PATH
 glassbox datasets list
-glassbox ledger show DATASET_PREFIX [--stage STAGE] [--format text|json|markdown]
+glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--format text|json]
+glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--format text|json|markdown]
 ```
 
 `ingest` stores the normalized dataset, registers its metadata version, creates
 an ingestion run, and persists ingestion decisions to that run's ledger. Ledger
 prefixes are hexadecimal, at least eight characters, and must resolve to
-exactly one dataset version.
+exactly one dataset version. `profile` ingests and registers a path before
+profiling, or profiles an existing registered dataset prefix; `--force` skips
+the profile cache. Ledger display defaults to the latest run for the dataset;
+`--all` selects every run, while `--run` selects one run explicitly.
 
 ```text
 glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB

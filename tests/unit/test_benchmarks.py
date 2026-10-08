@@ -96,7 +96,7 @@ def test_spill_monitor_can_exclude_staged_dataset_files(tmp_path: Path) -> None:
     assert not monitor.spilled
 
 
-@pytest.mark.parametrize("scenario", tuple(SCENARIOS))
+@pytest.mark.parametrize("scenario", (*SCENARIOS, "profile"))
 def test_worker_runs_each_scenario(tmp_path: Path, scenario: str) -> None:
     dataset = tmp_path / "small.parquet"
     generate(rows=5000, cols=50, out=dataset, seed=42, chunk_rows=1000)
@@ -169,9 +169,9 @@ def test_ingest_and_hash_benchmark_scenarios(tmp_path: Path) -> None:
 
 def test_validator_runs_on_small_dataset(tmp_path: Path) -> None:
     dataset = tmp_path / "small.parquet"
-    generate(rows=5000, cols=50, out=dataset, seed=42, chunk_rows=1000)
+    generate(rows=20000, cols=50, out=dataset, seed=42, chunk_rows=1000)
     checks = validate_dataset(dataset)
-    assert len(checks) == 15
+    assert len(checks) == 17
     assert all(check.observed for check in checks)
     assert next(
         check for check in checks if check.name == "exact_distinct_target"

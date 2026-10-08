@@ -17,7 +17,7 @@ def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
         record
         for record in records
         if record.get("memory_gb") == budget
-        and record.get("scenario") not in {"ingest_csv", "dataset_hash"}
+        and record.get("scenario") not in {"ingest_csv", "dataset_hash", "profile"}
     ]
     groups: dict[tuple[int, str], list[dict[str, Any]]] = {}
     for record in matching:
@@ -231,6 +231,64 @@ def render_report(results: dict[str, Any]) -> str:
                 "",
             ]
         )
+
+    profile_records = [
+        item for item in current_records if item.get("scenario") == "profile"
+    ]
+    if profile_records:
+        lines.extend(
+            [
+                "## Profiling",
+                "",
+                "| Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Queries | Rows/s | Status |",
+                "|---:|---:|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        groups: dict[tuple[int, float], list[dict[str, Any]]] = {}
+        for item in profile_records:
+            groups.setdefault(
+                (int(item.get("rows", 0)), float(item.get("memory_gb", 0))), []
+            ).append(item)
+        for (rows, budget), trials in sorted(groups.items()):
+            workers = [item.get("worker", {}) for item in trials]
+            metrics = [item.get("metrics", {}) for item in trials]
+            statuses = sorted({str(item.get("status", "unknown")) for item in trials})
+            query_values = [
+                int(worker.get("aggregate_queries", 0)) for worker in workers
+            ]
+            lines.append(
+                f"| {rows} | {budget:g} | "
+                f"{statistics.median(float(worker.get('profile_seconds', 0)) for worker in workers):.3f} | "
+                f"{max(float(metric.get('peak_rss_mb', 0)) for metric in metrics):.1f} | "
+                f"{max(float(item.get('peak_temp_dir_mb', 0)) for item in trials):.2f} | "
+                f"{statistics.median(query_values):g} | "
+                f"{statistics.median(float(item.get('rows_per_second', 0)) for item in trials):.1f} | {'/'.join(statuses)} |"
+            )
+        cache_measurements = [
+            float(item.get("worker", {}).get("cache_hit_seconds", 0))
+            for item in profile_records
+            if int(item.get("rows", 0)) == 2_000_000
+        ]
+        if cache_measurements:
+            lines.extend(
+                [
+                    "",
+                    f"2M cache-hit profile/classify median: {statistics.median(cache_measurements):.3f} s.",
+                ]
+            )
+        comparisons = [
+            item.get("worker", {})
+            for item in profile_records
+            if int(item.get("rows", 0)) == 2_000_000
+        ]
+        if comparisons:
+            worker = comparisons[0]
+            lines.append(
+                f"2M ground-truth classification: {worker.get('ground_truth_comparisons', 0)} comparisons; "
+                f"{len(worker.get('ground_truth_disagreements', []))} disagreements."
+            )
+    elif not any(line.startswith("## Profiling") for line in lines):
+        lines.extend(["## Profiling", "", "Not measured yet.", ""])
 
     distinct_records = [
         item

@@ -286,6 +286,28 @@ def test_ten_thousand_entry_round_trip_timing(tmp_path: Path) -> None:
     print(f"10,000 SQLite ledger appends and readback: {elapsed:.3f}s")
     assert len(entries) == 10_000
     assert entries[-1].seq == 10_000
+    batch_run = store.create_run(
+        kind="test", dataset_version_id=version, code_version="v"
+    )
+    batch_ledger = Ledger(store.ledger_store_for(batch_run), batch_run)
+    drafts = [
+        {
+            "stage": "test",
+            "subject": str(index),
+            "decision": "done",
+            "reasons": ["recorded"],
+            "evidence": {"index": index},
+        }
+        for index in range(10_000)
+    ]
+    batch_started = time.perf_counter()
+    batch_ledger.record_many(drafts)
+    batch_entries = batch_ledger.query(include_superseded=True)
+    batch_elapsed = time.perf_counter() - batch_started
+    print(f"10,000 SQLite ledger record_many and readback: {batch_elapsed:.3f}s")
+    assert len(batch_entries) == 10_000
+    assert batch_entries[-1].seq == 10_000
     # Recorded for the requested final report; avoid a speed threshold.
     assert elapsed > 0
+    assert batch_elapsed > 0
     store.close()

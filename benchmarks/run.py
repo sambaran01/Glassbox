@@ -110,7 +110,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--scenarios",
         nargs="+",
-        choices=("all", *SCENARIOS, *sorted(INGEST_SCENARIOS)),
+        choices=("all", *SCENARIOS, "profile", *sorted(INGEST_SCENARIOS)),
         default=["all"],
     )
     parser.add_argument("--out", type=Path, default=Path("benchmarks/results"))
@@ -121,7 +121,11 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def _scenario_names(requested: list[str]) -> list[str]:
-    return [*SCENARIOS, *sorted(INGEST_SCENARIOS)] if "all" in requested else requested
+    return (
+        [*SCENARIOS, "profile", *sorted(INGEST_SCENARIOS)]
+        if "all" in requested
+        else requested
+    )
 
 
 def _copy_parquet_to_csv(source: Path, destination: Path) -> None:
@@ -245,11 +249,16 @@ def run_benchmarks(
                             status = "failed"
                         processed = int(worker_result.get("rows_processed", 0))
                         operation_seconds = float(
-                            worker_result.get("hash_seconds", measured.wall_seconds)
+                            worker_result.get(
+                                "hash_seconds",
+                                worker_result.get(
+                                    "profile_seconds", measured.wall_seconds
+                                ),
+                            )
                         )
                         rate_seconds = (
                             operation_seconds
-                            if scenario == "dataset_hash"
+                            if scenario in {"dataset_hash", "profile"}
                             else measured.wall_seconds
                         )
                         records.append(

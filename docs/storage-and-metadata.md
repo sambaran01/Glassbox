@@ -8,7 +8,8 @@ Large data lives in Parquet on disk or S3. The metadata database stores only met
 
 ```text
 ~/.glassbox/
-  datasets/<dataset_hash>/data.parquet, schema.json, profile.json
+  datasets/<dataset_hash>/data.parquet, schema.json, metadata.json
+  analyses/<dataset_hash>/profile_<profiler_hash>_<config_hash>.json
   samples/<dataset_hash>/<seed>_<fraction>.parquet
   analyses/<dataset_hash>/<analyzer>_<version>.json
   experiments/EXP-2026-00042/...
@@ -45,4 +46,7 @@ SQLAlchemy 2 + Alembic on SQLite first; PostgreSQL later through the same models
 
 ## Caching
 
-Profiles and analyses are content-addressed by `dataset_hash + analyzer_version + config`, so re-runs are free.
+The profiler cache contains profile statistics only and is content-addressed by
+the dataset hash, profiler version and serialized `ProfilerConfig` hash. Column
+classification and ledger decisions are recalculated for every new run. Cache
+directories and filenames are built only from validated hashes.

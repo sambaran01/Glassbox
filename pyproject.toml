@@ -42,6 +42,7 @@ module = [
   "glassbox.storage.*",
   "glassbox.ledger.*",
   "glassbox.orchestration.*",
+  "glassbox.profiling.*",
 ]
 strict = true
 

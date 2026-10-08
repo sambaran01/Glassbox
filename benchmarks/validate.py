@@ -19,9 +19,30 @@ from benchmarks.scenarios import (
 from glassbox.core.budget import ResourceBudget
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import AggSpec, DatasetRef
+from glassbox.ledger import InMemoryLedgerStore, Ledger
+from glassbox.profiling import (
+    ClassifierConfig,
+    ProfilerConfig,
+    classify_columns,
+    profile_dataset,
+)
+from glassbox.profiling.ledgering import write_classification_ledger
 
 QUANTILE_LEVELS = (0.01, 0.25, 0.5, 0.75, 0.99)
 HIGH_CARDINALITY = 50_000
+META_ROLE_TO_CLASSIFIER = {
+    "identifier": "IDENTIFIER",
+    "numerical": "NUMERICAL",
+    "categorical": "CATEGORICAL",
+    "high_cardinality": "HIGH_CARDINALITY",
+    "boolean": "BOOLEAN",
+    "datetime": "DATETIME",
+    "constant": "CONSTANT",
+    "near_constant": "NEAR_CONSTANT",
+    "leaky": "BOOLEAN",
+    "temporal_leaky": "DATETIME",
+    "target": "TARGET",
+}
 
 
 @dataclass(frozen=True)
@@ -136,6 +157,58 @@ def validate_dataset(
                 null_ok,
                 f"max_abs_delta={max(abs(v) for v in differences.values()):.6f}; "
                 f"columns={len(differences)}",
+            )
+        )
+        profile = profile_dataset(
+            engine,
+            ref,
+            Ledger(InMemoryLedgerStore(), "validate-profile"),
+            ProfilerConfig(),
+            ResourceBudget(memory_gb=3, threads=4, time_minutes=60),
+            dataset_hash="0" * 64,
+            schema_hash="0" * 64,
+        )
+        target_name = str(metadata.get("target", "churn"))
+        classifications = classify_columns(
+            profile,
+            ClassifierConfig(),
+            target=target_name if target_name in actual_columns else None,
+            engine=engine,
+            dataset_ref=ref,
+        )
+        classified_profile = write_classification_ledger(
+            Ledger(InMemoryLedgerStore(), "validate-classification"),
+            profile,
+            classifications,
+            engine,
+            ref,
+        )
+        actual_roles = {item.name: item.role.value for item in classifications}
+        disagreements = [
+            f"{name}: expected {expected}, got {actual_roles.get(name, 'MISSING')}"
+            for name, detail in intended.items()
+            if (expected := META_ROLE_TO_CLASSIFIER.get(str(detail.get("role"))))
+            is not None
+            and actual_roles.get(name) != expected
+        ]
+        checks.append(
+            ValidationCheck(
+                "profile/classifier ground truth",
+                not disagreements,
+                "; ".join(disagreements)
+                if disagreements
+                else f"matched {len(actual_roles)} columns",
+            )
+        )
+        expected_duplicates = rows * 0.005
+        duplicate_count = classified_profile.duplicates.duplicates_excluding_identifiers
+        checks.append(
+            ValidationCheck(
+                "profile duplicate summary excluding identifiers",
+                duplicate_count is not None
+                and abs(duplicate_count - expected_duplicates)
+                <= max(20, expected_duplicates * 0.5),
+                f"duplicates={duplicate_count}; expected_about={expected_duplicates:g}",
             )
         )
 

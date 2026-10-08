@@ -87,3 +87,16 @@ About 400 MB as float32 (800 MB as float64) in memory; a few hundred MB as Parqu
 ## Failure modes
 
 Malformed rows, encoding errors, mixed types, corrupt Parquet, disk full, memory limit, extremely high cardinality. Each maps to a typed failure reason and a ledger or analysis status.
+
+## Profiler policy
+
+Profiling issues aggregate queries in batches of 20 columns grouped by numeric,
+string, and boolean/date logical types. If a batch raises a typed engine error,
+the profiler retries columns separately and records any failures while
+continuing. Distinct counts are exact for integer, string, boolean, date, and
+timestamp data; float and decimal cardinalities use `approx_count_distinct` and
+are marked approximate. Approximate counts are never used for classifier
+decisions. The classifier uses exact extrema and full-data top-value shares for
+near-constant candidates, with deterministic samples as screens. Exact
+`top_values` grouping can be expensive on columns with millions of distinct
+values, so callers must screen and guard its use.

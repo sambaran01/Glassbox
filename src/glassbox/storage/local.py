@@ -20,8 +20,42 @@ class LocalDatasetStorage:
     """Store each dataset under its SHA-256 identity."""
 
     def __init__(self, home: Path) -> None:
+        self.home = home.resolve()
         self.root = (home / "datasets").resolve()
         self.root.mkdir(parents=True, exist_ok=True)
+
+    def _profile_cache_path(
+        self, dataset_hash: str, profiler_hash: str, config_hash: str
+    ) -> Path:
+        if not all(
+            _HASH.fullmatch(value)
+            for value in (dataset_hash, profiler_hash, config_hash)
+        ):
+            raise DataError("Invalid profile cache hash")
+        root = (self.home / "analyses").resolve()
+        path = (
+            root
+            / dataset_hash
+            / f"profile_{profiler_hash[:20]}_{config_hash[:20]}.json"
+        ).resolve()
+        if not path.is_relative_to(root):
+            raise DataError("Profile cache path escaped the storage root")
+        return path
+
+    def get_profile_cache(
+        self, dataset_hash: str, profiler_hash: str, config_hash: str
+    ) -> str | None:
+        path = self._profile_cache_path(dataset_hash, profiler_hash, config_hash)
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+
+    def put_profile_cache(
+        self, dataset_hash: str, profiler_hash: str, config_hash: str, content: str
+    ) -> None:
+        path = self._profile_cache_path(dataset_hash, profiler_hash, config_hash)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(content, encoding="utf-8")
+        os.replace(temporary, path)
 
     def dataset_path(self, dataset_hash: str) -> Path:
         if not _HASH.fullmatch(dataset_hash):

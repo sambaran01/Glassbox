@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import tempfile
 import threading
@@ -19,14 +20,209 @@ from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import GlassboxError
 from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
-from glassbox.engine.types import DatasetRef
+from glassbox.engine.types import DatasetRef, DuplicateCount
 from glassbox.ingest.hashing import dataset_hash
 from glassbox.ingest.registry import ingest_dataset
+from glassbox.ledger import InMemoryLedgerStore, Ledger
+from glassbox.profiling import (
+    ClassifierConfig,
+    ProfilerConfig,
+    classify_columns,
+    profile_dataset,
+)
+from glassbox.profiling.ledgering import write_classification_ledger
 from glassbox.storage.local import LocalDatasetStorage
 
 MIB = 1024 * 1024
 SPILL_THRESHOLD_BYTES = MIB
 INGEST_SCENARIOS = {"ingest_csv", "dataset_hash"}
+META_ROLE_TO_CLASSIFIER = {
+    "identifier": "IDENTIFIER",
+    "numerical": "NUMERICAL",
+    "categorical": "CATEGORICAL",
+    "high_cardinality": "HIGH_CARDINALITY",
+    "boolean": "BOOLEAN",
+    "datetime": "DATETIME",
+    "constant": "CONSTANT",
+    "near_constant": "NEAR_CONSTANT",
+    "leaky": "BOOLEAN",
+    "temporal_leaky": "DATETIME",
+    "target": "TARGET",
+}
+
+
+class _CountingEngine:
+    """Delegate engine calls while counting aggregate queries."""
+
+    def __init__(self, engine: DuckDBEngine) -> None:
+        self._engine = engine
+        self.aggregate_queries = 0
+        self.query_count = 0
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._engine, name)
+
+    def aggregate(self, dataset: DatasetRef, specs: list[object]) -> pa.Table:
+        self.aggregate_queries += 1
+        self.query_count += 1
+        return self._engine.aggregate(dataset, specs)  # type: ignore[arg-type]
+
+    def schema(self, dataset: DatasetRef) -> list[tuple[str, str]]:
+        self.query_count += 1
+        return self._engine.schema(dataset)
+
+    def row_count(self, dataset: DatasetRef) -> int:
+        self.query_count += 1
+        return self._engine.row_count(dataset)
+
+    def top_values(self, dataset: DatasetRef, column: str, k: int) -> pa.Table:
+        self.query_count += 1
+        return self._engine.top_values(dataset, column, k)
+
+    def top_value_share(self, dataset: DatasetRef, column: str) -> float:
+        self.query_count += 1
+        return self._engine.top_value_share(dataset, column)
+
+    def duplicate_row_count(
+        self, dataset: DatasetRef, columns: list[str] | None = None
+    ) -> DuplicateCount:
+        self.query_count += 1
+        return self._engine.duplicate_row_count(dataset, columns)
+
+    def sample(
+        self,
+        dataset: DatasetRef,
+        fraction: float,
+        seed: int,
+        stratify_on: str | None = None,
+    ) -> pa.Table:
+        self.query_count += 1
+        return self._engine.sample(dataset, fraction, seed, stratify_on)
+
+    def to_arrow(
+        self,
+        dataset: DatasetRef,
+        columns: list[str] | None = None,
+        limit: int | None = None,
+    ) -> pa.Table:
+        self.query_count += 1
+        return self._engine.to_arrow(dataset, columns, limit)
+
+
+def _profile_once(
+    engine: _CountingEngine,
+    dataset: DatasetRef,
+    budget: ResourceBudget,
+    cache: LocalDatasetStorage,
+    identity: str,
+    run_id: str,
+    *,
+    force: bool = False,
+) -> tuple[dict[str, object], list[object]]:
+    ledger = Ledger(InMemoryLedgerStore(), run_id)
+    started = time.perf_counter()
+    query_start = engine.query_count
+    profile_result = profile_dataset(
+        engine,
+        dataset,
+        ledger,
+        ProfilerConfig(),
+        budget,
+        storage=cache,
+        dataset_hash=identity,
+        force=force,
+    )
+    classifications = classify_columns(
+        profile_result,
+        ClassifierConfig(),
+        target="churn"
+        if any(name == "churn" for name, _ in engine.schema(dataset))
+        else "price",
+        engine=engine,
+        dataset_ref=dataset,
+    )
+    final_profile = write_classification_ledger(
+        ledger, profile_result, classifications, engine, dataset
+    )
+    elapsed = time.perf_counter() - started
+    result: dict[str, object] = {
+        "rows_processed": final_profile.rows,
+        "columns": final_profile.columns,
+        "profile_seconds": elapsed,
+        "aggregate_queries": engine.aggregate_queries,
+        "queries": engine.query_count - query_start,
+        "role_counts": {
+            role: sum(item.role.value == role for item in classifications)
+            for role in sorted({item.role.value for item in classifications})
+        },
+        "duplicate_summary": final_profile.duplicates.model_dump(mode="json"),
+        "classifications": [item.model_dump(mode="json") for item in classifications],
+    }
+    return result, classifications
+
+
+def _run_profile_scenario(args: argparse.Namespace, temp_path: Path) -> int:
+    dataset = DatasetRef(path=args.dataset)
+    budget = ResourceBudget(
+        memory_gb=args.memory_gb, threads=args.threads, time_minutes=24 * 60
+    )
+    cache = LocalDatasetStorage(temp_path / "profile-cache")
+    identity = hashlib.sha256(str(args.dataset.resolve()).encode()).hexdigest()
+    monitor = SpillMonitor(temp_path)
+    try:
+        with DuckDBEngine(
+            budget,
+            temp_path,
+            settings=Settings(duckdb_memory_fraction=args.duckdb_memory_fraction),
+        ) as raw_engine:
+            engine = _CountingEngine(raw_engine)
+            monitor.start()
+            first, classes = _profile_once(
+                engine, dataset, budget, cache, identity, "profile-first"
+            )
+            first_queries = engine.aggregate_queries
+            cache_started = time.perf_counter()
+            cached, _ = _profile_once(
+                engine, dataset, budget, cache, identity, "profile-cache"
+            )
+            cache_seconds = time.perf_counter() - cache_started
+            cache_queries = engine.aggregate_queries - first_queries
+        monitor.stop()
+        sidecar_path = Path(f"{args.dataset}.meta.json")
+        disagreements: list[dict[str, str]] = []
+        comparisons = 0
+        if sidecar_path.is_file():
+            sidecar = json.loads(sidecar_path.read_text(encoding="utf-8"))
+            intended = sidecar.get("columns", {})
+            by_name = {item.name: item.role.value for item in classes}
+            for name, detail in intended.items():
+                expected = META_ROLE_TO_CLASSIFIER.get(str(detail.get("role")))
+                if expected is None:
+                    continue
+                comparisons += 1
+                actual = by_name.get(name, "MISSING")
+                if actual != expected:
+                    disagreements.append(
+                        {"column": name, "expected": expected, "actual": actual}
+                    )
+        result = {
+            **first,
+            "scenario": "profile",
+            "status": "succeeded",
+            "spill_detected": monitor.spilled,
+            "spill_bytes_peak": monitor.peak_bytes,
+            "peak_temp_dir_mb": monitor.peak_temp_dir_mb,
+            "cache_hit_seconds": cache_seconds,
+            "cache_hit_aggregate_queries": cache_queries,
+            "cache_hit_rows_processed": cached["rows_processed"],
+            "ground_truth_comparisons": comparisons,
+            "ground_truth_disagreements": disagreements,
+        }
+        print(json.dumps(result, default=str, separators=(",", ":")))
+        return 0
+    except Exception:
+        monitor.stop()
+        raise
 
 
 class SpillMonitor:
@@ -99,7 +295,9 @@ class SpillMonitor:
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--scenario", choices=(*SCENARIOS, *sorted(INGEST_SCENARIOS)), required=True
+        "--scenario",
+        choices=(*SCENARIOS, "profile", *sorted(INGEST_SCENARIOS)),
+        required=True,
     )
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--memory-gb", type=float, required=True)
@@ -118,6 +316,8 @@ def main() -> int:
             prefix="glassbox-duckdb-", dir=args.dataset.resolve().parent
         ) as temp:
             temp_path = Path(temp)
+            if args.scenario == "profile":
+                return _run_profile_scenario(args, temp_path)
             monitor = SpillMonitor(temp_path)
             ref = DatasetRef(path=args.dataset)
             budget = ResourceBudget(

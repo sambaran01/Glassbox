@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-08
 **Current milestone:** M1 Walking skeleton
-**Overall status:** M0 complete; M1 ingestion, dataset identity, metadata and ledger are complete; M1 work continues.
+**Overall status:** M0 complete; M1 ingestion, dataset identity, metadata, ledger, profiling and column classification are implemented; profiling benchmark measurements remain.
 
 ## Summary
 
@@ -23,15 +23,16 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 part 1: magic-byte validation, streaming CSV-to-Parquet conversion, type fallback decisions, source/schema/dataset hashes, atomic local registration, storage protocol, and `glassbox ingest`
 - [x] M1 ingestion benchmarks: 100K-2M CSV ingestion and dataset hashing at 3 GB, 1 GB, and 0.5 GB; corrected results are in `benchmarks/results/latest.json` and [docs/benchmarks.md](docs/benchmarks.md)
 - [x] M1 part 2: append-only Decision Ledger, in-memory and SQLite stores, metadata migrations, ingestion registration bridge, and dataset/ledger CLI commands
+- [x] M1 part 3: batched ledger appends, typed batched profiler, profile-only cache, column classifier, classification ledger entries, and `glassbox profile`
 
 ## In progress
 
-- M1 Walking skeleton continues; ingestion, dataset identity, local dataset storage, metadata persistence, and ledger are complete.
+- M1 profiling and classification implementation is complete; clean-tree performance and ground-truth validation are in progress.
 
 ## Next up (ordered)
 
-1. Implement the batched DuckDB profiler and `profile.json`.
-2. Add column classification with confidence, reasons, and ledger entries.
+1. Benchmark profile and classifier on 100K-2M rows at 3 GB and the supported 2 GB minimum.
+2. Validate 2M-row profiler/classifier ground truth and duplicate summary; then proceed to problem-type detection.
 
 Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
@@ -49,8 +50,12 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. If sampled CSV types conflict and DuckDB does not identify a column, retry with all columns as VARCHAR. |
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
+| M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
 
 ## Open questions
+
+- Generator metadata roles `leaky` and `temporal_leaky` are compared to BOOLEAN and DATETIME respectively because the generator's metadata describes their leakage purpose while the current classifier only assigns underlying column types; the target maps to TARGET.
+- Profile cache filenames use the first 20 hex characters of validated profiler/config hashes to keep paths usable on Windows; full hash inputs still determine the cache key material.
 
 - License (Apache-2.0)?
 - Minimum Python version is Python >=3.11 as requested; maintain Python 3.11 compatibility.
@@ -76,6 +81,8 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - Calibration: no tested fraction (0.5, 0.6, 0.7) met the all-scenario success/no-spill and <=0.85 RSS/budget criterion at 1 GB. At 0.5, exact distinct and duplicate scans spilled; at 0.6 exact distinct failed typed; at 0.7 exact duplicates spilled and peaked at 870.7 MB (0.8503 ratio). At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Known risks
+
+- Profiling includes exact duplicate scans and exact string/integer cardinalities; query count and memory cost must be recorded in the clean-tree profiling benchmark.
 
 - Out-of-core training (M4) is the highest-effort item; keep it behind the `BatchSource` interface.
 - Subprocess memory limits differ on Windows; plan a watchdog (psutil) fallback.

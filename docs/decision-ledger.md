@@ -50,3 +50,9 @@ ledger.query(stage="ingestion", subject="csv_type_inference")
 
 Markdown and HTML fragment renderers are available. The HTML renderer escapes
 all data-derived text before emitting it.
+
+The profiler writes one `column_classification` entry per column and batches
+those appends. Dataset-level profiling entries capture duplicate counts,
+high-missingness findings, and columns that failed an analysis. User role
+overrides are appended as new entries that override the corresponding system
+classification; the original classification remains in history.
