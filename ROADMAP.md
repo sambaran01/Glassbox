@@ -13,8 +13,8 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | ID | Name | Weeks | Status |
 |---|---|---|---|
 | M0 | Foundations and benchmark harness | 1 | Done |
-| M1 | Walking skeleton | 2-4 | In progress |
-| M2 | Intelligence | 5-7 | Not started |
+| M1 | Walking skeleton | 2-4 | Done |
+| M2 | Intelligence | 5-7 | In progress |
 | M3 | Data products (clean, features) | 8-9 | Not started |
 | M4 | Out-of-core training | 10-12 | Not started |
 | M5 | Reproducibility and plugins | 13-14 | Not started |
@@ -32,6 +32,7 @@ Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 Scope: ingestion (CSV to Parquet), dataset registry and hashes, profiler, column classifier, minimal ledger, problem-type detection, basic preprocessing, LightGBM and logistic in memory, generate-then-execute `training.py`, basic package.
 Exit criterion: `glassbox run data.csv --target y` produces a runnable artifact on 2M rows within budget.
 Details: [docs/milestones/M1.md](docs/milestones/M1.md).
+Measured exit: all 10 100K/1M/2M runs at 2/3 GB succeeded; 2M maximum process-tree RSS was 1,935.6 MB at 3 GB and 1,487.2 MB at 2 GB, both below the 85% watchdog threshold. The 2M generated-package rerun matched validation metrics and predictions exactly. Results are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ### M2 Intelligence
 
