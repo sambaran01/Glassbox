@@ -4,6 +4,12 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Bounded dataset-hash memory by disabling PyArrow Parquet pre-buffering; added hash identity and bounded-memory regression tests
+
+### Changed
+- Added validated `duckdb_memory_fraction` configuration (default 0.7, range 0.3-0.9) and applied it consistently when configuring DuckDB
+
 ### Added
 - M1 ingestion: magic-byte input validation, streaming CSV-to-Parquet conversion, typed type-fallback decisions, content hashes, and atomic local dataset registration
 - `DatasetStorage` protocol and hash-named `LocalDatasetStorage`, plus `glassbox ingest PATH`

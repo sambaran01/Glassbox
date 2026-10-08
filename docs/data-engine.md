@@ -23,7 +23,7 @@ Samples are deterministic: `hash(row_id, seed) % N`, optionally stratified on th
 
 ## Memory rules
 
-- Set DuckDB `memory_limit`, `threads` and `temp_directory` from the `ResourceBudget`.
+- Set DuckDB `memory_limit` to `ResourceBudget.memory_gb * Settings.duckdb_memory_fraction`, plus `threads` and `temp_directory` from operation configuration. The fraction defaults to 0.7 and is configurable from 0.3 through 0.9; this leaves process-RSS room for Python, Arrow, and OS allocations outside DuckDB's buffer accounting.
 - Batch aggregate queries (about 20 columns each) to keep plans small.
 - Use projections, float32 and category dtypes; avoid copies.
 - Quote all identifiers; parameterize values.
@@ -50,7 +50,7 @@ counts are only a screening signal; follow with exact counts for any column whos
 estimated unique ratio is at least 0.5, and never publish an approximate estimate as
 the exact cardinality. At a 0.5 GB setting the all-column scenario spilled in two of
 three trials and failed with `MEMORY_LIMIT` in one; at 0.25 GB and 0.1 GB it failed
-in all trials. Glassbox therefore does not support budgets below 0.5 GB.
+in all trials. The supported minimum budget is 0.5 GB, enforced by `ResourceBudget`. The configured DuckDB fraction caps DuckDB buffers but does not guarantee process RSS stays below the full budget.
 
 ## Baseline process memory and limits
 

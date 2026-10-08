@@ -48,7 +48,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | [0006](docs/adr/0006-venv-and-requirements-txt.md) | `venv` + `requirements.txt` for dependency management |
 | M0 audit | DuckDB `approx_count_distinct` had 6.9574% median and 33.8569% maximum relative error on this data; use exact counts for decisions. Approximate counts for float columns may be used as a screening signal only. |
 | M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. If sampled CSV types conflict and DuckDB does not identify a column, retry with all columns as VARCHAR. |
-| M1 benchmark | Isolated subprocesses pass an explicit DuckDB memory limit at 60% of the resource budget; `DuckDBEngine` keeps its original default of using the full budget. |
+| M1 benchmark | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7 based on the 1 GB calibration sweep. |
 
 ## Open questions
 
@@ -70,6 +70,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - CSV ingestion assumes comma-delimited records and a header row. DuckDB uses a 100,000-row inference sample; malformed rows fail with DuckDB's diagnostic unless explicit `lenient=True` is used.
 - `schema_hash` uses ordered Arrow logical types and field nullability. `dataset_hash` feeds fixed 65,536-row Arrow IPC column batches into SHA-256 across Parquet row-group boundaries; CSV and Parquet identities differ when CSV inference changes a logical dtype.
 - CSV conversion is a write operation beyond the read-only `DataEngine` protocol, exposed on `DuckDBEngine`; the protocol remains read-only.
+- Dataset hashing must construct `ParquetFile(pre_buffer=False)`: PyArrow's default pre-buffering accumulated source column buffers across a file (2M/4M end RSS 638.7/804.1 MB). The bounded reader retains the same hash with end RSS 221.5/216.7 MB and Arrow pool high-water mark 102.7 MB; Arrow allocated bytes at completion are zero.
 
 ## Known risks
 

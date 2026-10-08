@@ -9,6 +9,8 @@ import threading
 import time
 from pathlib import Path
 
+import psutil
+import pyarrow as pa
 import pyarrow.parquet as pq
 
 from benchmarks.harness import SAMPLE_INTERVAL_SECONDS
@@ -101,6 +103,7 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--dataset", type=Path, required=True)
     parser.add_argument("--memory-gb", type=float, required=True)
+    parser.add_argument("--duckdb-memory-fraction", type=float, default=0.7)
     parser.add_argument("--threads", type=int, required=True)
     return parser.parse_args()
 
@@ -123,7 +126,9 @@ def main() -> int:
                 time_minutes=24 * 60,
             )
             with DuckDBEngine(
-                budget, temp_path, memory_limit_gb=args.memory_gb * 0.6
+                budget,
+                temp_path,
+                settings=Settings(duckdb_memory_fraction=args.duckdb_memory_fraction),
             ) as engine:
                 monitor.start()
                 result = SCENARIOS[args.scenario](engine, ref)
@@ -182,9 +187,12 @@ def _run_ingest_scenario(args: argparse.Namespace) -> int:
     if args.scenario == "dataset_hash":
         try:
             rows = pq.ParquetFile(args.dataset).metadata.num_rows
+            process = psutil.Process()
+            rss_start_mb = process.memory_info().rss / MIB
             started = time.perf_counter()
             identity = dataset_hash(args.dataset)
             hash_seconds = time.perf_counter() - started
+            rss_end_mb = process.memory_info().rss / MIB
             print(
                 json.dumps(
                     {
@@ -193,6 +201,10 @@ def _run_ingest_scenario(args: argparse.Namespace) -> int:
                         "rows_processed": rows,
                         "dataset_hash": identity,
                         "hash_seconds": hash_seconds,
+                        "rss_start_mb": rss_start_mb,
+                        "rss_end_mb": rss_end_mb,
+                        "arrow_allocated_bytes_end": pa.total_allocated_bytes(),
+                        "arrow_pool_max_bytes": pa.default_memory_pool().max_memory(),
                         "peak_temp_dir_mb": 0.0,
                         "spill_detected": False,
                     },
@@ -220,7 +232,11 @@ def _run_ingest_scenario(args: argparse.Namespace) -> int:
         with tempfile.TemporaryDirectory(
             prefix="glassbox-ingest-", dir=args.dataset.absolute().parent
         ) as home:
-            settings = Settings(home=Path(home), _env_file=None)
+            settings = Settings(
+                home=Path(home),
+                duckdb_memory_fraction=args.duckdb_memory_fraction,
+                _env_file=None,
+            )
             budget = ResourceBudget(
                 memory_gb=args.memory_gb,
                 threads=args.threads,
@@ -235,7 +251,6 @@ def _run_ingest_scenario(args: argparse.Namespace) -> int:
                 LocalDatasetStorage(settings.home),
                 settings,
                 budget,
-                duckdb_memory_limit_gb=args.memory_gb * 0.6,
             )
             monitor.stop()
             print(

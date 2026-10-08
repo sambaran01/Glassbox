@@ -33,7 +33,6 @@ def ingest_dataset(
     budget: ResourceBudget,
     *,
     lenient: bool = False,
-    duckdb_memory_limit_gb: float | None = None,
 ) -> IngestReport:
     """Register CSV or Parquet input under a content-derived dataset identity."""
     started = time.perf_counter()
@@ -63,9 +62,7 @@ def ingest_dataset(
         parquet_path = staging / "data.parquet"
         temp_path = staging / "duckdb-tmp"
         temp_path.mkdir()
-        with DuckDBEngine(
-            budget, temp_path, memory_limit_gb=duckdb_memory_limit_gb
-        ) as engine:
+        with DuckDBEngine(budget, temp_path, settings=settings) as engine:
             if input_format == "csv":
                 fallback = csv_to_parquet(source, parquet_path, engine, lenient=lenient)
                 decisions.append(

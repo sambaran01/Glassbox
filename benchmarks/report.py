@@ -406,6 +406,80 @@ def render_report(results: dict[str, Any]) -> str:
             ]
         )
 
+    calibration = [
+        record
+        for record in current_records
+        if record.get("scenario")
+        in {
+            "ingest_csv",
+            "exact_distinct_all",
+            "exact_duplicates",
+            "null_minmax_mean",
+        }
+        and record.get("duckdb_memory_fraction") is not None
+    ]
+    if len({record.get("duckdb_memory_fraction") for record in calibration}) > 1:
+        lines.extend(
+            [
+                "",
+                "## DuckDB memory calibration",
+                "",
+                "Each cell summarizes three subprocess runs: median wall time, maximum sampled process-tree RSS, maximum RSS-to-budget ratio, and whether any run spilled.",
+                "",
+                "| Budget GB | Fraction | Scenario | Status | Wall s | Peak RSS MB | RSS / budget | Spilled |",
+                "|---:|---:|---|---|---:|---:|---:|---|",
+            ]
+        )
+        groups: dict[tuple[float, float, str], list[dict[str, object]]] = {}
+        for record in calibration:
+            key = (
+                float(record["memory_gb"]),
+                float(record["duckdb_memory_fraction"]),
+                str(record["scenario"]),
+            )
+            groups.setdefault(key, []).append(record)
+        for (budget, fraction, scenario), trials in sorted(groups.items()):
+            walls = sorted(float(item["operation_seconds"]) for item in trials)
+            rss_values = [float(item["metrics"]["peak_rss_mb"]) for item in trials]
+            ratios = [float(item["rss_budget_ratio"]) for item in trials]
+            statuses = sorted({str(item["status"]) for item in trials})
+            lines.append(
+                f"| {budget:g} | {fraction:g} | {scenario} | {'/'.join(statuses)} | "
+                f"{walls[len(walls) // 2]:.3f} | {max(rss_values):.1f} | "
+                f"{max(ratios):.3f} | {any(bool(item.get('spill_detected')) for item in trials)} |"
+            )
+
+    hash_memory = results.get("hash_memory_measurements", [])
+    if isinstance(hash_memory, list) and hash_memory:
+        lines.extend(
+            [
+                "",
+                "## Dataset hash memory calibration",
+                "",
+                "| Rows | Peak RSS MB | RSS start MB | RSS end MB | Arrow allocated at end MB | Arrow pool max MB | Wall s |",
+                "|---:|---:|---:|---:|---:|---:|---:|",
+            ]
+        )
+        for item in hash_memory:
+            if not isinstance(item, dict):
+                continue
+            worker = item.get("worker", {})
+            metrics = item.get("metrics", {})
+            if not isinstance(worker, dict) or not isinstance(metrics, dict):
+                continue
+            lines.append(
+                "| {rows} | {peak:.1f} | {start:.1f} | {end:.1f} | {allocated:.2f} | {pool:.1f} | {wall:.3f} |".format(
+                    rows=item.get("rows", ""),
+                    peak=float(metrics.get("peak_rss_mb", 0.0)),
+                    start=float(worker.get("rss_start_mb", 0.0)),
+                    end=float(worker.get("rss_end_mb", 0.0)),
+                    allocated=float(worker.get("arrow_allocated_bytes_end", 0))
+                    / 1_048_576,
+                    pool=float(worker.get("arrow_pool_max_bytes", 0)) / 1_048_576,
+                    wall=float(worker.get("hash_seconds", 0.0)),
+                )
+            )
+
     lines.extend(["", "## Ingestion", ""])
     lines.extend(
         [

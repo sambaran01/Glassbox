@@ -13,6 +13,7 @@ from glassbox.core.errors import (
     MemoryLimitError,
     MissingFileError,
 )
+from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.identifiers import quote_identifier
 from glassbox.engine.types import AggSpec, DatasetRef
@@ -63,7 +64,9 @@ def test_duckdb_settings_are_applied(tmp_path: Path) -> None:
     temp_directory = tmp_path / "spill"
     temp_directory.mkdir()
     configured = DuckDBEngine(
-        ResourceBudget(memory_gb=1.25, threads=2, time_minutes=1), temp_directory
+        ResourceBudget(memory_gb=1.25, threads=2, time_minutes=1),
+        temp_directory,
+        settings=Settings(duckdb_memory_fraction=0.5, _env_file=None),
     )
     rows = configured._connection.execute(
         f"SELECT {quote_identifier('name')}, {quote_identifier('value')} "
@@ -72,8 +75,8 @@ def test_duckdb_settings_are_applied(tmp_path: Path) -> None:
         "('memory_limit', 'threads', 'temp_directory')"
     ).fetchall()
     settings = dict(rows)
-    assert settings["memory_limit"].startswith("1.")
-    assert "GiB" in settings["memory_limit"]
+    assert settings["memory_limit"].startswith("596.0 MiB")
+    assert "MiB" in settings["memory_limit"]
     assert settings["threads"] == "2"
     assert Path(settings["temp_directory"]) == Path(str(temp_directory.resolve()))
 

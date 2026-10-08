@@ -103,6 +103,9 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sizes", type=int, nargs="+", required=True)
     parser.add_argument("--memory-gb", type=float, nargs="+", default=[3.0])
+    parser.add_argument(
+        "--duckdb-memory-fraction", type=float, nargs="+", default=[0.7]
+    )
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument(
         "--scenarios",
@@ -148,6 +151,7 @@ def run_benchmarks(
     repeat_successes: int = 0,
     repeats: int = 1,
     repeat_failures: bool = False,
+    duckdb_memory_fractions: list[float] | None = None,
 ) -> Path:
     """Generate missing datasets and measure each size/budget/scenario tuple."""
     project_root = (
@@ -160,6 +164,7 @@ def run_benchmarks(
     )
     datasets_dir.mkdir(parents=True, exist_ok=True)
     selected_scenarios = _scenario_names(scenarios)
+    memory_fractions = duckdb_memory_fractions or [0.7]
     datasets: dict[int, Path] = {}
     for rows in sizes:
         dataset_path = datasets_dir / f"synth_{rows}.parquet"
@@ -185,126 +190,135 @@ def run_benchmarks(
     for rows in sizes:
         dataset = datasets[rows]
         for budget_gb in memory_gb:
-            for scenario in selected_scenarios:
-                input_dataset = (
-                    csv_datasets[rows] if scenario == "ingest_csv" else dataset
-                )
-                dataset_bytes = input_dataset.stat().st_size
-                command = [
-                    sys.executable,
-                    "-m",
-                    "benchmarks.worker",
-                    "--scenario",
-                    scenario,
-                    "--dataset",
-                    str(input_dataset.absolute()),
-                    "--memory-gb",
-                    str(budget_gb),
-                    "--threads",
-                    str(threads),
-                ]
-                if repeats < 1:
-                    raise ValueError("repeats must be at least 1")
-                repeat_count = max(repeat_successes + 1, repeats)
-                for repeat_index in range(repeat_count):
-                    measured = measure_subprocess(command, cwd=project_root)
-                    worker_result: dict[str, object] = {}
-                    worker_output_valid = False
-                    try:
-                        parsed = json.loads(
-                            measured.stdout_tail.strip().splitlines()[-1]
-                        )
-                        if isinstance(parsed, dict):
-                            worker_result = parsed
-                            worker_output_valid = True
-                    except (IndexError, json.JSONDecodeError):
-                        pass
+            for memory_fraction in memory_fractions:
+                for scenario in selected_scenarios:
+                    input_dataset = (
+                        csv_datasets[rows] if scenario == "ingest_csv" else dataset
+                    )
+                    dataset_bytes = input_dataset.stat().st_size
+                    command = [
+                        sys.executable,
+                        "-m",
+                        "benchmarks.worker",
+                        "--scenario",
+                        scenario,
+                        "--dataset",
+                        str(input_dataset.absolute()),
+                        "--memory-gb",
+                        str(budget_gb),
+                        "--duckdb-memory-fraction",
+                        str(memory_fraction),
+                        "--threads",
+                        str(threads),
+                    ]
+                    if repeats < 1:
+                        raise ValueError("repeats must be at least 1")
+                    repeat_count = max(repeat_successes + 1, repeats)
+                    for repeat_index in range(repeat_count):
+                        measured = measure_subprocess(command, cwd=project_root)
+                        worker_result: dict[str, object] = {}
+                        worker_output_valid = False
+                        try:
+                            parsed = json.loads(
+                                measured.stdout_tail.strip().splitlines()[-1]
+                            )
+                            if isinstance(parsed, dict):
+                                worker_result = parsed
+                                worker_output_valid = True
+                        except (IndexError, json.JSONDecodeError):
+                            pass
 
-                    exit_code = measured.exit_code
-                    spill_detected = bool(worker_result.get("spill_detected", False))
-                    worker_status = worker_result.get("status")
-                    if exit_code == 0 and not worker_output_valid:
-                        status = "failed"
-                    elif exit_code == 0 and spill_detected:
-                        status = "spilled"
-                    elif exit_code == 0:
-                        status = "succeeded"
-                    elif worker_status == "failed_typed":
-                        status = "failed_typed"
-                    else:
-                        status = "failed"
-                    processed = int(worker_result.get("rows_processed", 0))
-                    operation_seconds = float(
-                        worker_result.get("hash_seconds", measured.wall_seconds)
-                    )
-                    rate_seconds = (
-                        operation_seconds
-                        if scenario == "dataset_hash"
-                        else measured.wall_seconds
-                    )
-                    records.append(
-                        {
-                            "rows": rows,
-                            "scenario": scenario,
-                            "memory_gb": budget_gb,
-                            "threads": threads,
-                            "repeat_index": repeat_index,
-                            "dataset": str(dataset),
-                            "dataset_file_bytes": dataset_bytes,
-                            "csv_size_bytes": worker_result.get(
-                                "csv_size_bytes",
-                                dataset_bytes if scenario == "ingest_csv" else None,
-                            ),
-                            "parquet_size_bytes": worker_result.get(
-                                "parquet_size_bytes",
-                                dataset.stat().st_size
-                                if scenario == "dataset_hash"
-                                else None,
-                            ),
-                            "rows_processed": processed,
-                            "rows_per_second": (
-                                processed / rate_seconds if rate_seconds > 0 else 0.0
-                            ),
-                            "operation_seconds": operation_seconds,
-                            "rss_budget_ratio": (
-                                measured.peak_rss_mb / (budget_gb * 1024)
-                                if budget_gb > 0
-                                else None
-                            ),
-                            "status": status,
-                            "spill_detected": spill_detected,
-                            "spill_bytes_peak": worker_result.get(
-                                "spill_bytes_peak", 0
-                            ),
-                            "peak_temp_dir_mb": worker_result.get(
-                                "peak_temp_dir_mb", 0.0
-                            ),
-                            "process_killed": (
-                                True
-                                if exit_code in {-9, 137} and not worker_result
-                                else False
-                                if worker_result
-                                else None
-                            ),
-                            "error_reason": worker_result.get("error_reason"),
-                            "error": worker_result.get("error")
-                            or (
-                                "Worker output did not contain valid JSON"
-                                if not worker_output_valid
-                                else None
-                            ),
-                            "metrics": measured.as_dict(),
-                            "worker": worker_result,
-                        }
-                    )
-                    if exit_code != 0 and not repeat_failures:
-                        break
+                        exit_code = measured.exit_code
+                        spill_detected = bool(
+                            worker_result.get("spill_detected", False)
+                        )
+                        worker_status = worker_result.get("status")
+                        if exit_code == 0 and not worker_output_valid:
+                            status = "failed"
+                        elif exit_code == 0 and spill_detected:
+                            status = "spilled"
+                        elif exit_code == 0:
+                            status = "succeeded"
+                        elif worker_status == "failed_typed":
+                            status = "failed_typed"
+                        else:
+                            status = "failed"
+                        processed = int(worker_result.get("rows_processed", 0))
+                        operation_seconds = float(
+                            worker_result.get("hash_seconds", measured.wall_seconds)
+                        )
+                        rate_seconds = (
+                            operation_seconds
+                            if scenario == "dataset_hash"
+                            else measured.wall_seconds
+                        )
+                        records.append(
+                            {
+                                "rows": rows,
+                                "scenario": scenario,
+                                "memory_gb": budget_gb,
+                                "duckdb_memory_fraction": memory_fraction,
+                                "threads": threads,
+                                "repeat_index": repeat_index,
+                                "dataset": str(dataset),
+                                "dataset_file_bytes": dataset_bytes,
+                                "csv_size_bytes": worker_result.get(
+                                    "csv_size_bytes",
+                                    dataset_bytes if scenario == "ingest_csv" else None,
+                                ),
+                                "parquet_size_bytes": worker_result.get(
+                                    "parquet_size_bytes",
+                                    dataset.stat().st_size
+                                    if scenario == "dataset_hash"
+                                    else None,
+                                ),
+                                "rows_processed": processed,
+                                "rows_per_second": (
+                                    processed / rate_seconds
+                                    if rate_seconds > 0
+                                    else 0.0
+                                ),
+                                "operation_seconds": operation_seconds,
+                                "rss_budget_ratio": (
+                                    measured.peak_rss_mb / (budget_gb * 1024)
+                                    if budget_gb > 0
+                                    else None
+                                ),
+                                "status": status,
+                                "spill_detected": spill_detected,
+                                "spill_bytes_peak": worker_result.get(
+                                    "spill_bytes_peak", 0
+                                ),
+                                "peak_temp_dir_mb": worker_result.get(
+                                    "peak_temp_dir_mb", 0.0
+                                ),
+                                "process_killed": (
+                                    True
+                                    if exit_code in {-9, 137} and not worker_result
+                                    else False
+                                    if worker_result
+                                    else None
+                                ),
+                                "error_reason": worker_result.get("error_reason"),
+                                "error": worker_result.get("error")
+                                or (
+                                    "Worker output did not contain valid JSON"
+                                    if not worker_output_valid
+                                    else None
+                                ),
+                                "metrics": measured.as_dict(),
+                                "worker": worker_result,
+                            }
+                        )
+                        if exit_code != 0 and not repeat_failures:
+                            break
 
     timestamp = datetime.now(UTC)
     payload: dict[str, object] = {
         "timestamp": timestamp.isoformat(),
         "environment": environment,
         "memory_budgets_gb": memory_gb,
+        "duckdb_memory_fractions": memory_fractions,
         "threads": threads,
         "sizes": sizes,
         "scenarios": selected_scenarios,
@@ -331,6 +345,7 @@ def main() -> None:
         repeat_successes=args.repeat_successes,
         repeats=args.repeats,
         repeat_failures=args.repeat_failures,
+        duckdb_memory_fractions=args.duckdb_memory_fraction,
     )
 
 

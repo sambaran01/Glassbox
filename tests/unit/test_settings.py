@@ -19,6 +19,7 @@ def test_ingestion_limits_defaults() -> None:
     settings = Settings(_env_file=None)
     assert settings.max_input_gb == 20
     assert settings.min_free_disk_factor == 2.5
+    assert settings.duckdb_memory_fraction == 0.7
 
 
 def test_ingestion_limits_environment(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -27,3 +28,17 @@ def test_ingestion_limits_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     settings = Settings(_env_file=None)
     assert settings.max_input_gb == 5
     assert settings.min_free_disk_factor == 3
+
+
+@pytest.mark.parametrize("fraction", [0.3, 0.9])
+def test_duckdb_memory_fraction_accepts_boundaries(fraction: float) -> None:
+    assert (
+        Settings(duckdb_memory_fraction=fraction, _env_file=None).duckdb_memory_fraction
+        == fraction
+    )
+
+
+@pytest.mark.parametrize("fraction", [0.29, 0.91])
+def test_duckdb_memory_fraction_rejects_out_of_range(fraction: float) -> None:
+    with pytest.raises(ValueError):
+        Settings(duckdb_memory_fraction=fraction, _env_file=None)

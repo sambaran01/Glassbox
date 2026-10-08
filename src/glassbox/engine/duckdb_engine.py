@@ -15,6 +15,7 @@ from glassbox.core.errors import (
     MemoryLimitError,
     MissingFileError,
 )
+from glassbox.core.settings import Settings
 from glassbox.engine.identifiers import quote_identifier
 from glassbox.engine.types import AggSpec, DatasetRef, DuplicateCount
 
@@ -27,13 +28,10 @@ class DuckDBEngine:
         budget: ResourceBudget,
         temp_directory: Path,
         *,
-        memory_limit_gb: float | None = None,
+        settings: Settings | None = None,
     ) -> None:
-        effective_memory_gb = (
-            budget.memory_gb if memory_limit_gb is None else memory_limit_gb
-        )
-        if effective_memory_gb <= 0:
-            raise ValueError("memory_limit_gb must be positive")
+        config = settings or Settings()
+        effective_memory_gb = budget.memory_gb * config.duckdb_memory_fraction
         try:
             self._connection = duckdb.connect(
                 database=":memory:",

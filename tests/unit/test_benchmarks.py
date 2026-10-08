@@ -309,3 +309,47 @@ def test_report_preserves_prior_m0_provenance() -> None:
     )
     assert "Carried forward from commit `m0commit` measured at m0 then" in report
     assert "| 2,000,000 | 3 | row_count_schema | 1.000 | 100.0 |" in report
+
+
+def test_report_renders_memory_calibration_and_hash_diagnostics() -> None:
+    report = render_report(
+        {
+            "timestamp": "calibration",
+            "memory_budgets_gb": [1],
+            "environment": {"git_commit": "abc123", "versions": {}},
+            "results": [
+                {
+                    "rows": 2_000_000,
+                    "scenario": "exact_duplicates",
+                    "memory_gb": 1,
+                    "duckdb_memory_fraction": fraction,
+                    "operation_seconds": 5.0,
+                    "rss_budget_ratio": 0.75,
+                    "spill_detected": False,
+                    "status": "succeeded",
+                    "metrics": {"peak_rss_mb": 768.0},
+                }
+                for fraction in (0.5, 0.7)
+            ],
+            "hash_memory_measurements": [
+                {
+                    "rows": 4_000_000,
+                    "worker": {
+                        "rss_start_mb": 70,
+                        "rss_end_mb": 217,
+                        "arrow_allocated_bytes_end": 0,
+                        "arrow_pool_max_bytes": 102_680_512,
+                        "hash_seconds": 6,
+                    },
+                    "metrics": {"peak_rss_mb": 220},
+                }
+            ],
+        }
+    )
+    assert "## DuckDB memory calibration" in report
+    assert (
+        "| 1 | 0.7 | exact_duplicates | succeeded | 5.000 | 768.0 | 0.750 | False |"
+        in report
+    )
+    assert "## Dataset hash memory calibration" in report
+    assert "| 4000000 | 220.0 | 70.0 | 217.0 | 0.00 | 97.9 | 6.000 |" in report

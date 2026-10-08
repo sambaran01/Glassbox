@@ -59,12 +59,18 @@ def _array_bytes(name: str, array: pa.Array) -> bytes:
     return cast(bytes, sink.getvalue().to_pybytes())
 
 
-def _logical_batches(path: Path, batch_rows: int) -> Iterator[list[pa.Array]]:
-    parquet = pq.ParquetFile(path)
+def _logical_batches(
+    path: Path, batch_rows: int, reader_batch_rows: int | None = None
+) -> Iterator[list[pa.Array]]:
+    # pre_buffer=True retains column chunks for the whole file; disabling it is
+    # essential for bounded-memory hashing on large Parquet inputs.
+    parquet = pq.ParquetFile(path, pre_buffer=False)
     columns = len(parquet.schema_arrow)
     pending: list[list[pa.Array]] = [[] for _ in range(columns)]
     buffered = 0
-    for record in parquet.iter_batches(batch_size=batch_rows):
+    for record in parquet.iter_batches(
+        batch_size=reader_batch_rows or batch_rows, use_threads=False
+    ):
         offset = 0
         while offset < record.num_rows:
             take = min(batch_rows - buffered, record.num_rows - offset)
@@ -80,14 +86,16 @@ def _logical_batches(path: Path, batch_rows: int) -> Iterator[list[pa.Array]]:
         yield [pa.concat_arrays(items) for items in pending]
 
 
-def dataset_hash(path: Path) -> str:
+def dataset_hash(path: Path, *, batch_rows: int = LOGICAL_BATCH_ROWS) -> str:
     """Hash logical Parquet contents independent of row-group boundaries."""
+    if batch_rows < 1:
+        raise ValueError("batch_rows must be positive")
     schema = parquet_schema(path)
     schema_digest = schema_hash(schema)
     digest = hashlib.sha256()
     digest.update(bytes.fromhex(schema_digest))
     names = [str(column["name"]) for column in schema]
-    for arrays in _logical_batches(path, LOGICAL_BATCH_ROWS):
+    for arrays in _logical_batches(path, LOGICAL_BATCH_ROWS, batch_rows):
         digest.update(len(arrays[0]).to_bytes(8, "big"))
         for name, array in zip(names, arrays, strict=True):
             encoded = _array_bytes(name, array)
