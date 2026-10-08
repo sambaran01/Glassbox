@@ -17,7 +17,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Converted nullable booleans through a train-independent float32 transformer before linear imputation; full pipeline tests cover `pd.NA` values
 
 ### Benchmarks
-- Recorded clean-tree preprocessing plan, feature-load and train-only fit/transform runs for linear and GBDT at 100K-2M rows and 3 GB/2 GB budgets; the 2M fit RSS exceeds the 85% watchdog threshold at 2 GB even though the matrix estimate passes the 60% fit check
+- Recorded clean-tree stage-accurate preprocessing plan, feature-load and train-only fit/transform runs for linear and GBDT at 100K-2M rows and 3 GB/2 GB budgets; the run exposed transient fit RSS above the in-process stage snapshots and memory-estimator underestimates, recorded as unresolved risks
 
 ### Fixed
 - Clamped approximate distinct estimates to each column's non-null row count, corrected high-cardinality validation to compare exact counts with the uniform-occupancy expectation, and added 20K profile/classification golden fixtures
