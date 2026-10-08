@@ -1,0 +1,9 @@
+-r requirements.txt
+pytest
+pytest-cov
+hypothesis
+pytest-benchmark
+ruff
+mypy
+pandas-stubs
+pre-commit

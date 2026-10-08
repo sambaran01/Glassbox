@@ -5,5 +5,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M0 DataEngine: safe identifier quoting, validated Parquet and aggregate types, protocol, configured DuckDB scans, aggregation, deterministic sampling, and Arrow projection
+- M0 foundations: dependency files, package metadata, version CLI, core budget/settings/errors/JSON logging, and unit tests
 - Project design documentation (vision, requirements, architecture, ADRs)
 - Repository skeleton, AGENTS.md, STATE.md, ROADMAP.md, DEMO.md

@@ -1,0 +1,206 @@
+from pathlib import Path
+
+import duckdb
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from pydantic import ValidationError
+
+from glassbox.core.budget import ResourceBudget
+from glassbox.core.errors import (
+    DuckDBFailureError,
+    InvalidColumnError,
+    MissingFileError,
+)
+from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.identifiers import quote_identifier
+from glassbox.engine.types import AggSpec, DatasetRef
+
+
+@pytest.fixture
+def dataset(tmp_path: Path) -> DatasetRef:
+    table = pa.table(
+        {
+            'a"; DROP TABLE x; --': [1, 2, None, 4, 5, 6, 7, 8, 9, 10] * 100,
+            "group value": ["A"] * 600 + ["B"] * 400,
+            "other": [float(value) for value in range(1000)],
+        }
+    )
+    path = tmp_path / "tiny.parquet"
+    pq.write_table(table, path)
+    return DatasetRef(path=path)
+
+
+@pytest.fixture
+def engine(tmp_path: Path) -> DuckDBEngine:
+    return DuckDBEngine(
+        ResourceBudget(memory_gb=1.25, threads=2, time_minutes=1), tmp_path
+    )
+
+
+def test_quote_identifier() -> None:
+    assert quote_identifier('a"b') == '"a""b"'
+    assert quote_identifier("column name") == '"column name"'
+    assert quote_identifier("列") == '"列"'
+    with pytest.raises(ValueError):
+        quote_identifier("")
+    with pytest.raises(ValueError):
+        quote_identifier("bad\x00name")
+
+
+def test_dataset_ref_requires_parquet_suffix(tmp_path: Path) -> None:
+    with pytest.raises(ValidationError):
+        DatasetRef(path=tmp_path / "data.csv")
+
+
+def test_aggregate_function_is_whitelisted() -> None:
+    with pytest.raises(ValidationError):
+        AggSpec(func="sum; DROP TABLE x", column="value", alias="result")
+
+
+def test_duckdb_settings_are_applied(tmp_path: Path) -> None:
+    temp_directory = tmp_path / "spill"
+    temp_directory.mkdir()
+    configured = DuckDBEngine(
+        ResourceBudget(memory_gb=1.25, threads=2, time_minutes=1), temp_directory
+    )
+    rows = configured._connection.execute(
+        f"SELECT {quote_identifier('name')}, {quote_identifier('value')} "
+        "FROM duckdb_settings() "
+        f"WHERE {quote_identifier('name')} IN "
+        "('memory_limit', 'threads', 'temp_directory')"
+    ).fetchall()
+    settings = dict(rows)
+    assert settings["memory_limit"].startswith("1.")
+    assert "GiB" in settings["memory_limit"]
+    assert settings["threads"] == "2"
+    assert Path(settings["temp_directory"]) == Path(str(temp_directory.resolve()))
+
+
+def test_aggregate_with_nulls_and_groups(
+    engine: DuckDBEngine, dataset: DatasetRef
+) -> None:
+    result = engine.aggregate(
+        dataset,
+        [
+            AggSpec(func="count", column='a"; DROP TABLE x; --', alias="n"),
+            AggSpec(func="count_nulls", column='a"; DROP TABLE x; --', alias="nulls"),
+            AggSpec(func="mean", column="other", alias="average"),
+        ],
+        group_by=["group value"],
+    )
+    values = {row["group value"]: row for row in result.to_pylist()}
+    assert values["A"] == {
+        "group value": "A",
+        "n": 540,
+        "nulls": 60,
+        "average": 299.5,
+    }
+    assert values["B"] == {
+        "group value": "B",
+        "n": 360,
+        "nulls": 40,
+        "average": 799.5,
+    }
+    assert engine.row_count(dataset) == 1000
+
+
+def test_remaining_aggregate_functions(
+    engine: DuckDBEngine, dataset: DatasetRef
+) -> None:
+    specs = [
+        AggSpec(func="count_distinct", column="other", alias="distinct_count"),
+        AggSpec(func="approx_count_distinct", column="other", alias="approx_count"),
+        AggSpec(func="min", column="other", alias="minimum"),
+        AggSpec(func="max", column="other", alias="maximum"),
+        AggSpec(func="stddev", column="other", alias="deviation"),
+        AggSpec(func="quantile", column="other", alias="median", params={"q": 0.5}),
+        AggSpec(
+            func="approx_quantile",
+            column="other",
+            alias="approx_median",
+            params={"q": 0.5},
+        ),
+        AggSpec(
+            func="corr",
+            column="other",
+            alias="correlation",
+            params={"other_column": "other"},
+        ),
+    ]
+    result = engine.aggregate(dataset, specs).to_pylist()[0]
+    assert result["distinct_count"] == 1000
+    assert result["approx_count"] == pytest.approx(1000, abs=200)
+    assert result["minimum"] == 0
+    assert result["maximum"] == 999
+    assert result["deviation"] > 0
+    assert result["median"] == 499.5
+    assert result["approx_median"] == pytest.approx(499.5, abs=3)
+    assert result["correlation"] == pytest.approx(1.0)
+
+
+def test_hostile_column_is_treated_as_identifier(
+    engine: DuckDBEngine, dataset: DatasetRef
+) -> None:
+    hostile = 'a"; DROP TABLE x; --'
+    result = engine.to_arrow(dataset, columns=[hostile], limit=1)
+    assert result.column_names == [hostile]
+    assert engine.row_count(dataset) == 1000
+
+
+def test_sample_is_deterministic_and_approximately_sized(
+    tmp_path: Path, dataset: DatasetRef
+) -> None:
+    budget = ResourceBudget(memory_gb=1, threads=1, time_minutes=1)
+    with (
+        DuckDBEngine(budget, tmp_path) as first,
+        DuckDBEngine(budget, tmp_path) as second,
+    ):
+        first_sample = first.sample(dataset, fraction=0.2, seed=42)
+        second_sample = second.sample(dataset, fraction=0.2, seed=42)
+    assert first_sample.equals(second_sample)
+    assert first_sample.num_rows == pytest.approx(200, abs=30)
+
+
+def test_stratified_sample_preserves_class_proportions(
+    engine: DuckDBEngine, dataset: DatasetRef
+) -> None:
+    sample = engine.sample(dataset, fraction=0.2, seed=19, stratify_on="group value")
+    groups = sample.column("group value").to_pylist()
+    ratio_a = groups.count("A") / len(groups)
+    assert ratio_a == pytest.approx(0.6, abs=0.08)
+
+
+def test_to_arrow_projection_and_limit(
+    engine: DuckDBEngine, dataset: DatasetRef
+) -> None:
+    result = engine.to_arrow(dataset, columns=["other", "group value"], limit=7)
+    assert result.column_names == ["other", "group value"]
+    assert result.num_rows == 7
+
+
+def test_invalid_column_and_missing_file_are_typed(
+    engine: DuckDBEngine, dataset: DatasetRef, tmp_path: Path
+) -> None:
+    with pytest.raises(InvalidColumnError):
+        engine.to_arrow(dataset, columns=["unknown"])
+    with pytest.raises(MissingFileError):
+        engine.row_count(DatasetRef(path=tmp_path / "missing.parquet"))
+
+
+def test_corrupt_parquet_raises_typed_duckdb_failure(
+    engine: DuckDBEngine, tmp_path: Path
+) -> None:
+    corrupt_file = tmp_path / "corrupt.parquet"
+    corrupt_file.write_bytes(b"not parquet data")
+    with pytest.raises(DuckDBFailureError):
+        engine.row_count(DatasetRef(path=corrupt_file))
+
+
+def test_context_manager_closes_connection(tmp_path: Path) -> None:
+    with DuckDBEngine(
+        ResourceBudget(memory_gb=1, threads=1, time_minutes=1), tmp_path
+    ) as connected:
+        connection = connected._connection
+    with pytest.raises(duckdb.ConnectionException):
+        connection.execute("SELECT 1")

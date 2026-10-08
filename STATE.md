@@ -3,8 +3,8 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-08
-**Current milestone:** M0 Foundations and benchmark harness (not started)
-**Overall status:** Design complete. No application code written yet.
+**Current milestone:** M0 Foundations and benchmark harness (in progress)
+**Overall status:** M0 parts 1 and 2 complete; benchmark harness remains.
 
 ## Summary
 
@@ -21,17 +21,16 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## In progress
 
-Nothing.
+- M0 part 1 complete: dependency setup, package metadata, version CLI, core budget/settings/errors/logging, and unit tests.
+- M0 part 2 complete: safe identifiers, typed dataset and aggregate specs, the `DataEngine` protocol, configured `DuckDBEngine`, and engine tests.
 
 ## Next up (ordered)
 
 1. Create GitHub repo `Glassbox`, push this skeleton.
-2. Create venv, `requirements.txt`, `requirements-dev.txt` ([docs/development.md](docs/development.md)), and `pyproject.toml` (package metadata and ruff/pytest/mypy config).
-3. M0: `ResourceBudget`, config, logging, error types in `src/glassbox/core`.
-4. M0: synthetic data generator (100K, 500K, 1M, 2M rows x ~50 mixed columns) in `benchmarks/`.
-5. M0: benchmark harness recording time, peak RSS, disk, rows/sec.
-6. M0: DuckDB scan of 2M-row Parquet under a fixed memory limit; record result in `docs/benchmarks.md`.
-7. CI workflow: lint, type check, unit tests.
+2. M0: synthetic data generator (100K, 500K, 1M, 2M rows x ~50 mixed columns) in `benchmarks/`.
+3. M0: benchmark harness recording time, peak RSS, disk, rows/sec.
+4. M0: DuckDB scan of 2M-row Parquet under a fixed memory limit; record result in `docs/benchmarks.md`.
+5. CI workflow: lint, type check, unit tests.
 
 Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 
@@ -49,7 +48,9 @@ Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 ## Open questions
 
 - License (Apache-2.0)?
-- Minimum Python version:3.12?
+- Minimum Python version is Python >=3.11 as requested; maintain Python 3.11 compatibility.
+- ResourceBudget uses positive finite `memory_gb` and `time_minutes`, and an integer `threads >= 1`; watchdog memory threshold is returned in GB as 85% of the configured memory.
+- Deterministic sampling uses DuckDB `file_row_number` (available in the installed DuckDB 1.5.6); results are tied to Parquet row order and are not invariant to rewriting rows in a different order.
 - Which real dataset will be used for the demo besides synthetic data? YES
 - Primary development OS (affects path handling and subprocess limits; `resource` limits are Unix-only)? WINDOWS 11
 - Will the React UI be needed for the portfolio, or is CLI + HTML report enough? REACT UI NEEDED

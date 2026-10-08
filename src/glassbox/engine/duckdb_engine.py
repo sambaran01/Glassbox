@@ -1,0 +1,228 @@
+"""DuckDB implementation of the Glassbox data-engine protocol."""
+
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pyarrow
+
+from glassbox.core.budget import ResourceBudget
+from glassbox.core.errors import (
+    DuckDBFailureError,
+    GlassboxError,
+    InvalidColumnError,
+    MissingFileError,
+)
+from glassbox.engine.identifiers import quote_identifier
+from glassbox.engine.types import AggSpec, DatasetRef
+
+
+class DuckDBEngine:
+    """Own a configured DuckDB connection for local Parquet scans."""
+
+    def __init__(self, budget: ResourceBudget, temp_directory: Path) -> None:
+        try:
+            self._connection = duckdb.connect(
+                database=":memory:",
+                config={
+                    "memory_limit": f"{budget.memory_gb}GB",
+                    "threads": str(budget.threads),
+                    "temp_directory": str(temp_directory),
+                },
+            )
+        except duckdb.Error as exc:
+            raise DuckDBFailureError("Could not initialize DuckDB") from exc
+
+    def __enter__(self) -> "DuckDBEngine":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Close the owned DuckDB connection."""
+        self._connection.close()
+
+    def schema(self, ds: DatasetRef) -> list[tuple[str, str]]:
+        """Return Parquet column names and DuckDB logical types."""
+        result = self._execute(
+            "DESCRIBE SELECT * FROM read_parquet(?)", [str(ds.path)], ds
+        )
+        return [(str(row[0]), str(row[1])) for row in result.fetchall()]
+
+    def row_count(self, ds: DatasetRef) -> int:
+        """Count rows without materializing the dataset."""
+        result = self._execute(
+            "SELECT COUNT(*) FROM read_parquet(?)", [str(ds.path)], ds
+        )
+        return int(result.fetchone()[0])
+
+    def aggregate(
+        self,
+        ds: DatasetRef,
+        specs: list[AggSpec],
+        group_by: list[str] | None = None,
+    ) -> pyarrow.Table:
+        """Compute allow-listed aggregate expressions and optional groups."""
+        group_columns = group_by or []
+        self._validate_columns(
+            ds,
+            [
+                *(spec.column for spec in specs),
+                *group_columns,
+                *self._correlation_columns(specs),
+            ],
+        )
+        expressions, values = self._aggregate_expressions(specs)
+        groups = ", ".join(quote_identifier(name) for name in group_columns)
+        select_list = [
+            *(quote_identifier(name) for name in group_columns),
+            *expressions,
+        ]
+        if not select_list:
+            raise ValueError("At least one aggregate or group column is required")
+        group_clause = f" GROUP BY {groups}" if groups else ""
+        sql = f"SELECT {', '.join(select_list)} FROM read_parquet(?){group_clause}"
+        return self._execute_arrow(sql, [*values, str(ds.path)], ds)
+
+    def sample(
+        self,
+        ds: DatasetRef,
+        fraction: float,
+        seed: int,
+        stratify_on: str | None = None,
+    ) -> pyarrow.Table:
+        """Select a deterministic approximate fraction using Parquet row numbers."""
+        if not 0 <= fraction <= 1:
+            raise ValueError("fraction must be between 0 and 1 inclusive")
+        if stratify_on is not None:
+            self._validate_columns(ds, [stratify_on])
+        threshold = round(fraction * 1_000_000)
+        existing = {name for name, _ in self.schema(ds)}
+        index_name = "__glassbox_row_index"
+        while index_name in existing:
+            index_name = f"_{index_name}"
+        index = quote_identifier(index_name)
+        hash_arguments = f"{index}, ?"
+        if stratify_on is not None:
+            hash_arguments += f", {quote_identifier(stratify_on)}"
+        # Hash includes a bound seed; a common threshold gives each class the
+        # same expected sampling fraction while retaining stable row identity.
+        sql = (
+            f"WITH {quote_identifier('source')} AS (SELECT *, "
+            f"{quote_identifier('file_row_number')} AS {index} "
+            "FROM read_parquet(?, file_row_number=true)) "
+            f"SELECT * EXCLUDE ({index}) FROM {quote_identifier('source')} "
+            f"WHERE hash({hash_arguments}) % 1000000 < ?"
+        )
+        return self._execute_arrow(sql, [str(ds.path), seed, threshold], ds)
+
+    def to_arrow(
+        self,
+        ds: DatasetRef,
+        columns: list[str] | None = None,
+        limit: int | None = None,
+    ) -> pyarrow.Table:
+        """Read a projected and optionally bounded Arrow table."""
+        if limit is not None and limit < 0:
+            raise ValueError("limit must be non-negative")
+        selected = (
+            columns if columns is not None else [name for name, _ in self.schema(ds)]
+        )
+        self._validate_columns(ds, selected)
+        if not selected:
+            raise ValueError("columns must contain at least one column")
+        projection = ", ".join(quote_identifier(name) for name in selected)
+        limit_clause = " LIMIT ?" if limit is not None else ""
+        parameters: list[Any] = [str(ds.path)]
+        if limit is not None:
+            parameters.append(limit)
+        sql = f"SELECT {projection} FROM read_parquet(?)" + limit_clause
+        return self._execute_arrow(sql, parameters, ds)
+
+    def _execute(self, sql: str, parameters: list[Any], ds: DatasetRef) -> Any:
+        self._require_file(ds)
+        try:
+            return self._connection.execute(sql, parameters)
+        except duckdb.Error as exc:
+            message = str(exc)
+            if (
+                "referenced column" in message.lower()
+                or "column not found" in message.lower()
+            ):
+                raise InvalidColumnError("Invalid column in DuckDB query") from exc
+            raise DuckDBFailureError("DuckDB query failed") from exc
+
+    def _execute_arrow(
+        self, sql: str, parameters: list[Any], ds: DatasetRef
+    ) -> pyarrow.Table:
+        try:
+            return self._execute(sql, parameters, ds).to_arrow_table()
+        except GlassboxError:
+            raise
+        except duckdb.Error as exc:
+            raise DuckDBFailureError("DuckDB query failed") from exc
+
+    @staticmethod
+    def _require_file(ds: DatasetRef) -> None:
+        if not ds.path.is_file():
+            raise MissingFileError("Parquet dataset file does not exist")
+
+    def _validate_columns(self, ds: DatasetRef, names: list[str]) -> None:
+        available = {name for name, _ in self.schema(ds)}
+        missing = [name for name in names if name not in available]
+        if missing:
+            raise InvalidColumnError(f"Unknown column: {missing[0]}")
+
+    @staticmethod
+    def _correlation_columns(specs: list[AggSpec]) -> list[str]:
+        columns: list[str] = []
+        for spec in specs:
+            if spec.func == "corr":
+                second_column = (spec.params or {}).get("other_column")
+                if not isinstance(second_column, str):
+                    raise ValueError("corr requires params['other_column']")
+                columns.append(second_column)
+        return columns
+
+    @staticmethod
+    def _aggregate_expressions(
+        specs: list[AggSpec],
+    ) -> tuple[list[str], list[Any]]:
+        expressions: list[str] = []
+        parameters: list[Any] = []
+        for spec in specs:
+            column = quote_identifier(spec.column)
+            alias = quote_identifier(spec.alias)
+            if spec.func == "count":
+                expression = f"COUNT({column})"
+            elif spec.func == "count_nulls":
+                expression = f"COUNT(*) FILTER (WHERE {column} IS NULL)"
+            elif spec.func == "count_distinct":
+                expression = f"COUNT(DISTINCT {column})"
+            elif spec.func == "approx_count_distinct":
+                expression = f"APPROX_COUNT_DISTINCT({column})"
+            elif spec.func in {"min", "max"}:
+                expression = f"{spec.func.upper()}({column})"
+            elif spec.func == "mean":
+                expression = f"AVG({column})"
+            elif spec.func == "stddev":
+                expression = f"STDDEV_SAMP({column})"
+            elif spec.func in {"quantile", "approx_quantile"}:
+                quantile = (spec.params or {}).get("q", 0.5)
+                if not isinstance(quantile, (int, float)) or not 0 <= quantile <= 1:
+                    raise ValueError("quantile requires params['q'] between 0 and 1")
+                if spec.func == "quantile":
+                    expression = f"QUANTILE_CONT({column}, ?)"
+                else:
+                    expression = f"APPROX_QUANTILE({column}, CAST(? AS FLOAT))"
+                parameters.append(quantile)
+            elif spec.func == "corr":
+                other_column = (spec.params or {})["other_column"]
+                if not isinstance(other_column, str):
+                    raise ValueError("corr requires params['other_column']")
+                expression = f"CORR({column}, {quote_identifier(other_column)})"
+            else:
+                raise ValueError(f"Unsupported aggregate function: {spec.func}")
+            expressions.append(f"{expression} AS {alias}")
+        return expressions, parameters
