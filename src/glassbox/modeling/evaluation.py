@@ -1,0 +1,234 @@
+"""Portable metric and prediction helpers for generated evaluation code."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+from sklearn.metrics import (  # type: ignore[import-untyped]
+    accuracy_score,
+    average_precision_score,
+    confusion_matrix,
+    f1_score,
+    log_loss,
+    mean_absolute_error,
+    mean_squared_error,
+    precision_score,
+    r2_score,
+    recall_score,
+    roc_auc_score,
+)
+
+
+def _finite(value: float) -> float | None:
+    return float(value) if np.isfinite(value) else None
+
+
+def _classification_scores(
+    y_score: Any, classes: np.ndarray[Any, Any], positive_class: Any | None
+) -> np.ndarray[Any, Any] | None:
+    if y_score is None:
+        return None
+    scores = np.asarray(y_score)
+    if scores.ndim == 1:
+        return scores.astype(float)
+    if scores.ndim == 2 and scores.shape[1] >= 2:
+        positive = positive_class if positive_class is not None else classes[-1]
+        matches = np.flatnonzero(classes == positive)
+        return scores[:, int(matches[0])] if len(matches) else scores[:, -1]
+    return None
+
+
+def compute_metrics(
+    task: str,
+    y_true: Any,
+    y_pred: Any,
+    y_score: Any = None,
+    positive_class: Any | None = None,
+    threshold: float | None = None,
+) -> dict[str, Any]:
+    """Compute finite task metrics; undefined values include reasons."""
+    actual = np.asarray(y_true)
+    predicted = np.asarray(y_pred)
+    result: dict[str, Any] = {}
+    if task == "regression":
+        errors = predicted.astype(float) - actual.astype(float)
+        mape_reason = (
+            "MAPE is undefined when y_true contains zero"
+            if np.any(actual == 0)
+            else None
+        )
+        result.update(
+            mae=_finite(mean_absolute_error(actual, predicted)),
+            mse=_finite(mean_squared_error(actual, predicted)),
+            rmse=_finite(float(np.sqrt(mean_squared_error(actual, predicted)))),
+            r2=_finite(r2_score(actual, predicted)) if len(actual) > 1 else None,
+            mape=(
+                None
+                if mape_reason
+                else _finite(float(np.mean(np.abs(errors / actual.astype(float)))))
+            ),
+        )
+        if len(actual) <= 1:
+            result["r2_reason"] = "R2 requires at least two observations"
+        if mape_reason:
+            result["mape_reason"] = mape_reason
+        return result
+
+    labels = np.unique(np.concatenate((actual, predicted)))
+    matrix_labels = np.unique(actual)
+    result["accuracy"] = _finite(accuracy_score(actual, predicted))
+    result["confusion_matrix"] = confusion_matrix(
+        actual, predicted, labels=matrix_labels
+    ).tolist()
+    if task == "multiclass_classification":
+        result["f1_macro"] = _finite(
+            f1_score(actual, predicted, average="macro", zero_division=0)
+        )
+        result["f1_weighted"] = _finite(
+            f1_score(actual, predicted, average="weighted", zero_division=0)
+        )
+        if y_score is None or len(matrix_labels) < 2:
+            result["roc_auc_ovr"] = None
+            result["roc_auc_ovr_reason"] = (
+                "ROC AUC requires scores and at least two observed classes"
+            )
+        else:
+            try:
+                value = roc_auc_score(
+                    actual,
+                    np.asarray(y_score),
+                    labels=labels,
+                    multi_class="ovr",
+                    average="macro",
+                )
+                result["roc_auc_ovr"] = _finite(float(value))
+            except ValueError as exc:
+                result["roc_auc_ovr"] = None
+                result["roc_auc_ovr_reason"] = str(exc)
+        try:
+            result["log_loss"] = (
+                _finite(log_loss(actual, y_score, labels=labels))
+                if y_score is not None
+                else None
+            )
+        except ValueError as exc:
+            result["log_loss"] = None
+            result["log_loss_reason"] = str(exc)
+        return result
+
+    requested_positive = (
+        positive_class
+        if positive_class is not None
+        else (labels[-1] if len(labels) else None)
+    )
+    positive = next(
+        (value for value in labels if str(value) == str(requested_positive)),
+        requested_positive,
+    )
+    result["precision"] = _finite(
+        precision_score(actual, predicted, pos_label=positive, zero_division=0)
+    )
+    result["recall"] = _finite(
+        recall_score(actual, predicted, pos_label=positive, zero_division=0)
+    )
+    result["f1"] = _finite(
+        f1_score(actual, predicted, pos_label=positive, zero_division=0)
+    )
+    score = _classification_scores(y_score, np.asarray(labels), positive)
+    if score is None or len(np.unique(actual)) < 2:
+        reason = "ROC AUC requires scores and both classes in y_true"
+        result.update(
+            roc_auc=None,
+            roc_auc_reason=reason,
+            average_precision=None,
+            average_precision_reason=reason,
+        )
+    else:
+        binary_actual = (actual == positive).astype(int)
+        result["roc_auc"] = _finite(roc_auc_score(binary_actual, score))
+        result["average_precision"] = _finite(
+            average_precision_score(binary_actual, score)
+        )
+    try:
+        result["log_loss"] = (
+            _finite(log_loss(actual, y_score, labels=labels))
+            if y_score is not None
+            else None
+        )
+        if y_score is None:
+            result["log_loss_reason"] = "Log loss requires class probability scores"
+    except ValueError as exc:
+        result["log_loss"] = None
+        result["log_loss_reason"] = str(exc)
+    result["threshold"] = float(threshold) if threshold is not None else None
+    return result
+
+
+def tune_threshold(y_valid: Any, score_valid: Any, metric: str = "f1") -> float:
+    """Tune binary threshold on validation; ties choose the largest threshold."""
+    if metric != "f1":
+        raise ValueError("Only validation F1 threshold tuning is supported")
+    y = np.asarray(y_valid)
+    scores = np.asarray(score_valid, dtype=float)
+    if y.ndim != 1 or scores.ndim != 1 or len(y) != len(scores) or not len(y):
+        raise ValueError(
+            "validation labels and scores must be non-empty vectors of equal length"
+        )
+    candidates = np.unique(np.concatenate(([0.0, 1.0], scores)))
+    best_threshold, best_score = 1.0, -1.0
+    for candidate in candidates:
+        value = f1_score(y, scores >= candidate, zero_division=0)
+        if value > best_score or (value == best_score and candidate > best_threshold):
+            best_threshold, best_score = float(candidate), float(value)
+    return best_threshold
+
+
+def predict_in_batches(
+    model_or_pipeline: Any,
+    X: pd.DataFrame | np.ndarray[Any, Any],
+    batch_size: int,
+    *,
+    method: str = "predict",
+) -> np.ndarray[Any, Any]:
+    """Predict in row batches with output equal to unbatched model prediction."""
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    outputs = [
+        getattr(model_or_pipeline, method)(
+            X.iloc[start : start + batch_size]
+            if isinstance(X, pd.DataFrame)
+            else X[start : start + batch_size]
+        )
+        for start in range(0, len(X), batch_size)
+    ]
+    if not outputs:
+        return np.asarray([])
+    return np.concatenate([np.asarray(output) for output in outputs])
+
+
+def metric_direction(name: str) -> str:
+    """Return whether a metric should be maximized or minimized."""
+    return "minimize" if name in {"rmse", "mse", "mae", "mape"} else "maximize"
+
+
+def primary_metric(task: str, minority_share: float | None = None) -> str:
+    """Choose the default metric, using AP for imbalanced binary tasks."""
+    if task == "binary_classification":
+        return (
+            "average_precision"
+            if minority_share is not None and minority_share < 0.2
+            else "roc_auc"
+        )
+    if task == "multiclass_classification":
+        return "f1_macro"
+    if task == "regression":
+        return "rmse"
+    raise ValueError(f"Unsupported task: {task}")
+
+
+def evaluate_on_test(testset_wrapper: Any, run_id: str, evaluator: Any) -> Any:
+    """Open a TestSet lockbox once and pass its indices to the supplied evaluator."""
+    indices = testset_wrapper.access(run_id)
+    return evaluator(indices)
