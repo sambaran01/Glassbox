@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from typing import Any
 
 import numpy as np
@@ -14,31 +13,11 @@ from glassbox.core.errors import DataError
 from glassbox.engine.protocol import DataEngine
 from glassbox.engine.types import DatasetRef
 from glassbox.modeling.preprocessing.planner import check_fits, estimate_memory_bytes
+from glassbox.modeling.preprocessing.portable import frame_from_arrow
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.modeling.problem import ProblemSpec
 from glassbox.profiling.models import DatasetProfile
 from glassbox.profiling.timing import StageTiming, measure_stage
-
-
-def _cast_features(frame: pd.DataFrame, spec: PreprocessingSpec) -> pd.DataFrame:
-    """Convert projected columns into stable compact pandas dtypes."""
-    result = frame.copy(deep=False)
-    for name in spec.numeric_columns:
-        result[name] = pd.to_numeric(result[name], errors="coerce").astype(np.float32)
-    for name in spec.boolean_columns:
-        result[name] = result[name].astype(
-            np.float32 if spec.model_family == "linear" else "boolean"
-        )
-    category_columns: Sequence[str] = (
-        *spec.categorical_low_columns,
-        *spec.categorical_high_columns,
-        *spec.gbdt_categorical_columns,
-    )
-    for name in category_columns:
-        result[name] = result[name].astype("category")
-    for name in spec.datetime_columns:
-        result[name] = pd.to_datetime(result[name], errors="coerce")
-    return result
 
 
 def load_features(
@@ -82,20 +61,19 @@ def load_features(
                 object_sizes.get("arrow_table_bytes", 0), table.nbytes
             )
     with measure_stage(stages, "arrow_to_pandas"):
-        frame = table.to_pandas()
+        X, y, kept = frame_from_arrow(
+            table,
+            spec.model_dump(mode="json"),
+            {"target": problem.target, "task": problem.task},
+        )
     with measure_stage(stages, "row_selection"):
-        target = frame.pop(problem.target)
-        keep = target.notna().to_numpy()
         selected_indices = (
             row_indices
             if row_indices is not None
-            else np.arange(len(keep), dtype=np.int64)
+            else np.arange(table.num_rows, dtype=np.int64)
         )
-        row_index = selected_indices[keep].astype(np.int64, copy=False)
-        frame = frame.loc[keep]
-        y = target.loc[keep].reset_index(drop=True)
+        row_index = selected_indices[kept].astype(np.int64, copy=False)
     with measure_stage(stages, "dtype_casts"):
-        X = _cast_features(frame, spec)
         if object_sizes is not None:
             object_sizes["raw_frame_bytes"] = max(
                 object_sizes.get("raw_frame_bytes", 0),
@@ -104,5 +82,5 @@ def load_features(
     if len(y) == 0:
         raise DataError("No rows remain after dropping null targets")
     X.reset_index(drop=True, inplace=True)
-    del table, frame
+    del table
     return X, y, row_index
