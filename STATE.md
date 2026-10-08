@@ -30,10 +30,11 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 part 6 implementation: portable generated training/preprocessing/evaluation/predict scripts, process-tree runner, one-time test evaluation, artifact manifest and `glassbox run` / `glassbox predict`
 - [x] M1 generated-code checks: hostile feature names remain in JSON, generated training reruns with identical fixture metrics/predictions, package manifest verifies, and chunked package prediction works
 - [x] M1 orchestration integration: all three generated trainers are exercised on a 20K generated dataset; a failed model still permits a dummy package
+- [x] Logistic validation threshold tuning uses sorted cumulative counts rather than rescanning every prediction for every score candidate; a 200K-score regression test covers the scalable path
 
 ## In progress
 
-- M1 part 6 implementation and tests are complete. The clean-tree end-to-end benchmark matrix (100K, 1M and 2M at 2/3 GB, including three 2M repeats) has not yet been measured; the M1 exit criterion is not yet verified.
+- M1 part 6 implementation and tests are complete. The first clean-tree benchmark attempt exposed quadratic validation threshold tuning and was stopped before yielding usable results; the corrected implementation is committed separately, and the full matrix must be rerun on the clean code tree.
 
 ## Next up (ordered)
 
@@ -67,7 +68,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
 ## Open questions
 
-- The current generated-run smoke test is 20K rows; the requested clean-tree 2M benchmark must establish whether profiling plus three subprocess model runs fit the documented time and memory envelope.
+- The current generated-run smoke test is 20K rows; the corrected clean-tree benchmark must establish whether profiling plus three subprocess model runs fit the documented time and memory envelope.
 - Portable subprocess controls enforce timeout and sampled process-tree RSS only. Network isolation and OS-specific rlimits/job objects are not implemented in M1.
 
 - Generator metadata roles `leaky` and `temporal_leaky` are compared to BOOLEAN and DATETIME respectively because the generator's metadata describes their leakage purpose while the current classifier only assigns underlying column types; the target maps to TARGET.

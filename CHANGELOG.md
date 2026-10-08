@@ -10,6 +10,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - End-to-end benchmark worker scenario and reporting for generated experiment runs
 
 ### Fixed
+- Validation F1 threshold tuning now uses sorted cumulative counts instead of rescanning predictions at every score, avoiding quadratic work on large validation splits
 - Generated training output now writes the Arrow preview through `pyarrow.parquet.write_table`; portable RSS collection handles Windows process handles and Unix `resource`
 - Subprocess output draining now captures progress from short-lived children and process-tree liveness checks tolerate exited descendants
 

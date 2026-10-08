@@ -310,6 +310,37 @@ def test_metrics_threshold_batches_and_metric_helpers() -> None:
     assert reg["rmse"] == pytest.approx(1)
     assert reg["mape"] is None and "zero" in reg["mape_reason"]
     assert tune_threshold([0, 1], [0.5, 0.5]) == 0.5
+
+
+def test_threshold_tuning_matches_brute_force_with_many_scores() -> None:
+    import numpy as np
+    from sklearn.metrics import f1_score
+
+    rng = np.random.default_rng(42)
+    labels = rng.integers(0, 2, size=250)
+    scores = rng.random(size=250)
+    candidates = np.unique(np.concatenate(([0.0, 1.0], scores)))
+    expected = max(
+        candidates,
+        key=lambda threshold: (
+            f1_score(labels, scores >= threshold, zero_division=0),
+            threshold,
+        ),
+    )
+
+    assert tune_threshold(labels, scores) == expected
+
+
+def test_threshold_tuning_handles_large_validation_vectors() -> None:
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    labels = rng.integers(0, 2, size=200_000)
+    scores = rng.random(size=200_000)
+
+    threshold = tune_threshold(labels, scores)
+
+    assert 0.0 <= threshold <= 1.0
     assert metric_direction("rmse") == "minimize"
     assert primary_metric("binary_classification", 0.1) == "average_precision"
 

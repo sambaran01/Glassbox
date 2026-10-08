@@ -167,7 +167,7 @@ def compute_metrics(
 
 
 def tune_threshold(y_valid: Any, score_valid: Any, metric: str = "f1") -> float:
-    """Tune binary threshold on validation; ties choose the largest threshold."""
+    """Tune validation F1 in O(n log n); ties choose the largest threshold."""
     if metric != "f1":
         raise ValueError("Only validation F1 threshold tuning is supported")
     y = np.asarray(y_valid)
@@ -177,12 +177,23 @@ def tune_threshold(y_valid: Any, score_valid: Any, metric: str = "f1") -> float:
             "validation labels and scores must be non-empty vectors of equal length"
         )
     candidates = np.unique(np.concatenate(([0.0, 1.0], scores)))
-    best_threshold, best_score = 1.0, -1.0
-    for candidate in candidates:
-        value = f1_score(y, scores >= candidate, zero_division=0)
-        if value > best_score or (value == best_score and candidate > best_threshold):
-            best_threshold, best_score = float(candidate), float(value)
-    return best_threshold
+    order = np.argsort(scores, kind="stable")
+    sorted_scores = scores[order]
+    sorted_positive = (y[order] == 1).astype(np.int64)
+    positive_below = np.concatenate(([0], np.cumsum(sorted_positive)))
+    first_included = np.searchsorted(sorted_scores, candidates, side="left")
+    true_positive = int(np.sum(y == 1)) - positive_below[first_included]
+    predicted_positive = len(y) - first_included
+    denominator = predicted_positive + int(np.sum(y == 1))
+    f1_values = np.divide(
+        2.0 * true_positive,
+        denominator,
+        out=np.zeros(len(candidates), dtype=float),
+        where=denominator != 0,
+    )
+    best_score = float(np.max(f1_values))
+    # candidates are ascending, so the final exact tie is the largest threshold.
+    return float(candidates[np.flatnonzero(f1_values == best_score)[-1]])
 
 
 def predict_in_batches(
