@@ -1,0 +1,96 @@
+"""Streaming content and schema identities for Parquet and source files."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from collections.abc import Iterator
+from pathlib import Path
+from typing import cast
+
+import pyarrow as pa
+import pyarrow.ipc as ipc
+import pyarrow.parquet as pq
+
+LOGICAL_BATCH_ROWS = 65_536
+HASH_BLOCK_BYTES = 1024 * 1024
+
+
+def source_sha256(path: Path) -> str:
+    """Hash a source file in fixed, bounded blocks."""
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while block := stream.read(HASH_BLOCK_BYTES):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def parquet_schema(path: Path) -> list[dict[str, object]]:
+    """Return ordered names, Arrow logical types, and nullability."""
+    schema = pq.read_schema(path)
+    return [
+        {
+            "name": field.name,
+            "logical_type": str(field.type),
+            "nullable": field.nullable,
+        }
+        for field in schema
+    ]
+
+
+def schema_hash(schema: list[dict[str, object]]) -> str:
+    """Hash the ordered list of column names, logical types, and nullability."""
+    canonical = [
+        (str(column["name"]), str(column["logical_type"]), bool(column["nullable"]))
+        for column in schema
+    ]
+    payload = json.dumps(canonical, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _array_bytes(name: str, array: pa.Array) -> bytes:
+    if pa.types.is_dictionary(array.type):
+        array = array.cast(array.type.value_type)
+    field = pa.field(name, array.type, nullable=True)
+    batch = pa.RecordBatch.from_arrays([array], schema=pa.schema([field]))
+    sink = pa.BufferOutputStream()
+    with ipc.new_stream(sink, batch.schema) as writer:
+        writer.write_batch(batch)
+    return cast(bytes, sink.getvalue().to_pybytes())
+
+
+def _logical_batches(path: Path, batch_rows: int) -> Iterator[list[pa.Array]]:
+    parquet = pq.ParquetFile(path)
+    columns = len(parquet.schema_arrow)
+    pending: list[list[pa.Array]] = [[] for _ in range(columns)]
+    buffered = 0
+    for record in parquet.iter_batches(batch_size=batch_rows):
+        offset = 0
+        while offset < record.num_rows:
+            take = min(batch_rows - buffered, record.num_rows - offset)
+            for index in range(columns):
+                pending[index].append(record.column(index).slice(offset, take))
+            buffered += take
+            offset += take
+            if buffered == batch_rows:
+                yield [pa.concat_arrays(items) for items in pending]
+                pending = [[] for _ in range(columns)]
+                buffered = 0
+    if buffered:
+        yield [pa.concat_arrays(items) for items in pending]
+
+
+def dataset_hash(path: Path) -> str:
+    """Hash logical Parquet contents independent of row-group boundaries."""
+    schema = parquet_schema(path)
+    schema_digest = schema_hash(schema)
+    digest = hashlib.sha256()
+    digest.update(bytes.fromhex(schema_digest))
+    names = [str(column["name"]) for column in schema]
+    for arrays in _logical_batches(path, LOGICAL_BATCH_ROWS):
+        digest.update(len(arrays[0]).to_bytes(8, "big"))
+        for name, array in zip(names, arrays, strict=True):
+            encoded = _array_bytes(name, array)
+            digest.update(len(encoded).to_bytes(8, "big"))
+            digest.update(encoded)
+    return digest.hexdigest()

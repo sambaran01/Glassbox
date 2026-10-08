@@ -12,3 +12,5 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="GLASSBOX_", extra="ignore")
 
     home: Path = Field(default_factory=lambda: Path.home() / ".glassbox")
+    max_input_gb: float = Field(default=20.0, gt=0, allow_inf_nan=False)
+    min_free_disk_factor: float = Field(default=2.5, gt=0, allow_inf_nan=False)

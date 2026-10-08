@@ -8,6 +8,7 @@ import pyarrow
 
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import (
+    DataError,
     DuckDBFailureError,
     GlassboxError,
     InvalidColumnError,
@@ -21,12 +22,23 @@ from glassbox.engine.types import AggSpec, DatasetRef, DuplicateCount
 class DuckDBEngine:
     """Own a configured DuckDB connection for local Parquet scans."""
 
-    def __init__(self, budget: ResourceBudget, temp_directory: Path) -> None:
+    def __init__(
+        self,
+        budget: ResourceBudget,
+        temp_directory: Path,
+        *,
+        memory_limit_gb: float | None = None,
+    ) -> None:
+        effective_memory_gb = (
+            budget.memory_gb if memory_limit_gb is None else memory_limit_gb
+        )
+        if effective_memory_gb <= 0:
+            raise ValueError("memory_limit_gb must be positive")
         try:
             self._connection = duckdb.connect(
                 database=":memory:",
                 config={
-                    "memory_limit": f"{budget.memory_gb}GB",
+                    "memory_limit": f"{effective_memory_gb}GB",
                     "threads": str(budget.threads),
                     "temp_directory": str(temp_directory),
                 },
@@ -43,6 +55,57 @@ class DuckDBEngine:
     def close(self) -> None:
         """Close the owned DuckDB connection."""
         self._connection.close()
+
+    def convert_csv_to_parquet(
+        self,
+        src: Path,
+        dst: Path,
+        *,
+        lenient: bool = False,
+        all_varchar: bool = False,
+    ) -> bool:
+        """Stream CSV to Parquet; return whether a VARCHAR fallback was used.
+
+        This public ingestion operation intentionally sits beyond DataEngine's
+        read-only protocol. Source paths are bound values; the COPY destination
+        is emitted as a SQL string literal with embedded quotes escaped.
+        """
+        source = str(src.absolute())
+        destination = "'" + str(dst.absolute()).replace("'", "''") + "'"
+        ignore_errors = "true" if lenient else "false"
+
+        def copy(varchar: bool) -> None:
+            varchar_option = ", all_varchar=true" if varchar else ""
+            sql = (
+                "COPY (SELECT * FROM read_csv(?, auto_detect=true, "
+                "header=true, delim=',', "
+                "sample_size=100000, strict_mode=true, ignore_errors="
+                + ignore_errors
+                + varchar_option
+                + ")) TO "
+                + destination
+                + " (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 131072)"
+            )
+            try:
+                self._connection.execute(sql, [source])
+            except duckdb.Error as exc:
+                raise DataError(str(exc)) from exc
+
+        if all_varchar:
+            copy(True)
+            return True
+        try:
+            copy(False)
+            return False
+        except DataError as exc:
+            detail = str(exc).lower()
+            if "convert string" not in detail and "conversion error" not in detail:
+                raise
+            # A later value can disagree with DuckDB's sampled type inference.
+            # All-column VARCHAR is a bounded-memory fallback when columns are
+            # not reliably identifiable from the engine error text.
+            copy(True)
+            return True
 
     def schema(self, ds: DatasetRef) -> list[tuple[str, str]]:
         """Return Parquet column names and DuckDB logical types."""

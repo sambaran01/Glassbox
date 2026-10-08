@@ -83,6 +83,19 @@ def test_spill_monitor_uses_peak_temp_directory_size(tmp_path: Path) -> None:
     assert monitor.spilled
 
 
+def test_spill_monitor_can_exclude_staged_dataset_files(tmp_path: Path) -> None:
+    staging = tmp_path / "ingest-stage"
+    duckdb_temp = staging / "duckdb-tmp"
+    duckdb_temp.mkdir(parents=True)
+    (staging / "data.parquet").write_bytes(b"x" * (2 * 1024 * 1024))
+    monitor = SpillMonitor(tmp_path, interval=0.01, temp_directory_name="duckdb-tmp")
+    monitor.start()
+    time.sleep(0.03)
+    monitor.stop()
+    assert monitor.peak_temp_dir_mb == 0
+    assert not monitor.spilled
+
+
 @pytest.mark.parametrize("scenario", tuple(SCENARIOS))
 def test_worker_runs_each_scenario(tmp_path: Path, scenario: str) -> None:
     dataset = tmp_path / "small.parquet"
@@ -131,6 +144,27 @@ def test_run_orchestration_writes_expected_json(tmp_path: Path) -> None:
     assert payload["results"][0]["worker"]["pairs"] == 465
     assert "peak_temp_dir_mb" in payload["results"][0]
     assert payload["environment"]["git_commit"]
+
+
+def test_ingest_and_hash_benchmark_scenarios(tmp_path: Path) -> None:
+    data_dir = tmp_path / "data"
+    result_path = run_benchmarks(
+        [200],
+        [1.0],
+        1,
+        ["ingest_csv", "dataset_hash"],
+        tmp_path / "results",
+        root=Path.cwd(),
+        dataset_dir=data_dir,
+    )
+    payload = json.loads(result_path.read_text(encoding="utf-8"))
+    records = payload["results"]
+    assert [item["scenario"] for item in records] == ["ingest_csv", "dataset_hash"]
+    assert all(item["status"] == "succeeded" for item in records)
+    assert records[0]["worker"]["csv_size_bytes"] > 0
+    assert records[0]["worker"]["parquet_size_bytes"] > 0
+    assert records[1]["worker"]["dataset_hash"]
+    assert not list(data_dir.glob("glassbox-csv-*"))
 
 
 def test_validator_runs_on_small_dataset(tmp_path: Path) -> None:
@@ -210,6 +244,25 @@ def test_report_renders_measured_values_and_unmeasured_sections() -> None:
                     ],
                 },
             },
+            {
+                "rows": 2_000_000,
+                "scenario": "ingest_csv",
+                "memory_gb": 3,
+                "status": "succeeded",
+                "rows_per_second": 1000,
+                "peak_temp_dir_mb": 0.25,
+                "metrics": {"wall_seconds": 2000, "peak_rss_mb": 600},
+                "worker": {"csv_size_bytes": 1048576, "parquet_size_bytes": 524288},
+            },
+            {
+                "rows": 2_000_000,
+                "scenario": "dataset_hash",
+                "memory_gb": 3,
+                "status": "succeeded",
+                "rows_per_second": 2000,
+                "metrics": {"wall_seconds": 1000, "peak_rss_mb": 400},
+                "worker": {"parquet_size_bytes": 524288, "hash_seconds": 1000},
+            },
         ],
     }
     report = render_report(fake)
@@ -220,3 +273,11 @@ def test_report_renders_measured_values_and_unmeasured_sections() -> None:
     assert "Not measured yet (milestone M1+)." in report
     assert "working tree: clean" in report
     assert "| customer_id | 90 | 100 | 0.100000 |" in report
+    assert (
+        "| 2000000 | 3 | 2000.000 | 600.0 | 0.25 | 1000.0 | 1.00 | 0.50 | succeeded |"
+        in report
+    )
+    assert (
+        "| 2000000 | 3 | 1000.000 | 400.0 | 0.00 | 2000.0 | 0.50 | succeeded |"
+        in report
+    )

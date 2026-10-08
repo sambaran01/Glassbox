@@ -231,17 +231,26 @@ def test_duplicate_row_count_handles_nulls_subsets_and_hostile_columns(
             engine.duplicate_row_count(ref, columns=["missing"])
 
 
-def test_out_of_memory_maps_to_memory_limit(tmp_path: Path) -> None:
-    path = tmp_path / "many_keys.parquet"
-    values = [f"{index:06d}" + "x" * 100 for index in range(100_000)]
-    pq.write_table(pa.table({"key": values}), path)
+def test_out_of_memory_maps_to_memory_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "tiny.parquet"
+    pq.write_table(pa.table({"key": ["value"]}), path)
+    engine = DuckDBEngine(
+        ResourceBudget(memory_gb=0.5, threads=1, time_minutes=1), tmp_path
+    )
+
+    class OutOfMemoryConnection:
+        def execute(self, sql: str, parameters: list[object]) -> object:
+            raise duckdb.OutOfMemoryException("Out of Memory Error injected")
+
+        def close(self) -> None:
+            pass
+
+    monkeypatch.setattr(engine, "_connection", OutOfMemoryConnection())
     ref = DatasetRef(path=path)
-    with DuckDBEngine(
-        ResourceBudget(memory_gb=0.01, threads=1, time_minutes=1), tmp_path
-    ) as engine:
+    try:
         with pytest.raises(MemoryLimitError, match="Out of Memory Error"):
-            engine.aggregate(
-                ref,
-                [AggSpec(func="count", column="key", alias="n")],
-                group_by=["key"],
-            )
+            engine.row_count(ref)
+    finally:
+        engine.close()

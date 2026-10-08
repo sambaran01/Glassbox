@@ -8,16 +8,20 @@ import os
 import platform
 import subprocess
 import sys
+import tempfile
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
+import duckdb
 import psutil
 
 from benchmarks.generate import generate
 from benchmarks.harness import measure_subprocess
 from benchmarks.scenarios import SCENARIOS
+
+INGEST_SCENARIOS = {"ingest_csv", "dataset_hash"}
 
 PACKAGE_VERSIONS = {
     "duckdb": "duckdb",
@@ -101,7 +105,10 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--memory-gb", type=float, nargs="+", default=[3.0])
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument(
-        "--scenarios", nargs="+", choices=("all", *SCENARIOS), default=["all"]
+        "--scenarios",
+        nargs="+",
+        choices=("all", *SCENARIOS, *sorted(INGEST_SCENARIOS)),
+        default=["all"],
     )
     parser.add_argument("--out", type=Path, default=Path("benchmarks/results"))
     parser.add_argument("--repeat-successes", type=int, default=0)
@@ -111,7 +118,22 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 
 def _scenario_names(requested: list[str]) -> list[str]:
-    return list(SCENARIOS) if "all" in requested else requested
+    return [*SCENARIOS, *sorted(INGEST_SCENARIOS)] if "all" in requested else requested
+
+
+def _copy_parquet_to_csv(source: Path, destination: Path) -> None:
+    """Stream Parquet to CSV as an unmeasured benchmark setup step."""
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    literal = "'" + str(destination.absolute()).replace("'", "''") + "'"
+    try:
+        with duckdb.connect(database=":memory:") as connection:
+            connection.execute(
+                f"COPY (SELECT * FROM read_parquet(?)) TO {literal} "
+                "(FORMAT CSV, HEADER true)",
+                [str(source.absolute())],
+            )
+    except duckdb.Error as exc:
+        raise RuntimeError(f"Could not prepare benchmark CSV: {exc}") from exc
 
 
 def run_benchmarks(
@@ -149,13 +171,25 @@ def run_benchmarks(
             generate(rows=rows, cols=50, out=dataset_path)
         datasets[rows] = dataset_path
 
+    csv_temp = tempfile.TemporaryDirectory(prefix="glassbox-csv-", dir=datasets_dir)
+    csv_root = Path(csv_temp.name)
+    csv_datasets: dict[int, Path] = {}
+    if "ingest_csv" in selected_scenarios:
+        for rows, parquet_path in datasets.items():
+            csv_path = csv_root / f"synth_{rows}.csv"
+            _copy_parquet_to_csv(parquet_path, csv_path)
+            csv_datasets[rows] = csv_path
+
     environment = collect_environment(project_root)
     records: list[dict[str, object]] = []
     for rows in sizes:
         dataset = datasets[rows]
-        dataset_bytes = dataset.stat().st_size
         for budget_gb in memory_gb:
             for scenario in selected_scenarios:
+                input_dataset = (
+                    csv_datasets[rows] if scenario == "ingest_csv" else dataset
+                )
+                dataset_bytes = input_dataset.stat().st_size
                 command = [
                     sys.executable,
                     "-m",
@@ -163,7 +197,7 @@ def run_benchmarks(
                     "--scenario",
                     scenario,
                     "--dataset",
-                    str(dataset.resolve()),
+                    str(input_dataset.absolute()),
                     "--memory-gb",
                     str(budget_gb),
                     "--threads",
@@ -200,6 +234,14 @@ def run_benchmarks(
                     else:
                         status = "failed"
                     processed = int(worker_result.get("rows_processed", 0))
+                    operation_seconds = float(
+                        worker_result.get("hash_seconds", measured.wall_seconds)
+                    )
+                    rate_seconds = (
+                        operation_seconds
+                        if scenario == "dataset_hash"
+                        else measured.wall_seconds
+                    )
                     records.append(
                         {
                             "rows": rows,
@@ -209,12 +251,21 @@ def run_benchmarks(
                             "repeat_index": repeat_index,
                             "dataset": str(dataset),
                             "dataset_file_bytes": dataset_bytes,
+                            "csv_size_bytes": worker_result.get(
+                                "csv_size_bytes",
+                                dataset_bytes if scenario == "ingest_csv" else None,
+                            ),
+                            "parquet_size_bytes": worker_result.get(
+                                "parquet_size_bytes",
+                                dataset.stat().st_size
+                                if scenario == "dataset_hash"
+                                else None,
+                            ),
                             "rows_processed": processed,
                             "rows_per_second": (
-                                processed / measured.wall_seconds
-                                if measured.wall_seconds > 0
-                                else 0.0
+                                processed / rate_seconds if rate_seconds > 0 else 0.0
                             ),
+                            "operation_seconds": operation_seconds,
                             "rss_budget_ratio": (
                                 measured.peak_rss_mb / (budget_gb * 1024)
                                 if budget_gb > 0
@@ -265,6 +316,7 @@ def run_benchmarks(
     serialized = json.dumps(payload, indent=2, default=str) + "\n"
     result_path.write_text(serialized, encoding="utf-8")
     latest_path.write_text(serialized, encoding="utf-8")
+    csv_temp.cleanup()
     return result_path
 
 

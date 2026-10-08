@@ -13,7 +13,12 @@ from typing import Any
 
 
 def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
-    matching = [record for record in records if record.get("memory_gb") == budget]
+    matching = [
+        record
+        for record in records
+        if record.get("memory_gb") == budget
+        and record.get("scenario") not in {"ingest_csv", "dataset_hash"}
+    ]
     groups: dict[tuple[int, str], list[dict[str, Any]]] = {}
     for record in matching:
         key = (int(record.get("rows", 0)), str(record.get("scenario", "")))
@@ -53,6 +58,81 @@ def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
                 spilled=any(bool(record.get("spill_detected")) for record in repeated),
                 status=status,
             )
+        )
+    return lines
+
+
+def _ingestion_rows(records: list[dict[str, Any]], scenario: str) -> list[str]:
+    selected = [record for record in records if record.get("scenario") == scenario]
+    groups: dict[tuple[int, float], list[dict[str, Any]]] = {}
+    for record in selected:
+        groups.setdefault(
+            (int(record.get("rows", 0)), float(record.get("memory_gb", 0))), []
+        ).append(record)
+    lines: list[str] = []
+    for (rows, budget), repeated in sorted(groups.items()):
+        metrics = [record.get("metrics", {}) for record in repeated]
+        worker = [record.get("worker", {}) for record in repeated]
+        statuses = {str(record.get("status", "unknown")) for record in repeated}
+        status = next(
+            (
+                value
+                for value in ("failed_typed", "failed", "spilled")
+                if value in statuses
+            ),
+            "succeeded",
+        )
+        elapsed = (
+            [float(item.get("hash_seconds", 0)) for item in worker]
+            if scenario == "dataset_hash"
+            else [float(item.get("wall_seconds", 0)) for item in metrics]
+        )
+        wall = statistics.median(elapsed)
+        rss = max((float(item.get("peak_rss_mb", 0)) for item in metrics), default=0)
+        temp = max(
+            (float(record.get("peak_temp_dir_mb", 0)) for record in repeated),
+            default=0,
+        )
+        rate = statistics.median(
+            float(record.get("rows_per_second", 0)) for record in repeated
+        )
+        csv_bytes = next(
+            (
+                int(item["csv_size_bytes"])
+                for item in worker
+                if item.get("csv_size_bytes") is not None
+            ),
+            next(
+                (
+                    int(record["csv_size_bytes"])
+                    for record in repeated
+                    if record.get("csv_size_bytes") is not None
+                ),
+                None,
+            ),
+        )
+        parquet_bytes = next(
+            (
+                int(item["parquet_size_bytes"])
+                for item in worker
+                if item.get("parquet_size_bytes") is not None
+            ),
+            next(
+                (
+                    int(record["parquet_size_bytes"])
+                    for record in repeated
+                    if record.get("parquet_size_bytes") is not None
+                ),
+                None,
+            ),
+        )
+        csv_mb = f"{csv_bytes / (1024**2):.2f}" if csv_bytes is not None else "n/a"
+        parquet_mb = (
+            f"{parquet_bytes / (1024**2):.2f}" if parquet_bytes is not None else "n/a"
+        )
+        lines.append(
+            f"| {rows} | {budget:g} | {wall:.3f} | {rss:.1f} | {temp:.2f} | {rate:.1f} | "
+            f"{csv_mb} | {parquet_mb} | {status} |"
         )
     return lines
 
@@ -302,16 +382,35 @@ def render_report(results: dict[str, Any]) -> str:
             ]
         )
 
+    lines.extend(["", "## Ingestion", ""])
     lines.extend(
-        ["", "## Ingestion and profiling", "", "Not measured yet (milestone M1+).", ""]
+        [
+            "| Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | CSV size MB | Parquet size MB | Status |",
+            "|---:|---:|---:|---:|---:|---:|---:|---:|---|",
+        ]
+    )
+    ingest_rows = _ingestion_rows(records, "ingest_csv")
+    lines.extend(
+        ingest_rows or ["| not measured | — | — | — | — | — | — | — | missing |"]
     )
     lines.extend(
         [
-            "| Rows | Ingest s | Profile s | Peak RSS MB | Disk MB | Rows/s |",
-            "|---:|---:|---:|---:|---:|---:|",
+            "",
+            "## Dataset hash step",
+            "",
+            "| Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | Parquet size MB | Status |",
+            "|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     )
-    lines.extend([f"| {size} | | | | | |" for size in ("100K", "500K", "1M", "2M")])
+    hash_rows = _ingestion_rows(records, "dataset_hash")
+    # The shared helper includes CSV size; drop that column for the hash-only view.
+    if hash_rows:
+        for row in hash_rows:
+            fields = row.split("|")
+            lines.append("|".join([*fields[:7], *fields[8:]]))
+    else:
+        lines.append("| not measured | — | — | — | — | — | — | missing |")
+    lines.extend(["", "## Profiling", "", "Not measured yet (milestone M1+).", ""])
     lines.extend(
         [
             "",
