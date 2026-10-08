@@ -123,7 +123,7 @@ def test_dataset_can_be_read_by_duckdb_engine(tmp_path: Path) -> None:
     output = tmp_path / "duckdb.parquet"
     generate(rows=1_250, cols=46, out=output, chunk_rows=500)
     with DuckDBEngine(
-        ResourceBudget(memory_gb=1, threads=1, time_minutes=1), tmp_path
+        ResourceBudget(memory_gb=2, threads=1, time_minutes=1), tmp_path
     ) as engine:
         ref = DatasetRef(path=output)
         assert engine.row_count(ref) == 1_250

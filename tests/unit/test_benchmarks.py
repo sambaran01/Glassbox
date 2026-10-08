@@ -110,7 +110,7 @@ def test_worker_runs_each_scenario(tmp_path: Path, scenario: str) -> None:
             "--dataset",
             str(dataset),
             "--memory-gb",
-            "1",
+            "2",
             "--threads",
             "1",
         ],
@@ -127,7 +127,7 @@ def test_run_orchestration_writes_expected_json(tmp_path: Path) -> None:
     output = tmp_path / "results"
     result_path = run_benchmarks(
         [200],
-        [1.0],
+        [2.0],
         1,
         ["corr_matrix"],
         output,
@@ -150,7 +150,7 @@ def test_ingest_and_hash_benchmark_scenarios(tmp_path: Path) -> None:
     data_dir = tmp_path / "data"
     result_path = run_benchmarks(
         [200],
-        [1.0],
+        [2.0],
         1,
         ["ingest_csv", "dataset_hash"],
         tmp_path / "results",

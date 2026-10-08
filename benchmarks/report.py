@@ -487,7 +487,32 @@ def render_report(results: dict[str, Any]) -> str:
             "|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     )
-    ingest_rows = _ingestion_rows(current_records, "ingest_csv")
+    prior_ingestion = results.get("prior_ingestion_results", {})
+    prior_ingestion_records = (
+        prior_ingestion.get("results", []) if isinstance(prior_ingestion, dict) else []
+    )
+    if prior_ingestion_records:
+        prior_environment = prior_ingestion.get("environment", {})
+        prior_commit = (
+            prior_environment.get("git_commit", "unknown")
+            if isinstance(prior_environment, dict)
+            else "unknown"
+        )
+        lines.extend(
+            [
+                f"CSV ingestion measurements for 100K-2M rows are carried forward from code commit `{prior_commit}`; the calibration rows below were measured on the clean commit shown above.",
+                "",
+            ]
+        )
+        ingestion_records = prior_ingestion_records
+    else:
+        ingestion_records = [
+            record
+            for record in current_records
+            if record.get("scenario") == "ingest_csv"
+            and record.get("duckdb_memory_fraction") is None
+        ]
+    ingest_rows = _ingestion_rows(ingestion_records, "ingest_csv")
     lines.extend(
         ingest_rows or ["| not measured | — | — | — | — | — | — | — | missing |"]
     )

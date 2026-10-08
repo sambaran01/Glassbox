@@ -8,7 +8,7 @@ class ResourceBudget(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    memory_gb: float = Field(ge=0.5, allow_inf_nan=False)
+    memory_gb: float = Field(ge=2.0, allow_inf_nan=False)
     threads: int = Field(ge=1)
     time_minutes: float = Field(gt=0, allow_inf_nan=False)
 

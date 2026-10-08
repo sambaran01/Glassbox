@@ -50,7 +50,7 @@ counts are only a screening signal; follow with exact counts for any column whos
 estimated unique ratio is at least 0.5, and never publish an approximate estimate as
 the exact cardinality. At a 0.5 GB setting the all-column scenario spilled in two of
 three trials and failed with `MEMORY_LIMIT` in one; at 0.25 GB and 0.1 GB it failed
-in all trials. The supported minimum budget is 0.5 GB, enforced by `ResourceBudget`. The configured DuckDB fraction caps DuckDB buffers but does not guarantee process RSS stays below the full budget.
+in all trials. The calibrated supported minimum is 2 GB, enforced by `ResourceBudget`: none of the tested fractions met the all-scenario, <=0.85 RSS criterion at 1 GB, while all four scenarios succeeded without spills at 2 GB with a 0.7 fraction. The configured DuckDB fraction caps DuckDB buffers but does not guarantee process RSS stays below the full budget.
 
 ## Baseline process memory and limits
 
@@ -59,8 +59,8 @@ Three fresh subprocesses imported DuckDB, PyArrow, and Glassbox, opened a
 peak RSS was 105.566, 107.234, and 105.707 MB (median 105.707 MB); the Windows peak
 working-set cross-check was 110.336, 111.035, and 109.348 MB. This includes Python
 and library import/runtime memory before any material scan. DuckDB `memory_limit`
-bounds DuckDB buffers only; it is not a cap on process RSS. Budgets below 0.5 GB are
-not supported.
+bounds DuckDB buffers only; it is not a cap on process RSS. The supported minimum
+budget is 2 GB, based on the calibration in [benchmarks.md](benchmarks.md).
 
 DuckDB's `_duckdb.OutOfMemoryException` maps to the typed `MEMORY_LIMIT` reason. The
 regression test matches the exception type and the observed message substring

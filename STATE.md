@@ -48,20 +48,20 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | [0006](docs/adr/0006-venv-and-requirements-txt.md) | `venv` + `requirements.txt` for dependency management |
 | M0 audit | DuckDB `approx_count_distinct` had 6.9574% median and 33.8569% maximum relative error on this data; use exact counts for decisions. Approximate counts for float columns may be used as a screening signal only. |
 | M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. If sampled CSV types conflict and DuckDB does not identify a column, retry with all columns as VARCHAR. |
-| M1 benchmark | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7 based on the 1 GB calibration sweep. |
+| M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 
 ## Open questions
 
 - License (Apache-2.0)?
 - Minimum Python version is Python >=3.11 as requested; maintain Python 3.11 compatibility.
-- ResourceBudget uses finite `memory_gb >= 0.5` and positive finite `time_minutes`, and an integer `threads >= 1`; watchdog memory threshold is returned in GB as 85% of the configured memory.
+- ResourceBudget uses finite `memory_gb >= 2.0` and positive finite `time_minutes`, and an integer `threads >= 1`; watchdog memory threshold is returned in GB as 85% of the configured memory.
 - Deterministic sampling uses DuckDB `file_row_number` (available in the installed DuckDB 1.5.6); results are tied to Parquet row order and are not invariant to rewriting rows in a different order.
 - Generator duplicates copy all feature values and missingness but assign a new `customer_id`, reconciling duplicate feature rows with the required unique identifier.
 - The generator keeps all 44 required special columns when `--cols` is smaller than 44; requested and effective counts are both written to the metadata sidecar.
 - The final benchmark run used the checked-in `data/synth_2m.parquet`; process-tree RSS was sampled every 50 ms with the Windows peak-working-set cross-check. Its JSON records code commit `3d7db61702e115745ce2fd02235f2c08f106f1c8` and a clean working tree.
 - DuckDB approximate distinct counts differed from exact counts by more than 2% on 32/50 columns; median relative error was 6.9574%, maximum 33.8569%, and `customer_id` was underestimated by 6.6537%. Exact all-column counts took 5.404 s / 825.8 MB at 3 GB and 5.237 s / 675.7 MB at 1 GB. The sidecar contains no true distinct-count fields.
-- Fresh-process baseline RSS for import + engine setup + a 10-row count was 105.566-107.234 MB across three runs (median 105.707 MB). DuckDB `memory_limit` bounds DuckDB buffers, not process RSS. At 1 GB, the duplicate scan reached 1,028 MB RSS. The M1 watchdog kills at 85% of the budget, so subprocess runners set DuckDB `memory_limit` to roughly 60% of the budget. Budgets below 0.5 GB are unsupported.
-- At 0.5 GB, the corrected M1 ingestion matrix peaked at 733.0 MB RSS for 2M-row CSV ingestion and 635.0 MB for dataset hashing; 1M-row CSV ingestion peaked at 536.1 MB. These process-tree peaks exceed the nominal budget even though the DuckDB buffer limit was 60% of budget. The measured tasks succeeded; a watchdog using the 85% threshold would stop them at the 0.5 GB setting.
+- Fresh-process baseline RSS for import + engine setup + a 10-row count was 105.566-107.234 MB across three runs (median 105.707 MB). DuckDB `memory_limit` bounds DuckDB buffers, not process RSS. The M1 watchdog kills at 85% of the budget, so DuckDB is configured to 70% of the budget after calibration. The supported minimum is now 2 GB.
+- Historical M1 ingestion runs at 0.5 GB peaked at 733.0 MB RSS for 2M-row CSV ingestion and 635.0 MB for dataset hashing. Those earlier measurements used a 60% DuckDB cap and pre-buffered dataset hashing; they are not supported-budget guarantees.
 - `exact_duplicates` spilled 154.03 MB at 1 GB and 438.81-498.56 MB at 0.5/0.25 GB; its 1 GB run peaked at 1,027.97 MB RSS, slightly above the configured DuckDB limit. It failed with typed `MEMORY_LIMIT` at 0.1 GB after writing temp files. `exact_distinct_all` spilled twice and failed once at 0.5 GB, then failed in every trial at 0.25/0.1 GB.
 - Corrected correlation validation found 30 undefined pairs, all involving `constant_value`; there were no unexpected NaNs or symmetry/range failures. The seven additional values flagged by the earlier strict range check are diagonal self-correlations for `normal_03`, `normal_05`, `normal_09`, `normal_15`, `support_tickets`, `zero_inflated_count`, and `filler_numeric_01`, each `1.0000000000000002`; the 2.22e-16 overshoot is within the corrected 1e-9 tolerance.
 - Which real dataset will be used for the demo besides synthetic data? YES
@@ -71,6 +71,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - `schema_hash` uses ordered Arrow logical types and field nullability. `dataset_hash` feeds fixed 65,536-row Arrow IPC column batches into SHA-256 across Parquet row-group boundaries; CSV and Parquet identities differ when CSV inference changes a logical dtype.
 - CSV conversion is a write operation beyond the read-only `DataEngine` protocol, exposed on `DuckDBEngine`; the protocol remains read-only.
 - Dataset hashing must construct `ParquetFile(pre_buffer=False)`: PyArrow's default pre-buffering accumulated source column buffers across a file (2M/4M end RSS 638.7/804.1 MB). The bounded reader retains the same hash with end RSS 221.5/216.7 MB and Arrow pool high-water mark 102.7 MB; Arrow allocated bytes at completion are zero.
+- Calibration: no tested fraction (0.5, 0.6, 0.7) met all-scenario success and <=0.85 RSS/budget at 1 GB. At 0.7, exact duplicates peaked at 870.7 MB (0.8503 ratio) and spilled; exact distinct failed at 0.5 and 0.6. At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Known risks
 

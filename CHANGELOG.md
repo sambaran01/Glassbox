@@ -9,6 +9,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ### Changed
 - Added validated `duckdb_memory_fraction` configuration (default 0.7, range 0.3-0.9) and applied it consistently when configuring DuckDB
+- Raised the supported ResourceBudget minimum to 2 GB after the 1 GB sweep did not meet the success and 85% RSS criteria; recorded clean-tree memory calibration results
 
 ### Added
 - M1 ingestion: magic-byte input validation, streaming CSV-to-Parquet conversion, typed type-fallback decisions, content hashes, and atomic local dataset registration

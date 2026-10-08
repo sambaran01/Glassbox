@@ -34,7 +34,7 @@ def _settings(tmp_path: Path) -> Settings:
 
 
 def _budget() -> ResourceBudget:
-    return ResourceBudget(memory_gb=0.5, threads=1, time_minutes=2)
+    return ResourceBudget(memory_gb=2, threads=1, time_minutes=2)
 
 
 def test_magic_detection_ignores_extension(tmp_path: Path, small_parquet: Path) -> None:

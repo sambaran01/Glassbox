@@ -36,7 +36,7 @@ def dataset(tmp_path: Path) -> DatasetRef:
 @pytest.fixture
 def engine(tmp_path: Path) -> DuckDBEngine:
     return DuckDBEngine(
-        ResourceBudget(memory_gb=1.25, threads=2, time_minutes=1), tmp_path
+        ResourceBudget(memory_gb=2, threads=2, time_minutes=1), tmp_path
     )
 
 
@@ -64,7 +64,7 @@ def test_duckdb_settings_are_applied(tmp_path: Path) -> None:
     temp_directory = tmp_path / "spill"
     temp_directory.mkdir()
     configured = DuckDBEngine(
-        ResourceBudget(memory_gb=1.25, threads=2, time_minutes=1),
+        ResourceBudget(memory_gb=2, threads=2, time_minutes=1),
         temp_directory,
         settings=Settings(duckdb_memory_fraction=0.5, _env_file=None),
     )
@@ -75,7 +75,7 @@ def test_duckdb_settings_are_applied(tmp_path: Path) -> None:
         "('memory_limit', 'threads', 'temp_directory')"
     ).fetchall()
     settings = dict(rows)
-    assert settings["memory_limit"].startswith("596.0 MiB")
+    assert settings["memory_limit"].startswith("953.6 MiB")
     assert "MiB" in settings["memory_limit"]
     assert settings["threads"] == "2"
     assert Path(settings["temp_directory"]) == Path(str(temp_directory.resolve()))
@@ -155,7 +155,7 @@ def test_hostile_column_is_treated_as_identifier(
 def test_sample_is_deterministic_and_approximately_sized(
     tmp_path: Path, dataset: DatasetRef
 ) -> None:
-    budget = ResourceBudget(memory_gb=1, threads=1, time_minutes=1)
+    budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
     with (
         DuckDBEngine(budget, tmp_path) as first,
         DuckDBEngine(budget, tmp_path) as second,
@@ -203,7 +203,7 @@ def test_corrupt_parquet_raises_typed_duckdb_failure(
 
 def test_context_manager_closes_connection(tmp_path: Path) -> None:
     with DuckDBEngine(
-        ResourceBudget(memory_gb=1, threads=1, time_minutes=1), tmp_path
+        ResourceBudget(memory_gb=2, threads=1, time_minutes=1), tmp_path
     ) as connected:
         connection = connected._connection
     with pytest.raises(duckdb.ConnectionException):
@@ -221,7 +221,7 @@ def test_duplicate_row_count_handles_nulls_subsets_and_hostile_columns(
     )
     ref = DatasetRef(path=path)
     with DuckDBEngine(
-        ResourceBudget(memory_gb=1, threads=1, time_minutes=1), tmp_path
+        ResourceBudget(memory_gb=2, threads=1, time_minutes=1), tmp_path
     ) as engine:
         all_columns = engine.duplicate_row_count(ref)
         subset = engine.duplicate_row_count(ref, columns=[hostile])
@@ -240,7 +240,7 @@ def test_out_of_memory_maps_to_memory_limit(
     path = tmp_path / "tiny.parquet"
     pq.write_table(pa.table({"key": ["value"]}), path)
     engine = DuckDBEngine(
-        ResourceBudget(memory_gb=0.5, threads=1, time_minutes=1), tmp_path
+        ResourceBudget(memory_gb=2, threads=1, time_minutes=1), tmp_path
     )
 
     class OutOfMemoryConnection:
