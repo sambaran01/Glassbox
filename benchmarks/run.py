@@ -1,0 +1,242 @@
+"""Run reproducible DuckDB scenarios over generated Parquet datasets."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import platform
+import subprocess
+import sys
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from importlib import metadata
+from pathlib import Path
+
+import psutil
+
+from benchmarks.generate import generate
+from benchmarks.harness import measure_subprocess
+from benchmarks.scenarios import SCENARIOS
+
+PACKAGE_VERSIONS = {
+    "duckdb": "duckdb",
+    "pyarrow": "pyarrow",
+    "numpy": "numpy",
+    "scikit_learn": "scikit-learn",
+    "lightgbm": "lightgbm",
+    "glassbox": "glassbox",
+}
+
+
+def _cpu_model() -> str:
+    model = platform.processor() or os.environ.get("PROCESSOR_IDENTIFIER", "")
+    if model:
+        return model.strip()
+    cpuinfo = Path("/proc/cpuinfo")
+    if cpuinfo.is_file():
+        for line in cpuinfo.read_text(encoding="utf-8", errors="ignore").splitlines():
+            if line.lower().startswith("model name") and ":" in line:
+                return line.split(":", 1)[1].strip()
+    return platform.machine() or "unknown"
+
+
+def _git_commit(root: Path) -> str:
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=root,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return "unknown"
+    return result.stdout.strip() if result.returncode == 0 else "unknown"
+
+
+def _git_dirty(root: Path) -> bool | None:
+    try:
+        result = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=root,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return bool(result.stdout.strip()) if result.returncode == 0 else None
+
+
+def collect_environment(root: str | Path | None = None) -> dict[str, object]:
+    """Collect machine, OS, Python, dependency, and Git information."""
+    project_root = Path(root) if root is not None else Path.cwd()
+    versions: dict[str, str] = {}
+    for key, distribution in PACKAGE_VERSIONS.items():
+        try:
+            versions[key] = metadata.version(distribution)
+        except metadata.PackageNotFoundError:
+            versions[key] = "unknown"
+    return {
+        "cpu_model": _cpu_model(),
+        "physical_cores": psutil.cpu_count(logical=False),
+        "logical_cores": psutil.cpu_count(logical=True),
+        "total_ram_bytes": psutil.virtual_memory().total,
+        "disk_total_bytes": psutil.disk_usage(str(project_root)).total,
+        "disk_free_bytes": psutil.disk_usage(str(project_root)).free,
+        "os": platform.platform(),
+        "python": platform.python_version(),
+        "versions": versions,
+        "git_commit": _git_commit(project_root),
+        "working_tree_dirty": _git_dirty(project_root),
+    }
+
+
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--sizes", type=int, nargs="+", required=True)
+    parser.add_argument("--memory-gb", type=float, nargs="+", default=[3.0])
+    parser.add_argument("--threads", type=int, default=4)
+    parser.add_argument(
+        "--scenarios", nargs="+", choices=("all", *SCENARIOS), default=["all"]
+    )
+    parser.add_argument("--out", type=Path, default=Path("benchmarks/results"))
+    return parser.parse_args(argv)
+
+
+def _scenario_names(requested: list[str]) -> list[str]:
+    return list(SCENARIOS) if "all" in requested else requested
+
+
+def run_benchmarks(
+    sizes: list[int],
+    memory_gb: list[float],
+    threads: int,
+    scenarios: list[str],
+    out: str | Path,
+    *,
+    root: str | Path | None = None,
+    dataset_dir: str | Path | None = None,
+) -> Path:
+    """Generate missing datasets and measure each size/budget/scenario tuple."""
+    project_root = (
+        Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    )
+    output_dir = Path(out)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    datasets_dir = (
+        Path(dataset_dir) if dataset_dir is not None else project_root / "data"
+    )
+    datasets_dir.mkdir(parents=True, exist_ok=True)
+    selected_scenarios = _scenario_names(scenarios)
+    datasets: dict[int, Path] = {}
+    for rows in sizes:
+        dataset_path = datasets_dir / f"synth_{rows}.parquet"
+        if rows == 2_000_000:
+            existing_two_million = datasets_dir / "synth_2m.parquet"
+            if existing_two_million.is_file():
+                dataset_path = existing_two_million
+        if not dataset_path.is_file():
+            generate(rows=rows, cols=50, out=dataset_path)
+        datasets[rows] = dataset_path
+
+    environment = collect_environment(project_root)
+    records: list[dict[str, object]] = []
+    for rows in sizes:
+        dataset = datasets[rows]
+        dataset_bytes = dataset.stat().st_size
+        for budget_gb in memory_gb:
+            for scenario in selected_scenarios:
+                command = [
+                    sys.executable,
+                    "-m",
+                    "benchmarks.worker",
+                    "--scenario",
+                    scenario,
+                    "--dataset",
+                    str(dataset.resolve()),
+                    "--memory-gb",
+                    str(budget_gb),
+                    "--threads",
+                    str(threads),
+                ]
+                measured = measure_subprocess(command, cwd=project_root)
+                worker_result: dict[str, object] = {}
+                try:
+                    parsed = json.loads(measured.stdout_tail.strip().splitlines()[-1])
+                    if isinstance(parsed, dict):
+                        worker_result = parsed
+                except (IndexError, json.JSONDecodeError):
+                    pass
+
+                exit_code = measured.exit_code
+                spill_detected = bool(worker_result.get("spill_detected", False))
+                worker_status = worker_result.get("status")
+                if exit_code == 0 and spill_detected:
+                    status = "spilled"
+                elif exit_code == 0:
+                    status = "succeeded"
+                elif worker_status == "failed_typed":
+                    status = "failed_typed"
+                else:
+                    status = "failed"
+                processed = int(worker_result.get("rows_processed", rows))
+                records.append(
+                    {
+                        "rows": rows,
+                        "scenario": scenario,
+                        "memory_gb": budget_gb,
+                        "threads": threads,
+                        "dataset": str(dataset),
+                        "dataset_file_bytes": dataset_bytes,
+                        "rows_processed": processed,
+                        "rows_per_second": (
+                            processed / measured.wall_seconds
+                            if measured.wall_seconds > 0
+                            else 0.0
+                        ),
+                        "status": status,
+                        "spill_detected": spill_detected,
+                        "spill_bytes_peak": worker_result.get("spill_bytes_peak", 0),
+                        "error_reason": worker_result.get("error_reason"),
+                        "error": worker_result.get("error"),
+                        "metrics": measured.as_dict(),
+                        "worker": worker_result,
+                    }
+                )
+
+    timestamp = datetime.now(UTC)
+    payload: dict[str, object] = {
+        "timestamp": timestamp.isoformat(),
+        "environment": environment,
+        "memory_budgets_gb": memory_gb,
+        "threads": threads,
+        "sizes": sizes,
+        "scenarios": selected_scenarios,
+        "results": records,
+    }
+    filename = f"run-{timestamp.strftime('%Y%m%dT%H%M%S%fZ')}.json"
+    result_path = output_dir / filename
+    latest_path = output_dir / "latest.json"
+    serialized = json.dumps(payload, indent=2, default=str) + "\n"
+    result_path.write_text(serialized, encoding="utf-8")
+    latest_path.write_text(serialized, encoding="utf-8")
+    return result_path
+
+
+def main() -> None:
+    args = _parse_args()
+    run_benchmarks(
+        sizes=args.sizes,
+        memory_gb=args.memory_gb,
+        threads=args.threads,
+        scenarios=args.scenarios,
+        out=args.out,
+    )
+
+
+if __name__ == "__main__":
+    main()

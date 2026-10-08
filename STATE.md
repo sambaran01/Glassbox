@@ -3,8 +3,8 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-08
-**Current milestone:** M0 Foundations and benchmark harness (in progress)
-**Overall status:** M0 parts 1, 2, and 3 complete; benchmark harness remains.
+**Current milestone:** M1 Walking skeleton
+**Overall status:** M0 complete; M1 work is next.
 
 ## Summary
 
@@ -21,16 +21,15 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## In progress
 
-- M0 part 1 complete: dependency setup, package metadata, version CLI, core budget/settings/errors/logging, and unit tests.
-- M0 part 2 complete: safe identifiers, typed dataset and aggregate specs, the `DataEngine` protocol, configured `DuckDBEngine`, and engine tests.
-- M0 part 3 complete: deterministic chunked synthetic Parquet generator, target/leakage ground truth, JSON metadata, and generator tests.
+- M0 complete: package and core foundations, DataEngine, deterministic synthetic data generator, process-tree benchmark harness, eight engine scan scenarios, CI workflows, and published results.
+- M0 exit criterion measured on commit `d88b46a824c923fb169ec3cb24bba680697d7467` with a dirty working tree: 2M-row `row_count_schema` scan at 3 GB took 1.554 seconds with 107.8 MB sampled peak RSS (111.8 MB Windows peak working set cross-check). All 64 size/budget/scenario runs succeeded with no detected spill.
 
 ## Next up (ordered)
 
-1. Create GitHub repo `Glassbox`, push this skeleton.
-2. M0: benchmark harness recording time, peak RSS, disk, rows/sec.
-3. M0: DuckDB scan of 2M-row Parquet under a fixed memory limit; record result in `docs/benchmarks.md`.
-4. CI workflow: lint, type check, unit tests.
+1. Implement streaming CSV and Parquet readers with type fallback and disk pre-check.
+2. Add source, schema, and dataset hashes plus a local dataset registry.
+3. Define `DatasetStorage` and implement `LocalDatasetStorage`.
+4. Add the minimal SQLite metadata store for datasets, versions, and experiments.
 
 Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 
@@ -53,6 +52,7 @@ Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 - Deterministic sampling uses DuckDB `file_row_number` (available in the installed DuckDB 1.5.6); results are tied to Parquet row order and are not invariant to rewriting rows in a different order.
 - Generator duplicates copy all feature values and missingness but assign a new `customer_id`, reconciling duplicate feature rows with the required unique identifier.
 - The generator keeps all 44 required special columns when `--cols` is smaller than 44; requested and effective counts are both written to the metadata sidecar.
+- The M0 engine benchmark used the checked-in `data/synth_2m.parquet`; this Windows run sampled process-tree RSS every 50 ms and recorded `peak_wset` as a cross-check. No tested scenario failed or reported spill at either configured memory budget (3 GB or 1 GB).
 - Which real dataset will be used for the demo besides synthetic data? YES
 - Primary development OS (affects path handling and subprocess limits; `resource` limits are Unix-only)? WINDOWS 11
 - Will the React UI be needed for the portfolio, or is CLI + HTML report enough? REACT UI NEEDED
@@ -65,7 +65,7 @@ Details: [docs/milestones/M0.md](docs/milestones/M0.md).
 
 ## Benchmarks
 
-No measurements recorded yet. See [docs/benchmarks.md](docs/benchmarks.md).
+Recorded engine scan scenarios and environment: [docs/benchmarks.md](docs/benchmarks.md). The run JSON is committed at [benchmarks/results/latest.json](benchmarks/results/latest.json).
 
 ## How to update this file
 

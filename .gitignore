@@ -17,6 +17,8 @@ data/
 *.joblib
 *.pkl
 tmp/
+benchmarks/results/*
+!benchmarks/results/latest.json
 
 # Allow tiny test fixtures
 !tests/fixtures/*.csv

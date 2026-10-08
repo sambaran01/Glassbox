@@ -5,6 +5,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M0 benchmark harness with process-tree resource measurement, eight DuckDB scan scenarios, environment capture, memory-budget sweeps, generated report, benchmark CI workflows, and recorded results
 - M0 synthetic dataset generator: chunked deterministic Parquet output with mixed columns and ground-truth metadata sidecars
 - M0 DataEngine: safe identifier quoting, validated Parquet and aggregate types, protocol, configured DuckDB scans, aggregation, deterministic sampling, and Arrow projection
 - M0 foundations: dependency files, package metadata, version CLI, core budget/settings/errors/JSON logging, and unit tests
