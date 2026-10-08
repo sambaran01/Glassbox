@@ -29,7 +29,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## In progress
 
-- M1 part 4 implementation and tests are complete. Preprocessing measurements are pending their post-code-commit clean-tree run; see [docs/benchmarks.md](docs/benchmarks.md) after results are recorded.
+- M1 part 4 is implemented and benchmarked. The clean-tree 2M profile/load/fit matrix completed at both 3 GB and 2 GB for linear and GBDT; the per-run results and summaries are in [docs/benchmarks.md](docs/benchmarks.md), measured on `c3dd271` with `working_tree_dirty: false`.
 
 ## Next up (ordered)
 
@@ -63,6 +63,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - Generator metadata roles `leaky` and `temporal_leaky` are compared to BOOLEAN and DATETIME respectively because the generator's metadata describes their leakage purpose while the current classifier only assigns underlying column types; the target maps to TARGET.
 - Profile cache filenames use the first 20 hex characters of validated profiler/config hashes to keep paths usable on Windows; full hash inputs still determine the cache key material.
 - `glassbox plan` is an M1 planning preview and writes `spec.json`; the separate `plan.yaml` human review gate remains an M2 design step. An explicit attempt to include the target as a predictor is rejected to prevent target leakage even though other default exclusions may be overridden.
+- `glassbox plan` currently uses the supported minimum budget (2 GB), 4 DuckDB threads and a 60-minute time budget because the M1 command does not yet expose budget flags.
 - Temporal and group split strategies are rejected until M2; regression defaults to random splitting because quantile stratification is not implemented.
 
 - License (Apache-2.0)?
@@ -89,6 +90,8 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - Calibration: no tested fraction (0.5, 0.6, 0.7) met the all-scenario success/no-spill and <=0.85 RSS/budget criterion at 1 GB. At 0.5, exact distinct and duplicate scans spilled; at 0.6 exact distinct failed typed; at 0.7 exact duplicates spilled and peaked at 870.7 MB (0.8503 ratio). At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Known risks
+
+- At 2M rows, the preprocessing estimator accepted both 2 GB `fit_transform` plans (linear estimate 755.31 MiB; GBDT 469.21 MiB, each below the 1,228.8 MiB 60% check limit), but sampled process RSS peaked at 1,888.2 MiB for linear and 1,839.5 MiB for GBDT. Both exceed the 1,740.8 MiB 85% watchdog threshold despite fitting within the nominal 2 GB process budget. The estimate covers matrix width, not profiler/loader/intermediate allocator overhead; 2M in-memory fit exceeds 60 seconds (linear median 99.713 s, GBDT median 75.446 s at 2 GB). Do not treat estimate acceptance as watchdog headroom.
 
 - Exact duplicate scans and exact string/integer cardinalities remain major profile costs when no complete unique column proves that full-row duplicates are zero; the 2M identifier-excluded duplicate count still requires an exact scan.
 - The profiler performance audit found approximate high-cardinality estimates are the source of the old 20K validator warning. At 20K rows, `email_domain_id` had 1,008 nulls, 18,992 non-null values, 15,729 exact distinct values (0.828191 unique ratio); `merchant_id` had 2,049 nulls, 17,951 non-null values, 15,003 exact distinct values (0.835775). Uniform occupancy expectations were 15,801.46 and 15,081.98. At 2M rows, both exact counts were 50,000. The generator is uniform and unchanged; validation now checks exact counts with the occupancy formula and 10% tolerance.

@@ -10,6 +10,10 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ### Fixed
 - Linear boolean features now convert to float32 before imputation, avoiding scikit-learn's unsupported boolean input while preserving nullable booleans for GBDT
+- Converted nullable booleans through a train-independent float32 transformer before linear imputation; full pipeline tests cover `pd.NA` values
+
+### Benchmarks
+- Recorded clean-tree preprocessing plan, feature-load and train-only fit/transform runs for linear and GBDT at 100K-2M rows and 3 GB/2 GB budgets; the 2M fit RSS exceeds the 85% watchdog threshold at 2 GB even though the matrix estimate passes the 60% fit check
 
 ### Fixed
 - Clamped approximate distinct estimates to each column's non-null row count, corrected high-cardinality validation to compare exact counts with the uniform-occupancy expectation, and added 20K profile/classification golden fixtures

@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on commit `9b72bd7672a157251ef992520075f84d99e29f10` at 2026-10-08T14:55:56.514843+05:30.
+Measured on commit `c3dd271b1644af57cf3784a9429df84e7586f1b2` at 2026-10-08T14:04:02.391887+00:00.
 
 ## Method
 
@@ -12,13 +12,13 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|
 | CPU / cores | Intel64 Family 6 Model 154 Stepping 4, GenuineIntel / 10 physical / 12 logical |
 | RAM | 7.73 GiB |
-| Disk total / free | 322.69 / 191.75 GiB |
+| Disk total / free | 322.69 / 190.18 GiB |
 | OS | Windows-11-10.0.26300-SP0 |
 | Python | 3.12.10 |
 | DuckDB / PyArrow / LightGBM | 1.5.6 / 25.0.1 / 4.7.0 |
 | NumPy / scikit-learn / Glassbox | 2.5.3 / 1.9.1 / 0.0.1 |
 | Memory budgets | 3.0, 2.0, 1.0, 0.5, 0.25, 0.1 GB |
-| Git commit | `9b72bd7672a157251ef992520075f84d99e29f10` |
+| Git commit | `c3dd271b1644af57cf3784a9429df84e7586f1b2` |
 | Working tree at measurement | working tree: clean |
 
 ## Engine scan scenarios
@@ -130,8 +130,6 @@ Measured on commit `df11042c1697cf14e1ed865029d408e423db0fdf` with working tree 
 | 2000000 | 3 | 34.206 | 1057.1 | 0.06 | 28 | 58469.8 | succeeded |
 
 2M cache-hit profile/classify median: 0.079 s.
-The prior instrumented baseline cache-hit time was 25.226 s at 2M; the clean-tree 3 GB cache-hit median is 0.088 s, with zero engine queries (the 0.079 s line above pools both budgets).
-Total uncached profile time changed from 16.133 s to 9.496 s at 100K and from 55.106 s to 34.206 s at 2M (3 GB); engine queries changed from 31 to 28.
 2M ground-truth classification: 50 comparisons; 0 disagreements.
 2M duplicate summary: 0 full-row duplicates; 9959 excluding identifiers (0.004980).
 
@@ -219,6 +217,65 @@ Before values are the instrumented pre-optimization runs (dirty tree); after val
 | after | 2000000 | schema | 0.789 | 112.8 |
 | after | 2000000 | top_values | 0.643 | 181.3 |
 | after | 2000000 | engine_top_values queries (sum) | 0.620 | 181.3 |
+## Preprocessing
+
+Measured on commit `c3dd271b1644af57cf3784a9429df84e7586f1b2`; working tree dirty flag `False`.
+
+| Rows | Family | Scenario | Memory GB | Wall s (median) | Peak RSS MB | Rows/s | Features | Estimate MB | Actual train input MB | Status |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|
+| 100000 | gbdt | fit_transform | 2 | 24.440 | 322.4 | 4091.6 | 61 | 23.46 | 11.259669303894043 | succeeded |
+| 100000 | gbdt | fit_transform | 3 | 16.128 | 323.1 | 6200.6 | 61 | 23.46 | 11.259669303894043 | succeeded |
+| 100000 | gbdt | load_features | 2 | 11.219 | 309.3 | 8913.1 | 46 | 23.46 | 16.98184108734131 | succeeded |
+| 100000 | gbdt | load_features | 3 | 15.537 | 307.3 | 6436.1 | 46 | 23.46 | 16.98184108734131 | succeeded |
+| 100000 | gbdt | plan | 2 | 13.495 | 307.8 | 7410.1 | 46 | 23.46 | n/a | succeeded |
+| 100000 | gbdt | plan | 3 | 13.558 | 307.0 | 7375.6 | 46 | 23.46 | n/a | succeeded |
+| 100000 | linear | fit_transform | 2 | 20.836 | 324.8 | 4799.3 | 136 | 37.86 | 11.488551139831543 | succeeded |
+| 100000 | linear | fit_transform | 3 | 22.523 | 328.1 | 4439.9 | 136 | 37.86 | 11.488551139831543 | succeeded |
+| 100000 | linear | load_features | 2 | 15.909 | 307.1 | 6285.9 | 46 | 37.86 | 17.36331081390381 | succeeded |
+| 100000 | linear | load_features | 3 | 14.795 | 309.6 | 6759.1 | 46 | 37.86 | 17.36331081390381 | succeeded |
+| 100000 | linear | plan | 2 | 13.797 | 309.2 | 7247.8 | 46 | 37.86 | n/a | succeeded |
+| 100000 | linear | plan | 3 | 15.001 | 319.8 | 6666.1 | 46 | 37.86 | n/a | succeeded |
+| 500000 | gbdt | fit_transform | 2 | 28.296 | 757.7 | 17670.4 | 61 | 117.30 | 50.46146106719971 | succeeded |
+| 500000 | gbdt | fit_transform | 3 | 30.367 | 754.0 | 16465.3 | 61 | 117.30 | 50.46146106719971 | succeeded |
+| 500000 | gbdt | load_features | 2 | 21.020 | 657.2 | 23786.6 | 46 | 117.30 | 79.07181644439697 | succeeded |
+| 500000 | gbdt | load_features | 3 | 28.618 | 654.2 | 17471.2 | 46 | 117.30 | 79.07181644439697 | succeeded |
+| 500000 | gbdt | plan | 2 | 26.914 | 656.7 | 18577.8 | 46 | 117.30 | n/a | succeeded |
+| 500000 | gbdt | plan | 3 | 30.686 | 657.5 | 16294.3 | 46 | 117.30 | n/a | succeeded |
+| 500000 | linear | fit_transform | 2 | 36.942 | 709.5 | 13534.8 | 135 | 188.83 | 51.60587024688721 | succeeded |
+| 500000 | linear | fit_transform | 3 | 42.966 | 712.5 | 11637.2 | 135 | 188.83 | 51.60587024688721 | succeeded |
+| 500000 | linear | load_features | 2 | 24.617 | 656.5 | 20311.5 | 46 | 188.83 | 80.97916507720947 | succeeded |
+| 500000 | linear | load_features | 3 | 28.830 | 642.6 | 17343.2 | 46 | 188.83 | 80.97916507720947 | succeeded |
+| 500000 | linear | plan | 2 | 25.588 | 657.2 | 19540.3 | 46 | 188.83 | n/a | succeeded |
+| 500000 | linear | plan | 3 | 29.139 | 606.7 | 17158.9 | 46 | 188.83 | n/a | succeeded |
+| 1000000 | gbdt | fit_transform | 2 | 37.343 | 1229.6 | 26778.8 | 61 | 234.60 | 99.09921455383301 | succeeded |
+| 1000000 | gbdt | fit_transform | 3 | 42.704 | 1233.9 | 23416.8 | 61 | 234.60 | 99.09921455383301 | succeeded |
+| 1000000 | gbdt | load_features | 2 | 31.354 | 991.3 | 31893.4 | 46 | 234.60 | 156.31979942321777 | succeeded |
+| 1000000 | gbdt | load_features | 3 | 33.350 | 990.0 | 29984.8 | 46 | 234.60 | 156.31979942321777 | succeeded |
+| 1000000 | gbdt | plan | 2 | 27.500 | 721.2 | 36363.9 | 46 | 234.60 | n/a | succeeded |
+| 1000000 | gbdt | plan | 3 | 28.051 | 717.0 | 35649.8 | 46 | 234.60 | n/a | succeeded |
+| 1000000 | linear | fit_transform | 2 | 59.388 | 1068.3 | 16838.4 | 136 | 378.61 | 101.38803291320801 | succeeded |
+| 1000000 | linear | fit_transform | 3 | 56.922 | 1067.0 | 17567.8 | 136 | 378.61 | 101.38803291320801 | succeeded |
+| 1000000 | linear | load_features | 2 | 31.255 | 1015.6 | 31995.3 | 46 | 378.61 | 160.13449668884277 | succeeded |
+| 1000000 | linear | load_features | 3 | 32.956 | 1002.8 | 30343.5 | 46 | 378.61 | 160.13449668884277 | succeeded |
+| 1000000 | linear | plan | 2 | 27.602 | 723.6 | 36229.5 | 46 | 378.61 | n/a | succeeded |
+| 1000000 | linear | plan | 3 | 26.370 | 722.0 | 37921.9 | 46 | 378.61 | n/a | succeeded |
+| 2000000 | gbdt | fit_transform | 2 | 75.446 | 1839.5 | 26509.1 | 61 | 469.21 | 196.3739948272705 | succeeded |
+| 2000000 | gbdt | fit_transform | 3 | 73.879 | 1911.8 | 27071.1 | 61 | 469.21 | 196.3739948272705 | succeeded |
+| 2000000 | gbdt | load_features | 2 | 46.690 | 1703.0 | 42835.3 | 46 | 469.21 | 310.8150386810303 | succeeded |
+| 2000000 | gbdt | load_features | 3 | 47.676 | 1715.6 | 41949.7 | 46 | 469.21 | 310.8150386810303 | succeeded |
+| 2000000 | gbdt | plan | 2 | 40.096 | 1128.8 | 49879.8 | 46 | 469.21 | n/a | succeeded |
+| 2000000 | gbdt | plan | 3 | 39.814 | 1130.0 | 50233.4 | 46 | 469.21 | n/a | succeeded |
+| 2000000 | linear | fit_transform | 2 | 99.713 | 1888.2 | 20057.6 | 135 | 755.31 | 200.9516315460205 | succeeded |
+| 2000000 | linear | fit_transform | 3 | 98.514 | 1878.0 | 20301.7 | 135 | 755.31 | 200.9516315460205 | succeeded |
+| 2000000 | linear | load_features | 2 | 46.703 | 1723.7 | 42823.8 | 46 | 755.31 | 318.4444332122803 | succeeded |
+| 2000000 | linear | load_features | 3 | 52.658 | 1657.2 | 37981.0 | 46 | 755.31 | 318.4444332122803 | succeeded |
+| 2000000 | linear | plan | 2 | 42.839 | 1127.4 | 46686.0 | 46 | 755.31 | n/a | succeeded |
+| 2000000 | linear | plan | 3 | 39.260 | 1129.0 | 50942.9 | 46 | 755.31 | n/a | succeeded |
+
+2M fit memory check (2 GB budget):
+- gbdt: estimate 469.21 MiB vs max sampled process RSS 1839.5 MiB; `check_fits` accepted the 1228.8 MiB estimate threshold. 85% process watchdog threshold: 1740.8 MiB.
+- linear: estimate 755.31 MiB vs max sampled process RSS 1888.2 MiB; `check_fits` accepted the 1228.8 MiB estimate threshold. 85% process watchdog threshold: 1740.8 MiB.
+
 ## Distinct-count accuracy
 
 | Column | Approx count | Exact count | Relative error |

@@ -17,7 +17,15 @@ def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
         record
         for record in records
         if record.get("memory_gb") == budget
-        and record.get("scenario") not in {"ingest_csv", "dataset_hash", "profile"}
+        and record.get("scenario")
+        not in {
+            "ingest_csv",
+            "dataset_hash",
+            "profile",
+            "plan",
+            "load_features",
+            "fit_transform",
+        }
     ]
     groups: dict[tuple[int, str], list[dict[str, Any]]] = {}
     for record in matching:
@@ -329,7 +337,7 @@ def render_report(results: dict[str, Any]) -> str:
                 "",
                 f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree dirty flag `{environment.get('working_tree_dirty', 'unknown')}`.",
                 "",
-                "| Rows | Family | Scenario | Memory GB | Wall s (median) | Peak RSS MB | Rows/s | Features | Estimate MB | Actual frame MB | Status |",
+                "| Rows | Family | Scenario | Memory GB | Wall s (median) | Peak RSS MB | Rows/s | Features | Estimate MB | Actual train input MB | Status |",
                 "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
             ]
         )
@@ -361,8 +369,33 @@ def render_report(results: dict[str, Any]) -> str:
                 rows / statistics.median(walls) if statistics.median(walls) else 0
             )
             lines.append(
-                f"| {rows} | {family} | {scenario} | {budget:g} | {statistics.median(walls):.3f} | {rss:.1f} | {rows_per_second:.1f} | {worker.get('feature_count', 'n/a')} | {float(worker.get('memory_estimate_bytes', 0)) / 1024**2:.2f} | {float(actual) / 1024**2 if actual is not None else 'n/a'} | {statuses} |"
+                f"| {rows} | {family} | {scenario} | {budget:g} | {statistics.median(walls):.3f} | {rss:.1f} | {rows_per_second:.1f} | {worker.get('transformed_features', worker.get('feature_count', 'n/a'))} | {float(worker.get('memory_estimate_bytes', 0)) / 1024**2:.2f} | {float(actual) / 1024**2 if actual is not None else 'n/a'} | {statuses} |"
             )
+        fit_rows = [
+            item
+            for item in preprocessing_records
+            if int(item.get("rows", 0)) == 2_000_000
+            and item.get("scenario") == "fit_transform"
+            and float(item.get("memory_gb", 0)) == 2.0
+        ]
+        if fit_rows:
+            lines.extend(["", "2M fit memory check (2 GB budget):"])
+            for family in sorted({str(item.get("family")) for item in fit_rows}):
+                trials = [item for item in fit_rows if item.get("family") == family]
+                estimate_mb = (
+                    float(trials[0].get("worker", {}).get("memory_estimate_bytes", 0))
+                    / 1024**2
+                )
+                peak_rss = max(
+                    float(item.get("metrics", {}).get("peak_rss_mb", 0))
+                    for item in trials
+                )
+                limit_mb = 0.6 * 2.0 * 1024
+                watchdog_mb = 0.85 * 2.0 * 1024
+                fits = estimate_mb <= limit_mb
+                lines.append(
+                    f"- {family}: estimate {estimate_mb:.2f} MiB vs max sampled process RSS {peak_rss:.1f} MiB; `check_fits` {'accepted' if fits else 'refused'} the {limit_mb:.1f} MiB estimate threshold. 85% process watchdog threshold: {watchdog_mb:.1f} MiB."
+                )
         lines.append("")
     else:
         lines.extend(["## Preprocessing", "", "Not measured yet.", ""])
