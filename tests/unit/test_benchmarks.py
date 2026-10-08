@@ -318,7 +318,7 @@ def test_report_renders_memory_calibration_and_hash_diagnostics() -> None:
     report = render_report(
         {
             "timestamp": "calibration",
-            "memory_budgets_gb": [1],
+            "memory_budgets_gb": [1, 2],
             "environment": {"git_commit": "abc123", "versions": {}},
             "results": [
                 {
@@ -350,6 +350,7 @@ def test_report_renders_memory_calibration_and_hash_diagnostics() -> None:
         }
     )
     assert "## DuckDB memory calibration" in report
+    assert "### Memory budget: 2.0 GB" not in report
     assert (
         "| 1 | 0.7 | exact_duplicates | succeeded | 5.000 | 768.0 | 0.7500 | False |"
         in report

@@ -142,7 +142,13 @@ def render_report(results: dict[str, Any]) -> str:
     prior_m0 = results.get("prior_m0_results", {})
     prior_records = prior_m0.get("results", [])
     current_records = results.get("results", [])
-    records = [*prior_records, *current_records]
+    current_engine_records = [
+        record
+        for record in current_records
+        if record.get("duckdb_memory_fraction") is None
+        and record.get("scenario") not in {"ingest_csv", "dataset_hash"}
+    ]
+    records = [*prior_records, *current_engine_records]
     budgets = sorted(
         {
             float(value)
@@ -150,6 +156,14 @@ def render_report(results: dict[str, Any]) -> str:
                 *prior_m0.get("memory_budgets_gb", []),
                 *results.get("memory_budgets_gb", []),
             ]
+        },
+        reverse=True,
+    )
+    scan_budgets = sorted(
+        {
+            float(record["memory_gb"])
+            for record in [*prior_records, *current_engine_records]
+            if record.get("memory_gb") is not None
         },
         reverse=True,
     )
@@ -206,7 +220,7 @@ def render_report(results: dict[str, Any]) -> str:
                 "",
             ]
         )
-    for budget in budgets:
+    for budget in scan_budgets:
         lines.extend(
             [
                 f"### Memory budget: {budget} GB",
