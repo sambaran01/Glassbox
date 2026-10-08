@@ -5,6 +5,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M1 generated-then-execute artifact templates and AST/import checks; generated training, preprocessing, evaluation and chunked prediction programs use JSON-only experiment data
+- Process-tree RSS watchdog and timeout runner, validation-only experiment orchestration, one-time final test evaluation, package manifest, and `glassbox run` / `glassbox predict`
+- End-to-end benchmark worker scenario and reporting for generated experiment runs
+
+### Fixed
+- Generated training output now writes the Arrow preview through `pyarrow.parquet.write_table`; portable RSS collection handles Windows process handles and Unix `resource`
+- Subprocess output draining now captures progress from short-lived children and process-tree liveness checks tolerate exited descendants
+
+### Added
 - M1 experiment specifications with canonical config hashes; Dummy, Logistic/Ridge, and deterministic LightGBM trainer implementations and rendered-constructor parity
 - Self-contained classification/regression metrics, validation-only threshold tuning and run comparison, one-use test lockbox evaluation, and experiment/run metadata tables
 - `glassbox models list`, `glassbox experiments list`, and `glassbox experiments show`; training benchmark scenarios and reporting

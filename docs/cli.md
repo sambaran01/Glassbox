@@ -13,6 +13,8 @@ glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--fo
 glassbox models list
 glassbox experiments list [DATASET_PREFIX]
 glassbox experiments show EXP_ID
+glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes]
+glassbox predict PACKAGE_DIR --input FILE --output FILE
 ```
 
 `ingest` stores the normalized dataset, registers its metadata version, creates
@@ -78,3 +80,17 @@ limits: {memory_gb: 4, threads: 4, time_minutes: 20}
 ## Configuration
 
 Environment variables use the `GLASSBOX_` prefix (for example `GLASSBOX_HOME`, `GLASSBOX_MEMORY_GB`, `GLASSBOX_THREADS`). Defaults live in `configs/`.
+## Run and prediction commands
+
+`glassbox run PATH_OR_PREFIX --target T` ingests a file when given a path,
+profiles and plans it, executes selected generated trainers in monitored
+subprocesses, compares validation results, evaluates the winner on the test set
+once, then writes a package. Useful options include repeatable `--exclude` and
+`--include`, comma-separated `--models`, `--memory-gb`, `--threads`,
+`--time-minutes`, `--seed`, `--out`, and `--yes`. Leakage detection has not run
+yet (deferred to M2), so the command prints that reminder.
+
+`glassbox predict PACKAGE_DIR --input FILE --output FILE` runs the generated
+chunked prediction script through the process runner. `glassbox experiments show
+EXP_ID` includes the experiment configuration, run results, selected model and
+final test result.

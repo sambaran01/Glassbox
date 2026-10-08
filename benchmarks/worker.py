@@ -23,9 +23,13 @@ from glassbox.core.errors import GlassboxError
 from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef, DuplicateCount
+from glassbox.experiments.run_experiment import run_experiment
 from glassbox.ingest.hashing import dataset_hash
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger import InMemoryLedgerStore, Ledger
+from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.register import register_ingested_dataset
+from glassbox.orchestration.runner import run_subprocess
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -351,6 +355,7 @@ def _parse_args() -> argparse.Namespace:
             "fit_transform",
             "plan_end_to_end",
             "train_model",
+            "glassbox_run",
             *sorted(INGEST_SCENARIOS),
         ),
         required=True,
@@ -371,6 +376,8 @@ def main() -> int:
     try:
         if args.scenario in INGEST_SCENARIOS:
             return _run_ingest_scenario(args)
+        if args.scenario == "glassbox_run":
+            return _run_glassbox_scenario(args)
         with tempfile.TemporaryDirectory(
             prefix="glassbox-duckdb-", dir=args.dataset.resolve().parent
         ) as temp:
@@ -420,6 +427,7 @@ def main() -> int:
                     )
                     print(json.dumps(result, default=str, separators=(",", ":")))
                     return 0
+
                 if args.scenario == "train_model":
                     cache = LocalDatasetStorage(
                         args.profile_cache_dir
@@ -491,6 +499,59 @@ def main() -> int:
             )
         )
         return 1
+
+
+def _run_glassbox_scenario(args: argparse.Namespace) -> int:
+    """Measure the actual generated-code orchestration path in an isolated home."""
+    sidecar = Path(f"{args.dataset}.meta.json")
+    metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+    with tempfile.TemporaryDirectory(
+        prefix="glassbox-e2e-", dir=args.dataset.resolve().parent
+    ) as temporary:
+        home = Path(temporary)
+        settings = Settings(
+            home=home,
+            duckdb_memory_fraction=args.duckdb_memory_fraction,
+            max_input_gb=20,
+        )
+        budget = ResourceBudget(
+            memory_gb=args.memory_gb, threads=args.threads, time_minutes=120
+        )
+        with SQLiteMetadataStore(home / "glassbox.db") as metadata_store:
+            result = run_experiment(
+                args.dataset,
+                target=str(metadata["target"]),
+                metadata=metadata_store,
+                settings=settings,
+                budget=budget,
+                runner=run_subprocess,
+                register=lambda store, report, uri: register_ingested_dataset(
+                    store, report, storage_uri=uri
+                ),
+                excludes=["refund_status", "post_event_date"],
+                seed=42,
+            )
+    output = {
+        "scenario": "glassbox_run",
+        "status": "succeeded",
+        "rows_processed": metadata["rows"],
+        "operation_seconds": result["elapsed_seconds"],
+        "training_mode": result["training_mode"],
+        "rows_used": result["training_rows_used"],
+        "primary_metric": result["primary_metric"],
+        "winner": result["winner"],
+        "validation_metrics": next(
+            item["validation_metrics"]
+            for item in result["runs"]
+            if item["model"] == result["winner"]
+        ),
+        "test_metrics": result["test_metrics"],
+        "artifact_size_bytes": result["package_size_bytes"],
+        "runs": result["runs"],
+        "timings": result.get("timings", {}),
+    }
+    print(json.dumps(output, default=str, separators=(",", ":")))
+    return 0
 
 
 def _run_ingest_scenario(args: argparse.Namespace) -> int:

@@ -20,3 +20,15 @@ Reporting process: see [../SECURITY.md](../SECURITY.md).
 ## Principles
 
 Least privilege, validate at boundaries, fail closed, log security-relevant events without sensitive data.
+## Security boundaries
+
+Generated artifact Python is rendered only from packaged templates and trusted
+project source fragments. Data-derived values, including feature names, targets,
+categories, paths and dataset names, are serialized into `config.json`; they are
+never interpolated into Python source. Generated-source AST checks reject
+`glassbox` imports and imports outside the runtime allowlist.
+
+Artifact prediction loads `model.joblib`, which uses pickle semantics and may
+execute code. Load only packages from trusted sources. The process runner has a
+portable process-tree RSS watchdog and timeout, but network isolation and OS
+resource limits are not enforced yet.

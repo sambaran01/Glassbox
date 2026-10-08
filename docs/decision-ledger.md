@@ -76,3 +76,10 @@ validation rankings, final selection, and a warning when the best validation
 score does not beat the dummy baseline. `training_mode` entries record estimated
 peak versus budget allowance, requested and selected train rows, and sampling
 method. Logistic convergence warnings are represented as run-result ledger data.
+## M1 final-stage entries
+
+Experiment orchestration appends `experiment` entries for lifecycle and skipped
+models, `model_selection` entries for validation rankings and selection,
+`training` warning entries for convergence or failed runs, and `artifact`
+entries when the final package is written. Test metrics are added only after
+the selected model's one-time final evaluation.

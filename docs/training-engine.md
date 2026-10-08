@@ -58,6 +58,15 @@ Bootstrap intervals remain deferred to M2.
 
 ## Training modes
 
+M1's experiment orchestrator trains only generated `training.py` in monitored
+subprocesses. Every selected model uses the same deterministic nested train
+sample and the identical full validation set. The winner is chosen from
+validation metrics only; the test split remains locked until one final
+`evaluation.py --final` invocation. The generated training program records
+per-stage durations, versions, row counts, warnings, convergence state and the
+in-process peak RSS when the OS exposes it. See [generated artifacts](artifacts.md)
+for the package contract.
+
 | Mode | When | How |
 |---|---|---|
 | IN_MEMORY | features fit the budget | load selected columns as float32 |

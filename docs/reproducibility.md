@@ -14,6 +14,11 @@ Random seed, Python version, package versions, OS/platform, `dataset_hash`, `sch
 
 Multithreaded gradient boosting is not bit-identical across machines, so Glassbox never promises more than the tier it verified.
 
+M1 verifies generated-source execution and an in-environment round trip on a
+fixed dataset, seed, package set and thread count. Metrics and validation
+prediction previews are compared exactly in the deterministic smoke fixture.
+Cross-machine tiers and the `glassbox verify` command remain M5 work.
+
 ## `glassbox verify <package>`
 
 Checks manifest hashes, rebuilds the environment info, reruns `training.py`, compares metrics and predictions, and reports the tier achieved with a diff.

@@ -123,6 +123,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "fit_transform",
             "plan_end_to_end",
             "train_model",
+            "glassbox_run",
             *sorted(INGEST_SCENARIOS),
         ),
         default=["all"],
@@ -318,6 +319,7 @@ def run_benchmarks(
                                 "fit_transform",
                                 "plan_end_to_end",
                                 "train_model",
+                                "glassbox_run",
                             }
                             else measured.wall_seconds
                         )
@@ -419,9 +421,67 @@ def run_benchmarks(
         "families": selected_families,
         "results": records,
     }
+    latest_path = output_dir / "latest.json"
+    if latest_path.is_file():
+        try:
+            previous = json.loads(latest_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            previous = {}
+        if isinstance(previous, dict):
+            old_results = previous.get("results", [])
+            if isinstance(old_results, list):
+                old_training = [
+                    item
+                    for item in old_results
+                    if isinstance(item, dict) and item.get("scenario") == "train_model"
+                ]
+                if old_training:
+                    payload["prior_training_results"] = old_training
+                    payload["prior_training_environment"] = previous.get(
+                        "environment", {}
+                    )
+            for field in (
+                "prior_preprocessing_results",
+                "prior_preprocessing_environment",
+                "prior_training_results",
+                "prior_training_environment",
+                "profile_measurement",
+                "prior_m0_results",
+            ):
+                if field in previous and field not in payload:
+                    payload[field] = previous[field]
+    prior_m0_path = output_dir / "prior-m0-audit.json"
+    if prior_m0_path.is_file() and "prior_m0_results" not in payload:
+        payload["prior_m0_results"] = json.loads(
+            prior_m0_path.read_text(encoding="utf-8")
+        )
+    profile_archives: list[tuple[float, dict[str, object]]] = []
+    for archive in output_dir.glob("run-*.json"):
+        try:
+            archived_payload = json.loads(archive.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if isinstance(archived_payload, dict) and "profile" in archived_payload.get(
+            "scenarios", []
+        ):
+            profile_archives.append((archive.stat().st_mtime, archived_payload))
+    if profile_archives and "profile_measurement" not in payload:
+        _, archived_profile = max(profile_archives, key=lambda item: item[0])
+        payload["profile_measurement"] = {
+            "results": [
+                item
+                for item in archived_profile.get("results", [])
+                if isinstance(item, dict) and item.get("scenario") == "profile"
+            ],
+            "git_commit": archived_profile.get("environment", {}).get(
+                "git_commit", "unknown"
+            ),
+            "working_tree_dirty": archived_profile.get("environment", {}).get(
+                "working_tree_dirty"
+            ),
+        }
     filename = f"run-{timestamp.strftime('%Y%m%dT%H%M%S%fZ')}.json"
     result_path = output_dir / filename
-    latest_path = output_dir / "latest.json"
     serialized = json.dumps(payload, indent=2, default=str) + "\n"
     result_path.write_text(serialized, encoding="utf-8")
     latest_path.write_text(serialized, encoding="utf-8")

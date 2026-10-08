@@ -55,6 +55,125 @@ def version() -> None:
     typer.echo(__version__)
 
 
+@app.command("run")
+def run_command(
+    path_or_prefix: str,
+    target: str = typer.Option(..., "--target"),
+    exclude: list[str] | None = typer.Option(None, "--exclude"),  # noqa: B008
+    include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
+    models: str = typer.Option("dummy,logistic,lightgbm", "--models"),
+    memory_gb: float | None = typer.Option(None, "--memory-gb"),
+    threads: int | None = typer.Option(None, "--threads"),
+    time_minutes: float | None = typer.Option(None, "--time-minutes"),
+    seed: int = typer.Option(42, "--seed"),
+    out: Path | None = typer.Option(None, "--out"),  # noqa: B008
+    yes: bool = typer.Option(False, "--yes"),
+) -> None:
+    """Train, compare, evaluate once, and package a reproducible experiment."""
+    if not yes and not typer.confirm("Start Glassbox experiment?"):
+        raise typer.Exit(code=1)
+    from glassbox.experiments.run_experiment import run_experiment
+    from glassbox.orchestration.runner import run_subprocess
+
+    settings = Settings()
+    try:
+        budget = ResourceBudget(
+            memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
+            threads=threads if threads is not None else settings.threads,
+            time_minutes=time_minutes
+            if time_minutes is not None
+            else settings.time_minutes,
+        )
+        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            result = run_experiment(
+                path_or_prefix,
+                target=target,
+                metadata=metadata,
+                settings=settings,
+                budget=budget,
+                runner=run_subprocess,
+                register=lambda store, report, uri: register_ingested_dataset(
+                    store, report, storage_uri=uri
+                ),
+                models=[name.strip() for name in models.split(",") if name.strip()],
+                excludes=exclude,
+                includes=include,
+                seed=seed,
+                out=out,
+                on_progress=lambda item: typer.echo(
+                    json.dumps(item, ensure_ascii=False)
+                ),
+            )
+    except Exception as exc:
+        typer.echo(f"glassbox run failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    typer.echo("Leakage detection has not run; it is deferred to M2.")
+    typer.echo(
+        f"Problem: {result['problem']['task']} target={result['problem']['target']} "
+        f"metric={result['primary_metric']}"
+    )
+    typer.echo(
+        f"Split rows: {result['split']}; mode={result['training_mode']} "
+        f"train rows used={result['training_rows_used']}"
+    )
+    typer.echo("Model | Validation primary | Seconds | Peak RSS MB | Status")
+    for run in result["runs"]:
+        metrics = run.get("validation_metrics", {})
+        typer.echo(
+            f"{run['model']} | {metrics.get(result['primary_metric'])} | "
+            f"{run.get('train_seconds', '—')} | {run.get('peak_rss_mb', '—')} | "
+            f"{run['status']}"
+        )
+    typer.echo(f"Selected: {result['winner']}; test={result['test_metrics']}")
+    typer.echo(
+        f"Artifact: {result['package_path']} "
+        f"({result['package_size_bytes']} bytes; manifest files="
+        f"{len(result['manifest']['files'])})"
+    )
+
+
+@app.command("predict")
+def predict_command(
+    package_dir: Path,
+    input_file: Path = typer.Option(..., "--input"),  # noqa: B008
+    output_file: Path = typer.Option(..., "--output"),  # noqa: B008
+) -> None:
+    """Run the package's portable prediction program in a subprocess."""
+    import sys
+
+    from glassbox.orchestration.runner import run_subprocess
+
+    script = package_dir / "source" / "predict.py"
+    if not script.is_file():
+        typer.echo("Package does not contain source/predict.py", err=True)
+        raise typer.Exit(code=2)
+    settings = Settings()
+    try:
+        run_subprocess(
+            [
+                sys.executable,
+                str(script),
+                "--input",
+                str(input_file),
+                "--model",
+                str(package_dir / "model" / "model.joblib"),
+                "--output",
+                str(output_file),
+            ],
+            cwd=package_dir,
+            env={},
+            timeout=settings.time_minutes * 60,
+            budget=ResourceBudget(
+                memory_gb=settings.memory_gb,
+                threads=settings.threads,
+                time_minutes=settings.time_minutes,
+            ),
+        )
+    except Exception as exc:
+        typer.echo(f"glassbox predict failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
 @app.command()
 def ingest(path: Path) -> None:
     """Validate and register a CSV or Parquet dataset."""

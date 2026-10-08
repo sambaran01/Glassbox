@@ -63,3 +63,53 @@ def test_plan_command_prints_json_for_both_families(tmp_path: Path) -> None:
         assert result.exit_code == 0, result.stdout + str(result.exception)
         assert '"binary_classification"' in result.stdout
         assert f'"model_family": "{family}"' in result.stdout
+
+
+def test_run_and_predict_cli_error_paths(tmp_path: Path) -> None:
+    env = {"GLASSBOX_HOME": str(tmp_path / "home")}
+    run_result = CliRunner().invoke(
+        app, ["run", "invalid", "--target", "y", "--yes"], env=env
+    )
+    assert run_result.exit_code == 1
+    assert "hexadecimal" in run_result.output
+    predict_result = CliRunner().invoke(
+        app,
+        [
+            "predict",
+            str(tmp_path / "missing-package"),
+            "--input",
+            str(tmp_path / "input.parquet"),
+            "--output",
+            str(tmp_path / "out.parquet"),
+        ],
+        env=env,
+    )
+    assert predict_result.exit_code == 2
+    assert "predict.py" in predict_result.output
+
+
+def test_run_cli_executes_generated_dummy(tmp_path: Path) -> None:
+    dataset = tmp_path / "tiny-run.parquet"
+    generate(rows=500, cols=12, out=dataset, chunk_rows=100)
+    result = CliRunner().invoke(
+        app,
+        [
+            "run",
+            str(dataset),
+            "--target",
+            "churn",
+            "--models",
+            "dummy",
+            "--memory-gb",
+            "2",
+            "--threads",
+            "1",
+            "--time-minutes",
+            "5",
+            "--yes",
+        ],
+        env={"GLASSBOX_HOME": str(tmp_path / "home")},
+    )
+    assert result.exit_code == 0, result.output + str(result.exception)
+    assert "Selected: dummy" in result.output
+    assert "Leakage detection has not run" in result.output

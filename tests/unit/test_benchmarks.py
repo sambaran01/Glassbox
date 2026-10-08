@@ -34,7 +34,7 @@ def test_harness_measures_sleep_and_failure() -> None:
 @pytest.mark.parametrize("grandchild", [False, True])
 def test_harness_measures_process_tree_memory(grandchild: bool) -> None:
     allocate = (
-        "x=bytearray(150*1024*1024); "
+        "import time; x=bytearray(150*1024*1024); "
         "[x.__setitem__(i,1) for i in range(0,len(x),4096)]; "
         "time.sleep(.5)"
     )
@@ -444,3 +444,45 @@ def test_report_renders_memory_calibration_and_hash_diagnostics() -> None:
     )
     assert "## Dataset hash memory calibration" in report
     assert "| 4000000 | 220.0 | 70.0 | 217.0 | 0.00 | 97.9 | 6.000 |" in report
+
+
+def test_report_renders_end_to_end_table_with_aligned_cells() -> None:
+    report = render_report(
+        {
+            "timestamp": "test",
+            "environment": {"git_commit": "clean-commit", "working_tree_dirty": False},
+            "results": [
+                {
+                    "rows": 2_000_000,
+                    "scenario": "glassbox_run",
+                    "memory_gb": 2,
+                    "operation_seconds": 120,
+                    "status": "succeeded",
+                    "worker": {
+                        "training_mode": "SAMPLED",
+                        "rows_used": 600_000,
+                        "winner": "lightgbm",
+                        "primary_metric": "average_precision",
+                        "validation_metrics": {"average_precision": 0.42},
+                        "test_metrics": {"average_precision": 0.4},
+                        "artifact_size_bytes": 1024 * 1024,
+                        "timings": {"profile_and_problem_detection": 12.5},
+                    },
+                    "metrics": {"wall_seconds": 125, "peak_rss_mb": 1200},
+                }
+            ],
+        }
+    )
+    assert (
+        "| 2000000 | 2 | 120.000 | 1200.0 | 0.586 | SAMPLED / 600000 | "
+        "lightgbm | 0.42 | 0.4 | 1.00 | succeeded |" in report
+    )
+    lines = report.splitlines()
+    for index, line in enumerate(lines[:-2]):
+        if line.startswith("| Rows | GB | Wall s (median) |"):
+            expected = len(line.strip("|").split("|"))
+            data_lines = lines[index + 2 :]
+            for row in data_lines:
+                if not row.startswith("|"):
+                    break
+                assert len(row.strip("|").split("|")) == expected

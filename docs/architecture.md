@@ -94,3 +94,9 @@ The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` 
 ## Principles
 
 Separation of concerns, dependency inversion, explicit configuration, no global state, reproducibility, observability, resource awareness, portability.
+## Generated artifact boundary
+
+`artifacts` owns portable templates, source validation and package assembly.
+`experiments.run_experiment` builds frozen specs and orchestrates generated code
+through `orchestration.runner`; generated Python is the only production training
+path. `cli` remains a thin adapter over those APIs.

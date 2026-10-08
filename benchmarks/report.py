@@ -458,14 +458,20 @@ def render_report(results: dict[str, Any]) -> str:
     training_records = [
         item for item in current_records if item.get("scenario") == "train_model"
     ]
+    prior_training = results.get("prior_training_results", [])
+    if isinstance(prior_training, list):
+        training_records.extend(
+            item for item in prior_training if isinstance(item, dict)
+        )
     if training_records:
-        dirty = environment.get("working_tree_dirty", "unknown")
+        training_environment = results.get("prior_training_environment", environment)
+        dirty = training_environment.get("working_tree_dirty", "unknown")
         state = "clean" if dirty is False else "dirty" if dirty is True else "unknown"
         lines.extend(
             [
                 "## Training",
                 "",
-                f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree `{state}`.",
+                f"Measured on commit `{training_environment.get('git_commit', 'unknown')}`; working tree `{state}`.",
                 "",
                 "Preparation (ingest/profile/classify/plan/split) is outside the operation wall timer. Process-tree peak RSS covers the whole worker process, including setup.",
                 "",
@@ -941,6 +947,64 @@ def render_report(results: dict[str, Any]) -> str:
             "| 2M | | | | | |",
         ]
     )
+    end_to_end = [
+        item for item in current_records if item.get("scenario") == "glassbox_run"
+    ]
+    lines.extend(["", "## End-to-end", ""])
+    if end_to_end:
+        lines.extend(
+            [
+                f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree dirty flag `{environment.get('working_tree_dirty', 'unknown')}`.",
+                "",
+                "| Rows | GB | Wall s (median) | Peak RSS MB | RSS / budget | Mode / rows used | Winner | Validation primary | Test primary | Artifact MB | Status |",
+                "|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---|",
+            ]
+        )
+        groups: dict[tuple[int, float], list[dict[str, Any]]] = {}
+        for item in end_to_end:
+            groups.setdefault(
+                (int(item.get("rows", 0)), float(item.get("memory_gb", 0))), []
+            ).append(item)
+        for (rows, budget), trials in sorted(groups.items()):
+            workers = [item.get("worker", {}) for item in trials]
+            peak = max(
+                float(item.get("metrics", {}).get("peak_rss_mb", 0)) for item in trials
+            )
+            worker = workers[0]
+            metric = str(worker.get("primary_metric", "average_precision"))
+            validation = worker.get("validation_metrics", {}).get(metric, "n/a")
+            test = worker.get("test_metrics", {}).get(metric, "n/a")
+            status = "/".join(
+                sorted({str(item.get("status", "unknown")) for item in trials})
+            )
+            lines.append(
+                f"| {rows} | {budget:g} | {statistics.median(float(item.get('operation_seconds', 0)) for item in trials):.3f} | {peak:.1f} | {peak / (budget * 1024):.3f} | {worker.get('training_mode', 'n/a')} / {worker.get('rows_used', 'n/a')} | {worker.get('winner', 'n/a')} | {validation} | {test} | {float(worker.get('artifact_size_bytes', 0)) / 1024**2:.2f} | {status} |"
+            )
+        two_million = next(
+            (
+                item.get("worker", {})
+                for item in end_to_end
+                if item.get("rows") == 2_000_000
+            ),
+            None,
+        )
+        if two_million is not None:
+            lines.extend(
+                [
+                    "",
+                    "2M end-to-end stage times (first recorded trial):",
+                    "",
+                    "| Stage | Wall s |",
+                    "|---|---:|",
+                ]
+            )
+            lines.extend(
+                f"| {name} | {float(seconds):.3f} |"
+                for name, seconds in two_million.get("timings", {}).items()
+            )
+    else:
+        lines.append("Not measured yet.")
+    lines.append("")
     return "\n".join(lines) + "\n"
 
 

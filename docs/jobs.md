@@ -27,3 +27,15 @@ QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, TIMED_OUT.
 ## Evolution
 
 SQLite queue and subprocess runner now; Redis/RQ or SQS and containerized workers later, behind the same `JobQueue` interface. In AWS the same worker entrypoint runs as an ECS/Fargate task.
+## Job execution
+
+M1 runs generated training programs with `orchestration.runner.run_subprocess`.
+The portable watchdog samples RSS for the child and its recursive descendants
+every 250 ms and terminates the process tree at 85% of the supplied memory
+budget. It also enforces the time limit, captures bounded stdout/stderr tails,
+and parses JSON progress lines. Exit codes 1, 2, 3 and 4 map to trainer,
+configuration, data-hash and repeated-test-evaluation failures respectively.
+Thread environment variables are set from the explicit `ResourceBudget`.
+
+The portable runner does not yet enforce network isolation or OS resource limits
+(rlimits/job objects). Those controls remain a security limitation.
