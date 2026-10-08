@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import time
 
 import numpy as np
@@ -35,6 +36,7 @@ from glassbox.profiling import (
 )
 from glassbox.profiling.ledgering import write_classification_ledger
 from glassbox.profiling.timing import StageTiming, measure_stage
+from glassbox.storage.local import LocalDatasetStorage
 
 
 class _CountingEngine:
@@ -97,6 +99,8 @@ def run_modeling_scenario(
     dataset: DatasetRef,
     family: ModelFamily,
     budget: ResourceBudget,
+    cache: LocalDatasetStorage | None = None,
+    dataset_hash: str | None = None,
 ) -> dict[str, object]:
     """Run plan, projected load, or train-only fit/transform measurement."""
     if scenario not in {"plan", "load_features", "fit_transform", "plan_end_to_end"}:
@@ -106,9 +110,24 @@ def run_modeling_scenario(
     object_sizes: dict[str, int] = {}
     counter = _CountingEngine(engine)
     ledger = Ledger(InMemoryLedgerStore(), f"bench-{scenario}")
-    with measure_stage(stages, "setup_profile"):
-        profile = profile_dataset(counter, dataset, ledger, ProfilerConfig(), budget)
-    with measure_stage(stages, "setup_classification"):
+    stat = dataset.path.stat()
+    identity = (
+        dataset_hash
+        or hashlib.sha256(
+            f"{dataset.path.resolve()}:{stat.st_size}:{stat.st_mtime_ns}".encode()
+        ).hexdigest()
+    )
+    with measure_stage(stages, "profile"):
+        profile = profile_dataset(
+            counter,
+            dataset,
+            ledger,
+            ProfilerConfig(),
+            budget,
+            storage=cache,
+            dataset_hash=identity,
+        )
+    with measure_stage(stages, "classification"):
         classifications = classify_columns(
             profile,
             ClassifierConfig(),
@@ -119,17 +138,18 @@ def run_modeling_scenario(
             ),
             engine=counter,
             dataset_ref=dataset,
+            storage=cache,
         )
-    with measure_stage(stages, "setup_classification_ledger"):
+    with measure_stage(stages, "classification_ledger"):
         profile = write_classification_ledger(
-            ledger, profile, classifications, counter, dataset
+            ledger, profile, classifications, counter, dataset, storage=cache
         )
     target = (
         "churn"
         if any(item.name == "churn" for item in profile.column_profiles)
         else "price"
     )
-    with measure_stage(stages, "setup_problem"):
+    with measure_stage(stages, "problem_detection"):
         target_counts_table = counter.aggregate(
             dataset,
             [AggSpec(func="count", column=target, alias="count")],
@@ -251,34 +271,40 @@ def run_modeling_scenario(
             )
             del transformed, train
             del y
-            with measure_stage(stages, "transform_valid"):
-                for start in range(0, len(valid_rows), 50_000):
-                    valid, _, _ = load_features(
-                        counter,
-                        dataset,
-                        preprocessing,
-                        problem,
-                        profile=profile,
-                        budget=budget,
-                        timings=stages,
-                        row_indices=valid_rows[start : start + 50_000],
+            valid, _, _ = load_features(
+                counter,
+                dataset,
+                preprocessing,
+                problem,
+                profile=profile,
+                budget=budget,
+                timings=stages,
+                row_indices=valid_rows,
+            )
+            for start in range(0, len(valid), 50_000):
+                with measure_stage(stages, "transform_valid"):
+                    valid_result = transformer.transform(
+                        valid.iloc[start : start + 50_000]
                     )
-                    valid_result = transformer.transform(valid)
-                    del valid_result, valid
-            with measure_stage(stages, "transform_test"):
-                for start in range(0, len(test_rows), 50_000):
-                    test, _, _ = load_features(
-                        counter,
-                        dataset,
-                        preprocessing,
-                        problem,
-                        profile=profile,
-                        budget=budget,
-                        timings=stages,
-                        row_indices=test_rows[start : start + 50_000],
+                del valid_result
+            del valid
+            test, _, _ = load_features(
+                counter,
+                dataset,
+                preprocessing,
+                problem,
+                profile=profile,
+                budget=budget,
+                timings=stages,
+                row_indices=test_rows,
+            )
+            for start in range(0, len(test), 50_000):
+                with measure_stage(stages, "transform_test"):
+                    test_result = transformer.transform(
+                        test.iloc[start : start + 50_000]
                     )
-                    test_result = transformer.transform(test)
-                    del test_result, test
+                del test_result
+            del test
             result.update(
                 {
                     "train_rows": len(train_rows),

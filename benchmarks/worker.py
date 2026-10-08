@@ -358,6 +358,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--duckdb-memory-fraction", type=float, default=0.7)
     parser.add_argument("--threads", type=int, required=True)
     parser.add_argument("--family", choices=("linear", "gbdt"), default="linear")
+    parser.add_argument("--profile-cache-dir", type=Path)
     return parser.parse_args()
 
 
@@ -386,13 +387,24 @@ def main() -> int:
                 settings=Settings(duckdb_memory_fraction=args.duckdb_memory_fraction),
             ) as engine:
                 monitor.start()
-                if args.scenario in {"plan", "load_features", "fit_transform"}:
+                if args.scenario in {
+                    "plan",
+                    "load_features",
+                    "fit_transform",
+                    "plan_end_to_end",
+                }:
+                    cache = LocalDatasetStorage(
+                        args.profile_cache_dir
+                        if args.profile_cache_dir is not None
+                        else temp_path / "profile-cache"
+                    )
                     result = run_modeling_scenario(
                         args.scenario,
                         engine,
                         ref,
                         args.family,
                         budget,
+                        cache,
                     )
                     monitor.stop()
                     result.update(

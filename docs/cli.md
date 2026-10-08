@@ -8,7 +8,7 @@ glassbox version
 glassbox ingest PATH
 glassbox datasets list
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--format text|json]
-glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--format text|json]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--include COLUMN] [--format text|json]
 glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--format text|json|markdown]
 ```
 
@@ -32,7 +32,7 @@ train a model or generate `training.py`.
 ```text
 glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB
 glassbox profile data.csv
-glassbox plan data.csv --target churn              # writes plan.yaml for review
+glassbox plan <dataset-prefix> --target churn --family linear --memory-gb 3 --threads 4 --time-minutes 60
 glassbox clean data.csv --out cleaned.parquet
 glassbox features plan.yaml --out model_ready.parquet
 glassbox train plan.yaml --mode auto               # auto | in_memory | sampled | out_of_core
@@ -40,6 +40,13 @@ glassbox compare EXP-2026-00042 EXP-2026-00043 --metric f1
 glassbox verify exp_2026_00042/
 glassbox profile-diff <dataset_v1> <dataset_v2>
 ```
+
+The M1 `glassbox plan` command accepts repeatable `--exclude COLUMN` and
+`--include COLUMN` overrides. Each explicit inclusion or exclusion is recorded
+as a user ledger override. Budget defaults come from `GLASSBOX_MEMORY_GB`,
+`GLASSBOX_THREADS` and `GLASSBOX_TIME_MINUTES`; memory below the supported
+2 GB minimum is rejected. The command writes a planning preview `spec.json`,
+not the separate M2 `plan.yaml` review gate.
 
 ## Presets
 

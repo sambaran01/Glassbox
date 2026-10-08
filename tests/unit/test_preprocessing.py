@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import ast
+import hashlib
 import inspect
+import json
 from pathlib import Path
 
 import numpy as np
@@ -23,9 +25,11 @@ from glassbox.ledger.ledger import Ledger
 from glassbox.ledger.store import InMemoryLedgerStore
 from glassbox.modeling.preprocessing.builder import build_preprocessor
 from glassbox.modeling.preprocessing.loader import load_features
+from glassbox.modeling.preprocessing.memory import choose_training_mode
 from glassbox.modeling.preprocessing.planner import (
     check_fits,
     estimate_memory_bytes,
+    memory_estimate_status,
     plan_preprocessing,
 )
 from glassbox.modeling.preprocessing.spec import (
@@ -39,7 +43,12 @@ from glassbox.modeling.preprocessing.transformers import (
     MissingIndicator,
 )
 from glassbox.modeling.problem import ProblemSpec, detect_problem
-from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
+from glassbox.modeling.split import (
+    SplitSpec,
+    make_split,
+    nested_training_sample,
+    resolve_split_strategy,
+)
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -349,12 +358,73 @@ def test_estimate_and_budget_guard_report_bytes_and_m4() -> None:
     )
     spec = plan_preprocessing(profile, classes, _problem(), "linear")
     estimate = estimate_memory_bytes(spec, 1_000, profile)
-    assert estimate == 8_000
+    assert estimate > 8_000
     check_fits(ResourceBudget(memory_gb=2, threads=1, time_minutes=1), estimate)
-    with pytest.raises(
-        ResourceEstimateError, match="out-of-core execution arrives in M4"
-    ):
+    with pytest.raises(ResourceEstimateError, match="70%"):
         check_fits(ResourceBudget(memory_gb=2, threads=1, time_minutes=1), 2**31)
+    assert memory_estimate_status(150 * 1024**2, 100) == "within_calibration"
+    assert memory_estimate_status(90 * 1024**2, 100) == "underestimate"
+    assert memory_estimate_status(170 * 1024**2, 100) == "overestimate"
+
+
+def test_nested_training_samples_are_deterministic_and_prefixes() -> None:
+    labels = np.array([0] * 80 + [1] * 20)
+    indices = np.arange(len(labels), dtype=np.int64)
+    small = nested_training_sample(indices, labels, 30, 7, stratified=True)
+    large = nested_training_sample(indices, labels, 60, 7, stratified=True)
+    repeated = nested_training_sample(indices, labels, 30, 7, stratified=True)
+    assert np.array_equal(small, large[:30])
+    assert np.array_equal(small, repeated)
+    assert abs(np.mean(labels[small]) - 0.2) < 0.04
+
+
+def test_training_mode_uses_full_split_when_estimated_to_fit() -> None:
+    profile, classes = _profile(
+        [
+            ("target", "INTEGER", ColumnRole.TARGET, 2, 0),
+            ("x", "DOUBLE", ColumnRole.NUMERICAL, 100, 0),
+        ],
+        rows=1000,
+    )
+    spec = plan_preprocessing(profile, classes, _problem(), "linear")
+    selected, used, estimate = choose_training_mode(
+        spec, profile, 600, ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
+    )
+    assert selected.training_mode == "IN_MEMORY"
+    assert used == 600
+    assert estimate > 0
+
+
+def test_training_mode_samples_largest_fitting_train_size() -> None:
+    columns = [("target", "INTEGER", ColumnRole.TARGET, 2, 0.0)] + [
+        (f"x{i}", "DOUBLE", ColumnRole.NUMERICAL, 100, 0.0) for i in range(45)
+    ]
+    profile, classes = _profile(columns, rows=2_000_000)
+    spec = plan_preprocessing(profile, classes, _problem(), "linear")
+    selected, used, estimate = choose_training_mode(
+        spec,
+        profile,
+        1_200_000,
+        ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+    )
+    assert selected.training_mode == "SAMPLED"
+    assert 50_000 <= used < 1_200_000
+    assert estimate <= int(2 * 1024**3 * 0.7)
+
+
+def test_training_mode_refuses_when_minimum_sample_cannot_fit() -> None:
+    columns = [("target", "INTEGER", ColumnRole.TARGET, 2, 0.0)] + [
+        (f"x{i}", "DOUBLE", ColumnRole.NUMERICAL, 100, 0.0) for i in range(1500)
+    ]
+    profile, classes = _profile(columns, rows=2_000_000)
+    spec = plan_preprocessing(profile, classes, _problem(), "linear")
+    with pytest.raises(ResourceEstimateError, match="minimum 50,000-row.*M4"):
+        choose_training_mode(
+            spec,
+            profile,
+            1_200_000,
+            ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
 
 
 def test_loader_projects_columns_drops_null_targets_and_uses_float32(
@@ -403,6 +473,43 @@ def test_loader_projects_columns_drops_null_targets_and_uses_float32(
     assert str(X["measure"].dtype) == "float32"
     assert y.tolist() == [0.0, 1.0, 1.0]
     assert row_index.tolist() == [0, 2, 3]
+
+
+def test_loader_reads_selected_rows_in_arrow_before_pandas(tmp_path: Path) -> None:
+    profile, classifications = _profile(
+        [
+            ("target", "INTEGER", ColumnRole.TARGET, 2, 0),
+            ("measure", "DOUBLE", ColumnRole.NUMERICAL, 3, 0),
+        ],
+        rows=4,
+    )
+    path = tmp_path / "selected.parquet"
+    pq.write_table(pa.table({"target": [0, 0, 1, 1], "measure": [1, 2, 3, 4]}), path)
+    problem = ProblemSpec(
+        target="target",
+        task="binary_classification",
+        classes=["0", "1"],
+        positive_class="1",
+        primary_metric="roc_auc",
+        metric_direction="maximize",
+        n_target_rows_dropped=0,
+    )
+    spec = plan_preprocessing(profile, classifications, problem, "linear")
+    with DuckDBEngine(
+        ResourceBudget(memory_gb=2, threads=1, time_minutes=1), tmp_path
+    ) as engine:
+        X, y, row_index = load_features(
+            engine,
+            DatasetRef(path=path),
+            spec,
+            problem,
+            profile=profile,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+            row_indices=np.array([1, 3], dtype=np.int64),
+        )
+    assert X["measure"].tolist() == [2.0, 4.0]
+    assert y.tolist() == [0, 1]
+    assert row_index.tolist() == [1, 3]
 
 
 @pytest.mark.slow
@@ -524,7 +631,7 @@ def test_generated_data_end_to_end_for_both_preprocessing_families(
                 + transformed_test.memory_usage(deep=True).sum()
                 + y_values.memory_usage(deep=True)
             )
-            assert actual * 0.5 <= estimated <= actual * 2.0
+            assert actual <= estimated
             X_by_family[family] = X
         assert problem.task == "binary_classification"
         assert X_by_family["linear"].shape[1] == X_by_family["gbdt"].shape[1]
@@ -558,3 +665,36 @@ def test_built_pipeline_is_deterministic_and_respects_nan_policy(family: str) ->
         assert first["kind"].dtype.name == "category"
         assert pd.isna(first.loc[0, "kind"])
         assert first.isna().any().any()
+
+
+def test_5000_row_preprocessor_golden_outputs_remain_unchanged() -> None:
+    fixture_path = (
+        Path(__file__).parents[1] / "fixtures" / "preprocessing_golden_5k.json"
+    )
+    golden = json.loads(fixture_path.read_text(encoding="utf-8"))
+    rows = int(golden["rows"])
+    frame = pd.DataFrame(
+        {
+            'measure "🧪': np.arange(rows, dtype=np.float32) % 101,
+            "kind": np.array(["a", "b", "c", "d", "e"] * 1000, dtype=object),
+            "many": np.array([f"v{i % 127}" for i in range(rows)], dtype=object),
+            "when": pd.date_range("2020-01-01", periods=rows),
+            "flag": np.arange(rows) % 2 == 0,
+        }
+    )
+    frame.loc[::13, 'measure "🧪'] = np.nan
+    frame.loc[::17, "kind"] = None
+    frame.loc[::19, "many"] = None
+    frame.loc[::23, "when"] = pd.NaT
+    for family in ("linear", "gbdt"):
+        output = (
+            build_preprocessor(_spec(family))
+            .fit(frame.iloc[: int(golden["train_rows"])])
+            .transform(frame)
+        )
+        actual = hashlib.sha256(
+            pd.util.hash_pandas_object(output, index=True).to_numpy().tobytes()
+        ).hexdigest()
+        expected = golden[family]
+        assert list(output.shape) == expected["shape"]
+        assert actual == expected["hash"]

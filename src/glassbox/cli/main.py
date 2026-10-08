@@ -10,18 +10,15 @@ import typer
 
 from glassbox import __version__
 from glassbox.core.budget import ResourceBudget
-from glassbox.core.errors import DatasetPrefixError, ResourceEstimateError
+from glassbox.core.errors import DatasetPrefixError
 from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger.ledger import Ledger
 from glassbox.ledger.render import render_markdown
-from glassbox.modeling.preprocessing.planner import (
-    check_fits,
-    estimate_memory_bytes,
-    plan_preprocessing,
-)
+from glassbox.modeling.preprocessing.memory import choose_training_mode
+from glassbox.modeling.preprocessing.planner import plan_preprocessing
 from glassbox.modeling.preprocessing.spec import ModelFamily, PreprocessingConfig
 from glassbox.modeling.problem import ProblemConfig, detect_problem
 from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
@@ -229,6 +226,11 @@ def plan(
     target: str = typer.Option(..., "--target"),
     family: ModelFamily = typer.Option("linear", "--family"),  # noqa: B008
     output_format: str = typer.Option("text", "--format"),
+    memory_gb: float | None = typer.Option(None, "--memory-gb"),
+    threads: int | None = typer.Option(None, "--threads"),
+    time_minutes: float | None = typer.Option(None, "--time-minutes"),
+    exclude: list[str] | None = typer.Option(None, "--exclude"),  # noqa: B008
+    include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
 ) -> None:
     """Detect a problem and plan a portable preprocessing specification."""
     if output_format not in {"text", "json"}:
@@ -240,7 +242,13 @@ def plan(
     started = time.perf_counter()
     settings = Settings()
     storage = LocalDatasetStorage(settings.home)
-    budget = ResourceBudget(memory_gb=2.0, threads=4, time_minutes=60.0)
+    budget = ResourceBudget(
+        memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
+        threads=threads if threads is not None else settings.threads,
+        time_minutes=time_minutes
+        if time_minutes is not None
+        else settings.time_minutes,
+    )
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
         matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
         if len(matches) != 1:
@@ -313,10 +321,18 @@ def plan(
                     problem,
                     family,
                     PreprocessingConfig(),
+                    overrides={
+                        **{name: "exclude" for name in (exclude or [])},
+                        **{name: "include" for name in (include or [])},
+                    },
                     ledger=ledger,
                 )
-                estimate = estimate_memory_bytes(
-                    preprocessing, len(labels), profile_result
+                preprocessing, train_rows_used, estimate = choose_training_mode(
+                    preprocessing,
+                    profile_result,
+                    len(split_result.train_indices),
+                    budget,
+                    ledger=ledger,
                 )
                 run_entries = ledger.query()
                 problem_reasons = next(
@@ -333,24 +349,8 @@ def plan(
                     for entry in run_entries
                     if entry.decision.startswith("warning=")
                 ]
-                try:
-                    check_fits(budget, estimate)
-                    fits = True
-                    fit_reason = None
-                except ResourceEstimateError as exc:
-                    fits = False
-                    fit_reason = str(exc)
-                    ledger.record(
-                        stage="preprocessing",
-                        subject="memory_estimate",
-                        decision="warning=does_not_fit_in_memory",
-                        reasons=[fit_reason],
-                        evidence={
-                            "estimate_bytes": estimate,
-                            "budget_gb": budget.memory_gb,
-                        },
-                        overridable=False,
-                    )
+                fits = preprocessing.training_mode == "IN_MEMORY"
+                fit_reason = None
                 train_indices, valid_indices = (
                     split_result.train_indices,
                     split_result.valid_indices,
@@ -376,6 +376,8 @@ def plan(
                 },
                 "memory_estimate_bytes": estimate,
                 "memory_budget_gb": budget.memory_gb,
+                "training_mode": preprocessing.training_mode,
+                "training_rows_used": train_rows_used,
                 "fits_in_memory": fits,
                 "memory_warning": fit_reason,
                 "warnings": warnings,
@@ -407,7 +409,11 @@ def plan(
             f"{item.name} ({item.reason})" for item in preprocessing.excluded_columns
         )
     )
-    typer.echo(f"Estimated memory: {estimate:,} bytes; fits in memory: {fits}")
+    typer.echo(
+        f"Training mode: {preprocessing.training_mode}; estimated peak RSS: "
+        f"{estimate:,} bytes / 70% budget "
+        f"{int(budget.memory_gb * 1024**3 * 0.7):,} bytes"
+    )
     if fit_reason:
         typer.echo(f"Warning: {fit_reason}")
     if warnings:

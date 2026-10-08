@@ -5,10 +5,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Calibrated peak-RSS preprocessing estimate, deterministic sampled training mode, selected-row DuckDB reads, and plan budget/include/exclude flags
+- Stage timings and object-size diagnostics for preprocessing benchmarks; plan, load and fit stages now report separate operation times
 - M1 problem detection, immutable problem/split specs, deterministic train/validation splitting with one-use test lockbox, linear/GBDT preprocessing planners and builders, train-fitted portable transformers, projected feature loading, and `glassbox plan`
 - Preprocessing benchmark scenarios for planning, projected loading, and train-only fit/transform across linear and GBDT profiles
 
 ### Fixed
+- Replaced the output-matrix-only memory estimate with a baseline/raw-frame/transformed-matrix/transient/safety component model; fitting is capped at 70% of the budget
+- Preprocessing benchmark fit scenarios now split before feature conversion, load only the selected train rows, and release each split after its transform
 - Linear boolean features now convert to float32 before imputation, avoiding scikit-learn's unsupported boolean input while preserving nullable booleans for GBDT
 - Converted nullable booleans through a train-independent float32 transformer before linear imputation; full pipeline tests cover `pd.NA` values
 

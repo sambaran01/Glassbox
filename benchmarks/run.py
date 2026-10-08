@@ -237,6 +237,8 @@ def run_benchmarks(
                         str(memory_fraction),
                         "--threads",
                         str(threads),
+                        "--profile-cache-dir",
+                        str((datasets_dir / ".benchmark-profile-cache").absolute()),
                     ]
                     if family is not None:
                         command.extend(["--family", family])
@@ -281,9 +283,12 @@ def run_benchmarks(
                         processed = int(worker_result.get("rows_processed", 0))
                         operation_seconds = float(
                             worker_result.get(
-                                "hash_seconds",
+                                "operation_seconds",
                                 worker_result.get(
-                                    "profile_seconds", measured.wall_seconds
+                                    "hash_seconds",
+                                    worker_result.get(
+                                        "profile_seconds", measured.wall_seconds
+                                    ),
                                 ),
                             )
                         )

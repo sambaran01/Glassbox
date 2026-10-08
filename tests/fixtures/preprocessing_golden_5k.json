@@ -1,0 +1,12 @@
+{
+  "rows": 5000,
+  "train_rows": 3000,
+  "linear": {
+    "shape": [5000, 18],
+    "hash": "74cdd3c1139cfae9ba70b2cae545c66a355922ba62f99d121bd41752a32eb34d"
+  },
+  "gbdt": {
+    "shape": [5000, 13],
+    "hash": "fb2a153e8454363f31c286ecf6160e69420b192ac1ce0d681becb3a9e5209d32"
+  }
+}
