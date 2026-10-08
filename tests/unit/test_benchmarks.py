@@ -271,6 +271,7 @@ def test_report_renders_measured_values_and_unmeasured_sections() -> None:
         in report
     )
     assert "Not measured yet (milestone M1+)." in report
+    assert "CSV type inference widened generator float32 columns to float64" in report
     assert "working tree: clean" in report
     assert "| customer_id | 90 | 100 | 0.100000 |" in report
     assert (
@@ -281,3 +282,30 @@ def test_report_renders_measured_values_and_unmeasured_sections() -> None:
         "| 2000000 | 3 | 1000.000 | 400.0 | 0.00 | 2000.0 | 0.50 | succeeded |"
         in report
     )
+
+
+def test_report_preserves_prior_m0_provenance() -> None:
+    report = render_report(
+        {
+            "timestamp": "m1 now",
+            "memory_budgets_gb": [3],
+            "environment": {"git_commit": "m1commit", "versions": {}},
+            "results": [],
+            "prior_m0_results": {
+                "timestamp": "m0 then",
+                "memory_budgets_gb": [3],
+                "environment": {"git_commit": "m0commit"},
+                "results": [
+                    {
+                        "rows": 2_000_000,
+                        "scenario": "row_count_schema",
+                        "memory_gb": 3,
+                        "status": "succeeded",
+                        "metrics": {"wall_seconds": 1, "peak_rss_mb": 100},
+                    }
+                ],
+            },
+        }
+    )
+    assert "Carried forward from commit `m0commit` measured at m0 then" in report
+    assert "| 2,000,000 | 3 | row_count_schema | 1.000 | 100.0 |" in report

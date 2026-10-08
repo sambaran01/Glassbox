@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on commit `3d7db61702e115745ce2fd02235f2c08f106f1c8` at 2026-10-08T07:38:35.301361+00:00.
+Measured on commit `7fbcd1ee3d0c40c60bb78fbdcc15399476932303` at 2026-10-08T08:30:42.521317+00:00.
 
 ## Method
 
@@ -12,16 +12,18 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|
 | CPU / cores | Intel64 Family 6 Model 154 Stepping 4, GenuineIntel / 10 physical / 12 logical |
 | RAM | 7.73 GiB |
-| Disk total / free | 322.69 / 191.40 GiB |
+| Disk total / free | 322.69 / 191.58 GiB |
 | OS | Windows-11-10.0.26300-SP0 |
 | Python | 3.12.10 |
 | DuckDB / PyArrow / LightGBM | 1.5.6 / 25.0.1 / 4.7.0 |
 | NumPy / scikit-learn / Glassbox | 2.5.3 / 1.9.1 / 0.0.1 |
 | Memory budgets | 3.0, 1.0, 0.5, 0.25, 0.1 GB |
-| Git commit | `3d7db61702e115745ce2fd02235f2c08f106f1c8` |
+| Git commit | `7fbcd1ee3d0c40c60bb78fbdcc15399476932303` |
 | Working tree at measurement | working tree: clean |
 
 ## Engine scan scenarios
+
+Carried forward from commit `3d7db61702e115745ce2fd02235f2c08f106f1c8` measured at 2026-10-08T07:38:35.301361+00:00; ingestion and hash results below are from the current run.
 
 ### Memory budget: 3.0 GB
 
@@ -333,16 +335,48 @@ See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads
 | sample_5pct | 0.1 | 1 | succeeded | False | — |
 | sample_5pct | 0.1 | 2 | succeeded | False | — |
 
-## Ingestion and profiling
+## Ingestion
+
+| Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | CSV size MB | Parquet size MB | Status |
+|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 100000 | 0.5 | 3.752 | 269.2 | 0.00 | 26653.4 | 38.97 | 17.78 | succeeded |
+| 100000 | 1 | 3.725 | 263.7 | 0.00 | 26844.5 | 38.97 | 17.78 | succeeded |
+| 100000 | 3 | 3.582 | 273.2 | 0.00 | 27915.1 | 38.97 | 17.78 | succeeded |
+| 500000 | 0.5 | 6.916 | 417.4 | 0.00 | 72298.5 | 195.21 | 88.27 | succeeded |
+| 500000 | 1 | 7.012 | 425.5 | 0.00 | 71301.7 | 195.21 | 88.27 | succeeded |
+| 500000 | 3 | 5.405 | 536.9 | 0.00 | 92508.8 | 195.21 | 88.27 | succeeded |
+| 1000000 | 0.5 | 10.860 | 536.1 | 0.00 | 92080.6 | 390.53 | 176.44 | succeeded |
+| 1000000 | 1 | 10.847 | 543.8 | 0.00 | 92187.5 | 390.53 | 176.44 | succeeded |
+| 1000000 | 3 | 7.686 | 615.4 | 0.00 | 130110.4 | 390.53 | 176.44 | succeeded |
+| 2000000 | 0.5 | 19.380 | 733.0 | 0.00 | 103201.5 | 782.11 | 352.73 | succeeded |
+| 2000000 | 1 | 19.461 | 721.5 | 0.00 | 102768.6 | 782.11 | 352.73 | succeeded |
+| 2000000 | 3 | 12.925 | 751.6 | 0.00 | 154744.9 | 782.11 | 352.73 | succeeded |
+
+## Dataset hash step
+
+| Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | Parquet size MB | Status |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 100000 | 0.5 | 0.137 | 198.9 | 0.00 | 729952.0 | 13.82 | succeeded |
+| 100000 | 1 | 0.137 | 201.3 | 0.00 | 730720.1 | 13.82 | succeeded |
+| 100000 | 3 | 0.139 | 201.5 | 0.00 | 721389.9 | 13.82 | succeeded |
+| 500000 | 0.5 | 0.481 | 373.1 | 0.00 | 1039147.8 | 69.04 | succeeded |
+| 500000 | 1 | 0.472 | 370.1 | 0.00 | 1059052.8 | 69.04 | succeeded |
+| 500000 | 3 | 0.495 | 369.7 | 0.00 | 1010083.3 | 69.04 | succeeded |
+| 1000000 | 0.5 | 0.892 | 474.5 | 0.00 | 1120790.4 | 138.09 | succeeded |
+| 1000000 | 1 | 0.869 | 466.7 | 0.00 | 1150721.8 | 138.09 | succeeded |
+| 1000000 | 3 | 0.895 | 458.3 | 0.00 | 1117897.9 | 138.09 | succeeded |
+| 2000000 | 0.5 | 1.729 | 635.0 | 0.00 | 1156531.0 | 276.17 | succeeded |
+| 2000000 | 1 | 1.736 | 632.7 | 0.00 | 1152246.4 | 276.17 | succeeded |
+| 2000000 | 3 | 1.750 | 634.7 | 0.00 | 1142654.5 | 276.17 | succeeded |
+
+### Content identity comparison
+
+A 5,000-row generated Parquet dataset and its CSV export produced different schema and dataset hashes because CSV type inference widened generator float32 columns to float64. Re-ingesting the same CSV produced identical hashes. The source hashes differ because the Parquet and CSV input bytes differ.
+
+## Profiling
 
 Not measured yet (milestone M1+).
 
-| Rows | Ingest s | Profile s | Peak RSS MB | Disk MB | Rows/s |
-|---:|---:|---:|---:|---:|---:|
-| 100K | | | | | |
-| 500K | | | | | |
-| 1M | | | | | |
-| 2M | | | | | |
 
 ## EDA
 

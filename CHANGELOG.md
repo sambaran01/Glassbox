@@ -4,7 +4,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- M1 ingestion: magic-byte input validation, streaming CSV-to-Parquet conversion, typed type-fallback decisions, content hashes, and atomic local dataset registration
+- `DatasetStorage` protocol and hash-named `LocalDatasetStorage`, plus `glassbox ingest PATH`
+- Ingestion and dataset-hash benchmark scenarios with clean-tree measurements for 100K-2M rows at 3 GB, 1 GB, and 0.5 GB
+
 ### Changed
+- Enforced the 0.5 GB minimum resource budget and added configurable input-size and disk-space limits
+- Documented the optional lower DuckDB buffer limit used by subprocess runners; `DuckDBEngine` keeps its original default of using the full budget
 - Closed M0 with clean-tree 1M/2M scan results, low-memory stress measurements, exact distinct-count accuracy results, baseline RSS measurements, and documented memory-limit policy
 
 ### Fixed

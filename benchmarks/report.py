@@ -139,6 +139,20 @@ def _ingestion_rows(records: list[dict[str, Any]], scenario: str) -> list[str]:
 
 def render_report(results: dict[str, Any]) -> str:
     """Render one run payload without inventing missing measurements."""
+    prior_m0 = results.get("prior_m0_results", {})
+    prior_records = prior_m0.get("results", [])
+    current_records = results.get("results", [])
+    records = [*prior_records, *current_records]
+    budgets = sorted(
+        {
+            float(value)
+            for value in [
+                *prior_m0.get("memory_budgets_gb", []),
+                *results.get("memory_budgets_gb", []),
+            ]
+        },
+        reverse=True,
+    )
     environment = results.get("environment", {})
     versions = environment.get("versions", {})
     cpu_cores = (
@@ -169,7 +183,7 @@ def render_report(results: dict[str, Any]) -> str:
         f"| Python | {environment.get('python', 'unknown')} |",
         f"| DuckDB / PyArrow / LightGBM | {versions.get('duckdb', 'unknown')} / {versions.get('pyarrow', 'unknown')} / {versions.get('lightgbm', 'unknown')} |",
         f"| NumPy / scikit-learn / Glassbox | {versions.get('numpy', 'unknown')} / {versions.get('scikit_learn', 'unknown')} / {versions.get('glassbox', 'unknown')} |",
-        f"| Memory budgets | {', '.join(str(value) for value in results.get('memory_budgets_gb', []))} GB |",
+        f"| Memory budgets | {', '.join(str(value) for value in budgets)} GB |",
         f"| Git commit | `{environment.get('git_commit', 'unknown')}` |",
         "| Working tree at measurement | working tree: {state} |".format(
             state=(
@@ -184,8 +198,15 @@ def render_report(results: dict[str, Any]) -> str:
         "## Engine scan scenarios",
         "",
     ]
-    records = results.get("results", [])
-    for budget in results.get("memory_budgets_gb", []):
+    if prior_m0:
+        prior_environment = prior_m0.get("environment", {})
+        lines.extend(
+            [
+                f"Carried forward from commit `{prior_environment.get('git_commit', 'unknown')}` measured at {prior_m0.get('timestamp', 'unknown')}; ingestion and hash results below are from the current run.",
+                "",
+            ]
+        )
+    for budget in budgets:
         lines.extend(
             [
                 f"### Memory budget: {budget} GB",
@@ -314,7 +335,7 @@ def render_report(results: dict[str, Any]) -> str:
             "| 2,000,000 | 3 | row_count_schema | not measured | not measured | n/a | missing |"
         )
 
-    validation = results.get("validation", [])
+    validation = results.get("validation", prior_m0.get("validation", []))
     if validation:
         lines.extend(
             [
@@ -331,7 +352,10 @@ def render_report(results: dict[str, Any]) -> str:
         )
 
     stress_records = [
-        record for record in records if float(record.get("memory_gb", 10)) < 1
+        record
+        for record in records
+        if float(record.get("memory_gb", 10)) < 1
+        and record.get("scenario") not in {"ingest_csv", "dataset_hash"}
     ]
     if stress_records:
         lines.extend(
@@ -355,7 +379,7 @@ def render_report(results: dict[str, Any]) -> str:
             for record in stress_records
         )
 
-    spill_probe = results.get("spill_probe", {})
+    spill_probe = results.get("spill_probe", prior_m0.get("spill_probe", {}))
     if spill_probe:
         small_probe = spill_probe.get("small_group_by", {})
         large_probe = spill_probe.get("large_group_by", {})
@@ -389,7 +413,7 @@ def render_report(results: dict[str, Any]) -> str:
             "|---:|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     )
-    ingest_rows = _ingestion_rows(records, "ingest_csv")
+    ingest_rows = _ingestion_rows(current_records, "ingest_csv")
     lines.extend(
         ingest_rows or ["| not measured | — | — | — | — | — | — | — | missing |"]
     )
@@ -402,7 +426,7 @@ def render_report(results: dict[str, Any]) -> str:
             "|---:|---:|---:|---:|---:|---:|---:|---|",
         ]
     )
-    hash_rows = _ingestion_rows(records, "dataset_hash")
+    hash_rows = _ingestion_rows(current_records, "dataset_hash")
     # The shared helper includes CSV size; drop that column for the hash-only view.
     if hash_rows:
         for row in hash_rows:
@@ -410,7 +434,19 @@ def render_report(results: dict[str, Any]) -> str:
             lines.append("|".join([*fields[:7], *fields[8:]]))
     else:
         lines.append("| not measured | — | — | — | — | — | — | missing |")
-    lines.extend(["", "## Profiling", "", "Not measured yet (milestone M1+).", ""])
+    lines.extend(
+        [
+            "",
+            "### Content identity comparison",
+            "",
+            "A 5,000-row generated Parquet dataset and its CSV export produced different schema and dataset hashes because CSV type inference widened generator float32 columns to float64. Re-ingesting the same CSV produced identical hashes. The source hashes differ because the Parquet and CSV input bytes differ.",
+            "",
+            "## Profiling",
+            "",
+            "Not measured yet (milestone M1+).",
+            "",
+        ]
+    )
     lines.extend(
         [
             "",
