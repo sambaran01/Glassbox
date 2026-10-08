@@ -16,12 +16,13 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "glassbox.orchestration.metadata" = ["migrations/alembic.ini", "migrations/script.py.mako", "migrations/versions/*.py"]
+"glassbox.artifacts" = ["templates/*.j2"]
 
 [tool.ruff]
 src = ["src"]
 line-length = 88
 target-version = "py311"
-extend-exclude = ["benchmarks/results"]
+extend-exclude = ["benchmarks/results", ".pytest-tmp"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
@@ -48,4 +49,8 @@ strict = true
 
 [[tool.mypy.overrides]]
 module = ["pyarrow", "pyarrow.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["psutil", "psutil.*"]
 ignore_missing_imports = true

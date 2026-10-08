@@ -97,6 +97,202 @@ def test_rendered_constructor_parity(trainer_name: str, task: str) -> None:
     assert rendered.get_params() == expected.get_params()
 
 
+def test_generated_sources_are_portable_and_keep_names_in_json() -> None:
+    import ast
+
+    from glassbox.artifacts.generator import generate_sources
+
+    config = _config().model_copy(
+        update={
+            "problem": _config().problem.model_copy(
+                update={"target": "__import__('os')"}
+            ),
+            "preprocessing": _config().preprocessing.model_copy(
+                update={
+                    "target": "__import__('os')",
+                    "included_columns": ['x\\\\"\n"""雪'],
+                    "numeric_columns": ['x\\\\"\n"""雪'],
+                }
+            ),
+        }
+    )
+    trainer = default_registry().get("logistic")
+    sources, config_json = generate_sources(config, config.model, trainer)
+    assert "__import__('os')" not in "".join(sources.values())
+    assert 'x\\\\"\n"""雪' not in "".join(sources.values())
+    assert "__import__('os')" in config_json
+    for filename, source in sources.items():
+        tree = ast.parse(source, filename=filename)
+        compile(tree, filename, "exec")
+        assert all(
+            not (
+                isinstance(node, ast.ImportFrom)
+                and node.module
+                and node.module.startswith("glassbox")
+            )
+            for node in ast.walk(tree)
+        )
+
+
+def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
+    import json
+    import subprocess
+    import sys
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from glassbox.artifacts.generator import generate_sources
+
+    config = _config()
+    hostile = 'a"; DROP TABLE x; --\n\\"""雪'
+    config = config.model_copy(
+        update={
+            "preprocessing": config.preprocessing.model_copy(
+                update={
+                    "included_columns": [hostile],
+                    "numeric_columns": [hostile],
+                }
+            )
+        }
+    )
+    trainer = default_registry().get("dummy")
+    model = ModelSpec(name="dummy", params={"task": "binary_classification"})
+    config = config.model_copy(update={"model": model})
+    sources, config_json = generate_sources(config, model, trainer)
+    assert all(hostile not in source for source in sources.values())
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    for filename, source in sources.items():
+        (source_dir / filename).write_text(source, encoding="utf-8")
+    (source_dir / "config.json").write_text(config_json, encoding="utf-8")
+    frame = pa.table({hostile: list(range(100)), "y": [0, 1] * 50})
+    dataset = tmp_path / "data.parquet"
+    pq.write_table(frame, dataset)
+    # Config identities are the actual dataset hashes, as production writes them.
+    from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
+
+    updated = json.loads(config_json)
+    updated["dataset_hash"] = dataset_hash(dataset)
+    updated["schema_hash"] = schema_hash(parquet_schema(dataset))
+    updated["preprocessing"]["included_columns"] = [hostile]
+    updated["preprocessing"]["numeric_columns"] = [hostile]
+    updated["preprocessing"]["target"] = "y"
+    updated["problem"]["target"] = "y"
+    (source_dir / "config.json").write_text(json.dumps(updated), encoding="utf-8")
+    # Identifiers remain JSON, and runtime consumes this precise spec.
+    out = tmp_path / "out"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "training.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out / "model" / "model.joblib").is_file()
+    assert json.loads((out / "metrics.json").read_text())["validation"]["accuracy"] >= 0
+    rerun_out = tmp_path / "rerun"
+    rerun = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "training.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(rerun_out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert rerun.returncode == 0, rerun.stderr
+    assert json.loads((rerun_out / "metrics.json").read_text()) == json.loads(
+        (out / "metrics.json").read_text()
+    )
+    import pyarrow.parquet as pq
+
+    assert pq.read_table(rerun_out / "predictions_validation_sample.parquet").equals(
+        pq.read_table(out / "predictions_validation_sample.parquet")
+    )
+    assert json.loads((out / "run_info.json").read_text())["peak_rss_bytes"] > 0
+
+    evaluation = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "evaluation.py"),
+            "--final",
+            "--data",
+            str(dataset),
+            "--model",
+            str(out / "model"),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert evaluation.returncode == 0, evaluation.stderr
+    repeated_evaluation = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "evaluation.py"),
+            "--final",
+            "--data",
+            str(dataset),
+            "--model",
+            str(out / "model"),
+            "--out",
+            str(out),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert repeated_evaluation.returncode == 4
+
+    from glassbox.artifacts.package import build_package, verify_manifest
+
+    package_dir = tmp_path / "package"
+    build_package(
+        package_dir,
+        source_files=sources,
+        config_json=config_json,
+        model_dir=out / "model",
+        metadata_files={"dataset.json": {"hash": "test"}},
+        comparison={"selected_model": "dummy"},
+        metrics=json.loads((out / "metrics.json").read_text()),
+        environment={"seed": 42, "threads": 1},
+        model_name="dummy",
+    )
+    assert verify_manifest(package_dir) == []
+    assert "trusted source" in (package_dir / "README.md").read_text()
+    predict = subprocess.run(
+        [
+            sys.executable,
+            str(package_dir / "source" / "predict.py"),
+            "--input",
+            str(dataset),
+            "--model",
+            str(package_dir / "model" / "model.joblib"),
+            "--output",
+            str(tmp_path / "prediction.parquet"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert predict.returncode == 0, predict.stderr
+    assert pq.read_table(tmp_path / "prediction.parquet").num_rows == 100
+
+
 def test_metrics_threshold_batches_and_metric_helpers() -> None:
     result = compute_metrics(
         "binary_classification", [0, 1, 1], [0, 1, 0], [0.1, 0.9, 0.4]

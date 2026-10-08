@@ -1,0 +1,73 @@
+"""Portable final evaluation with a persistent one-use marker."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pyarrow.parquet as pq
+import joblib
+from preprocessing import load_features_from_parquet, split_indices
+
+{{ evaluation_source }}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--final", action="store_true")
+    parser.add_argument("--data", required=True, type=Path)
+    parser.add_argument("--model", required=True, type=Path)
+    parser.add_argument("--out", required=True, type=Path)
+    args = parser.parse_args()
+    if not args.final:
+        parser.error("--final is required")
+    marker = args.out / "test_evaluated.json"
+    args.out.mkdir(parents=True, exist_ok=True)
+    try:
+        with marker.open("x", encoding="utf-8") as claim:
+            json.dump({"evaluated": False, "claimed": True}, claim)
+    except FileExistsError:
+        print("Test set has already been evaluated in this output directory", file=sys.stderr)
+        return 4
+    config_path = Path(__file__).with_name("config.json")
+    if not config_path.is_file():
+        config_path = args.model.parent.parent / "config" / "config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    validation_path = args.model.parent / "metrics.json"
+    validation_metrics = json.loads(validation_path.read_text(encoding="utf-8"))
+    validation = validation_metrics.get("validation", {})
+    threshold = validation.get("threshold")
+    problem = config["problem"]
+    target = problem["target"]
+    all_labels = pq.read_table(args.data, columns=[target])[target].to_pandas()
+    non_null_rows = np.flatnonzero(all_labels.notna().to_numpy()).astype(np.int64)
+    labels = all_labels.dropna().to_numpy()
+    _train, _valid, test, _reason = split_indices(labels, len(labels), int(config["split"]["seed"]), config["split"]["strategy"], (config["split"]["train_fraction"], config["split"]["valid_fraction"], config["split"]["test_fraction"]), int(config["split"]["min_stratum_size"]))
+    test_rows = non_null_rows[test]
+    X_test, y_test, _ = load_features_from_parquet(args.data, config["preprocessing"], problem, test_rows)
+    model = joblib.load(args.model / "model.joblib")
+    prediction = predict_in_batches(model, X_test, 50_000)
+    score = None
+    if problem["task"] == "binary_classification" and hasattr(model, "predict_proba"):
+        probabilities = predict_in_batches(model, X_test, 50_000, method="predict_proba")
+        classes = np.asarray(model.classes_)
+        index = int(np.flatnonzero(classes.astype(str) == str(problem["positive_class"]))[0])
+        score = probabilities[:, index]
+        positive_label = classes[index]
+        negative = next(value for value in classes if str(value) != str(problem["positive_class"]))
+        prediction = np.where(score >= float(threshold), positive_label, negative) if threshold is not None else prediction
+    elif problem["task"] == "multiclass_classification" and hasattr(model, "predict_proba"):
+        score = predict_in_batches(model, X_test, 50_000, method="predict_proba")
+    result = compute_metrics(problem["task"], y_test, prediction, score, problem.get("positive_class"), threshold)
+    marker.write_text(json.dumps({"evaluated": True, "rows": len(y_test)}, indent=2), encoding="utf-8")
+    validation_metrics["test"] = result
+    (args.out / "metrics.json").write_text(json.dumps(validation_metrics, allow_nan=False, indent=2), encoding="utf-8")
+    print(json.dumps({"stage": "final_evaluation", "rows": len(y_test), "metrics": result}), flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
