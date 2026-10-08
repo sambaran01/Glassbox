@@ -143,6 +143,37 @@ def test_remaining_aggregate_functions(
     assert result["correlation"] == pytest.approx(1.0)
 
 
+def test_extended_aggregates_and_exact_top_values(
+    engine: DuckDBEngine, dataset: DatasetRef
+) -> None:
+    hostile = 'a"; DROP TABLE x; --'
+    stats = engine.aggregate(
+        dataset,
+        [
+            AggSpec(func="count_zeros", column="other", alias="zeros"),
+            AggSpec(func="count_negatives", column="other", alias="negatives"),
+            AggSpec(func="skewness", column="other", alias="skew"),
+            AggSpec(func="kurtosis", column="other", alias="kurt"),
+            AggSpec(func="min_length", column="group value", alias="min_len"),
+            AggSpec(func="max_length", column="group value", alias="max_len"),
+            AggSpec(func="avg_length", column="group value", alias="avg_len"),
+        ],
+    ).to_pylist()[0]
+    assert stats["zeros"] == 1
+    assert stats["negatives"] == 0
+    assert stats["skew"] is not None
+    assert stats["kurt"] is not None
+    assert (stats["min_len"], stats["max_len"], stats["avg_len"]) == (1, 1, 1.0)
+    values = engine.top_values(dataset, "group value", 10).to_pylist()
+    assert values == [{"value": "A", "count": 600}, {"value": "B", "count": 400}]
+    assert engine.top_values(dataset, hostile, 1).to_pylist() == [
+        {"value": 1, "count": 100}
+    ]
+    assert engine.top_value_share(dataset, "group value") == pytest.approx(0.6)
+    with pytest.raises(InvalidColumnError):
+        engine.top_values(dataset, "missing", 1)
+
+
 def test_hostile_column_is_treated_as_identifier(
     engine: DuckDBEngine, dataset: DatasetRef
 ) -> None:

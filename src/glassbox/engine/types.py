@@ -17,6 +17,13 @@ AGGREGATE_FUNCTIONS = frozenset(
         "quantile",
         "approx_quantile",
         "corr",
+        "skewness",
+        "kurtosis",
+        "count_zeros",
+        "count_negatives",
+        "min_length",
+        "max_length",
+        "avg_length",
     }
 )
 

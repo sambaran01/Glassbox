@@ -228,6 +228,36 @@ class DuckDBEngine:
             duplicate_rows=total - distinct,
         )
 
+    def top_values(self, ds: DatasetRef, column: str, k: int) -> pyarrow.Table:
+        """Return exact value counts for the top ``k`` values.
+
+        This operation can be expensive for columns with millions of distinct
+        values; callers should guard it with a cardinality screen.
+        """
+        if k < 1:
+            raise ValueError("k must be at least 1")
+        self._validate_columns(ds, [column])
+        quoted = quote_identifier(column)
+        sql = (
+            f"SELECT {quoted} AS value, COUNT(*) AS count "
+            f"FROM read_parquet(?) WHERE {quoted} IS NOT NULL "
+            f"GROUP BY {quoted} ORDER BY count DESC, value LIMIT ?"
+        )
+        return self._execute_arrow(sql, [str(ds.path), k], ds)
+
+    def top_value_share(self, ds: DatasetRef, column: str) -> float:
+        """Return the exact largest non-null value share for a column."""
+        counts = self.top_values(ds, column, 1)
+        if counts.num_rows == 0:
+            return 0.0
+        top_count = int(counts.column("count")[0].as_py())
+        non_null = (
+            self.aggregate(ds, [AggSpec(func="count", column=column, alias="non_null")])
+            .column("non_null")[0]
+            .as_py()
+        )
+        return top_count / int(non_null) if non_null else 0.0
+
     def _execute(self, sql: str, parameters: list[Any], ds: DatasetRef) -> Any:
         self._require_file(ds)
         try:
@@ -318,6 +348,21 @@ class DuckDBEngine:
                 if not isinstance(other_column, str):
                     raise ValueError("corr requires params['other_column']")
                 expression = f"CORR({column}, {quote_identifier(other_column)})"
+            elif spec.func == "skewness":
+                expression = f"SKEWNESS({column})"
+            elif spec.func == "kurtosis":
+                expression = f"KURTOSIS({column})"
+            elif spec.func == "count_zeros":
+                expression = f"COUNT(*) FILTER (WHERE {column} = 0)"
+            elif spec.func == "count_negatives":
+                expression = f"COUNT(*) FILTER (WHERE {column} < 0)"
+            elif spec.func in {"min_length", "max_length", "avg_length"}:
+                function = {
+                    "min_length": "MIN",
+                    "max_length": "MAX",
+                    "avg_length": "AVG",
+                }[spec.func]
+                expression = f"{function}(LENGTH({column}))"
             else:
                 raise ValueError(f"Unsupported aggregate function: {spec.func}")
             expressions.append(f"{expression} AS {alias}")

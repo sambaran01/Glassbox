@@ -1,7 +1,7 @@
 """SQLite metadata persistence and migration tests."""
 
 from concurrent.futures import ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -62,6 +62,51 @@ def test_ledger_store_contract(tmp_path: Path, sqlite: bool) -> None:
     assert restored.store.list_for_run(run_id) == ledger.store.list_for_run(run_id)
     if sqlite:
         metadata.close()
+
+
+def test_ledger_batch_and_timezone_round_trip(tmp_path: Path) -> None:
+    store = _store(tmp_path / "metadata.db")
+    _, version, _ = store.register_dataset(
+        name="n",
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        source_sha256="c" * 64,
+        rows=1,
+        columns=1,
+        size_bytes=1,
+        storage_uri="u",
+    )
+    run = store.create_run(kind="test", dataset_version_id=version, code_version="v")
+    ledger = Ledger(
+        store.ledger_store_for(run),
+        run,
+        lambda: datetime(
+            2026, 1, 1, 12, tzinfo=timezone(timedelta(hours=5, minutes=30))
+        ),
+    )
+    entries = ledger.record_many(
+        [
+            {
+                "stage": "s",
+                "subject": str(i),
+                "decision": "d",
+                "reasons": ["r"],
+                "evidence": {"i": i},
+            }
+            for i in range(3)
+        ]
+    )
+    assert [entry.seq for entry in entries] == [1, 2, 3]
+    assert all(
+        entry.timestamp.hour == 6 and entry.timestamp.minute == 30 for entry in entries
+    )
+    stored = store.ledger_store_for(run).list_for_run(run)
+    assert stored == entries
+    assert all(
+        entry.timestamp.utcoffset() == UTC.utcoffset(entry.timestamp)
+        for entry in stored
+    )
+    store.close()
 
 
 def test_metadata_idempotence_persistence_prefix_and_hostile_values(

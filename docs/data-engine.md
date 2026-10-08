@@ -28,6 +28,20 @@ Samples are deterministic: `hash(row_id, seed) % N`, optionally stratified on th
 - Use projections, float32 and category dtypes; avoid copies.
 - Quote all identifiers; parameterize values.
 
+## Profiler operations
+
+The M1 profiler batches column statistics by logical type in groups of about
+twenty columns. It uses exact distinct counts for integer, string, boolean, date,
+and timestamp columns; float and decimal distinct counts use DuckDB's approximate
+estimate and are marked as such. Quantiles are approximate. Exact top-value queries
+must be gated by a cardinality screen because grouping columns with millions of
+distinct values can be expensive.
+
+`top_values(dataset, column, k)` returns exact non-null value counts ordered by
+count, and `top_value_share` returns the most common non-null value fraction.
+Callers should use it for bounded-cardinality columns or after screening a
+deterministic sample.
+
 `duplicate_row_count` returns only scalar counts from DuckDB. It compares complete
 row structs and treats NULL values in the same field as equal, so repeated rows with
 the same missing-value pattern count as duplicates. A unique identifier must be

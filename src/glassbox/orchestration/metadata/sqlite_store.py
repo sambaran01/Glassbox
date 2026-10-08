@@ -52,24 +52,13 @@ class _SQLiteLedgerStore:
         self._run_id = run_id
 
     def append(self, entry: LedgerEntry) -> LedgerEntry:
-        if entry.run_id != self._run_id:
+        return self.append_many([entry])[0]
+
+    def append_many(self, entries: list[LedgerEntry]) -> list[LedgerEntry]:
+        if not entries:
+            return []
+        if any(entry.run_id != self._run_id for entry in entries):
             raise ValueError("ledger entry belongs to another run")
-        values: dict[str, Any] = {
-            "run_id": entry.run_id,
-            "seq": entry.seq,
-            "stage": entry.stage,
-            "subject": entry.subject,
-            "decision": entry.decision,
-            "reasons_json": json.dumps(entry.reasons, ensure_ascii=False),
-            "evidence_json": json.dumps(entry.evidence, ensure_ascii=False),
-            "confidence": entry.confidence,
-            "alternatives_json": json.dumps(entry.alternatives, ensure_ascii=False),
-            "overridable": entry.overridable,
-            "overrides_seq": entry.overrides,
-            "actor": entry.actor,
-            "reason_for_override": entry.reason_for_override,
-            "timestamp": entry.timestamp,
-        }
         with self._engine.connect() as connection:
             connection.exec_driver_sql("BEGIN IMMEDIATE")
             try:
@@ -78,13 +67,35 @@ class _SQLiteLedgerStore:
                         LedgerRecord.run_id == self._run_id
                     )
                 ).scalar_one()
-                expected = (latest or 0) + 1
-                if entry.seq != expected:
-                    entry = entry.model_copy(update={"seq": expected})
-                    values["seq"] = expected
-                connection.execute(insert(LedgerRecord).values(**values))
+                first_seq = (latest or 0) + 1
+                assigned = [
+                    entry.model_copy(update={"seq": first_seq + index})
+                    for index, entry in enumerate(entries)
+                ]
+                values = [
+                    {
+                        "run_id": entry.run_id,
+                        "seq": entry.seq,
+                        "stage": entry.stage,
+                        "subject": entry.subject,
+                        "decision": entry.decision,
+                        "reasons_json": json.dumps(entry.reasons, ensure_ascii=False),
+                        "evidence_json": json.dumps(entry.evidence, ensure_ascii=False),
+                        "confidence": entry.confidence,
+                        "alternatives_json": json.dumps(
+                            entry.alternatives, ensure_ascii=False
+                        ),
+                        "overridable": entry.overridable,
+                        "overrides_seq": entry.overrides,
+                        "actor": entry.actor,
+                        "reason_for_override": entry.reason_for_override,
+                        "timestamp": entry.timestamp,
+                    }
+                    for entry in assigned
+                ]
+                connection.execute(insert(LedgerRecord), values)
                 connection.commit()
-                return entry
+                return assigned
             except Exception:
                 connection.rollback()
                 raise

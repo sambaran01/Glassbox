@@ -2,12 +2,28 @@
 
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 from pydantic import TypeAdapter
 
 from glassbox.ledger.models import Actor, LedgerEntry
 from glassbox.ledger.store import LedgerStore
+
+
+class LedgerDraft(TypedDict):
+    """Input fields accepted when recording a ledger entry."""
+
+    stage: str
+    subject: str
+    decision: str
+    reasons: list[str]
+    evidence: dict[str, Any]
+    confidence: NotRequired[float]
+    alternatives: NotRequired[list[str]]
+    overridable: NotRequired[bool]
+    actor: NotRequired[Actor]
+    overrides: NotRequired[int | None]
+    reason_for_override: NotRequired[str | None]
 
 
 class Ledger:
@@ -40,25 +56,41 @@ class Ledger:
         reason_for_override: str | None = None,
     ) -> LedgerEntry:
         """Append a validated entry to this run."""
-        seq = self._next_seq
-        entry = LedgerEntry(
-            run_id=self.run_id,
-            seq=seq,
-            stage=stage,
-            subject=subject,
-            decision=decision,
-            reasons=reasons,
-            evidence=evidence,
-            confidence=confidence,
-            alternatives=alternatives or [],
-            overridable=overridable,
-            actor=actor,
-            overrides=overrides,
-            reason_for_override=reason_for_override,
-            timestamp=self.clock(),
-        )
-        stored = self.store.append(entry)
-        self._next_seq += 1
+        return self.record_many(
+            [
+                {
+                    "stage": stage,
+                    "subject": subject,
+                    "decision": decision,
+                    "reasons": reasons,
+                    "evidence": evidence,
+                    "confidence": confidence,
+                    "alternatives": alternatives or [],
+                    "overridable": overridable,
+                    "actor": actor,
+                    "overrides": overrides,
+                    "reason_for_override": reason_for_override,
+                }
+            ]
+        )[0]
+
+    def record_many(self, drafts: list[LedgerDraft]) -> list[LedgerEntry]:
+        """Validate and append a contiguous batch of decisions."""
+        entries: list[LedgerEntry] = []
+        for index, draft in enumerate(drafts):
+            fields: dict[str, Any] = dict(draft)
+            fields.setdefault("confidence", 1.0)
+            entries.append(
+                LedgerEntry(
+                    run_id=self.run_id,
+                    seq=self._next_seq + index,
+                    timestamp=self.clock(),
+                    **fields,
+                )
+            )
+        stored = self.store.append_many(entries)
+        if stored:
+            self._next_seq = stored[-1].seq + 1
         return stored
 
     def override(

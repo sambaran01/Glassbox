@@ -10,6 +10,8 @@ class LedgerStore(Protocol):
 
     def append(self, entry: LedgerEntry) -> LedgerEntry: ...
 
+    def append_many(self, entries: list[LedgerEntry]) -> list[LedgerEntry]: ...
+
     def list_for_run(self, run_id: str) -> list[LedgerEntry]: ...
 
     def get(self, run_id: str, seq: int) -> LedgerEntry | None: ...
@@ -22,11 +24,22 @@ class InMemoryLedgerStore:
         self._entries: dict[str, list[LedgerEntry]] = {}
 
     def append(self, entry: LedgerEntry) -> LedgerEntry:
-        entries = self._entries.setdefault(entry.run_id, [])
-        if entry.seq != len(entries) + 1:
-            raise ValueError("ledger sequence must increment per run")
-        entries.append(entry)
-        return entry
+        return self.append_many([entry])[0]
+
+    def append_many(self, entries: list[LedgerEntry]) -> list[LedgerEntry]:
+        if not entries:
+            return []
+        run_id = entries[0].run_id
+        if any(entry.run_id != run_id for entry in entries):
+            raise ValueError("all ledger entries must belong to one run")
+        stored = self._entries.setdefault(run_id, [])
+        first_seq = len(stored) + 1
+        assigned = [
+            entry.model_copy(update={"seq": first_seq + index})
+            for index, entry in enumerate(entries)
+        ]
+        stored.extend(assigned)
+        return assigned
 
     def list_for_run(self, run_id: str) -> list[LedgerEntry]:
         return list(self._entries.get(run_id, []))
