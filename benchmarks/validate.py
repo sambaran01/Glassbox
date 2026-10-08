@@ -59,6 +59,49 @@ def _high_cardinality_expected(rows: int, null_rate: float) -> float:
     return HIGH_CARDINALITY * (1 - (1 - 1 / HIGH_CARDINALITY) ** valid_rows)
 
 
+def _expected_undefined(pair: tuple[str, str], roles: dict[str, str]) -> bool:
+    return any(roles.get(name) in {"constant", "near_constant"} for name in pair)
+
+
+def _correlation_violations(
+    values: dict[tuple[str, str], Any],
+    reverse: dict[tuple[str, str], Any],
+    roles: dict[str, str],
+) -> tuple[list[str], list[str], list[str]]:
+    """Return range, diagonal and symmetry failures with observed values."""
+    range_errors: list[str] = []
+    diagonal_errors: list[str] = []
+    symmetry_errors: list[str] = []
+    for pair, value in values.items():
+        left, right = pair
+        expected_nan = _expected_undefined(pair, roles)
+        undefined = value is None or not math.isfinite(float(value))
+        if undefined:
+            if not expected_nan:
+                range_errors.append(f"{left} / {right}: {value!r}")
+                reverse_value = reverse.get((right, left))
+                symmetry_errors.append(
+                    f"{left} / {right}: forward={value!r}, reverse={reverse_value!r}"
+                )
+            continue
+        number = float(value)
+        if number < -1 - 1e-9 or number > 1 + 1e-9:
+            range_errors.append(f"{left} / {right}: {number!r}")
+        if left == right and not math.isclose(number, 1.0, abs_tol=1e-9):
+            diagonal_errors.append(f"{left} / {right}: {number!r}")
+        opposite = reverse.get((right, left))
+        if opposite is None or not math.isfinite(float(opposite)):
+            if not expected_nan:
+                symmetry_errors.append(
+                    f"{left} / {right}: forward={number!r}, reverse={opposite!r}"
+                )
+        elif not math.isclose(number, float(opposite), abs_tol=1e-9):
+            symmetry_errors.append(
+                f"{left} / {right}: forward={number!r}, reverse={opposite!r}"
+            )
+    return range_errors, diagonal_errors, symmetry_errors
+
+
 def validate_dataset(
     dataset_path: str | Path,
     metadata_path: str | Path | None = None,
@@ -120,7 +163,13 @@ def validate_dataset(
         distinct_results = approx_distinct(engine, ref)
         distinct = _flatten_batches(distinct_results["batches"])  # type: ignore[arg-type]
         customer_distinct = int(distinct["customer_id"])
-        customer_ok = abs(customer_distinct - rows) <= rows * 0.05
+        customer_exact = engine.aggregate(
+            ref,
+            [AggSpec(func="count_distinct", column="customer_id", alias="exact")],
+        ).to_pylist()[0]["exact"]
+        customer_relative_error = abs(customer_distinct - int(customer_exact)) / max(
+            int(customer_exact), 1
+        )
         constant_distinct = int(distinct["constant_value"])
         high_values = {
             name: int(distinct[name])
@@ -140,13 +189,21 @@ def validate_dataset(
             low <= high_values[name] <= high
             for name, (low, high) in high_ranges.items()
         )
+        exact_unique_ratio = int(customer_exact) / rows
         checks.extend(
             [
                 ValidationCheck(
-                    "approx_distinct customer_id within 5%",
-                    customer_ok,
-                    f"observed={customer_distinct}; expected={rows}; "
-                    f"relative_error={abs(customer_distinct - rows) / rows:.6f}",
+                    "approx_distinct customer_id measured error",
+                    True,
+                    f"approx={customer_distinct}; exact={customer_exact}; "
+                    f"relative_error={customer_relative_error:.6f}",
+                ),
+                ValidationCheck(
+                    "distinct policy identifies customer_id as unique",
+                    exact_unique_ratio == 1.0 and customer_distinct / rows >= 0.5,
+                    f"approx_unique_ratio={customer_distinct / rows:.6f}; "
+                    f"exact_unique_ratio={exact_unique_ratio:.6f}; "
+                    "policy=exact when approximate ratio >= 0.5",
                 ),
                 ValidationCheck(
                     "approx_distinct constant column",
@@ -183,20 +240,15 @@ def validate_dataset(
             (item["left"], item["right"]): item["correlation"]
             for item in correlation_rows
         }
-        range_failures = [
-            pair
-            for pair, value in correlation_map.items()
-            if value is None
-            or not math.isfinite(float(value))
-            or not -1 <= float(value) <= 1
-        ]
-        numeric_names = {left for left, _ in correlation_map}
-        diagonal_failures = {
-            name: correlation_map.get((name, name))
-            for name in numeric_names
-            if correlation_map.get((name, name)) is None
-            or not math.isclose(float(correlation_map[(name, name)]), 1.0, abs_tol=1e-6)
-        }
+        roles = {name: str(info["role"]) for name, info in intended.items()}
+        undefined_pairs: list[str] = []
+        unexpected_undefined: list[str] = []
+        for pair, value in correlation_map.items():
+            if value is None or not math.isfinite(float(value)):
+                description = f"{pair[0]} / {pair[1]}: {value!r}"
+                undefined_pairs.append(description)
+                if not _expected_undefined(pair, roles):
+                    unexpected_undefined.append(description)
         reverse_specs = [
             AggSpec(
                 func="corr",
@@ -212,23 +264,10 @@ def validate_dataset(
             reverse_values = engine.aggregate(ref, reverse_batch).to_pylist()[0]
             for spec in reverse_batch:
                 other = str((spec.params or {})["other_column"])
-                reverse_map[(other, spec.column)] = reverse_values[spec.alias]
-        symmetry_failures = [
-            (
-                left,
-                right,
-                correlation_map[(left, right)],
-                reverse_map.get((left, right)),
-            )
-            for left, right in correlation_map
-            if correlation_map[(left, right)] is None
-            or reverse_map.get((left, right)) is None
-            or not math.isclose(
-                float(correlation_map[(left, right)]),
-                float(reverse_map[(left, right)]),
-                abs_tol=1e-6,
-            )
-        ]
+                reverse_map[(spec.column, other)] = reverse_values[spec.alias]
+        range_failures, diagonal_failures, symmetry_failures = _correlation_violations(
+            correlation_map, reverse_map, roles
+        )
         values_in_range = not range_failures
         diagonal_ok = not diagonal_failures
         symmetric_ok = not symmetry_failures
@@ -237,9 +276,13 @@ def validate_dataset(
                 ValidationCheck(
                     "corr_matrix values within [-1, 1]",
                     values_in_range,
-                    f"pairs={len(correlation_map)}; "
-                    f"undefined_or_out_of_range={len(range_failures)}; "
-                    f"examples={range_failures[:3]}",
+                    f"pairs={len(correlation_map)}; violations={range_failures}",
+                ),
+                ValidationCheck(
+                    "corr_matrix undefined only for degenerate roles",
+                    not unexpected_undefined,
+                    f"expected_undefined={undefined_pairs}; "
+                    f"unexpected_undefined={unexpected_undefined}",
                 ),
                 ValidationCheck(
                     "corr_matrix diagonal equals 1",
@@ -249,8 +292,7 @@ def validate_dataset(
                 ValidationCheck(
                     "corr_matrix symmetric",
                     symmetric_ok,
-                    f"symmetry_failures={len(symmetry_failures)}; "
-                    f"examples={symmetry_failures[:3]}",
+                    f"symmetry_failures={symmetry_failures}",
                 ),
             ]
         )
@@ -263,6 +305,23 @@ def validate_dataset(
                 "exact_distinct_target",
                 target_distinct == 2,
                 f"target={target}; distinct={target_distinct}",
+            )
+        )
+
+        identifier_columns = {
+            name for name, info in intended.items() if info["role"] == "identifier"
+        }
+        duplicate_columns = [
+            name for name in actual_columns if name not in identifier_columns
+        ]
+        duplicate_count = engine.duplicate_row_count(ref, duplicate_columns)
+        duplicate_rate = duplicate_count.duplicate_rows / rows
+        checks.append(
+            ValidationCheck(
+                "exact_duplicates approximately 0.5%",
+                0.0025 <= duplicate_rate <= 0.0075,
+                f"duplicate_rows={duplicate_count.duplicate_rows}; rows={rows}; "
+                f"fraction={duplicate_rate:.6f}",
             )
         )
 

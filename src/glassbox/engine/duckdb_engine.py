@@ -11,10 +11,11 @@ from glassbox.core.errors import (
     DuckDBFailureError,
     GlassboxError,
     InvalidColumnError,
+    MemoryLimitError,
     MissingFileError,
 )
 from glassbox.engine.identifiers import quote_identifier
-from glassbox.engine.types import AggSpec, DatasetRef
+from glassbox.engine.types import AggSpec, DatasetRef, DuplicateCount
 
 
 class DuckDBEngine:
@@ -140,10 +141,40 @@ class DuckDBEngine:
         sql = f"SELECT {projection} FROM read_parquet(?)" + limit_clause
         return self._execute_arrow(sql, parameters, ds)
 
+    def duplicate_row_count(
+        self, ds: DatasetRef, columns: list[str] | None = None
+    ) -> DuplicateCount:
+        """Count duplicate rows in SQL; NULL fields compare equal as row values."""
+        selected = columns if columns is not None else [n for n, _ in self.schema(ds)]
+        if not selected:
+            raise ValueError("columns must contain at least one column")
+        self._validate_columns(ds, selected)
+        fields = ", ".join(
+            f"c{index} := {quote_identifier(name)}"
+            for index, name in enumerate(selected)
+        )
+        sql = (
+            "SELECT COUNT(*), COUNT(DISTINCT STRUCT_PACK("
+            + fields
+            + ")) FROM read_parquet(?)"
+        )
+        row = self._execute(sql, [str(ds.path)], ds).fetchone()
+        total = int(row[0])
+        distinct = int(row[1])
+        return DuplicateCount(
+            total_rows=total,
+            distinct_rows=distinct,
+            duplicate_rows=total - distinct,
+        )
+
     def _execute(self, sql: str, parameters: list[Any], ds: DatasetRef) -> Any:
         self._require_file(ds)
         try:
             return self._connection.execute(sql, parameters)
+        except duckdb.OutOfMemoryException as exc:
+            raise MemoryLimitError(
+                f"DuckDB exceeded its configured memory limit: {exc}"
+            ) from exc
         except duckdb.Error as exc:
             message = str(exc)
             if (
@@ -160,6 +191,10 @@ class DuckDBEngine:
             return self._execute(sql, parameters, ds).to_arrow_table()
         except GlassboxError:
             raise
+        except duckdb.OutOfMemoryException as exc:
+            raise MemoryLimitError(
+                f"DuckDB exceeded its configured memory limit: {exc}"
+            ) from exc
         except duckdb.Error as exc:
             raise DuckDBFailureError("DuckDB query failed") from exc
 

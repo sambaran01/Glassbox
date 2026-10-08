@@ -4,7 +4,7 @@ from typing import Protocol
 
 import pyarrow
 
-from glassbox.engine.types import AggSpec, DatasetRef
+from glassbox.engine.types import AggSpec, DatasetRef, DuplicateCount
 
 
 class DataEngine(Protocol):
@@ -35,3 +35,7 @@ class DataEngine(Protocol):
         columns: list[str] | None = None,
         limit: int | None = None,
     ) -> pyarrow.Table: ...
+
+    def duplicate_row_count(
+        self, ds: DatasetRef, columns: list[str] | None = None
+    ) -> DuplicateCount: ...

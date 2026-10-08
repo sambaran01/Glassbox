@@ -91,7 +91,15 @@ def render_report(results: dict[str, Any]) -> str:
         f"| NumPy / scikit-learn / Glassbox | {versions.get('numpy', 'unknown')} / {versions.get('scikit_learn', 'unknown')} / {versions.get('glassbox', 'unknown')} |",
         f"| Memory budgets | {', '.join(str(value) for value in results.get('memory_budgets_gb', []))} GB |",
         f"| Git commit | `{environment.get('git_commit', 'unknown')}` |",
-        f"| Working tree dirty at measurement | {environment.get('working_tree_dirty', 'unknown')} |",
+        "| Working tree at measurement | working tree: {state} |".format(
+            state=(
+                "clean"
+                if environment.get("working_tree_dirty") is False
+                else "dirty"
+                if environment.get("working_tree_dirty") is True
+                else "unknown"
+            )
+        ),
         "",
         "## Engine scan scenarios",
         "",
@@ -108,6 +116,81 @@ def render_report(results: dict[str, Any]) -> str:
                 "",
             ]
         )
+
+    distinct_records = [
+        item
+        for item in records
+        if item.get("rows") == 2_000_000
+        and item.get("scenario") == "exact_distinct_all"
+    ]
+    if distinct_records:
+        distinct_rows: dict[str, list[dict[str, float | int]]] = {}
+        for record in distinct_records:
+            worker = record.get("worker", {})
+            for batch in worker.get("batches", []):
+                for name, values in batch.items():
+                    distinct_rows.setdefault(name, []).append(values)
+        errors = [
+            (name, float(values[0]["relative_error"]))
+            for name, values in distinct_rows.items()
+            if values
+        ]
+        outliers = [(name, error) for name, error in errors if error > 0.02]
+        all_errors = [error for _, error in errors]
+        lines.extend(
+            [
+                "## Distinct-count accuracy",
+                "",
+                "| Column | Approx count | Exact count | Relative error |",
+                "|---|---:|---:|---:|",
+            ]
+        )
+        for name, error in sorted(outliers):
+            values = distinct_rows[name][0]
+            lines.append(
+                f"| {name} | {values['approx']} | {values['exact']} | {error:.6f} |"
+            )
+        if not outliers:
+            lines.append("| none | — | — | — |")
+        metadata_columns = (
+            distinct_records[0]
+            .get("worker", {})
+            .get("metadata_distinct_count_columns", [])
+        )
+        lines.append(
+            f"Sidecar true distinct-count fields present for {len(metadata_columns)} columns."
+        )
+        lines.extend(
+            [
+                "",
+                "| All-column error summary | Value |",
+                "|---|---:|",
+                f"| Minimum relative error | {min(all_errors):.6f} |",
+                f"| Median relative error | {statistics.median(all_errors):.6f} |",
+                f"| Maximum relative error | {max(all_errors):.6f} |",
+                "",
+                "| Memory GB | Exact all-column wall s (median) | Peak RSS MB |",
+                "|---:|---:|---:|",
+            ]
+        )
+        for budget in (3, 1):
+            budget_records = [
+                item for item in distinct_records if item.get("memory_gb") == budget
+            ]
+            if budget_records:
+                lines.append(
+                    "| {budget} | {wall:.3f} | {rss:.1f} |".format(
+                        budget=budget,
+                        wall=statistics.median(
+                            float(item.get("metrics", {}).get("wall_seconds", 0))
+                            for item in budget_records
+                        ),
+                        rss=max(
+                            float(item.get("metrics", {}).get("peak_rss_mb", 0))
+                            for item in budget_records
+                        ),
+                    )
+                )
 
     criterion_group = [
         record

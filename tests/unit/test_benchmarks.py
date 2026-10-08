@@ -12,7 +12,7 @@ from benchmarks.harness import measure_subprocess
 from benchmarks.report import render_report
 from benchmarks.run import collect_environment, run_benchmarks
 from benchmarks.scenarios import SCENARIOS
-from benchmarks.validate import validate_dataset
+from benchmarks.validate import _correlation_violations, validate_dataset
 from benchmarks.worker import SpillMonitor
 
 
@@ -137,18 +137,47 @@ def test_validator_runs_on_small_dataset(tmp_path: Path) -> None:
     dataset = tmp_path / "small.parquet"
     generate(rows=5000, cols=50, out=dataset, seed=42, chunk_rows=1000)
     checks = validate_dataset(dataset)
-    assert len(checks) == 12
+    assert len(checks) == 15
     assert all(check.observed for check in checks)
     assert next(
         check for check in checks if check.name == "exact_distinct_target"
     ).passed
 
 
+def test_validator_allows_nan_only_for_constant_roles() -> None:
+    values = {
+        ("constant_value", "constant_value"): None,
+        ("near_constant_value", "near_constant_value"): None,
+        ("normal_01", "normal_01"): 1.0,
+        ("normal_01", "normal_02"): None,
+    }
+    reverse = {
+        ("constant_value", "constant_value"): None,
+        ("near_constant_value", "near_constant_value"): None,
+        ("normal_01", "normal_01"): 1.0,
+        ("normal_02", "normal_01"): None,
+    }
+    roles = {
+        "constant_value": "constant",
+        "near_constant_value": "near_constant",
+        "normal_01": "numerical",
+        "normal_02": "numerical",
+    }
+    ranges, diagonals, symmetry = _correlation_violations(values, reverse, roles)
+    assert ranges == ["normal_01 / normal_02: None"]
+    assert not diagonals
+    assert symmetry == ["normal_01 / normal_02: forward=None, reverse=None"]
+
+
 def test_report_renders_measured_values_and_unmeasured_sections() -> None:
     fake = {
         "timestamp": "now",
         "memory_budgets_gb": [3],
-        "environment": {"git_commit": "abc123", "versions": {}},
+        "environment": {
+            "git_commit": "abc123",
+            "versions": {},
+            "working_tree_dirty": False,
+        },
         "results": [
             {
                 "rows": 2_000_000,
@@ -161,7 +190,26 @@ def test_report_renders_measured_values_and_unmeasured_sections() -> None:
                     "peak_rss_mb": 300,
                     "cpu_utilization": 0.5,
                 },
-            }
+            },
+            {
+                "rows": 2_000_000,
+                "scenario": "exact_distinct_all",
+                "memory_gb": 3,
+                "status": "succeeded",
+                "metrics": {"wall_seconds": 4, "peak_rss_mb": 500},
+                "worker": {
+                    "metadata_distinct_count_columns": [],
+                    "batches": [
+                        {
+                            "customer_id": {
+                                "approx": 90,
+                                "exact": 100,
+                                "relative_error": 0.1,
+                            }
+                        }
+                    ],
+                },
+            },
         ],
     }
     report = render_report(fake)
@@ -170,3 +218,5 @@ def test_report_renders_measured_values_and_unmeasured_sections() -> None:
         in report
     )
     assert "Not measured yet (milestone M1+)." in report
+    assert "working tree: clean" in report
+    assert "| customer_id | 90 | 100 | 0.100000 |" in report

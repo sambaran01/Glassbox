@@ -53,3 +53,13 @@ class AggSpec(BaseModel):
         if normalized not in AGGREGATE_FUNCTIONS:
             raise ValueError(f"Unsupported aggregate function: {func}")
         return normalized
+
+
+class DuplicateCount(BaseModel):
+    """Scalar duplicate-row totals; NULL values compare equal within a row."""
+
+    model_config = ConfigDict(frozen=True)
+
+    total_rows: int
+    distinct_rows: int
+    duplicate_rows: int

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from itertools import combinations_with_replacement
+from pathlib import Path
 
 from glassbox.core.errors import InvalidColumnError
 from glassbox.engine.protocol import DataEngine
@@ -92,6 +94,70 @@ def approx_distinct(engine: DataEngine, dataset: DatasetRef) -> ScenarioResult:
             {name: int(values[f"d{index}"]) for index, name in enumerate(batch)}
         )
     return _base(engine.row_count(dataset), column_count=len(columns), batches=batches)
+
+
+def exact_distinct_all(engine: DataEngine, dataset: DatasetRef) -> ScenarioResult:
+    """Compare exact and approximate distinct counts for every dataset column."""
+    columns = [name for name, _ in engine.schema(dataset)]
+    sidecar = Path(f"{dataset.path}.meta.json")
+    metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+    column_metadata = metadata.get("columns", {})
+    batches: list[dict[str, dict[str, float | int]]] = []
+    rows = engine.row_count(dataset)
+    for start in range(0, len(columns), 20):
+        batch = columns[start : start + 20]
+        approximate = engine.aggregate(
+            dataset,
+            [
+                AggSpec(func="approx_count_distinct", column=name, alias=f"a{i}")
+                for i, name in enumerate(batch)
+            ],
+        ).to_pylist()[0]
+        exact = engine.aggregate(
+            dataset,
+            [
+                AggSpec(func="count_distinct", column=name, alias=f"e{i}")
+                for i, name in enumerate(batch)
+            ],
+        ).to_pylist()[0]
+        batches.append(
+            {
+                name: {
+                    "approx": int(approximate[f"a{i}"]),
+                    "exact": int(exact[f"e{i}"]),
+                    "relative_error": abs(
+                        int(approximate[f"a{i}"]) - int(exact[f"e{i}"])
+                    )
+                    / max(int(exact[f"e{i}"]), 1),
+                    "approx_unique_ratio": int(approximate[f"a{i}"]) / rows,
+                    "exact_unique_ratio": int(exact[f"e{i}"]) / rows,
+                    **(
+                        {
+                            "metadata_exact": int(
+                                column_metadata[name]["distinct_count"]
+                            ),
+                            "metadata_relative_error": abs(
+                                int(approximate[f"a{i}"])
+                                - int(column_metadata[name]["distinct_count"])
+                            )
+                            / max(int(column_metadata[name]["distinct_count"]), 1),
+                        }
+                        if "distinct_count" in column_metadata.get(name, {})
+                        else {}
+                    ),
+                }
+                for i, name in enumerate(batch)
+            }
+        )
+    metadata_count_columns = [
+        name for name in columns if "distinct_count" in column_metadata.get(name, {})
+    ]
+    return _base(
+        rows,
+        column_count=len(columns),
+        batches=batches,
+        metadata_distinct_count_columns=metadata_count_columns,
+    )
 
 
 def quantiles(engine: DataEngine, dataset: DatasetRef) -> ScenarioResult:
@@ -213,13 +279,39 @@ def sample_5pct(engine: DataEngine, dataset: DatasetRef) -> ScenarioResult:
     )
 
 
+def exact_duplicates(engine: DataEngine, dataset: DatasetRef) -> ScenarioResult:
+    """Count duplicate feature rows, excluding the generator's unique ID."""
+    sidecar = Path(f"{dataset.path}.meta.json")
+    metadata = json.loads(sidecar.read_text(encoding="utf-8"))
+    identifiers = {
+        name
+        for name, info in metadata["columns"].items()
+        if info.get("role") == "identifier"
+    }
+    columns = [name for name, _ in engine.schema(dataset) if name not in identifiers]
+    if not columns:
+        raise InvalidColumnError("Dataset has no non-identifier columns")
+    count = engine.duplicate_row_count(dataset, columns=columns)
+    rows = engine.row_count(dataset)
+    return _base(
+        rows,
+        columns_count=len(columns),
+        total_rows=count.total_rows,
+        distinct_rows=count.distinct_rows,
+        duplicate_rows=count.duplicate_rows,
+        duplicate_fraction=count.duplicate_rows / max(count.total_rows, 1),
+    )
+
+
 SCENARIOS: dict[str, Scenario] = {
     "row_count_schema": row_count_schema,
     "null_minmax_mean": null_minmax_mean,
     "approx_distinct": approx_distinct,
+    "exact_distinct_all": exact_distinct_all,
     "quantiles": quantiles,
     "corr_matrix": corr_matrix,
     "exact_distinct_target": exact_distinct_target,
     "projection_read": projection_read,
     "sample_5pct": sample_5pct,
+    "exact_duplicates": exact_duplicates,
 }

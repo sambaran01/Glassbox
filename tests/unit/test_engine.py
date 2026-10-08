@@ -10,6 +10,7 @@ from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import (
     DuckDBFailureError,
     InvalidColumnError,
+    MemoryLimitError,
     MissingFileError,
 )
 from glassbox.engine.duckdb_engine import DuckDBEngine
@@ -204,3 +205,43 @@ def test_context_manager_closes_connection(tmp_path: Path) -> None:
         connection = connected._connection
     with pytest.raises(duckdb.ConnectionException):
         connection.execute("SELECT 1")
+
+
+def test_duplicate_row_count_handles_nulls_subsets_and_hostile_columns(
+    tmp_path: Path,
+) -> None:
+    hostile = 'a"; DROP TABLE x; --'
+    path = tmp_path / "duplicates.parquet"
+    pq.write_table(
+        pa.table({hostile: [1, 1, None, None], "b": ["x", "x", None, "y"]}),
+        path,
+    )
+    ref = DatasetRef(path=path)
+    with DuckDBEngine(
+        ResourceBudget(memory_gb=1, threads=1, time_minutes=1), tmp_path
+    ) as engine:
+        all_columns = engine.duplicate_row_count(ref)
+        subset = engine.duplicate_row_count(ref, columns=[hostile])
+        assert all_columns.total_rows == 4
+        assert all_columns.distinct_rows == 3
+        assert all_columns.duplicate_rows == 1
+        assert subset.distinct_rows == 2
+        assert subset.duplicate_rows == 2
+        with pytest.raises(InvalidColumnError):
+            engine.duplicate_row_count(ref, columns=["missing"])
+
+
+def test_out_of_memory_maps_to_memory_limit(tmp_path: Path) -> None:
+    path = tmp_path / "many_keys.parquet"
+    values = [f"{index:06d}" + "x" * 100 for index in range(100_000)]
+    pq.write_table(pa.table({"key": values}), path)
+    ref = DatasetRef(path=path)
+    with DuckDBEngine(
+        ResourceBudget(memory_gb=0.01, threads=1, time_minutes=1), tmp_path
+    ) as engine:
+        with pytest.raises(MemoryLimitError, match="Out of Memory Error"):
+            engine.aggregate(
+                ref,
+                [AggSpec(func="count", column="key", alias="n")],
+                group_by=["key"],
+            )

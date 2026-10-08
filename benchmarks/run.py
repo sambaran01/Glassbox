@@ -105,6 +105,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument("--out", type=Path, default=Path("benchmarks/results"))
     parser.add_argument("--repeat-successes", type=int, default=0)
+    parser.add_argument("--repeats", type=int, default=1)
+    parser.add_argument("--repeat-failures", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -122,6 +124,8 @@ def run_benchmarks(
     root: str | Path | None = None,
     dataset_dir: str | Path | None = None,
     repeat_successes: int = 0,
+    repeats: int = 1,
+    repeat_failures: bool = False,
 ) -> Path:
     """Generate missing datasets and measure each size/budget/scenario tuple."""
     project_root = (
@@ -165,7 +169,10 @@ def run_benchmarks(
                     "--threads",
                     str(threads),
                 ]
-                for repeat_index in range(repeat_successes + 1):
+                if repeats < 1:
+                    raise ValueError("repeats must be at least 1")
+                repeat_count = max(repeat_successes + 1, repeats)
+                for repeat_index in range(repeat_count):
                     measured = measure_subprocess(command, cwd=project_root)
                     worker_result: dict[str, object] = {}
                     worker_output_valid = False
@@ -239,7 +246,7 @@ def run_benchmarks(
                             "worker": worker_result,
                         }
                     )
-                    if exit_code != 0:
+                    if exit_code != 0 and not repeat_failures:
                         break
 
     timestamp = datetime.now(UTC)
@@ -270,6 +277,8 @@ def main() -> None:
         scenarios=args.scenarios,
         out=args.out,
         repeat_successes=args.repeat_successes,
+        repeats=args.repeats,
+        repeat_failures=args.repeat_failures,
     )
 
 
