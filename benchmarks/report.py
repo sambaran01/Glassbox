@@ -232,13 +232,18 @@ def render_report(results: dict[str, Any]) -> str:
             ]
         )
 
-    profile_records = [
-        item for item in current_records if item.get("scenario") == "profile"
-    ]
+    profile_measurement = results.get("profile_measurement", {})
+    profile_records = profile_measurement.get("results", [])
     if profile_records:
+        dirty = profile_measurement.get("working_tree_dirty")
+        tree_state = (
+            "clean" if dirty is False else "dirty" if dirty is True else "unknown"
+        )
         lines.extend(
             [
                 "## Profiling",
+                "",
+                f"Measured on commit `{profile_measurement.get('git_commit', 'unknown')}` with working tree `{tree_state}`.",
                 "",
                 "| Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Queries | Rows/s | Status |",
                 "|---:|---:|---:|---:|---:|---:|---:|---|",
@@ -253,9 +258,7 @@ def render_report(results: dict[str, Any]) -> str:
             workers = [item.get("worker", {}) for item in trials]
             metrics = [item.get("metrics", {}) for item in trials]
             statuses = sorted({str(item.get("status", "unknown")) for item in trials})
-            query_values = [
-                int(worker.get("aggregate_queries", 0)) for worker in workers
-            ]
+            query_values = [int(worker.get("queries", 0)) for worker in workers]
             lines.append(
                 f"| {rows} | {budget:g} | "
                 f"{statistics.median(float(worker.get('profile_seconds', 0)) for worker in workers):.3f} | "
@@ -286,6 +289,13 @@ def render_report(results: dict[str, Any]) -> str:
             lines.append(
                 f"2M ground-truth classification: {worker.get('ground_truth_comparisons', 0)} comparisons; "
                 f"{len(worker.get('ground_truth_disagreements', []))} disagreements."
+            )
+            duplicate = worker.get("duplicate_summary", {})
+            lines.append(
+                "2M duplicate summary: "
+                f"{duplicate.get('full_row_duplicates', 'unknown')} full-row duplicates; "
+                f"{duplicate.get('duplicates_excluding_identifiers', 'unknown')} excluding identifiers "
+                f"({float(duplicate.get('duplicate_fraction_excluding_identifiers', 0)):.6f})."
             )
     elif not any(line.startswith("## Profiling") for line in lines):
         lines.extend(["## Profiling", "", "Not measured yet.", ""])
@@ -611,10 +621,6 @@ def render_report(results: dict[str, Any]) -> str:
             "### Content identity comparison",
             "",
             "A 5,000-row generated Parquet dataset and its CSV export produced different schema and dataset hashes because CSV type inference widened generator float32 columns to float64. Re-ingesting the same CSV produced identical hashes. The source hashes differ because the Parquet and CSV input bytes differ.",
-            "",
-            "## Profiling",
-            "",
-            "Not measured yet (milestone M1+).",
             "",
         ]
     )

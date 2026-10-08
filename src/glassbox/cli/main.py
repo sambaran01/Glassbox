@@ -2,6 +2,7 @@
 
 import json
 import re
+import time
 from pathlib import Path
 
 import typer
@@ -88,6 +89,7 @@ def profile(
     """Profile a local dataset or a registered dataset hash prefix."""
     if output_format not in {"text", "json"}:
         raise typer.BadParameter("format must be text or json")
+    started = time.perf_counter()
     settings = Settings()
     storage = LocalDatasetStorage(settings.home)
     budget = ResourceBudget(memory_gb=2.0, threads=4, time_minutes=60.0)
@@ -197,7 +199,19 @@ def profile(
         "excluding identifiers="
         f"{result.duplicates.duplicates_excluding_identifiers}"
     )
-    typer.echo(f"Elapsed: {result.seconds:.3f}s; run {run_id}")
+    warnings = [
+        f"{item.name}: {warning}"
+        for item in classifications
+        for warning in item.warnings
+    ]
+    warnings.extend(
+        f"{item.name}: {item.failure_reason}"
+        for item in result.column_profiles
+        if item.failure_reason
+    )
+    if warnings:
+        typer.echo("Warnings: " + "; ".join(warnings))
+    typer.echo(f"Elapsed: {time.perf_counter() - started:.3f}s; run {run_id}")
 
 
 @datasets_app.command("list")

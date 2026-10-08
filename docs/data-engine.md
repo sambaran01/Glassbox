@@ -100,3 +100,8 @@ decisions. The classifier uses exact extrema and full-data top-value shares for
 near-constant candidates, with deterministic samples as screens. Exact
 `top_values` grouping can be expensive on columns with millions of distinct
 values, so callers must screen and guard its use.
+
+The profiler's in-memory estimate is `rows * sum(column_width)`. Numeric and
+fixed-width logical types use their logical storage width; string columns use
+the measured average non-null string length plus an 8-byte per-value offset.
+This is an estimate, not a process-RSS guarantee.

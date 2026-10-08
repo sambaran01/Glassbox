@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-08
 **Current milestone:** M1 Walking skeleton
-**Overall status:** M0 complete; M1 ingestion, dataset identity, metadata, ledger, profiling and column classification are implemented; profiling benchmark measurements remain.
+**Overall status:** M0 complete; M1 ingestion, dataset identity, metadata, ledger, profiling, classification and profiling measurements are complete.
 
 ## Summary
 
@@ -24,15 +24,16 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 ingestion benchmarks: 100K-2M CSV ingestion and dataset hashing at 3 GB, 1 GB, and 0.5 GB; corrected results are in `benchmarks/results/latest.json` and [docs/benchmarks.md](docs/benchmarks.md)
 - [x] M1 part 2: append-only Decision Ledger, in-memory and SQLite stores, metadata migrations, ingestion registration bridge, and dataset/ledger CLI commands
 - [x] M1 part 3: batched ledger appends, typed batched profiler, profile-only cache, column classifier, classification ledger entries, and `glassbox profile`
+- [x] M1 profiling benchmark: 100K-2M at 3 GB and 2 GB, three 2M runs per budget, cache-hit timing, and 2M ground-truth validation; results are in [docs/benchmarks.md](docs/benchmarks.md)
 
 ## In progress
 
-- M1 profiling and classification implementation is complete; clean-tree performance and ground-truth validation are in progress.
+- M1 part 3 is complete. The 2M profile/classifier benchmark succeeded at both 3 GB and 2 GB with three trials per budget and zero metadata-role disagreements.
 
 ## Next up (ordered)
 
-1. Benchmark profile and classifier on 100K-2M rows at 3 GB and the supported 2 GB minimum.
-2. Validate 2M-row profiler/classifier ground truth and duplicate summary; then proceed to problem-type detection.
+1. Implement problem-type detection with reasons and ledger entries.
+2. Add the train-only linear/GBDT preprocessing profile and Dummy, Logistic and LightGBM in-memory trainers.
 
 Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
@@ -83,6 +84,9 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 ## Known risks
 
 - Profiling includes exact duplicate scans and exact string/integer cardinalities; query count and memory cost must be recorded in the clean-tree profiling benchmark.
+- 2M profiling at 2 GB peaked at 1,065.9 MB and took 32.4 s median across three trials; the cache-hit profile/classify path took 11.992 s median because classification and duplicate ledger findings still rerun. Both budget groups succeeded without detected spills.
+- Float `approx_count_distinct` can overestimate beyond the row count (for example, `normal_01` estimated 22,165 distinct values on 20,000 rows); these values are marked approximate and are not used for role decisions.
+- The 20K fast validation fixture fails the existing high-cardinality range estimate for `email_domain_id` (19,051 observed versus an expected range of 14,226-17,388); the cause at this small scale is unresolved. No threshold was changed. The required 2M validation passed all 17 checks.
 
 - Out-of-core training (M4) is the highest-effort item; keep it behind the `BatchSource` interface.
 - Subprocess memory limits differ on Windows; plan a watchdog (psutil) fallback.

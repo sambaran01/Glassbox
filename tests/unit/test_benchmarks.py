@@ -172,6 +172,7 @@ def test_validator_runs_on_small_dataset(tmp_path: Path) -> None:
     generate(rows=20000, cols=50, out=dataset, seed=42, chunk_rows=1000)
     checks = validate_dataset(dataset)
     assert len(checks) == 17
+    assert all(check.passed for check in checks[-2:])
     assert all(check.observed for check in checks)
     assert next(
         check for check in checks if check.name == "exact_distinct_target"
@@ -312,6 +313,40 @@ def test_report_preserves_prior_m0_provenance() -> None:
         in report
     )
     assert "| 2,000,000 | 3 | row_count_schema | 1.000 | 100.0 |" in report
+
+
+def test_report_renders_profile_measurement_numbers() -> None:
+    report = render_report(
+        {
+            "timestamp": "now",
+            "environment": {"git_commit": "base", "versions": {}},
+            "results": [],
+            "profile_measurement": {
+                "git_commit": "profile-commit",
+                "working_tree_dirty": False,
+                "results": [
+                    {
+                        "rows": 2_000_000,
+                        "memory_gb": 2,
+                        "status": "succeeded",
+                        "rows_per_second": 10,
+                        "peak_temp_dir_mb": 0,
+                        "worker": {
+                            "profile_seconds": 5,
+                            "queries": 31,
+                            "cache_hit_seconds": 0.5,
+                            "ground_truth_comparisons": 50,
+                            "ground_truth_disagreements": [],
+                        },
+                        "metrics": {"peak_rss_mb": 1000},
+                    }
+                ],
+            },
+        }
+    )
+    assert "profile-commit" in report
+    assert "| 2000000 | 2 | 5.000 | 1000.0 | 0.00 | 31 | 10.0 | succeeded |" in report
+    assert "2M cache-hit profile/classify median: 0.500 s." in report
 
 
 def test_report_renders_memory_calibration_and_hash_diagnostics() -> None:

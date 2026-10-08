@@ -230,6 +230,8 @@ def test_generator_ground_truth_mapping_20k(
         classified_profile = write_classification_ledger(
             ledger, profile, classifications, engine, ref
         )
+    # Metadata marks leakage purpose, but this classifier assigns underlying
+    # types: leaky -> BOOLEAN, temporal_leaky -> DATETIME, target -> TARGET.
     meta_to_role = {
         "identifier": ColumnRole.IDENTIFIER,
         "numerical": ColumnRole.NUMERICAL,
@@ -254,6 +256,20 @@ def test_generator_ground_truth_mapping_20k(
         if meta_to_role[info["role"]] != observed[name].role
     ]
     assert disagreements == []
+    numeric_categorical_disagreements = [
+        name
+        for name, info in metadata["columns"].items()
+        if info["role"] in {"numerical", "categorical"}
+        and observed[name].role.value
+        != ("NUMERICAL" if info["role"] == "numerical" else "CATEGORICAL")
+    ]
+    assert numeric_categorical_disagreements == []
+    assert [item.name for item in classifications if item.needs_review] == [
+        "visit_count",
+        "purchase_count",
+        "support_tickets",
+        "zero_inflated_count",
+    ]
     assert classified_profile.duplicates.duplicates_excluding_identifiers is not None
 
 

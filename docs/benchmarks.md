@@ -114,6 +114,24 @@ Engine scan results carried forward from commit `3d7db61702e115745ce2fd02235f2c0
 | 2000000 | quantiles | 7.095 | 181.8 | 195.9 | 0.00 | 1.776 | 3.17 | 281902.0 | False | succeeded |
 | 2000000 | sample_5pct | 2.991 | 251.2 | 264.6 | 0.00 | 2.454 | 0.92 | 668783.0 | False | succeeded |
 
+## Profiling
+
+Measured on commit `9aeb5ba9cd6a6b1dbaf9e614bd4fd3ee0ccdbd7b` with working tree `clean`.
+
+| Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Queries | Rows/s | Status |
+|---:|---:|---:|---:|---:|---:|---:|---|
+| 100000 | 2 | 8.094 | 369.3 | 0.06 | 31 | 12354.6 | succeeded |
+| 100000 | 3 | 8.174 | 372.3 | 0.06 | 31 | 12233.8 | succeeded |
+| 500000 | 2 | 17.190 | 689.7 | 0.06 | 31 | 29087.1 | succeeded |
+| 500000 | 3 | 17.107 | 620.1 | 0.06 | 31 | 29228.4 | succeeded |
+| 1000000 | 2 | 21.426 | 707.5 | 0.06 | 31 | 46672.4 | succeeded |
+| 1000000 | 3 | 21.355 | 701.3 | 0.06 | 31 | 46827.7 | succeeded |
+| 2000000 | 2 | 32.428 | 1065.9 | 0.06 | 31 | 61675.6 | succeeded |
+| 2000000 | 3 | 31.109 | 1061.5 | 0.06 | 31 | 64290.4 | succeeded |
+
+2M cache-hit profile/classify median: 11.992 s.
+2M ground-truth classification: 50 comparisons; 0 disagreements.
+2M duplicate summary: 0 full-row duplicates; 9959 excluding identifiers (0.004980).
 ## Distinct-count accuracy
 
 | Column | Approx count | Exact count | Relative error |
@@ -428,10 +446,6 @@ CSV ingestion measurements for 100K-2M rows are carried forward from code commit
 ### Content identity comparison
 
 A 5,000-row generated Parquet dataset and its CSV export produced different schema and dataset hashes because CSV type inference widened generator float32 columns to float64. Re-ingesting the same CSV produced identical hashes. The source hashes differ because the Parquet and CSV input bytes differ.
-
-## Profiling
-
-Not measured yet (milestone M1+).
 
 
 ## EDA
