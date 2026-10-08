@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pydantic import BaseModel, ConfigDict, Field
+
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DataError, ResourceEstimateError
 from glassbox.ledger.ledger import Ledger, LedgerDraft
@@ -116,7 +118,7 @@ def plan_preprocessing(
                 }
             )
 
-        if explicit is not None and use_column != default_include:
+        if explicit is not None:
             override_actions.append((name, use_column))
         if not use_column:
             excluded.append(
@@ -266,12 +268,18 @@ def plan_preprocessing(
 def estimate_memory_bytes(
     spec: PreprocessingSpec, rows: int, profile: DatasetProfile
 ) -> int:
-    """Estimate dense transformed feature bytes plus target.
+    """Estimate peak process RSS from calibrated materialization components.
 
-    Numeric/frequency/date outputs use 4 bytes per value; low-cardinality
-    one-hot width is the observed distinct count; boolean/missing flags use one
-    byte; GBDT category codes use 4 bytes per row. This intentionally estimates
-    the materialized in-memory training matrix, not Python process overhead.
+    Provenance: Windows benchmark observations at 100K/500K/1M/2M showed
+    roughly 1.8 GiB peaks at 2M despite compact output matrices. Components
+    therefore include a 256 MiB import/engine baseline, 0.75x the profiler's
+    type-width estimate for scan/setup residency, and a 0.5x raw-frame
+    transient allowance, a 1.5x transformed-matrix component (including a
+    0.5x fit/transform temporary), and a 10% safety margin. Raw widths use
+    measured string lengths plus
+    object-pointer overhead; transformed width uses dense float32 and observed
+    one-hot levels. These intentionally conservative factors are versioned
+    below and are checked against benchmark peaks.
     """
     by_name = {column.name: column for column in profile.column_profiles}
     width = 4 * (
@@ -287,15 +295,57 @@ def estimate_memory_bytes(
             max(1, by_name[name].distinct_count or 1),
         )
     target_width = 8 if spec.nan_policy == "preserve" else 4
-    return int(rows * (width + target_width))
+    transformed = rows * (width + target_width)
+    raw_width = 0
+    for name in spec.included_columns:
+        column = by_name[name]
+        dtype = column.dtype.upper()
+        if dtype.startswith(("VARCHAR", "CHAR", "TEXT", "STRING")):
+            raw_width += int((column.avg_length or 0) + 16)
+        elif dtype in {"BOOLEAN", "BOOL"}:
+            raw_width += 1
+        elif dtype == "DATE" or dtype.startswith(("TIMESTAMP", "TIME")):
+            raw_width += 8
+        else:
+            raw_width += 8
+    model = MemoryModel()
+    raw = rows * raw_width
+    baseline = model.baseline_mib * 1024 * 1024
+    scan_working = profile.estimated_memory_bytes * model.scan_factor
+    transient = raw * model.raw_frame_factor + transformed * (model.matrix_factor - 1)
+    return int(
+        (baseline + scan_working + raw + transformed + transient) * model.safety_factor
+    )
 
 
 def check_fits(budget: ResourceBudget, estimate: int) -> None:
-    """Reject an in-memory plan above 60% of its explicit memory budget."""
-    limit = int(budget.memory_gb * 1024**3 * 0.6)
+    """Reject an estimated peak above 70% of its explicit memory budget."""
+    limit = int(budget.memory_gb * 1024**3 * 0.7)
     if estimate > limit:
         raise ResourceEstimateError(
             f"Estimated in-memory training set is {estimate:,} bytes; "
-            f"60% of the {budget.memory_gb:g} GB budget is {limit:,} bytes. "
+            f"70% of the {budget.memory_gb:g} GB budget is {limit:,} bytes. "
             "This plan does not fit in memory; out-of-core execution arrives in M4."
         )
+
+
+def memory_estimate_status(estimate_bytes: int, measured_peak_rss_mb: float) -> str:
+    """Check the benchmark calibration envelope: 1.0x through 1.6x RSS."""
+    measured_bytes = measured_peak_rss_mb * 1024 * 1024
+    if measured_bytes <= 0 or estimate_bytes < measured_bytes:
+        return "underestimate"
+    if estimate_bytes > measured_bytes * 1.6:
+        return "overestimate"
+    return "within_calibration"
+
+
+class MemoryModel(BaseModel):
+    """Calibrated RSS factors derived from the four-size preprocessing runs."""
+
+    model_config = ConfigDict(frozen=True)
+
+    baseline_mib: float = Field(default=256.0, ge=0)
+    scan_factor: float = Field(default=0.75, ge=0, le=1)
+    raw_frame_factor: float = Field(default=0.5, ge=0)
+    matrix_factor: float = Field(default=1.5, ge=1)
+    safety_factor: float = Field(default=1.1, ge=1)

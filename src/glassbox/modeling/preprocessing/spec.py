@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 ModelFamily = Literal["linear", "gbdt"]
+TrainingMode = Literal["IN_MEMORY", "SAMPLED"]
 
 
 class PreprocessingConfig(BaseModel):
@@ -57,3 +58,4 @@ class PreprocessingSpec(BaseModel):
     low_cardinality_max: int
     gbdt_category_max_levels: int
     seed: int = 42
+    training_mode: TrainingMode = "IN_MEMORY"

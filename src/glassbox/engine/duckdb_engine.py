@@ -202,6 +202,34 @@ class DuckDBEngine:
         sql = f"SELECT {projection} FROM read_parquet(?)" + limit_clause
         return self._execute_arrow(sql, parameters, ds)
 
+    def to_arrow_rows(
+        self, ds: DatasetRef, columns: list[str], row_indices: pyarrow.Array
+    ) -> pyarrow.Table:
+        """Read selected original Parquet rows without materializing other rows.
+
+        This implementation-only helper keeps a compact Arrow index vector and
+        joins it inside DuckDB; the small DataEngine protocol stays unchanged.
+        """
+        self._validate_columns(ds, columns)
+        if not columns:
+            raise ValueError("columns must contain at least one column")
+        index_table = pyarrow.table({"row_index": row_indices.cast(pyarrow.int64())})
+        relation_name = "__glassbox_selected_rows"
+        self._connection.register(relation_name, index_table)
+        projection = ", ".join(f"source.{quote_identifier(name)}" for name in columns)
+        sql = (
+            "WITH source AS (SELECT *, "
+            f"{quote_identifier('file_row_number')} AS {quote_identifier('row_index')} "
+            "FROM read_parquet(?, file_row_number=true)) "
+            f"SELECT {projection} FROM source JOIN {quote_identifier(relation_name)} "
+            f"USING ({quote_identifier('row_index')}) "
+            f"ORDER BY source.{quote_identifier('row_index')}"
+        )
+        try:
+            return self._execute_arrow(sql, [str(ds.path)], ds)
+        finally:
+            self._connection.unregister(relation_name)
+
     def duplicate_row_count(
         self, ds: DatasetRef, columns: list[str] | None = None
     ) -> DuplicateCount:

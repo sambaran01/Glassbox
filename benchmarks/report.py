@@ -328,7 +328,8 @@ def render_report(results: dict[str, Any]) -> str:
     preprocessing_records = [
         item
         for item in current_records
-        if item.get("scenario") in {"plan", "load_features", "fit_transform"}
+        if item.get("scenario")
+        in {"plan", "load_features", "fit_transform", "plan_end_to_end"}
     ]
     if preprocessing_records:
         lines.extend(
@@ -337,8 +338,8 @@ def render_report(results: dict[str, Any]) -> str:
                 "",
                 f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree dirty flag `{environment.get('working_tree_dirty', 'unknown')}`.",
                 "",
-                "| Rows | Family | Scenario | Memory GB | Wall s (median) | Peak RSS MB | Rows/s | Features | Estimate MB | Actual train input MB | Status |",
-                "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---|",
+                "| Rows | GB | Family | Scenario | Wall s | Peak RSS MB | RSS / budget | Estimate MB | Estimate / actual | Mode | Status |",
+                "|---:|---:|---|---|---:|---:|---:|---:|---:|---|---|",
             ]
         )
         groups: dict[tuple[int, str, str, float], list[dict[str, Any]]] = {}
@@ -352,9 +353,7 @@ def render_report(results: dict[str, Any]) -> str:
             groups.setdefault(key, []).append(item)
         for (rows, family, scenario, budget), trials in sorted(groups.items()):
             workers = [item.get("worker", {}) for item in trials]
-            walls = [
-                float(item.get("metrics", {}).get("wall_seconds", 0)) for item in trials
-            ]
+            walls = [float(item.get("operation_seconds", 0)) for item in trials]
             rss = max(
                 float(item.get("metrics", {}).get("peak_rss_mb", 0)) for item in trials
             )
@@ -362,15 +361,37 @@ def render_report(results: dict[str, Any]) -> str:
                 sorted({str(item.get("status", "unknown")) for item in trials})
             )
             worker = workers[0]
-            actual = worker.get(
-                "actual_train_frame_bytes", worker.get("actual_loaded_frame_bytes")
+            estimate_mb = float(worker.get("memory_estimate_bytes", 0)) / 1024**2
+            actual_peak = max(
+                float(item.get("metrics", {}).get("peak_rss_mb", 0)) for item in trials
             )
-            rows_per_second = (
-                rows / statistics.median(walls) if statistics.median(walls) else 0
-            )
+            ratio = estimate_mb / actual_peak if actual_peak else 0.0
+            mode = str(worker.get("training_mode", "n/a"))
             lines.append(
-                f"| {rows} | {family} | {scenario} | {budget:g} | {statistics.median(walls):.3f} | {rss:.1f} | {rows_per_second:.1f} | {worker.get('transformed_features', worker.get('feature_count', 'n/a'))} | {float(worker.get('memory_estimate_bytes', 0)) / 1024**2:.2f} | {float(actual) / 1024**2 if actual is not None else 'n/a'} | {statuses} |"
+                f"| {rows} | {budget:g} | {family} | {scenario} | {statistics.median(walls):.3f} | {rss:.1f} | {rss / (budget * 1024):.3f} | {estimate_mb:.2f} | {ratio:.3f} | {mode} | {statuses} |"
             )
+        flagged = [
+            item
+            for item in preprocessing_records
+            if float(item.get("metrics", {}).get("peak_rss_mb", 0))
+            > 0.85 * float(item.get("memory_gb", 0)) * 1024
+            or item.get("estimate_calibration") in {"underestimate", "overestimate"}
+        ]
+        if flagged:
+            lines.extend(
+                [
+                    "",
+                    "Calibration and watchdog flags:",
+                    "",
+                ]
+            )
+            for item in flagged:
+                lines.append(
+                    f"- {item.get('rows')} rows, {item.get('memory_gb')} GB, "
+                    f"{item.get('family')} {item.get('scenario')}: "
+                    f"RSS/budget={float(item.get('rss_budget_ratio', 0)):.3f}; "
+                    f"estimate calibration={item.get('estimate_calibration', 'n/a')}."
+                )
         fit_rows = [
             item
             for item in preprocessing_records
@@ -390,13 +411,35 @@ def render_report(results: dict[str, Any]) -> str:
                     float(item.get("metrics", {}).get("peak_rss_mb", 0))
                     for item in trials
                 )
-                limit_mb = 0.6 * 2.0 * 1024
+                limit_mb = 0.7 * 2.0 * 1024
                 watchdog_mb = 0.85 * 2.0 * 1024
                 fits = estimate_mb <= limit_mb
                 lines.append(
                     f"- {family}: estimate {estimate_mb:.2f} MiB vs max sampled process RSS {peak_rss:.1f} MiB; `check_fits` {'accepted' if fits else 'refused'} the {limit_mb:.1f} MiB estimate threshold. 85% process watchdog threshold: {watchdog_mb:.1f} MiB."
                 )
         lines.append("")
+        stage_trials = [
+            item
+            for item in preprocessing_records
+            if int(item.get("rows", 0)) == 2_000_000
+            and item.get("family") == "linear"
+            and item.get("scenario") == "fit_transform"
+        ]
+        if stage_trials:
+            stages = stage_trials[0].get("worker", {}).get("stages", {})
+            lines.extend(
+                [
+                    "2M linear fit stage timeline (first recorded trial):",
+                    "",
+                    "| Stage | Wall s | Peak RSS MB |",
+                    "|---|---:|---:|",
+                ]
+            )
+            for stage, detail in stages.items():
+                lines.append(
+                    f"| {stage} | {float(detail.get('wall_seconds', 0)):.3f} | {float(detail.get('peak_rss_mb', 0)):.1f} |"
+                )
+            lines.append("")
     else:
         lines.extend(["## Preprocessing", "", "Not measured yet.", ""])
 

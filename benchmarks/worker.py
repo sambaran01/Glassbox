@@ -348,6 +348,7 @@ def _parse_args() -> argparse.Namespace:
             "plan",
             "load_features",
             "fit_transform",
+            "plan_end_to_end",
             *sorted(INGEST_SCENARIOS),
         ),
         required=True,

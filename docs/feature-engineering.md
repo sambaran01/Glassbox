@@ -60,9 +60,15 @@ ledgered, and exclusions can be overridden where doing so does not put the
 target among predictors. Leakage detection is deferred to M2; configured
 `suspect_names` produce warning ledger entries.
 
-The in-memory estimate uses 4 bytes per numeric/frequency/date feature, 4 bytes
-per observed one-hot level (capped by the configured low-cardinality boundary),
-4 bytes per GBDT category code, one byte per boolean or missing indicator, and
-4 bytes per linear or 8 bytes per GBDT target value. It multiplies the resulting
-per-row width by the row count. Plans above 60% of the explicit memory budget
-are refused; out-of-core preprocessing is deferred to M4.
+The peak-RSS estimator is a component model. It adds a 256 MiB process baseline,
+75% of the profiler's type-width estimate for scan/setup residency, the raw
+projected frame, the transformed matrix, 0.5x raw-frame transient allowance,
+0.5x matrix transient allowance during sklearn fitting/transforms, and a 10%
+safety margin. Raw string widths use measured average length plus 16
+bytes of pandas/object overhead; numeric/date widths use 8 bytes. Output widths
+use float32 values, observed one-hot levels, and the existing GBDT category
+policy. These factors are frozen in `MemoryModel` and are calibration defaults
+from the 100K, 500K, 1M and 2M benchmark matrix. The guard compares estimated
+peak RSS with 70% of the requested budget; out-of-core preprocessing is
+deferred to M4. If the full training split does not fit, the planner chooses the
+largest deterministic nested sample of at least 50,000 rows.

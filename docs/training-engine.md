@@ -30,6 +30,12 @@ class Trainer(Protocol):
 | SAMPLED | model needs memory and data does not fit (Random Forest, HistGB) | deterministic stratified sample; ledger records it |
 | OUT_OF_CORE | data does not fit and the trainer supports batches | stream shards through `BatchSource` |
 
+For the currently implemented in-memory planning path, `SAMPLED` uses the
+largest deterministic nested train sample that the calibrated peak-RSS estimate
+places below 70% of the budget, with a 50,000-row minimum. Validation and test
+remain full-size and are transformed separately. If even the minimum sample
+does not fit, planning fails and explains that out-of-core arrives in M4.
+
 The planner estimates memory per trainer and logs the mode choice.
 
 ## Out-of-core design

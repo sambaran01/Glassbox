@@ -20,6 +20,7 @@ import psutil
 from benchmarks.generate import generate
 from benchmarks.harness import measure_subprocess
 from benchmarks.scenarios import SCENARIOS
+from glassbox.modeling.preprocessing.planner import memory_estimate_status
 
 INGEST_SCENARIOS = {"ingest_csv", "dataset_hash"}
 
@@ -120,6 +121,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "plan",
             "load_features",
             "fit_transform",
+            "plan_end_to_end",
             *sorted(INGEST_SCENARIOS),
         ),
         default=["all"],
@@ -182,7 +184,7 @@ def run_benchmarks(
     )
     datasets_dir.mkdir(parents=True, exist_ok=True)
     selected_scenarios = _scenario_names(scenarios)
-    model_scenarios = {"plan", "load_features", "fit_transform"}
+    model_scenarios = {"plan", "load_features", "fit_transform", "plan_end_to_end"}
     selected_families = families or ["linear", "gbdt"]
     scenario_jobs = [
         (scenario, family)
@@ -287,7 +289,15 @@ def run_benchmarks(
                         )
                         rate_seconds = (
                             operation_seconds
-                            if scenario in {"dataset_hash", "profile"}
+                            if scenario
+                            in {
+                                "dataset_hash",
+                                "profile",
+                                "plan",
+                                "load_features",
+                                "fit_transform",
+                                "plan_end_to_end",
+                            }
                             else measured.wall_seconds
                         )
                         records.append(
@@ -318,6 +328,29 @@ def run_benchmarks(
                                     else 0.0
                                 ),
                                 "operation_seconds": operation_seconds,
+                                "estimated_peak_rss_mb": (
+                                    float(worker_result.get("memory_estimate_bytes", 0))
+                                    / (1024 * 1024)
+                                    if worker_result.get("memory_estimate_bytes")
+                                    is not None
+                                    else None
+                                ),
+                                "estimate_to_peak_rss_ratio": (
+                                    float(worker_result.get("memory_estimate_bytes", 0))
+                                    / (1024 * 1024 * measured.peak_rss_mb)
+                                    if worker_result.get("memory_estimate_bytes")
+                                    and measured.peak_rss_mb > 0
+                                    else None
+                                ),
+                                "estimate_calibration": (
+                                    memory_estimate_status(
+                                        int(worker_result["memory_estimate_bytes"]),
+                                        measured.peak_rss_mb,
+                                    )
+                                    if scenario == "fit_transform"
+                                    and worker_result.get("memory_estimate_bytes")
+                                    else "not_applicable"
+                                ),
                                 "rss_budget_ratio": (
                                     measured.peak_rss_mb / (budget_gb * 1024)
                                     if budget_gb > 0

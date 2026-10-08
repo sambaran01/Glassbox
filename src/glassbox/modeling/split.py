@@ -137,6 +137,47 @@ def split_indices(
     )
 
 
+def nested_training_sample(
+    indices: np.ndarray[Any, np.dtype[np.int64]],
+    labels: object,
+    rows: int,
+    seed: int,
+    *,
+    stratified: bool,
+) -> np.ndarray[Any, np.dtype[np.int64]]:
+    """Return a deterministic nested sample, approximately class-stratified.
+
+    Seeded per-class permutations are merged by within-class rank fraction, so
+    every smaller sample is a prefix of every larger sample.
+    """
+    if rows < 0 or rows > len(indices):
+        raise ValueError("sample size must be between zero and the available rows")
+    values = np.asarray(labels)
+    if not stratified:
+        order = np.random.default_rng(seed).permutation(len(indices))
+        return indices[order[:rows]].astype(np.int64, copy=False)
+    groups: list[np.ndarray[Any, np.dtype[np.int64]]] = []
+    for group_index, value in enumerate(np.unique(values[indices])):
+        members = indices[values[indices] == value]
+        order = np.random.default_rng(seed + group_index).permutation(len(members))
+        groups.append(members[order].astype(np.int64, copy=False))
+    ordered_members = np.concatenate(groups)
+    fractions = np.concatenate(
+        [
+            np.arange(1, len(members) + 1, dtype=np.float64) / len(members)
+            for members in groups
+        ]
+    )
+    group_ids = np.concatenate(
+        [
+            np.full(len(members), index, dtype=np.int64)
+            for index, members in enumerate(groups)
+        ]
+    )
+    order = np.lexsort((group_ids, fractions))
+    return ordered_members[order[:rows]]
+
+
 def make_split(y: object, spec: SplitSpec, *, run_id: str = "default") -> SplitResult:
     """Create deterministic row indices; stratify where every split can support it."""
     labels = np.asarray(y)
