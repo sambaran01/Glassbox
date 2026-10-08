@@ -47,6 +47,15 @@ row structs and treats NULL values in the same field as equal, so repeated rows 
 the same missing-value pattern count as duplicates. A unique identifier must be
 excluded when measuring duplicate feature rows.
 
+The profiler can prove the full-row duplicate count is zero without a second scan
+when an exact, non-null column has one distinct value per row. For classifier
+sampling on larger files, mode shares are calculated with Arrow frequency counts
+over the same deterministic row-number sample; date/text signals are calculated
+from that sample without converting every column to Python objects. Derived sample
+signals and identifier-excluded duplicate counts are
+cached by dataset identity and the relevant configuration/column list. A cache hit
+re-runs classification and ledger writes without querying the DataEngine.
+
 ## Distinct-count policy
 
 The 2M-row, 50-column audit ran exact and approximate distinct counts for every

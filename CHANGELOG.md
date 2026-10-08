@@ -4,6 +4,12 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Clamped approximate distinct estimates to each column's non-null row count, corrected high-cardinality validation to compare exact counts with the uniform-occupancy expectation, and added 20K profile/classification golden fixtures
+- Reduced classifier sample materialization with Arrow frequency counts over one deterministic sample; cached derived classifier evidence and identifier-excluded duplicate counts so an unchanged profile cache hit performs no engine query
+- Skipped the full-row duplicate scan when an exact complete column proves every row unique
+- Added per-stage profiler wall/RSS measurements and pinned those timing fields outside the golden profile comparison
+
 ### Added
 - M1 profiling benchmarks for 100K-2M rows at 3 GB and 2 GB, including 2M repeats, cache-hit timing, and metadata-role validation; recorded in `docs/benchmarks.md`
 - M1 profiler and column classifier: batched typed aggregates, profile-only cache, deterministic classification, role overrides, and profile CLI output

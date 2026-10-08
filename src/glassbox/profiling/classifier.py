@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 from collections import Counter
 from datetime import date, datetime
 from typing import Any
 
+import pyarrow as pa
+import pyarrow.compute as pc
 from pydantic import BaseModel, ConfigDict, Field
 
 from glassbox.core.errors import InvalidColumnError, InvalidConfigError
@@ -18,6 +22,8 @@ from glassbox.profiling.models import (
     ColumnRole,
     DatasetProfile,
 )
+from glassbox.profiling.timing import StageTiming, measure_stage
+from glassbox.storage.protocol import DatasetStorage
 
 IDENTIFIER_TOKENS = ("id", "_id", "uuid", "guid", "key", "index", "pk")
 CODE_TOKENS = ("code", "_code", "category_code")
@@ -133,6 +139,21 @@ def _sample_share(values: list[object]) -> float:
     return Counter(non_null).most_common(1)[0][1] / len(non_null)
 
 
+def _arrow_sample_share(column: pa.Array | pa.ChunkedArray) -> float:
+    """Compute an exact sample mode share without Python per-row objects."""
+    non_null = pc.drop_null(column)
+    if len(non_null) == 0:
+        return 0.0
+    try:
+        counts = pc.value_counts(non_null).field("counts")
+        return float(pc.max(counts).as_py()) / len(non_null)
+    except (pa.ArrowInvalid, pa.ArrowNotImplementedError, TypeError):
+        try:
+            return _sample_share(non_null.to_pylist())
+        except TypeError:
+            return 0.0
+
+
 def _classify_one(
     item: ColumnProfile,
     dataset: DatasetProfile,
@@ -141,6 +162,11 @@ def _classify_one(
     sampled_values: list[object],
     engine: DataEngine | None,
     dataset_ref: DatasetRef | None,
+    sampled_share: float | None = None,
+    sampled_row_count: int = 0,
+    date_parse_evidence: tuple[int, float] | None = None,
+    whitespace_share_evidence: float | None = None,
+    exact_top_share: float | None = None,
 ) -> ColumnClassification:
     name, dtype = item.name, item.dtype
     upper = dtype.upper()
@@ -173,7 +199,14 @@ def _classify_one(
             (ColumnRole.TARGET, 0.99, "Explicitly selected target column", False)
         )
 
-    observed = {_string_value(value) for value in sampled_values if value is not None}
+    boolean_values = (
+        [value.value for value in item.top_values]
+        if item.top_values
+        else sampled_values
+    )
+    if not boolean_values and item.distinct_is_exact and item.distinct_count == 2:
+        boolean_values = [item.min, item.max]
+    observed = {_string_value(value) for value in boolean_values if value is not None}
     if upper == "BOOLEAN" or _known_boolean_pair(observed):
         candidates.append(
             (
@@ -184,7 +217,9 @@ def _classify_one(
             )
         )
 
-    sampled_share = _sample_share(sampled_values)
+    share = (
+        sampled_share if sampled_share is not None else _sample_share(sampled_values)
+    )
     exact_share: float | None = None
     non_null_rows = dataset.rows - (item.null_count or 0)
     profile_top_share = (
@@ -192,16 +227,18 @@ def _classify_one(
         if item.top_values and non_null_rows
         else None
     )
-    if not sampled_values and profile_top_share is not None:
-        sampled_share = profile_top_share
-    near_candidate = sampled_share >= config.near_constant_sample_share
+    if sampled_share is None and not sampled_values and profile_top_share is not None:
+        share = profile_top_share
+    near_candidate = share >= config.near_constant_sample_share
     if near_candidate:
-        if profile_top_share is not None:
+        if exact_top_share is not None:
+            exact_share = exact_top_share
+        elif profile_top_share is not None:
             exact_share = profile_top_share
         elif engine is not None and dataset_ref is not None:
             exact_share = engine.top_value_share(dataset_ref, name)
         else:
-            exact_share = sampled_share
+            exact_share = share
         if exact_share >= config.near_constant_share:
             candidates.append(
                 (
@@ -211,10 +248,12 @@ def _classify_one(
                     True,
                 )
             )
-    evidence["top_value_share_sample"] = sampled_share
+    evidence["top_value_share_sample"] = share
     evidence["top_value_share_exact"] = exact_share
     if near_candidate:
-        evidence["top_value_sample_rows"] = len(sampled_values)
+        evidence["top_value_sample_rows"] = (
+            sampled_row_count if sampled_share is not None else len(sampled_values)
+        )
 
     parsed_count = 0
     parse_ratio = 0.0
@@ -224,8 +263,10 @@ def _classify_one(
         )
     elif _is_string(dtype):
         sample_text = [str(value) for value in sampled_values if value is not None]
-        parsed_count, parse_ratio = _parse_date_ratio(
-            sample_text, config.date_sample_values
+        parsed_count, parse_ratio = (
+            date_parse_evidence
+            if date_parse_evidence is not None
+            else _parse_date_ratio(sample_text, config.date_sample_values)
         )
         evidence["date_parse_sample_size"] = parsed_count
         evidence["date_parse_ratio"] = parse_ratio
@@ -268,12 +309,14 @@ def _classify_one(
 
     if _is_string(dtype):
         text_sample = [str(value) for value in sampled_values if value is not None]
-        whitespace_share = (
-            sum(any(char.isspace() for char in value) for value in text_sample)
-            / len(text_sample)
-            if text_sample
-            else 0.0
-        )
+        whitespace_share = whitespace_share_evidence
+        if whitespace_share is None:
+            whitespace_share = (
+                sum(any(char.isspace() for char in value) for value in text_sample)
+                / len(text_sample)
+                if text_sample
+                else 0.0
+            )
         evidence["whitespace_share"] = whitespace_share
         if (
             (item.avg_length or 0) > config.text_average_length
@@ -366,6 +409,9 @@ def classify_columns(
     overrides: dict[str, str] | None = None,
     engine: DataEngine | None = None,
     dataset_ref: DatasetRef | None = None,
+    *,
+    storage: DatasetStorage | None = None,
+    timings: dict[str, StageTiming] | None = None,
 ) -> list[ColumnClassification]:
     """Classify columns using ordered, evidence-producing rules."""
     items = {item.name: item for item in profile.column_profiles}
@@ -387,26 +433,119 @@ def classify_columns(
     sampled: dict[str, list[object]] = {
         item.name: list(item.sample_values) for item in profile.column_profiles
     }
+    sampled_shares: dict[str, float] = {}
+    sampled_rows = 0
+    string_evidence: dict[str, dict[str, Any]] = {}
+    cache_profiler_hash = hashlib.sha256(b"classifier-sampling-v1").hexdigest()
+    cache_config = json.dumps(
+        {
+            "classifier": config.model_dump(mode="json"),
+            "columns": [(item.name, item.dtype) for item in profile.column_profiles],
+            "profiler_version": profile.profiler_version,
+            "schema_hash": profile.schema_hash,
+            "target": target,
+            "overrides": sorted(requested.items()),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    cache_config_hash = hashlib.sha256(cache_config.encode()).hexdigest()
+    sampler_timings = timings if timings is not None else {}
+    with measure_stage(sampler_timings, "classifier_cache_read"):
+        cached_sampling = (
+            storage.get_profile_cache(
+                profile.dataset_hash, cache_profiler_hash, cache_config_hash
+            )
+            if storage is not None and profile.rows > 20_000
+            else None
+        )
+    cached_data: dict[str, Any] = (
+        json.loads(cached_sampling) if cached_sampling is not None else {}
+    )
+    exact_shares: dict[str, float] = {
+        str(name): float(value)
+        for name, value in cached_data.get("exact_shares", {}).items()
+    }
     if engine is not None and dataset_ref is not None and profile.rows:
         if profile.rows > config.large_dataset_rows:
             fraction = min(1.0, config.large_dataset_sample_rows / profile.rows)
         else:
             fraction = 1.0
-        sample = engine.sample(dataset_ref, fraction, seed=42)
-        sampled = {
-            name: sample.column(name).to_pylist() for name in sample.column_names
-        }
+        if profile.rows <= 20_000:
+            sample = engine.sample(dataset_ref, fraction, seed=42)
+            sampled = {
+                name: sample.column(name).to_pylist() for name in sample.column_names
+            }
+            sampled_rows = sample.num_rows
+        elif cached_sampling is not None:
+            sampled_rows = int(cached_data["sampled_rows"])
+            sampled_shares = {
+                str(name): float(value)
+                for name, value in cached_data["sampled_shares"].items()
+            }
+            string_evidence = cached_data["string_evidence"]
+        else:
+            with measure_stage(sampler_timings, "classifier_sample_mode_shares"):
+                sample = engine.sample(dataset_ref, fraction, seed=42)
+                sampled_rows = sample.num_rows
+                sampled_shares = {
+                    item.name: _arrow_sample_share(sample.column(item.name))
+                    for item in profile.column_profiles
+                }
+            string_columns = [
+                item.name for item in profile.column_profiles if _is_string(item.dtype)
+            ]
+            if string_columns:
+                with measure_stage(sampler_timings, "datetime_parsing_and_text_scan"):
+                    for name in string_columns:
+                        values = sample.column(name).to_pylist()
+                        non_null = [str(value) for value in values if value is not None]
+                        parsed_count, parse_ratio = _parse_date_ratio(
+                            non_null, config.date_sample_values
+                        )
+                        whitespace_share = (
+                            sum(
+                                any(char.isspace() for char in value)
+                                for value in non_null
+                            )
+                            / len(non_null)
+                            if non_null
+                            else 0.0
+                        )
+                        string_evidence[name] = {
+                            "date_parse_sample_size": parsed_count,
+                            "date_parse_ratio": parse_ratio,
+                            "whitespace_share": whitespace_share,
+                        }
+                        del values, non_null
+            del sample
 
     classifications: list[ColumnClassification] = []
     for item in profile.column_profiles:
+        sampled_values = sampled.get(item.name, [])
+        date_info: tuple[int, float] | None = None
+        whitespace_info: float | None = None
+        if item.name in string_evidence:
+            evidence = string_evidence[item.name]
+            date_info = (
+                int(evidence["date_parse_sample_size"]),
+                float(evidence["date_parse_ratio"]),
+            )
+            whitespace_info = float(evidence["whitespace_share"])
         result = _classify_one(
             item,
             profile,
             config,
             target,
-            sampled.get(item.name, []),
+            sampled_values,
             engine,
             dataset_ref,
+            sampled_shares.get(item.name),
+            sampled_rows,
+            date_info,
+            whitespace_info,
+            exact_shares.get(item.name),
         )
         if item.name in roles:
             selected = roles[item.name]
@@ -438,4 +577,28 @@ def classify_columns(
                 }
             )
         classifications.append(result)
+        del sampled_values
+    if storage is not None and profile.rows > 20_000 and cached_sampling is None:
+        exact_shares = {
+            item.name: float(item.evidence["top_value_share_exact"])
+            for item in classifications
+            if item.evidence.get("top_value_share_exact") is not None
+        }
+        with measure_stage(sampler_timings, "classifier_cache_write"):
+            storage.put_profile_cache(
+                profile.dataset_hash,
+                cache_profiler_hash,
+                cache_config_hash,
+                json.dumps(
+                    {
+                        "sampled_rows": sampled_rows,
+                        "sampled_shares": sampled_shares,
+                        "string_evidence": string_evidence,
+                        "exact_shares": exact_shares,
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
+            )
     return classifications

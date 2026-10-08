@@ -52,6 +52,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
+| Profiler performance audit | High-cardinality validation compares exact cardinalities with the uniform occupancy expectation `levels * (1 - exp(-nonnull_rows / levels))` at 10% tolerance; approximate sketches are not suitable for that validation at small row counts. Approximate profile counts are clamped to non-null rows but remain marked approximate. |
 
 ## Open questions
 
@@ -83,10 +84,11 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
 ## Known risks
 
-- Profiling includes exact duplicate scans and exact string/integer cardinalities; query count and memory cost must be recorded in the clean-tree profiling benchmark.
-- 2M profiling at 2 GB peaked at 1,065.9 MB and took 32.4 s median across three trials; the cache-hit profile/classify path took 11.992 s median because classification and duplicate ledger findings still rerun. Both budget groups succeeded without detected spills.
-- Float `approx_count_distinct` can overestimate beyond the row count (for example, `normal_01` estimated 22,165 distinct values on 20,000 rows); these values are marked approximate and are not used for role decisions.
-- The 20K fast validation fixture fails the existing high-cardinality range estimate for `email_domain_id` (19,051 observed versus an expected range of 14,226-17,388); the cause at this small scale is unresolved. No threshold was changed. The required 2M validation passed all 17 checks.
+- Exact duplicate scans and exact string/integer cardinalities remain major profile costs when no complete unique column proves that full-row duplicates are zero; the 2M identifier-excluded duplicate count still requires an exact scan.
+- The profiler performance audit found approximate high-cardinality estimates are the source of the old 20K validator warning. At 20K rows, `email_domain_id` had 1,008 nulls, 18,992 non-null values, 15,729 exact distinct values (0.828191 unique ratio); `merchant_id` had 2,049 nulls, 17,951 non-null values, 15,003 exact distinct values (0.835775). Uniform occupancy expectations were 15,801.46 and 15,081.98. At 2M rows, both exact counts were 50,000. The generator is uniform and unchanged; validation now checks exact counts with the occupancy formula and 10% tolerance.
+- The classifier correctly does not call `email_domain_id` or `merchant_id` identifiers at 20K: the exact non-null unique ratios (0.828191 and 0.835775) are below the configured 0.99 identifier threshold. Their identifier-like names alone are insufficient.
+- `approx_count_distinct` can overestimate beyond the non-null row count; profile counts are now clamped while retaining `distinct_is_exact=false`.
+- Profile timing records include sampled in-process RSS. The exact identifier-excluded duplicate aggregation is still the largest remaining RSS stage; profile/cache code keeps no per-row result lists on the optimized path.
 
 - Out-of-core training (M4) is the highest-effort item; keep it behind the `BatchSource` interface.
 - Subprocess memory limits differ on Windows; plan a watchdog (psutil) fallback.

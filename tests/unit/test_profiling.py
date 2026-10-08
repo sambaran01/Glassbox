@@ -1,5 +1,6 @@
 """Tests for exact/batched dataset profiling and ordered classification."""
 
+import json
 from pathlib import Path
 
 import pyarrow as pa
@@ -20,7 +21,9 @@ from glassbox.profiling import (
     classify_columns,
     profile_dataset,
 )
+from glassbox.profiling.classifier import _arrow_sample_share
 from glassbox.profiling.ledgering import write_classification_ledger
+from glassbox.profiling.profiler import _profile_from_row
 from glassbox.storage.local import LocalDatasetStorage
 
 
@@ -70,6 +73,17 @@ def test_profile_stats_batching_and_hostile_unicode_names(
         result = _profile(engine, ref, budget)
         profiles = {item.name: item for item in result.column_profiles}
         assert result.rows == 4 and result.columns == 3
+        assert {
+            "schema",
+            "sample",
+            "aggregate_batch_numeric_1",
+            "distinct_counts",
+            "quantiles",
+            "top_values",
+            "duplicates",
+            "ledger_writing",
+            "cache_read",
+        } <= set(result.timings)
         assert profiles[hostile].null_count == 1
         assert profiles[hostile].min == -2.0
         assert profiles[hostile].zeros_pct == pytest.approx(1 / 3)
@@ -106,6 +120,29 @@ def test_profile_zero_and_one_row_datasets(
         profile = _profile(engine, DatasetRef(path=path), budget)
     assert profile.analysis_status["profile"] == expected
     assert profile.rows == table.num_rows
+
+
+def test_exact_unique_column_proves_full_rows_have_no_duplicates(
+    tmp_path: Path, budget: ResourceBudget
+) -> None:
+    path = tmp_path / "unique-complete.parquet"
+    pq.write_table(pa.table({"id": [1, 2, 3], "value": [7, 7, 7]}), path)
+    ref = DatasetRef(path=path)
+    with DuckDBEngine(budget, tmp_path) as engine:
+
+        class NoDuplicateScanEngine:
+            def __getattr__(self, name: str) -> object:
+                return getattr(engine, name)
+
+            def duplicate_row_count(
+                self, dataset: DatasetRef, columns: list[str] | None = None
+            ) -> object:
+                raise AssertionError(
+                    "unique complete column should prove zero duplicates"
+                )
+
+        profile = _profile(NoDuplicateScanEngine(), ref, budget)  # type: ignore[arg-type]
+    assert profile.duplicates.full_row_duplicates == 0
 
 
 def test_failure_isolation_marks_only_the_column_that_failed(
@@ -287,3 +324,167 @@ def test_profile_300_columns_and_single_column(
     assert many_profile.columns == 300
     assert single_profile.columns == 1
     assert single_profile.column_profiles[0].null_count == 2
+
+
+def test_approximate_distinct_count_is_clamped_to_non_null_rows() -> None:
+    profile = _profile_from_row(
+        "x",
+        "DOUBLE",
+        {"nulls": 0, "distinct": 12, "count": 10, "min": 0.0, "max": 9.0},
+        {
+            "nulls": "nulls",
+            "distinct": "distinct",
+            "count": "count",
+            "min": "min",
+            "max": "max",
+        },
+        10,
+        [],
+    )
+    assert profile.distinct_count == 10
+    assert profile.distinct_is_exact is False
+    assert profile.unique_ratio == 1.0
+
+
+def test_arrow_sample_mode_share_matches_exact_python_frequency() -> None:
+    values = pa.chunked_array([["a", "b", None], ["a", "a", "c", None]])
+    assert _arrow_sample_share(values) == pytest.approx(3 / 5)
+
+
+def test_identifier_requires_exact_near_uniqueness(
+    tmp_path: Path, budget: ResourceBudget
+) -> None:
+    import numpy as np
+
+    rng = np.random.default_rng(42)
+    path = tmp_path / "identifiers.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "merchant_id": rng.integers(0, 50_000, 20_000, dtype=np.int32),
+                "unique_id": range(20_000),
+            }
+        ),
+        path,
+    )
+    with DuckDBEngine(budget, tmp_path) as engine:
+        profile = _profile(engine, DatasetRef(path=path), budget)
+        result = classify_columns(profile, ClassifierConfig())
+    roles = {item.name: item.role for item in result}
+    assert roles["merchant_id"] != ColumnRole.IDENTIFIER
+    assert roles["unique_id"] == ColumnRole.IDENTIFIER
+
+
+@pytest.mark.slow
+def test_profile_and_classifications_match_golden_20k_seed42(
+    tmp_path: Path, budget: ResourceBudget
+) -> None:
+    root = Path(__file__).resolve().parents[2]
+    source = generate(20_000, tmp_path / "source.parquet", seed=42, chunk_rows=1_000)
+    from glassbox.core.settings import Settings
+    from glassbox.ingest.registry import ingest_dataset
+
+    settings = Settings(home=tmp_path / "home", _env_file=None)
+    storage = LocalDatasetStorage(settings.home)
+    report = ingest_dataset(source, storage, settings, budget)
+    ref = DatasetRef(path=storage.dataset_path(report.dataset_hash) / "data.parquet")
+    deterministic_budget = ResourceBudget(
+        memory_gb=budget.memory_gb, threads=1, time_minutes=budget.time_minutes
+    )
+    with DuckDBEngine(deterministic_budget, tmp_path, settings=settings) as engine:
+        profile = profile_dataset(
+            engine,
+            ref,
+            Ledger(InMemoryLedgerStore(), "golden"),
+            ProfilerConfig(),
+            deterministic_budget,
+            storage=storage,
+            dataset_hash=report.dataset_hash,
+            schema_hash=report.schema_hash,
+            force=True,
+        )
+        classifications = classify_columns(
+            profile, ClassifierConfig(), target="churn", engine=engine, dataset_ref=ref
+        )
+    actual_profile = profile.model_dump(mode="json")
+    for key in ("created_at", "seconds", "timings"):
+        actual_profile.pop(key, None)
+    expected_profile = json.loads(
+        (root / "tests/fixtures/profile_20k_seed42.json").read_text(encoding="utf-8")
+    )
+    expected_classes = json.loads(
+        (root / "tests/fixtures/classifications_20k_seed42.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert actual_profile == expected_profile
+    assert [
+        item.model_dump(mode="json") for item in classifications
+    ] == expected_classes
+
+
+def test_large_profile_cache_hit_uses_no_engine_queries(
+    tmp_path: Path, budget: ResourceBudget
+) -> None:
+    from benchmarks.worker import _CountingEngine
+
+    path = generate(21_000, tmp_path / "cache-large.parquet", chunk_rows=1_000)
+    ref = DatasetRef(path=path)
+    storage = LocalDatasetStorage(tmp_path / "cache-home")
+    with DuckDBEngine(budget, tmp_path) as raw_engine:
+        engine = _CountingEngine(raw_engine)
+        first = profile_dataset(
+            engine,
+            ref,
+            Ledger(InMemoryLedgerStore(), "cache-first"),
+            ProfilerConfig(),
+            budget,
+            storage=storage,
+            dataset_hash="c" * 64,
+        )
+        first_classes = classify_columns(
+            first,
+            ClassifierConfig(),
+            target="churn",
+            engine=engine,
+            dataset_ref=ref,
+            storage=storage,
+        )
+        write_classification_ledger(
+            Ledger(InMemoryLedgerStore(), "ledger-first"),
+            first,
+            first_classes,
+            engine,
+            ref,
+            storage=storage,
+        )
+        engine.query_count = 0
+        cached = profile_dataset(
+            engine,
+            ref,
+            Ledger(InMemoryLedgerStore(), "cache-second"),
+            ProfilerConfig(),
+            budget,
+            storage=storage,
+            dataset_hash="c" * 64,
+        )
+        cached_classes = classify_columns(
+            cached,
+            ClassifierConfig(),
+            target="churn",
+            engine=engine,
+            dataset_ref=ref,
+            storage=storage,
+        )
+        write_classification_ledger(
+            Ledger(InMemoryLedgerStore(), "ledger-second"),
+            cached,
+            cached_classes,
+            engine,
+            ref,
+            storage=storage,
+        )
+    assert engine.query_count == 0
+    assert [item.model_dump(mode="json") for item in first_classes] == [
+        item.model_dump(mode="json") for item in cached_classes
+    ]

@@ -297,6 +297,23 @@ def render_report(results: dict[str, Any]) -> str:
                 f"{duplicate.get('duplicates_excluding_identifiers', 'unknown')} excluding identifiers "
                 f"({float(duplicate.get('duplicate_fraction_excluding_identifiers', 0)):.6f})."
             )
+        stage_groups = profile_measurement.get("stage_groups", [])
+        if stage_groups:
+            lines.extend(
+                [
+                    "",
+                    "### Profiler stage timings",
+                    "",
+                    "Before values are the instrumented pre-optimization runs (dirty tree); after values are clean-tree post-commit runs. RSS is the maximum sampled RSS for that stage.",
+                    "",
+                    "| Phase | Rows | Stage | Wall s | Peak RSS MB |",
+                    "|---|---:|---|---:|---:|",
+                ]
+            )
+            for row in stage_groups:
+                lines.append(
+                    f"| {row['phase']} | {row['rows']} | {row['stage']} | {row['wall_seconds']:.3f} | {row['peak_rss_mb']:.1f} |"
+                )
     elif not any(line.startswith("## Profiling") for line in lines):
         lines.extend(["## Profiling", "", "Not measured yet.", ""])
 

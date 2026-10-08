@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from glassbox.profiling.timing import StageTiming
+
 
 class AnalysisStatus(StrEnum):
     SUCCESS = "SUCCESS"
@@ -84,6 +86,7 @@ class DatasetProfile(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     seconds: float
     analysis_status: dict[str, AnalysisStatus]
+    timings: dict[str, StageTiming] = Field(default_factory=dict)
 
 
 class ColumnRole(StrEnum):

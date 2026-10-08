@@ -77,7 +77,7 @@ def _flatten_batches(batches: list[dict[str, Any]]) -> dict[str, Any]:
 
 def _high_cardinality_expected(rows: int, null_rate: float) -> float:
     valid_rows = rows * (1 - null_rate)
-    return HIGH_CARDINALITY * (1 - (1 - 1 / HIGH_CARDINALITY) ** valid_rows)
+    return HIGH_CARDINALITY * (1 - math.exp(-valid_rows / HIGH_CARDINALITY))
 
 
 def _expected_undefined(pair: tuple[str, str], roles: dict[str, str]) -> bool:
@@ -245,7 +245,12 @@ def validate_dataset(
         )
         constant_distinct = int(distinct["constant_value"])
         high_values = {
-            name: int(distinct[name])
+            name: int(
+                engine.aggregate(
+                    ref,
+                    [AggSpec(func="count_distinct", column=name, alias="exact")],
+                ).to_pylist()[0]["exact"]
+            )
             for name, info in intended.items()
             if info["role"] == "high_cardinality"
         }
@@ -284,9 +289,14 @@ def validate_dataset(
                     f"observed={constant_distinct}; expected=1",
                 ),
                 ValidationCheck(
-                    "approx_distinct high-cardinality columns",
+                    "exact high-cardinality counts against uniform occupancy "
+                    "expectation",
                     high_ok,
-                    f"observed={high_values}; expected_ranges={high_ranges}",
+                    f"exact_observed={high_values}; approximate_observed="
+                    "{"
+                    f"{', '.join(f'{name}: {distinct[name]}' for name in high_values)}"
+                    "}; "
+                    f"expected_ranges={high_ranges}; tolerance=10%",
                 ),
             ]
         )

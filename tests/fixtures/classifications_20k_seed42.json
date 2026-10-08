@@ -1,0 +1,1319 @@
+[
+  {
+    "alternatives": [
+      "HIGH_CARDINALITY"
+    ],
+    "confidence": 0.99,
+    "evidence": {
+      "code_name_pattern": false,
+      "distinct_count": 20000,
+      "distinct_is_exact": true,
+      "dtype": "BIGINT",
+      "name_pattern": true,
+      "sequential_values": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 5e-05,
+      "unique_ratio": 1.0
+    },
+    "name": "customer_id",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Exact uniqueness ratio and identifier evidence"
+    ],
+    "recommend_exclude": true,
+    "role": "IDENTIFIER",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 18792,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001,
+      "unique_ratio": 0.9396
+    },
+    "name": "normal_01",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 19026,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00010511931041732366,
+      "unique_ratio": 1.0
+    },
+    "name": "normal_02",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 17980,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011123470522803115,
+      "unique_ratio": 1.0
+    },
+    "name": "normal_03",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 14425,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011771630370806356,
+      "unique_ratio": 0.8490288404944085
+    },
+    "name": "normal_04",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 18466,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001,
+      "unique_ratio": 0.9233
+    },
+    "name": "normal_05",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 15820,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001051801209571391,
+      "unique_ratio": 0.8319747567709703
+    },
+    "name": "normal_06",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 17861,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011068681166638995,
+      "unique_ratio": 0.9884885715866955
+    },
+    "name": "normal_07",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 16979,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011779256728900406,
+      "unique_ratio": 1.0
+    },
+    "name": "normal_08",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 18392,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001,
+      "unique_ratio": 0.9196
+    },
+    "name": "normal_09",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 17118,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00010527978101805548,
+      "unique_ratio": 0.9010896457335369
+    },
+    "name": "normal_10",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 17935,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001115137998327293,
+      "unique_ratio": 1.0
+    },
+    "name": "normal_11",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 15932,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011748810432943665,
+      "unique_ratio": 0.9359102390882923
+    },
+    "name": "normal_12",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 20000,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001,
+      "unique_ratio": 1.0
+    },
+    "name": "normal_13",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 18960,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00010476140589806715,
+      "unique_ratio": 0.9931381279136766
+    },
+    "name": "normal_14",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 18011,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011104325134639942,
+      "unique_ratio": 1.0
+    },
+    "name": "lognormal_value",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 16255,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011745360582569885,
+      "unique_ratio": 0.9546041813483674
+    },
+    "name": "heavy_outlier_value",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "NEAR_CONSTANT"
+    ],
+    "confidence": 1.0,
+    "evidence": {
+      "distinct_count": 1,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_sample_rows": 20000,
+      "top_value_share_exact": 1.0,
+      "top_value_share_sample": 1.0,
+      "unique_ratio": 5e-05
+    },
+    "name": "constant_value",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "All values are null or one distinct value remains"
+    ],
+    "recommend_exclude": true,
+    "role": "CONSTANT",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "NUMERICAL"
+    ],
+    "confidence": 0.99,
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_sample_rows": 20000,
+      "top_value_share_exact": 0.99865,
+      "top_value_share_sample": 0.99865,
+      "unique_ratio": 0.0001
+    },
+    "name": "near_constant_value",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Most common value reaches the near-constant threshold"
+    ],
+    "recommend_exclude": true,
+    "role": "NEAR_CONSTANT",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 15707,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011161337128187957,
+      "unique_ratio": 0.8765556113622412
+    },
+    "name": "normal_15",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 16253,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011768859597505002,
+      "unique_ratio": 0.956396375191244
+    },
+    "name": "normal_16",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "evidence": {
+      "distinct_count": 13,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.22274906485432802,
+      "unique_ratio": 0.000684895421737527
+    },
+    "name": "visit_count",
+    "needs_review": true,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "evidence": {
+      "distinct_count": 9,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.34662746838251607,
+      "unique_ratio": 0.0004992234302196583
+    },
+    "name": "purchase_count",
+    "needs_review": true,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "evidence": {
+      "distinct_count": 7,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.4964388722114309,
+      "unique_ratio": 0.00041203131437989287
+    },
+    "name": "support_tickets",
+    "needs_review": true,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "evidence": {
+      "distinct_count": 10,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.7430090710040663,
+      "unique_ratio": 0.0006255864873318737
+    },
+    "name": "zero_inflated_count",
+    "needs_review": true,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 3588,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0008668400346736014,
+      "unique_ratio": 0.239247849569914
+    },
+    "name": "days_since_signup",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 5,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.20165150160416556,
+      "unique_ratio": 0.000262977962446747,
+      "whitespace_share": 0.0
+    },
+    "name": "region",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2544908514543129,
+      "unique_ratio": 0.00022245703798453925,
+      "whitespace_share": 0.0
+    },
+    "name": "plan_type",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25210034663063274,
+      "unique_ratio": 0.0002350038188120557,
+      "whitespace_share": 0.0
+    },
+    "name": "device_type",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2531788286877545,
+      "unique_ratio": 0.0002505480739116818,
+      "whitespace_share": 0.0
+    },
+    "name": "acquisition_channel",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2525232403718459,
+      "unique_ratio": 0.0002656042496679947,
+      "whitespace_share": 0.0
+    },
+    "name": "payment_method",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2526786347832257,
+      "unique_ratio": 0.00028382885120272475,
+      "whitespace_share": 0.0
+    },
+    "name": "country_group",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2540025279123657,
+      "unique_ratio": 0.0002106593638087213,
+      "whitespace_share": 0.0
+    },
+    "name": "browser",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 3,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.3388250956897986,
+      "unique_ratio": 0.00016641704110500916,
+      "whitespace_share": 0.0
+    },
+    "name": "support_tier",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 3,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.3355142941349838,
+      "unique_ratio": 0.00017683465959328028,
+      "whitespace_share": 0.0
+    },
+    "name": "account_segment",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 5,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.20562851782363978,
+      "unique_ratio": 0.00031269543464665416,
+      "whitespace_share": 0.0
+    },
+    "name": "language",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "recommend_exclude": false,
+    "role": "CATEGORICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.85,
+    "evidence": {
+      "code_name_pattern": false,
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 15674,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00031625553447185326,
+      "unique_ratio": 0.8261648745519713,
+      "whitespace_share": 0.0
+    },
+    "name": "email_domain_id",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Categorical column has more than the configured distinct-value limit"
+    ],
+    "recommend_exclude": false,
+    "role": "HIGH_CARDINALITY",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.85,
+    "evidence": {
+      "code_name_pattern": false,
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 15035,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.000276121051468964,
+      "unique_ratio": 0.8302960017671748,
+      "whitespace_share": 0.0
+    },
+    "name": "merchant_id",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Categorical column has more than the configured distinct-value limit"
+    ],
+    "recommend_exclude": false,
+    "role": "HIGH_CARDINALITY",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.98,
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "BOOLEAN",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.8793766124361607,
+      "unique_ratio": 0.00010530195335123467
+    },
+    "name": "is_enterprise",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Boolean dtype or known two-value boolean pair"
+    ],
+    "recommend_exclude": false,
+    "role": "BOOLEAN",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.98,
+    "evidence": {
+      "distinct_count": 3610,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0010012237178774056,
+      "unique_ratio": 0.20080097897430194
+    },
+    "name": "signup_date",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Native date or timestamp logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "DATETIME",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.98,
+    "evidence": {
+      "distinct_count": 4049,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0008239171374764595,
+      "unique_ratio": 0.2382886064030132
+    },
+    "name": "event_date",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Native date or timestamp logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "DATETIME",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.98,
+    "evidence": {
+      "distinct_count": 4072,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0007780371234856063,
+      "unique_ratio": 0.2262976547738135
+    },
+    "name": "post_event_date",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Native date or timestamp logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "DATETIME",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.99,
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "TINYINT",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.84885,
+      "unique_ratio": 0.0001
+    },
+    "name": "churn",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Explicitly selected target column"
+    ],
+    "recommend_exclude": false,
+    "role": "TARGET",
+    "warnings": []
+  },
+  {
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.98,
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "TINYINT",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.834763731825525,
+      "unique_ratio": 0.00010096930533117933
+    },
+    "name": "refund_status",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Boolean dtype or known two-value boolean pair"
+    ],
+    "recommend_exclude": false,
+    "role": "BOOLEAN",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 15088,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001325556733828208,
+      "unique_ratio": 1.0
+    },
+    "name": "filler_numeric_01",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 18998,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00010527423939362039,
+      "unique_ratio": 1.0
+    },
+    "name": "filler_numeric_02",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 16671,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011791757561464536,
+      "unique_ratio": 0.9829019515358765
+    },
+    "name": "filler_numeric_03",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 13631,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0001329964090969544,
+      "unique_ratio": 0.9064370262002925
+    },
+    "name": "filler_numeric_04",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 18999,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00010526869835254487,
+      "unique_ratio": 1.0
+    },
+    "name": "filler_numeric_05",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  },
+  {
+    "alternatives": [],
+    "confidence": 0.9,
+    "evidence": {
+      "distinct_count": 17022,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00011749500646222535,
+      "unique_ratio": 1.0
+    },
+    "name": "filler_numeric_06",
+    "needs_review": false,
+    "overridden": false,
+    "override_reason": null,
+    "previous_confidence": null,
+    "previous_reasons": [],
+    "previous_role": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "recommend_exclude": false,
+    "role": "NUMERICAL",
+    "warnings": []
+  }
+]

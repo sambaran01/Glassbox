@@ -31,6 +31,7 @@ from glassbox.profiling import (
     profile_dataset,
 )
 from glassbox.profiling.ledgering import write_classification_ledger
+from glassbox.profiling.timing import StageTiming, measure_stage
 from glassbox.storage.local import LocalDatasetStorage
 
 MIB = 1024 * 1024
@@ -58,6 +59,7 @@ class _CountingEngine:
         self._engine = engine
         self.aggregate_queries = 0
         self.query_count = 0
+        self.timings: dict[str, StageTiming] = {}
 
     def __getattr__(self, name: str) -> object:
         return getattr(self._engine, name)
@@ -65,29 +67,40 @@ class _CountingEngine:
     def aggregate(self, dataset: DatasetRef, specs: list[object]) -> pa.Table:
         self.aggregate_queries += 1
         self.query_count += 1
-        return self._engine.aggregate(dataset, specs)  # type: ignore[arg-type]
+        with measure_stage(self.timings, f"engine_aggregate_{self.aggregate_queries}"):
+            return self._engine.aggregate(dataset, specs)  # type: ignore[arg-type]
 
     def schema(self, dataset: DatasetRef) -> list[tuple[str, str]]:
         self.query_count += 1
-        return self._engine.schema(dataset)
+        with measure_stage(self.timings, "engine_schema"):
+            return self._engine.schema(dataset)
 
     def row_count(self, dataset: DatasetRef) -> int:
         self.query_count += 1
-        return self._engine.row_count(dataset)
+        with measure_stage(self.timings, "engine_row_count"):
+            return self._engine.row_count(dataset)
 
     def top_values(self, dataset: DatasetRef, column: str, k: int) -> pa.Table:
         self.query_count += 1
-        return self._engine.top_values(dataset, column, k)
+        with measure_stage(self.timings, f"engine_top_values:{column}"):
+            return self._engine.top_values(dataset, column, k)
 
     def top_value_share(self, dataset: DatasetRef, column: str) -> float:
         self.query_count += 1
-        return self._engine.top_value_share(dataset, column)
+        with measure_stage(self.timings, f"engine_top_value_share:{column}"):
+            return self._engine.top_value_share(dataset, column)
 
     def duplicate_row_count(
         self, dataset: DatasetRef, columns: list[str] | None = None
     ) -> DuplicateCount:
         self.query_count += 1
-        return self._engine.duplicate_row_count(dataset, columns)
+        stage = (
+            "engine_duplicate_row_count:full"
+            if columns is None
+            else "engine_duplicate_row_count:excluded_columns"
+        )
+        with measure_stage(self.timings, stage):
+            return self._engine.duplicate_row_count(dataset, columns)
 
     def sample(
         self,
@@ -97,7 +110,8 @@ class _CountingEngine:
         stratify_on: str | None = None,
     ) -> pa.Table:
         self.query_count += 1
-        return self._engine.sample(dataset, fraction, seed, stratify_on)
+        with measure_stage(self.timings, "engine_sample"):
+            return self._engine.sample(dataset, fraction, seed, stratify_on)
 
     def to_arrow(
         self,
@@ -106,7 +120,8 @@ class _CountingEngine:
         limit: int | None = None,
     ) -> pa.Table:
         self.query_count += 1
-        return self._engine.to_arrow(dataset, columns, limit)
+        with measure_stage(self.timings, "engine_to_arrow"):
+            return self._engine.to_arrow(dataset, columns, limit)
 
 
 def _profile_once(
@@ -122,6 +137,7 @@ def _profile_once(
     ledger = Ledger(InMemoryLedgerStore(), run_id)
     started = time.perf_counter()
     query_start = engine.query_count
+    engine.timings = {}
     profile_result = profile_dataset(
         engine,
         dataset,
@@ -132,18 +148,33 @@ def _profile_once(
         dataset_hash=identity,
         force=force,
     )
-    classifications = classify_columns(
-        profile_result,
-        ClassifierConfig(),
-        target="churn"
-        if any(name == "churn" for name, _ in engine.schema(dataset))
-        else "price",
-        engine=engine,
-        dataset_ref=dataset,
+    stage_timings = dict(profile_result.timings)
+    with measure_stage(stage_timings, "classification_and_datetime_parsing"):
+        classifications = classify_columns(
+            profile_result,
+            ClassifierConfig(),
+            target="churn"
+            if any(item.name == "churn" for item in profile_result.column_profiles)
+            else "price",
+            engine=engine,
+            dataset_ref=dataset,
+            storage=cache,
+            timings=stage_timings,
+        )
+    with measure_stage(stage_timings, "classification_ledger_writing"):
+        final_profile = write_classification_ledger(
+            ledger,
+            profile_result,
+            classifications,
+            engine,
+            dataset,
+            storage=cache,
+            timings=stage_timings,
+        )
+    stage_timings.update(
+        {f"{name}_engine_call": value for name, value in engine.timings.items()}
     )
-    final_profile = write_classification_ledger(
-        ledger, profile_result, classifications, engine, dataset
-    )
+    final_profile = final_profile.model_copy(update={"timings": stage_timings})
     elapsed = time.perf_counter() - started
     result: dict[str, object] = {
         "rows_processed": final_profile.rows,
@@ -151,6 +182,10 @@ def _profile_once(
         "profile_seconds": elapsed,
         "aggregate_queries": engine.aggregate_queries,
         "queries": engine.query_count - query_start,
+        "timings": {
+            name: timing.model_dump(mode="json")
+            for name, timing in final_profile.timings.items()
+        },
         "role_counts": {
             role: sum(item.role.value == role for item in classifications)
             for role in sorted({item.role.value for item in classifications})
@@ -163,6 +198,8 @@ def _profile_once(
 
 def _run_profile_scenario(args: argparse.Namespace, temp_path: Path) -> int:
     dataset = DatasetRef(path=args.dataset)
+    process = psutil.Process()
+    rss_start_mb = process.memory_info().rss / MIB
     budget = ResourceBudget(
         memory_gb=args.memory_gb, threads=args.threads, time_minutes=24 * 60
     )
@@ -181,13 +218,16 @@ def _run_profile_scenario(args: argparse.Namespace, temp_path: Path) -> int:
                 engine, dataset, budget, cache, identity, "profile-first"
             )
             first_queries = engine.aggregate_queries
+            first_call_count = engine.query_count
             cache_started = time.perf_counter()
             cached, _ = _profile_once(
                 engine, dataset, budget, cache, identity, "profile-cache"
             )
             cache_seconds = time.perf_counter() - cache_started
             cache_queries = engine.aggregate_queries - first_queries
+            cache_call_count = engine.query_count - first_call_count
         monitor.stop()
+        rss_end_mb = process.memory_info().rss / MIB
         sidecar_path = Path(f"{args.dataset}.meta.json")
         disagreements: list[dict[str, str]] = []
         comparisons = 0
@@ -214,9 +254,14 @@ def _run_profile_scenario(args: argparse.Namespace, temp_path: Path) -> int:
             "peak_temp_dir_mb": monitor.peak_temp_dir_mb,
             "cache_hit_seconds": cache_seconds,
             "cache_hit_aggregate_queries": cache_queries,
+            "cache_hit_queries": cache_call_count,
             "cache_hit_rows_processed": cached["rows_processed"],
             "ground_truth_comparisons": comparisons,
             "ground_truth_disagreements": disagreements,
+            "rss_start_mb": rss_start_mb,
+            "rss_end_mb": rss_end_mb,
+            "arrow_allocated_bytes_end": pa.total_allocated_bytes(),
+            "arrow_pool_max_bytes": pa.default_memory_pool().max_memory(),
         }
         print(json.dumps(result, default=str, separators=(",", ":")))
         return 0

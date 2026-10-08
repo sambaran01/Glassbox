@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import GlassboxError
 from glassbox.engine.protocol import DataEngine
-from glassbox.engine.types import AggSpec, DatasetRef
+from glassbox.engine.types import AggSpec, DatasetRef, DuplicateCount
 from glassbox.ledger.ledger import Ledger, LedgerDraft
 from glassbox.profiling.models import (
     AnalysisStatus,
@@ -24,6 +24,7 @@ from glassbox.profiling.models import (
     MissingnessSummary,
     ValueCount,
 )
+from glassbox.profiling.timing import StageTiming, measure_stage
 from glassbox.storage.protocol import DatasetStorage
 
 QUANTILES = (0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99)
@@ -64,7 +65,7 @@ class ProfilerConfig(BaseModel):
     batch_columns: int = Field(default=20, ge=1, le=100)
     sample_rows: int = Field(default=1000, ge=1, le=100_000)
     sample_seed: int = 42
-    profiler_version: str = "1"
+    profiler_version: str = "2"
 
 
 def _logical_group(dtype: str) -> str:
@@ -204,14 +205,23 @@ def _profile_from_row(
     aliases: dict[str, str],
     total_rows: int,
     sample_values: list[str],
+    timings: dict[str, StageTiming] | None = None,
 ) -> ColumnProfile:
     def value(metric: str) -> object:
         return row.get(aliases[metric])
 
-    null_count = _integer(value("nulls"))
-    distinct_count = _integer(value("distinct"))
-    non_null = _integer(value("count"))
-    null_pct = null_count / total_rows if total_rows else 0.0
+    if timings is None:
+        null_count = _integer(value("nulls"))
+        non_null = _integer(value("count"))
+        distinct_count = min(_integer(value("distinct")), non_null)
+        null_pct = null_count / total_rows if total_rows else 0.0
+    else:
+        with measure_stage(timings, "distinct_counts"):
+            null_count = _integer(value("nulls"))
+            non_null = _integer(value("count"))
+            # Approximate sketches can overshoot the number of observations.
+            distinct_count = min(_integer(value("distinct")), non_null)
+            null_pct = null_count / total_rows if total_rows else 0.0
     metrics: dict[str, object] = {
         "name": name,
         "dtype": dtype,
@@ -237,11 +247,17 @@ def _profile_from_row(
                 "negatives_pct": _integer(value("negatives")) / non_null
                 if non_null
                 else 0.0,
-                "quantiles": {
-                    f"{q:g}": _finite_float(value(f"q{q:g}")) for q in QUANTILES
-                },
             }
         )
+        if timings is None:
+            metrics["quantiles"] = {
+                f"{q:g}": _finite_float(value(f"q{q:g}")) for q in QUANTILES
+            }
+        else:
+            with measure_stage(timings, "quantiles"):
+                metrics["quantiles"] = {
+                    f"{q:g}": _finite_float(value(f"q{q:g}")) for q in QUANTILES
+                }
     if "avg_length" in aliases:
         metrics.update(
             {
@@ -325,22 +341,23 @@ def profile_dataset(
     """Profile a Parquet file in bounded batches, optionally using cached stats."""
     del budget  # limits are enforced by the explicitly configured engine.
     started = time.perf_counter()
-    schema = engine.schema(dataset_ref)
+    timings: dict[str, StageTiming] = {}
     identity = dataset_hash or _hash_file(dataset_ref.path)
-    schema_identity = schema_hash or _hash_schema(schema)
     profiler_hash = _identity_hash(config.profiler_version)
     config_json = config.model_dump_json()
     config_hash = hashlib.sha256(config_json.encode()).hexdigest()
-    cached = (
-        storage.get_profile_cache(identity, profiler_hash, config_hash)
-        if storage is not None and not force
-        else None
-    )
+    with measure_stage(timings, "cache_read"):
+        cached = (
+            storage.get_profile_cache(identity, profiler_hash, config_hash)
+            if storage is not None and not force
+            else None
+        )
     if cached is not None:
         profile = DatasetProfile.model_validate_json(cached)
         result = profile.model_copy(
             update={
                 "seconds": time.perf_counter() - started,
+                "timings": timings,
                 "analysis_status": {
                     **profile.analysis_status,
                     "aggregates": AnalysisStatus.SKIPPED,
@@ -348,13 +365,22 @@ def profile_dataset(
                 },
             }
         )
-        _record_findings(ledger, result)
+        with measure_stage(timings, "ledger_writing"):
+            _record_findings(ledger, result)
+        result = result.model_copy(update={"timings": timings})
         return result
 
-    rows = engine.row_count(dataset_ref)
+    with measure_stage(timings, "schema"):
+        schema = engine.schema(dataset_ref)
+    schema_identity = schema_hash or _hash_schema(schema)
+    with measure_stage(timings, "row_count"):
+        rows = engine.row_count(dataset_ref)
     sample_fraction = min(1.0, config.sample_rows / max(rows, 1))
-    sample = engine.sample(dataset_ref, sample_fraction, config.sample_seed)
-    samples = {name: _sample_text(_column_values(sample, name)) for name, _ in schema}
+    with measure_stage(timings, "sample"):
+        sample = engine.sample(dataset_ref, sample_fraction, config.sample_seed)
+        samples = {
+            name: _sample_text(_column_values(sample, name)) for name, _ in schema
+        }
     columns_by_group: dict[str, list[tuple[str, str]]] = {}
     for name, dtype in schema:
         columns_by_group.setdefault(_logical_group(dtype), []).append((name, dtype))
@@ -362,8 +388,9 @@ def profile_dataset(
     profiles: dict[str, ColumnProfile] = {}
     failed_columns: list[str] = []
     aggregation_status = AnalysisStatus.SUCCESS
-    for grouped in columns_by_group.values():
+    for group_name, grouped in columns_by_group.items():
         for start in range(0, len(grouped), config.batch_columns):
+            batch_number = start // config.batch_columns + 1
             batch = grouped[start : start + config.batch_columns]
             specs: list[AggSpec] = []
             aliases: dict[str, dict[str, str]] = {}
@@ -372,21 +399,37 @@ def profile_dataset(
                 specs.extend(column_specs)
                 aliases[name] = column_aliases
             try:
-                row = _table_rows(engine.aggregate(dataset_ref, specs))[0]
+                with measure_stage(
+                    timings, f"aggregate_batch_{group_name}_{batch_number}"
+                ):
+                    row = _table_rows(engine.aggregate(dataset_ref, specs))[0]
                 for name, dtype in batch:
                     profiles[name] = _profile_from_row(
-                        name, dtype, row, aliases[name], rows, samples[name]
+                        name,
+                        dtype,
+                        row,
+                        aliases[name],
+                        rows,
+                        samples[name],
+                        timings,
                     )
             except GlassboxError as batch_error:
                 aggregation_status = AnalysisStatus.WARNING
                 for name, dtype in batch:
                     single_specs, single_aliases = _batch_specs(name, dtype, 0)
                     try:
-                        single_row = _table_rows(
-                            engine.aggregate(dataset_ref, single_specs)
-                        )[0]
+                        with measure_stage(timings, f"aggregate_fallback_{name}"):
+                            single_row = _table_rows(
+                                engine.aggregate(dataset_ref, single_specs)
+                            )[0]
                         profiles[name] = _profile_from_row(
-                            name, dtype, single_row, single_aliases, rows, samples[name]
+                            name,
+                            dtype,
+                            single_row,
+                            single_aliases,
+                            rows,
+                            samples[name],
+                            timings,
                         )
                     except GlassboxError as column_error:
                         failed_columns.append(name)
@@ -407,14 +450,15 @@ def profile_dataset(
             and column_profile.distinct_count <= 1000
         ):
             try:
-                top = engine.top_values(dataset_ref, name, 10)
-                profiles[name] = column_profile.model_copy(
-                    update={
-                        "top_values": TypeAdapter(list[ValueCount]).validate_python(
-                            _table_rows(top)
-                        )
-                    }
-                )
+                with measure_stage(timings, "top_values"):
+                    top = engine.top_values(dataset_ref, name, 10)
+                    profiles[name] = column_profile.model_copy(
+                        update={
+                            "top_values": TypeAdapter(list[ValueCount]).validate_python(
+                                _table_rows(top)
+                            )
+                        }
+                    )
             except GlassboxError as error:
                 aggregation_status = AnalysisStatus.WARNING
                 profiles[name] = column_profile.model_copy(
@@ -424,7 +468,19 @@ def profile_dataset(
                     }
                 )
 
-    duplicate_count = engine.duplicate_row_count(dataset_ref)
+    with measure_stage(timings, "duplicates"):
+        has_unique_complete_column = any(
+            item.status != AnalysisStatus.FAILED
+            and item.distinct_is_exact
+            and item.null_count == 0
+            and item.distinct_count == rows
+            for item in profiles.values()
+        )
+        duplicate_count = (
+            DuplicateCount(total_rows=rows, distinct_rows=rows, duplicate_rows=0)
+            if has_unique_complete_column
+            else engine.duplicate_row_count(dataset_ref)
+        )
     column_profiles = [profiles[name] for name, _ in schema]
     with_nulls = [item for item in column_profiles if (item.null_count or 0) > 0]
     worst = sorted(with_nulls, key=lambda item: item.null_pct or 0, reverse=True)[:10]
@@ -451,6 +507,7 @@ def profile_dataset(
         ),
         column_profiles=column_profiles,
         seconds=time.perf_counter() - started,
+        timings=timings,
         analysis_status={
             "profile": AnalysisStatus.WARNING if rows == 0 else AnalysisStatus.SUCCESS,
             "aggregates": aggregation_status,
@@ -458,9 +515,13 @@ def profile_dataset(
             "cache": AnalysisStatus.SKIPPED,
         },
     )
-    _record_findings(ledger, profile)
+    with measure_stage(timings, "ledger_writing"):
+        _record_findings(ledger, profile)
+    profile = profile.model_copy(update={"timings": timings})
     if storage is not None:
-        storage.put_profile_cache(
-            identity, profiler_hash, config_hash, profile.model_dump_json(indent=2)
-        )
+        with measure_stage(timings, "cache_write"):
+            storage.put_profile_cache(
+                identity, profiler_hash, config_hash, profile.model_dump_json(indent=2)
+            )
+        profile = profile.model_copy(update={"timings": timings})
     return profile
