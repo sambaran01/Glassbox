@@ -30,7 +30,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## In progress
 
-- M1 part 5 implementation is complete; the clean-tree training benchmark matrix is pending.
+- M1 part 5 implementation and benchmark matrix are complete. On clean code commit `386a97d801090ffbfbcec0a85852f66d0e4f9fe2`, all 36 training runs succeeded. The worst process-tree RSS was 1,929.0 MB (2M logistic, 3 GB; 0.628 budget ratio), below the 85% watchdog threshold; no measured estimate was below actual peak RSS. Results and validation metrics are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Next up (ordered)
 
@@ -55,6 +55,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
+| M1 experiments | LightGBM uses validation data for early stopping with patience 50; class weights remain unset to preserve observed class prevalence. Validation metrics alone choose a model; ties resolve by model name. Current scikit-learn retained float32 LogisticRegression coefficients in the local probe; memory estimates reserve extra solver workspace conservatively. |
 | M1 modeling | Problem, split and preprocessing choices are frozen JSON-safe specs; learned transformer state is fitted on train only. The memory estimator compares estimated process peak RSS with 70% of budget; out-of-core behavior is deferred to M4. The latest measured calibration did not meet its target envelope, so estimates remain advisory pending the follow-up below. |
 | Preprocessing calibration | Peak RSS uses a component estimate (256 MiB baseline, 0.75x profiler width for scan/setup residency, raw frame, transformed matrix, 0.5x raw and matrix transient factors, 10% margin); the planner caps estimates at 70% of the memory budget. A too-large train split selects a deterministic nested sample with a 50,000-row minimum. |
 | Profiler performance audit | High-cardinality validation compares exact cardinalities with the uniform occupancy expectation `levels * (1 - exp(-nonnull_rows / levels))` at 10% tolerance; approximate sketches are not suitable for that validation at small row counts. Approximate profile counts are clamped to non-null rows but remain marked approximate. |
@@ -70,6 +71,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
 - License (Apache-2.0)?
 - Minimum Python version is Python >=3.11 as requested; maintain Python 3.11 compatibility.
+- Trainer/experiment benchmark wall time is the fit operation after profile/classify/plan/split setup; measured subprocess peak RSS includes setup. 2M runs use three repetitions and report median operation time and maximum process-tree RSS.
 - ResourceBudget uses finite `memory_gb >= 2.0` and positive finite `time_minutes`, and an integer `threads >= 1`; watchdog memory threshold is returned in GB as 85% of the configured memory.
 - Deterministic sampling uses DuckDB `file_row_number` (available in the installed DuckDB 1.5.6); results are tied to Parquet row order and are not invariant to rewriting rows in a different order.
 - Generator duplicates copy all feature values and missingness but assign a new `customer_id`, reconciling duplicate feature rows with the required unique identifier.
@@ -111,6 +113,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - Preprocessing benchmark stage runs currently include unmeasured profile/classify/plan setup in the subprocess RSS peak; operation wall times and in-process stage RSS are reported separately. Do not interpret process-level peak RSS as the isolated stage peak.
 - The 1 GB calibration failed the no-spill and <=0.85 RSS/budget criterion at fractions 0.5, 0.6, and 0.7; the supported minimum was raised to 2 GB, where fraction 0.7 passed all four scenarios without spilling.
 - The stage-accurate preprocessing benchmark on `9e89002` found process-tree RSS above the in-process stage RSS during transient sklearn fit allocations. The proposed memory model underestimates 22 fit measurements; several sampled fits exceed the 85% watchdog threshold (including 2M linear at both 2 GB and 3 GB). The 1–1.6x calibration criterion is therefore not met and must not be treated as validated. Follow-up: capture transient allocations more frequently and reduce dense intermediate copies before recalibrating the model. Full numbers and stage timings are in [docs/benchmarks.md](docs/benchmarks.md).
+- The training benchmark succeeded within watchdog limits, but Logistic validation average precision was unexpectedly near the 15% baseline at 100K, 1M, and 2M/3GB, while the same model scored about 0.333 at 500K and 2M/2GB. No convergence warnings were reported. The budget/sample-size-dependent metric inconsistency is unresolved and should be investigated before comparing Logistic results across sizes or budgets.
 - `approx_count_distinct` expected range for high-cardinality columns uses the generator's documented 50,000 levels and intended null rate; the metadata sidecar records role/null rate but not the cardinality count.
 
 ## Benchmarks

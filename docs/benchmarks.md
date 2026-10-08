@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on commit `9e89002d71562cd59f014850269fb71cfd920226` at 2026-10-08T15:57:18.645908+00:00.
+Measured on commit `386a97d801090ffbfbcec0a85852f66d0e4f9fe2` at 2026-10-08T17:02:25.515826+00:00.
 
 ## Method
 
@@ -12,13 +12,13 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|
 | CPU / cores | Intel64 Family 6 Model 154 Stepping 4, GenuineIntel / 10 physical / 12 logical |
 | RAM | 7.73 GiB |
-| Disk total / free | 322.69 / 192.62 GiB |
+| Disk total / free | 322.69 / 192.07 GiB |
 | OS | Windows-11-10.0.26300-SP0 |
 | Python | 3.12.10 |
 | DuckDB / PyArrow / LightGBM | 1.5.6 / 25.0.1 / 4.7.0 |
 | NumPy / scikit-learn / Glassbox | 2.5.3 / 1.9.1 / 0.0.1 |
 | Memory budgets | 3.0, 2.0 GB |
-| Git commit | `9e89002d71562cd59f014850269fb71cfd920226` |
+| Git commit | `386a97d801090ffbfbcec0a85852f66d0e4f9fe2` |
 | Working tree at measurement | working tree: clean |
 
 ## Engine scan scenarios
@@ -29,7 +29,7 @@ Not measured yet.
 
 ## Preprocessing
 
-Measured on commit `9e89002d71562cd59f014850269fb71cfd920226`; working tree dirty flag `False`.
+Historical preprocessing runs measured on commit `9e89002d71562cd59f014850269fb71cfd920226`; working tree dirty flag `False`. Training measurements below use the current benchmark commit.
 
 | Rows | GB | Family | Scenario | Wall s | Peak RSS MB | RSS / budget | Estimate MB | Estimate / actual | Mode | Status |
 |---:|---:|---|---|---:|---:|---:|---:|---:|---|---|
@@ -146,6 +146,65 @@ Calibration and watchdog flags:
 | transform_valid | 5.910 | 315.8 |
 | transform_test | 5.126 | 423.8 |
 
+## Training
+
+Measured on commit `386a97d801090ffbfbcec0a85852f66d0e4f9fe2`; working tree `clean`.
+
+Preparation (ingest/profile/classify/plan/split) is outside the operation wall timer. Process-tree peak RSS covers the whole worker process, including setup.
+
+| Rows | GB | Model | Wall s (median) | Peak RSS MB | RSS / budget | Mode / train rows | Validation primary metric | Estimate MB / actual MB (ratio) | Status |
+|---:|---:|---|---:|---:|---:|---|---:|---:|---|
+| 100000 | 2 | dummy | 3.611 | 294.3 | 0.144 | IN_MEMORY / 60000 | 0.15050 (average_precision) | 392.1 / 294.3 (1.332) | succeeded |
+| 100000 | 2 | lightgbm | 4.102 | 319.3 | 0.156 | IN_MEMORY / 60000 | 0.32909 (average_precision) | 377.9 / 319.3 (1.184) | succeeded |
+| 100000 | 2 | logistic | 5.185 | 317.8 | 0.155 | IN_MEMORY / 60000 | 0.15076 (average_precision) | 392.1 / 317.8 (1.234) | succeeded |
+| 100000 | 3 | dummy | 3.754 | 294.8 | 0.096 | IN_MEMORY / 60000 | 0.15050 (average_precision) | 392.1 / 294.8 (1.330) | succeeded |
+| 100000 | 3 | lightgbm | 3.791 | 320.5 | 0.104 | IN_MEMORY / 60000 | 0.32909 (average_precision) | 377.9 / 320.5 (1.179) | succeeded |
+| 100000 | 3 | logistic | 4.591 | 311.2 | 0.101 | IN_MEMORY / 60000 | 0.15076 (average_precision) | 392.1 / 311.2 (1.260) | succeeded |
+| 500000 | 2 | dummy | 8.067 | 557.0 | 0.272 | IN_MEMORY / 300000 | 0.15110 (average_precision) | 833.1 / 557.0 (1.496) | succeeded |
+| 500000 | 2 | lightgbm | 10.354 | 631.0 | 0.308 | IN_MEMORY / 300000 | 0.33256 (average_precision) | 762.8 / 631.0 (1.209) | succeeded |
+| 500000 | 2 | logistic | 12.751 | 748.8 | 0.366 | IN_MEMORY / 300000 | 0.33336 (average_precision) | 833.1 / 748.8 (1.113) | succeeded |
+| 500000 | 3 | dummy | 16.021 | 554.7 | 0.181 | IN_MEMORY / 300000 | 0.15110 (average_precision) | 833.1 / 554.7 (1.502) | succeeded |
+| 500000 | 3 | lightgbm | 10.704 | 638.2 | 0.208 | IN_MEMORY / 300000 | 0.33256 (average_precision) | 762.8 / 638.2 (1.195) | succeeded |
+| 500000 | 3 | logistic | 20.859 | 710.4 | 0.231 | IN_MEMORY / 300000 | 0.33336 (average_precision) | 833.1 / 710.4 (1.173) | succeeded |
+| 1000000 | 2 | dummy | 16.090 | 890.0 | 0.435 | IN_MEMORY / 600000 | 0.15045 (average_precision) | 1385.6 / 890.0 (1.557) | succeeded |
+| 1000000 | 2 | lightgbm | 18.508 | 885.7 | 0.432 | IN_MEMORY / 600000 | 0.33273 (average_precision) | 1244.0 / 885.7 (1.405) | succeeded |
+| 1000000 | 2 | logistic | 21.402 | 1240.3 | 0.606 | IN_MEMORY / 600000 | 0.15045 (average_precision) | 1385.6 / 1240.3 (1.117) | succeeded |
+| 1000000 | 3 | dummy | 17.092 | 890.2 | 0.290 | IN_MEMORY / 600000 | 0.15045 (average_precision) | 1385.6 / 890.2 (1.557) | succeeded |
+| 1000000 | 3 | lightgbm | 18.697 | 891.1 | 0.290 | IN_MEMORY / 600000 | 0.33273 (average_precision) | 1244.0 / 891.1 (1.396) | succeeded |
+| 1000000 | 3 | logistic | 21.064 | 1221.4 | 0.398 | IN_MEMORY / 600000 | 0.15045 (average_precision) | 1385.6 / 1221.4 (1.134) | succeeded |
+| 2000000 | 2 | dummy | 13.901 | 942.6 | 0.460 | SAMPLED / 445565 | 0.15024 (average_precision) | 1433.6 / 942.6 (1.521) | succeeded |
+| 2000000 | 2 | lightgbm | 20.585 | 968.7 | 0.473 | SAMPLED / 535401 | 0.33233 (average_precision) | 1433.6 / 968.7 (1.480) | succeeded |
+| 2000000 | 2 | logistic | 24.506 | 1122.6 | 0.548 | SAMPLED / 445565 | 0.33444 (average_precision) | 1433.6 / 1122.6 (1.277) | succeeded |
+| 2000000 | 3 | dummy | 25.951 | 1312.7 | 0.427 | SAMPLED / 958545 | 0.15024 (average_precision) | 2150.4 / 1312.7 (1.638) | succeeded |
+| 2000000 | 3 | lightgbm | 37.870 | 1519.7 | 0.495 | SAMPLED / 1151811 | 0.33301 (average_precision) | 2150.4 / 1519.7 (1.415) | succeeded |
+| 2000000 | 3 | logistic | 34.685 | 1929.0 | 0.628 | SAMPLED / 958545 | 0.15023 (average_precision) | 2150.4 / 1929.0 (1.115) | succeeded |
+
+2M training stage breakdown at 3 GB (median wall; maximum in-process stage RSS):
+
+| Model | Stage | Wall s | Peak RSS MB |
+|---|---|---:|---:|
+| dummy | load_train | 2.226 | 935.9 |
+| dummy | fit_preprocessor | 15.725 | 1308.1 |
+| dummy | transform_train | 4.433 | 1197.2 |
+| dummy | load_valid | 1.211 | 1006.6 |
+| dummy | transform_valid | 1.957 | 1156.4 |
+| dummy | fit_model | 0.033 | 923.2 |
+| dummy | predict_valid | 0.231 | 949.1 |
+| lightgbm | load_train | 2.552 | 1080.8 |
+| lightgbm | fit_preprocessor | 7.431 | 1515.0 |
+| lightgbm | transform_train | 3.357 | 851.4 |
+| lightgbm | load_valid | 1.234 | 836.1 |
+| lightgbm | transform_valid | 1.228 | 789.7 |
+| lightgbm | fit_model | 19.004 | 1381.4 |
+| lightgbm | predict_valid | 2.665 | 899.8 |
+| logistic | load_train | 2.313 | 935.1 |
+| logistic | fit_preprocessor | 15.344 | 1307.6 |
+| logistic | transform_train | 4.497 | 1197.8 |
+| logistic | load_valid | 1.215 | 1011.3 |
+| logistic | transform_valid | 1.997 | 1156.6 |
+| logistic | fit_model | 8.235 | 1945.6 |
+| logistic | predict_valid | 0.935 | 1139.1 |
+
 ## M0 exit criterion
 
 | Rows | Memory GB | Scenario | Wall s median | Peak RSS MB | Peak temp dir MB | Status |
@@ -179,15 +238,6 @@ Not measured yet (milestone M1+).
 | 500K | | | |
 | 1M | | | |
 | 2M | | | |
-
-## Training
-
-Not measured yet (milestone M1+).
-
-| Rows | Mode | Model | Train s | Peak RSS MB | Primary metric |
-|---:|---|---|---:|---:|---|
-| 1M | | | | | |
-| 2M | | | | | |
 
 ## Out-of-core vs in-memory (M4)
 

@@ -9,6 +9,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Self-contained classification/regression metrics, validation-only threshold tuning and run comparison, one-use test lockbox evaluation, and experiment/run metadata tables
 - `glassbox models list`, `glassbox experiments list`, and `glassbox experiments show`; training benchmark scenarios and reporting
 
+### Benchmarks
+- Recorded clean-tree Dummy, Logistic, and LightGBM training runs at 100K-2M rows and 2/3 GB, including three 2M repeats, training stages, validation metrics, memory estimates, and mode/row counts in `docs/benchmarks.md`
+
 ### Added
 - Calibrated peak-RSS preprocessing estimate, deterministic sampled training mode, selected-row DuckDB reads, and plan budget/include/exclude flags
 - Stage timings and object-size diagnostics for preprocessing benchmarks; plan, load and fit stages now report separate operation times

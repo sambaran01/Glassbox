@@ -325,18 +325,30 @@ def render_report(results: dict[str, Any]) -> str:
     elif not any(line.startswith("## Profiling") for line in lines):
         lines.extend(["## Profiling", "", "Not measured yet.", ""])
 
+    prior_preprocessing = results.get("prior_preprocessing_results", [])
     preprocessing_records = [
         item
         for item in current_records
         if item.get("scenario")
         in {"plan", "load_features", "fit_transform", "plan_end_to_end"}
     ]
+    if isinstance(prior_preprocessing, list):
+        preprocessing_records.extend(
+            item
+            for item in prior_preprocessing
+            if isinstance(item, dict)
+            and item.get("scenario")
+            in {"plan", "load_features", "fit_transform", "plan_end_to_end"}
+        )
     if preprocessing_records:
+        preprocessing_environment = results.get(
+            "prior_preprocessing_environment", environment
+        )
         lines.extend(
             [
                 "## Preprocessing",
                 "",
-                f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree dirty flag `{environment.get('working_tree_dirty', 'unknown')}`.",
+                f"Historical preprocessing runs measured on commit `{preprocessing_environment.get('git_commit', 'unknown')}`; working tree dirty flag `{preprocessing_environment.get('working_tree_dirty', 'unknown')}`. Training measurements below use the current benchmark commit.",
                 "",
                 "| Rows | GB | Family | Scenario | Wall s | Peak RSS MB | RSS / budget | Estimate MB | Estimate / actual | Mode | Status |",
                 "|---:|---:|---|---|---:|---:|---:|---:|---:|---|---|",
@@ -457,7 +469,7 @@ def render_report(results: dict[str, Any]) -> str:
                 "",
                 "Preparation (ingest/profile/classify/plan/split) is outside the operation wall timer. Process-tree peak RSS covers the whole worker process, including setup.",
                 "",
-                "| Rows | GB | Model | Wall s (median) | Peak RSS MB | RSS / budget | Mode / train rows | Validation primary metric | Estimate / actual | Status |",
+                "| Rows | GB | Model | Wall s (median) | Peak RSS MB | RSS / budget | Mode / train rows | Validation primary metric | Estimate MB / actual MB (ratio) | Status |",
                 "|---:|---:|---|---:|---:|---:|---|---:|---:|---|",
             ]
         )
@@ -501,7 +513,7 @@ def render_report(results: dict[str, Any]) -> str:
             lines.append(
                 f"| {rows} | {budget:g} | {model} | {wall:.3f} | {peak:.1f} | "
                 f"{peak / (budget * 1024):.3f} | {mode} / {train_rows} | "
-                f"{metric_value} ({metric_name}) | {estimate_ratio:.3f} | {statuses} |"
+                f"{metric_value} ({metric_name}) | {estimate:.1f} / {peak:.1f} ({estimate_ratio:.3f}) | {statuses} |"
             )
         flagged: list[str] = []
         for item in training_records:
@@ -904,18 +916,19 @@ def render_report(results: dict[str, Any]) -> str:
         ]
     )
     lines.extend([f"| {size} | | | |" for size in ("100K", "500K", "1M", "2M")])
-    lines.extend(
-        [
-            "",
-            "## Training",
-            "",
-            "Not measured yet (milestone M1+).",
-            "",
-            "| Rows | Mode | Model | Train s | Peak RSS MB | Primary metric |",
-            "|---:|---|---|---:|---:|---|",
-        ]
-    )
-    lines.extend([f"| {size} | | | | | |" for size in ("1M", "2M")])
+    if not training_records:
+        lines.extend(
+            [
+                "",
+                "## Training",
+                "",
+                "Not measured yet (milestone M1+).",
+                "",
+                "| Rows | Mode | Model | Train s | Peak RSS MB | Primary metric |",
+                "|---:|---|---|---:|---:|---|",
+            ]
+        )
+        lines.extend([f"| {size} | | | | | |" for size in ("1M", "2M")])
     lines.extend(
         [
             "",
