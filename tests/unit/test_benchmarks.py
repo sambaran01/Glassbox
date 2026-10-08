@@ -451,6 +451,15 @@ def test_report_renders_end_to_end_table_with_aligned_cells() -> None:
         {
             "timestamp": "test",
             "environment": {"git_commit": "clean-commit", "working_tree_dirty": False},
+            "round_trip_verification": {
+                "winner": "lightgbm",
+                "wall_seconds": 78.775426,
+                "metrics_equal": True,
+                "prediction_sample_equal": True,
+                "prediction_rows": 1000,
+                "code_commit": "clean-commit",
+                "working_tree_dirty": True,
+            },
             "results": [
                 {
                     "rows": 2_000_000,
@@ -474,12 +483,19 @@ def test_report_renders_end_to_end_table_with_aligned_cells() -> None:
         }
     )
     assert (
-        "| 2000000 | 2 | 120.000 | 1200.0 | 0.586 | SAMPLED / 600000 | "
+        "| 2000000 | 2 | 1 | 125.000 | 120.000 | 1200.0 | 0.586 | SAMPLED / 600000 | "
         "lightgbm | 0.42 | 0.4 | 1.00 | succeeded |" in report
+    )
+    assert "2M package-source round trip: lightgbm, 78.775 s" in report
+    assert (
+        "validation metrics exact=True, prediction sample exact=True (1000 rows)"
+        in report
     )
     lines = report.splitlines()
     for index, line in enumerate(lines[:-2]):
-        if line.startswith("| Rows | GB | Wall s (median) |"):
+        if line.startswith("| Rows | GB | Trial | Total wall s |") or line.startswith(
+            "| Rows | GB | Trial | Register |"
+        ):
             expected = len(line.strip("|").split("|"))
             data_lines = lines[index + 2 :]
             for row in data_lines:

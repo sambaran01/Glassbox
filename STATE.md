@@ -2,13 +2,13 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-08
-**Current milestone:** M1 Walking skeleton
-**Overall status:** M0 complete; M1 code now includes generated artifact execution, monitored orchestration, package creation and run/predict CLI. The required clean-tree end-to-end benchmark matrix remains before M1's 2M exit criterion can be confirmed.
+**Last updated:** 2026-10-09
+**Current milestone:** M2 Intelligence
+**Overall status:** M0 and M1 are complete. The clean-tree M1 end-to-end benchmark passed at 100K, 1M and 2M rows under 2/3 GB budgets; M2 analysis work is next.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 foundations and benchmark verification are complete; implementation proceeds with the M1 walking skeleton.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 foundations and the M1 walking skeleton are complete; implementation proceeds with M2 intelligence work.
 
 ## Done
 
@@ -31,18 +31,18 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 generated-code checks: hostile feature names remain in JSON, generated training reruns with identical fixture metrics/predictions, package manifest verifies, and chunked package prediction works
 - [x] M1 orchestration integration: all three generated trainers are exercised on a 20K generated dataset; a failed model still permits a dummy package
 - [x] Logistic validation threshold tuning uses sorted cumulative counts rather than rescanning every prediction for every score candidate; a 200K-score regression test covers the scalable path
+- [x] M1 exit criterion: 10 clean-tree 100K/1M/2M trials at 2/3 GB succeeded; at 2M, max process-tree RSS was 1,935.6 MB at 3 GB and 1,487.2 MB at 2 GB, below the 85% watchdog threshold. The 2M LightGBM package-source rerun matched validation metrics and the 1,000-row prediction sample exactly in 78.775 s; results were measured on clean commit `f5daa7b`.
 
 ## In progress
 
-- M1 part 6 implementation and tests are complete. The first clean-tree benchmark attempt exposed quadratic validation threshold tuning and was stopped before yielding usable results; the corrected implementation is committed separately, and the full matrix must be rerun on the clean code tree.
+- M2 Intelligence is now active. M1 implementation, tests, generated-code round trip and measured exit criterion are complete.
 
 ## Next up (ordered)
 
-1. Commit the M1 generated artifact, runner, orchestration and CLI implementation.
-2. Run the clean-tree 100K/1M/2M end-to-end benchmark matrix at 2 GB and 3 GB; record round-trip equality and process-tree RSS.
-3. If the 2M exit criterion passes, mark M1 Done and M2 In progress; otherwise record the measured failure as a risk.
-
-Details: [docs/milestones/M1.md](docs/milestones/M1.md).
+1. Implement the M2 cost-model planner and analyzer interfaces from the M2 scope in [ROADMAP.md](ROADMAP.md).
+2. Add leakage detection tiers 1-3 and ledgered findings, then integrate warnings into experiment planning.
+3. Expand the analyzer set and add split-strategy resolution, successive halving and bootstrap confidence intervals.
+4. Add the static HTML report and validate the M2 fault-isolation exit criterion.
 
 ## Decisions made
 
@@ -60,22 +60,21 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
 | M1 experiments | LightGBM uses validation data for early stopping with patience 50; class weights remain unset to preserve observed class prevalence. Validation metrics alone choose a model; ties resolve by model name. Current scikit-learn retained float32 LogisticRegression coefficients in the local probe; memory estimates reserve extra solver workspace conservatively. |
+| M1 artifacts | Validation F1 threshold selection sorts the validation scores once and uses cumulative positive counts, preserving the highest-threshold tie break in O(n log n) instead of evaluating every threshold against all rows. |
 | M1 generated execution | `training.py` is the only production training path; all selected models use the same deterministic nested train sample and full validation set. `evaluation.py --final` claims a one-use marker before reading test rows. |
-| M1 modeling | Problem, split and preprocessing choices are frozen JSON-safe specs; learned transformer state is fitted on train only. The memory estimator compares estimated process peak RSS with 70% of budget; out-of-core behavior is deferred to M4. The latest measured calibration did not meet its target envelope, so estimates remain advisory pending the follow-up below. |
+| M1 modeling | Problem, split and preprocessing choices are frozen JSON-safe specs; learned transformer state is fitted on train only. The memory estimator compares estimated process peak RSS with 70% of budget; out-of-core behavior is deferred to M4. Standalone preprocessing calibration still shows underestimation cases, so estimates remain advisory; actual M1 end-to-end runs stayed below watchdog thresholds. |
 | Preprocessing calibration | Peak RSS uses a component estimate (256 MiB baseline, 0.75x profiler width for scan/setup residency, raw frame, transformed matrix, 0.5x raw and matrix transient factors, 10% margin); the planner caps estimates at 70% of the memory budget. A too-large train split selects a deterministic nested sample with a 50,000-row minimum. |
 | Profiler performance audit | High-cardinality validation compares exact cardinalities with the uniform occupancy expectation `levels * (1 - exp(-nonnull_rows / levels))` at 10% tolerance; approximate sketches are not suitable for that validation at small row counts. Approximate profile counts are clamped to non-null rows but remain marked approximate. |
 | Profiler performance audit | Reuse one deterministic Arrow sample for sampled mode shares, cache classifier evidence and identifier-excluded duplicates by the full relevant inputs, and skip the full-row duplicate scan when an exact unique column proves there are no full-row duplicates. Golden fixtures change only with explained profiling behavior changes. |
 
 ## Open questions
 
-- The current generated-run smoke test is 20K rows; the corrected clean-tree benchmark must establish whether profiling plus three subprocess model runs fit the documented time and memory envelope.
 - Portable subprocess controls enforce timeout and sampled process-tree RSS only. Network isolation and OS-specific rlimits/job objects are not implemented in M1.
 
 - Generator metadata roles `leaky` and `temporal_leaky` are compared to BOOLEAN and DATETIME respectively because the generator's metadata describes their leakage purpose while the current classifier only assigns underlying column types; the target maps to TARGET.
 - Profile cache filenames use the first 20 hex characters of validated profiler/config hashes to keep paths usable on Windows; full hash inputs still determine the cache key material.
 - `glassbox plan` is an M1 planning preview and writes `spec.json`; the separate `plan.yaml` human review gate remains an M2 design step. An explicit attempt to include the target as a predictor is rejected to prevent target leakage even though other default exclusions may be overridden.
-- `glassbox plan` currently uses the supported minimum budget (2 GB), 4 DuckDB threads and a 60-minute time budget because the M1 command does not yet expose budget flags.
-- Temporal and group split strategies are rejected until M2; regression defaults to random splitting because quantile stratification is not implemented.
+- Temporal and group split strategies remain unsupported; regression defaults to random splitting because quantile stratification is not implemented. Implement these as part of M2 split strategy work.
 
 - License (Apache-2.0)?
 - Minimum Python version is Python >=3.11 as requested; maintain Python 3.11 compatibility.
@@ -103,7 +102,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 
 ## Known risks
 
-- The generated-code runner enforces timeout and sampled process-tree RSS but does not enforce network isolation or OS-specific resource limits. M1 has a 20K end-to-end smoke only until the post-commit benchmark matrix completes.
+- The generated-code runner enforces timeout and sampled process-tree RSS but does not enforce network isolation or OS-specific resource limits.
 
 - Historical 2M/2GB fit runs peaked at 1,888.2 MiB (linear) and 1,839.5 MiB (GBDT), above the 1,740.8 MiB 85% watchdog limit. The previous estimate omitted process baseline and transformation temporaries. The new 70% peak-RSS guard and sampled mode are intended to keep planning below this observed risk; clean-tree benchmark results still need to validate the model across all sizes.
 
@@ -123,12 +122,12 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - Preprocessing benchmark stage runs currently include unmeasured profile/classify/plan setup in the subprocess RSS peak; operation wall times and in-process stage RSS are reported separately. Do not interpret process-level peak RSS as the isolated stage peak.
 - The 1 GB calibration failed the no-spill and <=0.85 RSS/budget criterion at fractions 0.5, 0.6, and 0.7; the supported minimum was raised to 2 GB, where fraction 0.7 passed all four scenarios without spilling.
 - The stage-accurate preprocessing benchmark on `9e89002` found process-tree RSS above the in-process stage RSS during transient sklearn fit allocations. The proposed memory model underestimates 22 fit measurements; several sampled fits exceed the 85% watchdog threshold (including 2M linear at both 2 GB and 3 GB). The 1–1.6x calibration criterion is therefore not met and must not be treated as validated. Follow-up: capture transient allocations more frequently and reduce dense intermediate copies before recalibrating the model. Full numbers and stage timings are in [docs/benchmarks.md](docs/benchmarks.md).
-- The training benchmark succeeded within watchdog limits, but Logistic validation average precision was unexpectedly near the 15% baseline at 100K, 1M, and 2M/3GB, while the same model scored about 0.333 at 500K and 2M/2GB. No convergence warnings were reported. The budget/sample-size-dependent metric inconsistency is unresolved and should be investigated before comparing Logistic results across sizes or budgets.
+- The clean M1 run benchmark still shows Logistic validation AP near Dummy at 100K (0.150755), 2M/3GB (0.150251) and 2M/2GB (0.150095), despite convergence (n_iter 17, 16, 16 respectively); 1M reaches 0.334067 (n_iter 49). The 2M train sample is shared across models per run. This size-dependent signal remains unresolved and Logistic must not be described as a reliable baseline until diagnosed.
 - `approx_count_distinct` expected range for high-cardinality columns uses the generator's documented 50,000 levels and intended null rate; the metadata sidecar records role/null rate but not the cardinality count.
 
 ## Benchmarks
 
-M0 engine scan scenarios and historical ingestion measurements are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The clean-tree profiler run is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `df11042c1697cf14e1ed865029d408e423db0fdf` with `working_tree_dirty: false`; the file embeds the prior M0 and ingestion payloads and the instrumented pre-optimization profiler baseline.
+M0-M1 results are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The end-to-end matrix is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `f5daa7b149cc099fd80534dfa8028a539155f5b4` with `working_tree_dirty: false`. All 10 requested runs succeeded with no spill or watchdog kills; maximum wall time was 308.040 s, below 10 minutes. The separate 2M package-source rerun took 78.775 s and matched validation metrics and prediction rows exactly (the worktree had report-only edits at that round-trip measurement).
 
 ## How to update this file
 

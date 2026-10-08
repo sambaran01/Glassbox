@@ -956,56 +956,117 @@ def render_report(results: dict[str, Any]) -> str:
             [
                 f"Measured on commit `{environment.get('git_commit', 'unknown')}`; working tree dirty flag `{environment.get('working_tree_dirty', 'unknown')}`.",
                 "",
-                "| Rows | GB | Wall s (median) | Peak RSS MB | RSS / budget | Mode / rows used | Winner | Validation primary | Test primary | Artifact MB | Status |",
-                "|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---|",
+                "Each row is one subprocess trial; total wall time includes worker startup and orchestration. The 2M cases have three trials per budget.",
+                "",
+                "| Rows | GB | Trial | Total wall s | Operation s | Peak RSS MB | RSS / budget | Mode / rows used | Winner | Validation primary | Test primary | Artifact MB | Status |",
+                "|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---|",
             ]
         )
-        groups: dict[tuple[int, float], list[dict[str, Any]]] = {}
-        for item in end_to_end:
-            groups.setdefault(
-                (int(item.get("rows", 0)), float(item.get("memory_gb", 0))), []
-            ).append(item)
-        for (rows, budget), trials in sorted(groups.items()):
-            workers = [item.get("worker", {}) for item in trials]
-            peak = max(
-                float(item.get("metrics", {}).get("peak_rss_mb", 0)) for item in trials
-            )
-            worker = workers[0]
+        for item in sorted(
+            end_to_end,
+            key=lambda value: (
+                int(value.get("rows", 0)),
+                float(value.get("memory_gb", 0)),
+                int(value.get("repeat_index", 0)),
+            ),
+        ):
+            rows = int(item.get("rows", 0))
+            budget = float(item.get("memory_gb", 0))
+            worker = item.get("worker", {})
+            metrics = item.get("metrics", {})
+            peak = float(metrics.get("peak_rss_mb", 0))
             metric = str(worker.get("primary_metric", "average_precision"))
             validation = worker.get("validation_metrics", {}).get(metric, "n/a")
             test = worker.get("test_metrics", {}).get(metric, "n/a")
-            status = "/".join(
-                sorted({str(item.get("status", "unknown")) for item in trials})
-            )
             lines.append(
-                f"| {rows} | {budget:g} | {statistics.median(float(item.get('operation_seconds', 0)) for item in trials):.3f} | {peak:.1f} | {peak / (budget * 1024):.3f} | {worker.get('training_mode', 'n/a')} / {worker.get('rows_used', 'n/a')} | {worker.get('winner', 'n/a')} | {validation} | {test} | {float(worker.get('artifact_size_bytes', 0)) / 1024**2:.2f} | {status} |"
+                f"| {rows} | {budget:g} | {int(item.get('repeat_index', 0)) + 1} | {float(metrics.get('wall_seconds', 0)):.3f} | {float(item.get('operation_seconds', 0)):.3f} | {peak:.1f} | {peak / (budget * 1024):.3f} | {worker.get('training_mode', 'n/a')} / {worker.get('rows_used', 'n/a')} | {worker.get('winner', 'n/a')} | {validation} | {test} | {float(worker.get('artifact_size_bytes', 0)) / 1024**2:.2f} | {item.get('status', 'unknown')} |"
             )
-        two_million = next(
-            (
-                item.get("worker", {})
-                for item in end_to_end
-                if item.get("rows") == 2_000_000
-            ),
-            None,
-        )
-        if two_million is not None:
+        if any(item.get("rows") == 2_000_000 for item in end_to_end):
             lines.extend(
                 [
                     "",
-                    "2M end-to-end stage times (first recorded trial):",
+                    "Per-run stage wall times:",
                     "",
-                    "| Stage | Wall s |",
-                    "|---|---:|",
+                    "| Rows | GB | Trial | Register | Profile + problem | Plan | Dummy | Logistic | LightGBM | Final test | Package |",
+                    "|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|",
                 ]
             )
             lines.extend(
-                f"| {name} | {float(seconds):.3f} |"
-                for name, seconds in two_million.get("timings", {}).items()
+                "| {rows} | {budget:g} | {trial} | {register:.3f} | {profile:.3f} | {plan:.3f} | {dummy:.3f} | {logistic:.3f} | {lightgbm:.3f} | {test:.3f} | {package:.3f} |".format(
+                    rows=int(item.get("rows", 0)),
+                    budget=float(item.get("memory_gb", 0)),
+                    trial=int(item.get("repeat_index", 0)) + 1,
+                    register=float(
+                        item.get("worker", {})
+                        .get("timings", {})
+                        .get("ingest_and_register", 0)
+                    ),
+                    profile=float(
+                        item.get("worker", {})
+                        .get("timings", {})
+                        .get("profile_and_problem_detection", 0)
+                    ),
+                    plan=float(
+                        item.get("worker", {}).get("timings", {}).get("planning", 0)
+                    ),
+                    dummy=float(
+                        item.get("worker", {})
+                        .get("timings", {})
+                        .get("training_dummy", 0)
+                    ),
+                    logistic=float(
+                        item.get("worker", {})
+                        .get("timings", {})
+                        .get("training_logistic", 0)
+                    ),
+                    lightgbm=float(
+                        item.get("worker", {})
+                        .get("timings", {})
+                        .get("training_lightgbm", 0)
+                    ),
+                    test=float(
+                        item.get("worker", {})
+                        .get("timings", {})
+                        .get("final_test_evaluation", 0)
+                    ),
+                    package=float(
+                        item.get("worker", {}).get("timings", {}).get("package", 0)
+                    ),
+                )
+                for item in sorted(
+                    (item for item in end_to_end if item.get("rows") == 2_000_000),
+                    key=lambda value: (
+                        float(value.get("memory_gb", 0)),
+                        int(value.get("repeat_index", 0)),
+                    ),
+                )
+            )
+        round_trip = results.get("round_trip_verification")
+        if isinstance(round_trip, dict):
+            lines.extend(
+                [
+                    "",
+                    (
+                        "2M package-source round trip: {winner}, {seconds:.3f} s; "
+                        "validation metrics exact={metrics}, prediction sample exact={predictions} "
+                        "({prediction_rows} rows), measured on `{commit}` with dirty flag `{dirty}`."
+                    ).format(
+                        winner=round_trip.get("winner", "n/a"),
+                        seconds=float(round_trip.get("wall_seconds", 0)),
+                        metrics=round_trip.get("metrics_equal", "unknown"),
+                        predictions=round_trip.get(
+                            "prediction_sample_equal", "unknown"
+                        ),
+                        prediction_rows=round_trip.get("prediction_rows", "n/a"),
+                        commit=round_trip.get("code_commit", "unknown"),
+                        dirty=round_trip.get("working_tree_dirty", "unknown"),
+                    ),
+                ]
             )
     else:
         lines.append("Not measured yet.")
     lines.append("")
-    return "\n".join(lines) + "\n"
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def main() -> None:
