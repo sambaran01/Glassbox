@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on commit `7fbcd1ee3d0c40c60bb78fbdcc15399476932303` at 2026-10-08T08:30:42.521317+00:00.
+Measured on commit `9b72bd7672a157251ef992520075f84d99e29f10` at 2026-10-08T14:55:56.514843+05:30.
 
 ## Method
 
@@ -12,18 +12,18 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|
 | CPU / cores | Intel64 Family 6 Model 154 Stepping 4, GenuineIntel / 10 physical / 12 logical |
 | RAM | 7.73 GiB |
-| Disk total / free | 322.69 / 191.58 GiB |
+| Disk total / free | 322.69 / 191.75 GiB |
 | OS | Windows-11-10.0.26300-SP0 |
 | Python | 3.12.10 |
 | DuckDB / PyArrow / LightGBM | 1.5.6 / 25.0.1 / 4.7.0 |
 | NumPy / scikit-learn / Glassbox | 2.5.3 / 1.9.1 / 0.0.1 |
-| Memory budgets | 3.0, 1.0, 0.5, 0.25, 0.1 GB |
-| Git commit | `7fbcd1ee3d0c40c60bb78fbdcc15399476932303` |
+| Memory budgets | 3.0, 2.0, 1.0, 0.5, 0.25, 0.1 GB |
+| Git commit | `9b72bd7672a157251ef992520075f84d99e29f10` |
 | Working tree at measurement | working tree: clean |
 
 ## Engine scan scenarios
 
-Carried forward from commit `3d7db61702e115745ce2fd02235f2c08f106f1c8` measured at 2026-10-08T07:38:35.301361+00:00; ingestion and hash results below are from the current run.
+Engine scan results carried forward from commit `3d7db61702e115745ce2fd02235f2c08f106f1c8` measured at 2026-10-08T13:08:35.301361+05:30; hashing diagnostics and memory calibration below are from the current clean run.
 
 ### Memory budget: 3.0 GB
 
@@ -335,10 +335,75 @@ See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads
 | sample_5pct | 0.1 | 1 | succeeded | False | — |
 | sample_5pct | 0.1 | 2 | succeeded | False | — |
 
+## DuckDB memory calibration
+
+Each cell summarizes three subprocess runs: median wall time, maximum sampled process-tree RSS, maximum RSS-to-budget ratio, and whether any run spilled.
+
+| Budget GB | Fraction | Scenario | Status | Wall s | Peak RSS MB | RSS / budget | Spilled |
+|---:|---:|---|---|---:|---:|---:|---|
+| 0.5 | 0.5 | exact_distinct_all | failed_typed | 2.809 | 365.0 | 0.7129 | False |
+| 0.5 | 0.5 | exact_duplicates | spilled | 5.307 | 442.0 | 0.8632 | True |
+| 0.5 | 0.5 | ingest_csv | succeeded | 20.193 | 329.3 | 0.6432 | False |
+| 0.5 | 0.5 | null_minmax_mean | succeeded | 2.992 | 229.6 | 0.4485 | False |
+| 0.5 | 0.6 | exact_distinct_all | failed_typed | 2.683 | 380.7 | 0.7436 | False |
+| 0.5 | 0.6 | exact_duplicates | spilled | 5.160 | 497.0 | 0.9708 | True |
+| 0.5 | 0.6 | ingest_csv | succeeded | 20.216 | 327.6 | 0.6398 | False |
+| 0.5 | 0.6 | null_minmax_mean | succeeded | 2.949 | 220.4 | 0.4304 | False |
+| 0.5 | 0.7 | exact_distinct_all | failed_typed | 3.014 | 493.0 | 0.9630 | False |
+| 0.5 | 0.7 | exact_duplicates | failed_typed/spilled | 5.250 | 538.3 | 1.0514 | True |
+| 0.5 | 0.7 | ingest_csv | succeeded | 20.122 | 328.1 | 0.6408 | False |
+| 0.5 | 0.7 | null_minmax_mean | succeeded | 2.940 | 219.1 | 0.4279 | False |
+| 1 | 0.5 | exact_distinct_all | spilled | 6.307 | 659.0 | 0.6436 | True |
+| 1 | 0.5 | exact_duplicates | spilled | 5.422 | 671.4 | 0.6556 | True |
+| 1 | 0.5 | ingest_csv | succeeded | 20.096 | 327.4 | 0.3197 | False |
+| 1 | 0.5 | null_minmax_mean | succeeded | 2.946 | 218.7 | 0.2136 | False |
+| 1 | 0.6 | exact_distinct_all | failed_typed | 3.238 | 562.8 | 0.5496 | False |
+| 1 | 0.6 | exact_duplicates | spilled | 5.088 | 749.7 | 0.7321 | True |
+| 1 | 0.6 | ingest_csv | succeeded | 20.119 | 330.3 | 0.3226 | False |
+| 1 | 0.6 | null_minmax_mean | succeeded | 2.993 | 220.4 | 0.2152 | False |
+| 1 | 0.7 | exact_distinct_all | succeeded | 5.385 | 688.1 | 0.6719 | False |
+| 1 | 0.7 | exact_duplicates | spilled | 5.195 | 870.7 | 0.8503 | True |
+| 1 | 0.7 | ingest_csv | succeeded | 20.233 | 330.5 | 0.3227 | False |
+| 1 | 0.7 | null_minmax_mean | succeeded | 3.002 | 224.5 | 0.2193 | False |
+| 2 | 0.5 | exact_distinct_all | succeeded | 5.468 | 693.4 | 0.3386 | False |
+| 2 | 0.5 | exact_duplicates | spilled | 4.869 | 1033.0 | 0.5044 | True |
+| 2 | 0.5 | ingest_csv | succeeded | 14.866 | 512.0 | 0.2500 | False |
+| 2 | 0.5 | null_minmax_mean | succeeded | 2.995 | 220.1 | 0.1075 | False |
+| 2 | 0.6 | exact_distinct_all | succeeded | 5.382 | 727.0 | 0.3550 | False |
+| 2 | 0.6 | exact_duplicates | spilled | 4.658 | 1133.9 | 0.5537 | True |
+| 2 | 0.6 | ingest_csv | succeeded | 14.566 | 555.7 | 0.2713 | False |
+| 2 | 0.6 | null_minmax_mean | succeeded | 2.996 | 222.3 | 0.1086 | False |
+| 2 | 0.7 | exact_distinct_all | succeeded | 5.704 | 720.4 | 0.3518 | False |
+| 2 | 0.7 | exact_duplicates | succeeded | 3.390 | 984.3 | 0.4806 | False |
+| 2 | 0.7 | ingest_csv | succeeded | 14.576 | 565.3 | 0.2760 | False |
+| 2 | 0.7 | null_minmax_mean | succeeded | 2.799 | 228.9 | 0.1118 | False |
+| 3 | 0.5 | exact_distinct_all | succeeded | 5.835 | 718.3 | 0.2338 | False |
+| 3 | 0.5 | exact_duplicates | succeeded | 3.847 | 991.6 | 0.3228 | False |
+| 3 | 0.5 | ingest_csv | succeeded | 16.145 | 635.0 | 0.2067 | False |
+| 3 | 0.5 | null_minmax_mean | succeeded | 2.959 | 221.4 | 0.0721 | False |
+| 3 | 0.6 | exact_distinct_all | succeeded | 5.332 | 715.7 | 0.2330 | False |
+| 3 | 0.6 | exact_duplicates | succeeded | 3.546 | 995.9 | 0.3242 | False |
+| 3 | 0.6 | ingest_csv | succeeded | 13.455 | 719.6 | 0.2342 | False |
+| 3 | 0.6 | null_minmax_mean | succeeded | 3.004 | 235.9 | 0.0768 | False |
+| 3 | 0.7 | exact_distinct_all | succeeded | 5.281 | 715.0 | 0.2327 | False |
+| 3 | 0.7 | exact_duplicates | succeeded | 3.461 | 996.0 | 0.3242 | False |
+| 3 | 0.7 | ingest_csv | succeeded | 13.034 | 723.6 | 0.2355 | False |
+| 3 | 0.7 | null_minmax_mean | succeeded | 2.996 | 222.6 | 0.0725 | False |
+
+## Dataset hash memory calibration
+
+| Rows | Peak RSS MB | RSS start MB | RSS end MB | Arrow allocated at end MB | Arrow pool max MB | Wall s |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1000000 | 234.4 | 69.2 | 210.1 | 0.00 | 97.9 | 1.505 |
+| 2000000 | 229.1 | 69.9 | 223.1 | 0.00 | 97.9 | 2.947 |
+| 4000000 | 229.3 | 69.2 | 214.8 | 0.00 | 97.9 | 5.712 |
+
 ## Ingestion
 
 | Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | CSV size MB | Parquet size MB | Status |
 |---:|---:|---:|---:|---:|---:|---:|---:|---|
+CSV ingestion measurements for 100K-2M rows are carried forward from code commit `7fbcd1ee3d0c40c60bb78fbdcc15399476932303`; the calibration rows below were measured on the clean commit shown above.
+
 | 100000 | 0.5 | 3.752 | 269.2 | 0.00 | 26653.4 | 38.97 | 17.78 | succeeded |
 | 100000 | 1 | 3.725 | 263.7 | 0.00 | 26844.5 | 38.97 | 17.78 | succeeded |
 | 100000 | 3 | 3.582 | 273.2 | 0.00 | 27915.1 | 38.97 | 17.78 | succeeded |
@@ -356,18 +421,9 @@ See also https://duckdb.org/docs/stable/guides/performance/how_to_tune_workloads
 
 | Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | Parquet size MB | Status |
 |---:|---:|---:|---:|---:|---:|---:|---|
-| 100000 | 0.5 | 0.137 | 198.9 | 0.00 | 729952.0 | 13.82 | succeeded |
-| 100000 | 1 | 0.137 | 201.3 | 0.00 | 730720.1 | 13.82 | succeeded |
-| 100000 | 3 | 0.139 | 201.5 | 0.00 | 721389.9 | 13.82 | succeeded |
-| 500000 | 0.5 | 0.481 | 373.1 | 0.00 | 1039147.8 | 69.04 | succeeded |
-| 500000 | 1 | 0.472 | 370.1 | 0.00 | 1059052.8 | 69.04 | succeeded |
-| 500000 | 3 | 0.495 | 369.7 | 0.00 | 1010083.3 | 69.04 | succeeded |
-| 1000000 | 0.5 | 0.892 | 474.5 | 0.00 | 1120790.4 | 138.09 | succeeded |
-| 1000000 | 1 | 0.869 | 466.7 | 0.00 | 1150721.8 | 138.09 | succeeded |
-| 1000000 | 3 | 0.895 | 458.3 | 0.00 | 1117897.9 | 138.09 | succeeded |
-| 2000000 | 0.5 | 1.729 | 635.0 | 0.00 | 1156531.0 | 276.17 | succeeded |
-| 2000000 | 1 | 1.736 | 632.7 | 0.00 | 1152246.4 | 276.17 | succeeded |
-| 2000000 | 3 | 1.750 | 634.7 | 0.00 | 1142654.5 | 276.17 | succeeded |
+| 1000000 | 3 | 1.505 | 234.4 | 0.00 | 664588.1 | 138.09 | succeeded |
+| 2000000 | 3 | 2.947 | 229.1 | 0.00 | 678561.9 | 276.17 | succeeded |
+| 4000000 | 3 | 5.712 | 229.3 | 0.00 | 700236.0 | 552.32 | succeeded |
 
 ### Content identity comparison
 

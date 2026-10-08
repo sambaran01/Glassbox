@@ -71,7 +71,7 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - `schema_hash` uses ordered Arrow logical types and field nullability. `dataset_hash` feeds fixed 65,536-row Arrow IPC column batches into SHA-256 across Parquet row-group boundaries; CSV and Parquet identities differ when CSV inference changes a logical dtype.
 - CSV conversion is a write operation beyond the read-only `DataEngine` protocol, exposed on `DuckDBEngine`; the protocol remains read-only.
 - Dataset hashing must construct `ParquetFile(pre_buffer=False)`: PyArrow's default pre-buffering accumulated source column buffers across a file (2M/4M end RSS 638.7/804.1 MB). The bounded reader retains the same hash with end RSS 221.5/216.7 MB and Arrow pool high-water mark 102.7 MB; Arrow allocated bytes at completion are zero.
-- Calibration: no tested fraction (0.5, 0.6, 0.7) met all-scenario success and <=0.85 RSS/budget at 1 GB. At 0.7, exact duplicates peaked at 870.7 MB (0.8503 ratio) and spilled; exact distinct failed at 0.5 and 0.6. At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
+- Calibration: no tested fraction (0.5, 0.6, 0.7) met the all-scenario success/no-spill and <=0.85 RSS/budget criterion at 1 GB. At 0.5, exact distinct and duplicate scans spilled; at 0.6 exact distinct failed typed; at 0.7 exact duplicates spilled and peaked at 870.7 MB (0.8503 ratio). At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Known risks
 
@@ -81,11 +81,12 @@ Details: [docs/milestones/M1.md](docs/milestones/M1.md).
 - `approx_count_distinct` is inaccurate on this synthetic dataset (median relative error 6.9574%, maximum 33.8569%). The profiler must use exact counts for decisions; approximate float cardinalities are acceptable only as a screening signal.
 - The M0 correlation audit passed after excluding the 30 undefined values involving the constant column; no unexpected undefined pairs, diagonal failures, or symmetry failures remained.
 - Sampled process-tree RSS can exceed DuckDB's `memory_limit` and the nominal ResourceBudget because the DuckDB limit covers its buffers, not the full Python/Arrow process. The 0.5 GB ingestion/hash results above are a concrete example.
+- The 1 GB calibration failed the no-spill and <=0.85 RSS/budget criterion at fractions 0.5, 0.6, and 0.7; the supported minimum was raised to 2 GB, where fraction 0.7 passed all four scenarios without spilling.
 - `approx_count_distinct` expected range for high-cardinality columns uses the generator's documented 50,000 levels and intended null rate; the metadata sidecar records role/null rate but not the cardinality count.
 
 ## Benchmarks
 
-M0 engine scan scenarios and environment are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The current run JSON is [benchmarks/results/latest.json](benchmarks/results/latest.json): ingestion and hash measurements were made on code commit `7fbcd1ee3d0c40c60bb78fbdcc15399476932303` with a clean working tree; it embeds the prior M0 result payload and its commit provenance.
+M0 engine scan scenarios and historical ingestion measurements are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The clean-tree hashing and memory calibration run is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `9b72bd7672a157251ef992520075f84d99e29f10` with `working_tree_dirty: false`; the file embeds the prior M0 result payload and prior ingestion provenance.
 
 ## How to update this file
 
