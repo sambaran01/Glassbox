@@ -18,7 +18,10 @@ def test_cli_ingest_list_and_ledger_formats(tmp_path: Path, monkeypatch) -> None
     runner = CliRunner()
     ingested = runner.invoke(app, ["ingest", str(source)])
     assert ingested.exit_code == 0, ingested.output
-    identity = json.loads(ingested.output)["dataset_id"]
+    output_lines = [
+        line for line in ingested.output.splitlines() if line.startswith("{")
+    ]
+    identity = json.loads(output_lines[0])["dataset_id"]
     listed = runner.invoke(app, ["datasets", "list"])
     assert listed.exit_code == 0
     assert identity in listed.output

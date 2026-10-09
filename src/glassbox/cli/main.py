@@ -9,6 +9,7 @@ from pathlib import Path
 import typer
 
 from glassbox import __version__
+from glassbox.cli.output import configure_streams, safe_echo
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DatasetPrefixError
 from glassbox.core.settings import Settings
@@ -47,12 +48,14 @@ app.add_typer(experiments_app, name="experiments")
 @app.callback()
 def main() -> None:
     """Glassbox command line tools."""
+    configure_streams()
 
 
 @app.command()
-def version() -> None:
+def version(quiet: bool = typer.Option(False, "--quiet")) -> None:
     """Print the installed Glassbox version."""
-    typer.echo(__version__)
+    if not quiet:
+        safe_echo(__version__)
 
 
 @app.command("run")
@@ -68,6 +71,7 @@ def run_command(
     seed: int = typer.Option(42, "--seed"),
     out: Path | None = typer.Option(None, "--out"),  # noqa: B008
     yes: bool = typer.Option(False, "--yes"),
+    quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Train, compare, evaluate once, and package a reproducible experiment."""
     if not yes and not typer.confirm("Start Glassbox experiment?"):
@@ -76,6 +80,8 @@ def run_command(
     from glassbox.orchestration.runner import run_subprocess
 
     settings = Settings()
+    if not quiet:
+        safe_echo("stage start: run", err=True)
     try:
         budget = ResourceBudget(
             memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
@@ -100,36 +106,42 @@ def run_command(
                 includes=include,
                 seed=seed,
                 out=out,
-                on_progress=lambda item: typer.echo(
-                    json.dumps(item, ensure_ascii=False)
+                on_progress=lambda item: safe_echo(
+                    json.dumps(item, ensure_ascii=True), err=True, quiet=quiet
                 ),
             )
+    except KeyboardInterrupt as exc:
+        safe_echo("run cancelled", err=True, quiet=quiet)
+        raise typer.Exit(code=130) from exc
     except Exception as exc:
-        typer.echo(f"glassbox run failed: {exc}", err=True)
+        safe_echo(f"glassbox run failed: {exc}", err=True, quiet=quiet)
         raise typer.Exit(code=1) from exc
-    typer.echo("Leakage detection has not run; it is deferred to M2.")
-    typer.echo(
-        f"Problem: {result['problem']['task']} target={result['problem']['target']} "
-        f"metric={result['primary_metric']}"
-    )
-    typer.echo(
-        f"Split rows: {result['split']}; mode={result['training_mode']} "
-        f"train rows used={result['training_rows_used']}"
-    )
-    typer.echo("Model | Validation primary | Seconds | Peak RSS MB | Status")
-    for run in result["runs"]:
-        metrics = run.get("validation_metrics", {})
-        typer.echo(
-            f"{run['model']} | {metrics.get(result['primary_metric'])} | "
-            f"{run.get('train_seconds', '—')} | {run.get('peak_rss_mb', '—')} | "
-            f"{run['status']}"
+    if not quiet:
+        safe_echo("Leakage detection has not run; it is deferred to M2.")
+        safe_echo(
+            f"Problem: {result['problem']['task']} "
+            f"target={result['problem']['target']} "
+            f"metric={result['primary_metric']}"
         )
-    typer.echo(f"Selected: {result['winner']}; test={result['test_metrics']}")
-    typer.echo(
-        f"Artifact: {result['package_path']} "
-        f"({result['package_size_bytes']} bytes; manifest files="
-        f"{len(result['manifest']['files'])})"
-    )
+        safe_echo(
+            f"Split rows: {result['split']}; mode={result['training_mode']} "
+            f"train rows used={result['training_rows_used']}"
+        )
+        safe_echo("Model | Validation primary | Seconds | Peak RSS MB | Status")
+        for run in result["runs"]:
+            metrics = run.get("validation_metrics", {})
+            safe_echo(
+                f"{run['model']} | {metrics.get(result['primary_metric'])} | "
+                f"{run.get('train_seconds', '—')} | {run.get('peak_rss_mb', '—')} | "
+                f"{run['status']}"
+            )
+        safe_echo(f"Selected: {result['winner']}; test={result['test_metrics']}")
+        safe_echo(
+            f"Artifact: {result['package_path']} "
+            f"({result['package_size_bytes']} bytes; manifest files="
+            f"{len(result['manifest']['files'])})"
+        )
+        safe_echo(f"stage done in {result['elapsed_seconds']:.3f} s: run", err=True)
 
 
 @app.command("predict")
@@ -137,6 +149,7 @@ def predict_command(
     package_dir: Path,
     input_file: Path = typer.Option(..., "--input"),  # noqa: B008
     output_file: Path = typer.Option(..., "--output"),  # noqa: B008
+    quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Run the package's portable prediction program in a subprocess."""
     import sys
@@ -145,7 +158,7 @@ def predict_command(
 
     script = package_dir / "source" / "predict.py"
     if not script.is_file():
-        typer.echo("Package does not contain source/predict.py", err=True)
+        safe_echo("Package does not contain source/predict.py", err=True, quiet=quiet)
         raise typer.Exit(code=2)
     settings = Settings()
     try:
@@ -170,17 +183,38 @@ def predict_command(
             ),
         )
     except Exception as exc:
-        typer.echo(f"glassbox predict failed: {exc}", err=True)
+        safe_echo(f"glassbox predict failed: {exc}", err=True, quiet=quiet)
         raise typer.Exit(code=1) from exc
 
 
 @app.command()
-def ingest(path: Path) -> None:
+def ingest(
+    path: Path,
+    footer: str = typer.Option("auto", "--footer"),
+    null_token: list[str] | None = typer.Option(None, "--null-token"),  # noqa: B008
+    no_default_null_tokens: bool = typer.Option(False, "--no-default-null-tokens"),
+    lenient: bool = typer.Option(False, "--lenient"),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
     """Validate and register a CSV or Parquet dataset."""
+    if footer not in {"auto", "off"}:
+        raise typer.BadParameter("footer must be auto or off")
     settings = Settings()
     budget = ResourceBudget(memory_gb=3.0, threads=4, time_minutes=60.0)
-    report = ingest_dataset(path, LocalDatasetStorage(settings.home), settings, budget)
+    if not quiet:
+        safe_echo("stage start: ingest", err=True)
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        report = ingest_dataset(
+            path,
+            LocalDatasetStorage(settings.home),
+            settings,
+            budget,
+            lenient=lenient,
+            footer=footer,  # type: ignore[arg-type]
+            null_tokens=null_token,
+            no_default_null_tokens=no_default_null_tokens,
+            source_index=metadata,
+        )
         registration = register_ingested_dataset(
             metadata,
             report,
@@ -188,24 +222,33 @@ def ingest(path: Path) -> None:
                 LocalDatasetStorage(settings.home).dataset_path(report.dataset_hash)
             ),
         )
-    typer.echo(
-        json.dumps(
-            {
-                "dataset_id": report.dataset_id[:12],
-                "run_id": registration.run_id,
-                "rows": report.rows,
-                "columns": report.columns,
-                "source_size_bytes": report.source_size_bytes,
-                "size_bytes": report.size_bytes,
-                "source_sha256": report.source_sha256,
-                "schema_hash": report.schema_hash,
-                "dataset_hash": report.dataset_hash,
-                "decisions": [decision.model_dump() for decision in report.decisions],
-                "seconds": report.seconds,
-            },
-            ensure_ascii=False,
+    if not quiet:
+        safe_echo(
+            json.dumps(
+                {
+                    "dataset_id": report.dataset_id[:12],
+                    "run_id": registration.run_id,
+                    "rows": report.rows,
+                    "columns": report.columns,
+                    "source_size_bytes": report.source_size_bytes,
+                    "size_bytes": report.size_bytes,
+                    "source_sha256": report.source_sha256,
+                    "schema_hash": report.schema_hash,
+                    "dataset_hash": report.dataset_hash,
+                    "decisions": [
+                        decision.model_dump() for decision in report.decisions
+                    ],
+                    "seconds": report.seconds,
+                    "footer_rows": report.footer_rows,
+                    "footer_examples": report.footer_examples,
+                    "malformed_rows": report.malformed_rows,
+                    "null_tokens": report.null_tokens,
+                },
+                ensure_ascii=True,
+            ),
         )
-    )
+    if not quiet:
+        safe_echo(f"stage done in {report.seconds:.3f} s: ingest", err=True)
 
 
 @app.command()
@@ -214,18 +257,25 @@ def profile(
     target: str | None = typer.Option(None, "--target"),
     force: bool = typer.Option(False, "--force"),
     output_format: str = typer.Option("text", "--format"),
+    limit: int = typer.Option(40, "--limit", min=0),
+    only_flagged: bool = typer.Option(False, "--only-flagged"),
+    quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Profile a local dataset or a registered dataset hash prefix."""
     if output_format not in {"text", "json"}:
         raise typer.BadParameter("format must be text or json")
     started = time.perf_counter()
+    if not quiet:
+        safe_echo("stage start: profile", err=True)
     settings = Settings()
     storage = LocalDatasetStorage(settings.home)
     budget = ResourceBudget(memory_gb=2.0, threads=4, time_minutes=60.0)
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
         candidate = Path(target_or_prefix)
         if candidate.is_file():
-            report = ingest_dataset(candidate, storage, settings, budget)
+            report = ingest_dataset(
+                candidate, storage, settings, budget, source_index=metadata
+            )
             registration = register_ingested_dataset(
                 metadata,
                 report,
@@ -277,35 +327,63 @@ def profile(
                     ledger, result, classifications, engine, dataset
                 )
             metadata.finish_run(run_id, "succeeded")
+        except KeyboardInterrupt as exc:
+            metadata.finish_run(run_id, "cancelled")
+            raise typer.Exit(code=130) from exc
         except Exception:
             metadata.finish_run(run_id, "failed")
             raise
     if output_format == "json":
-        typer.echo(
-            json.dumps(
-                {
-                    "dataset_hash": identity,
-                    "run_id": run_id,
-                    "profile": result.model_dump(mode="json"),
-                    "classifications": [
-                        item.model_dump(mode="json") for item in classifications
-                    ],
-                },
-                ensure_ascii=False,
+        if not quiet:
+            safe_echo(
+                json.dumps(
+                    {
+                        "dataset_hash": identity,
+                        "run_id": run_id,
+                        "profile": result.model_dump(mode="json"),
+                        "classifications": [
+                            item.model_dump(mode="json") for item in classifications
+                        ],
+                    },
+                    ensure_ascii=True,
+                )
             )
-        )
+        if not quiet:
+            safe_echo(
+                f"stage done in {time.perf_counter() - started:.3f} s: profile",
+                err=True,
+            )
         return
     roles: dict[str, int] = {}
     for item in classifications:
         roles[item.role.value] = roles.get(item.role.value, 0) + 1
-    typer.echo(f"Dataset {identity[:12]}: {result.rows} rows, {result.columns} columns")
-    typer.echo(
-        "Roles: "
-        + ", ".join(f"{role}={count}" for role, count in sorted(roles.items()))
-    )
-    typer.echo("Name | Dtype | Role | Confidence | Null % | Distinct | Flags")
+    warning_names = {item.name for item in classifications if item.warnings} | {
+        item.name for item in result.column_profiles if item.failure_reason
+    }
+    display_items = classifications
+    if only_flagged:
+        display_items = [
+            item
+            for item in classifications
+            if item.needs_review
+            or item.recommend_exclude
+            or item.role.value in {"IDENTIFIER", "TEXT", "UNKNOWN"}
+            or item.name in warning_names
+        ]
+    omitted_by_filter = len(classifications) - len(display_items)
+    shown_items = display_items if limit == 0 else display_items[:limit]
+    omitted = len(display_items) - len(shown_items)
+    if not quiet:
+        safe_echo(
+            f"Dataset {identity[:12]}: {result.rows} rows, {result.columns} columns"
+        )
+        safe_echo(
+            "Roles: "
+            + ", ".join(f"{role}={count}" for role, count in sorted(roles.items()))
+        )
+        safe_echo("Name | Dtype | Role | Confidence | Null % | Distinct | Flags")
     profiles = {item.name: item for item in result.column_profiles}
-    for item in classifications:
+    for item in shown_items:
         column = profiles[item.name]
         distinct = str(column.distinct_count or 0) + (
             "~" if not column.distinct_is_exact else ""
@@ -318,16 +396,24 @@ def profile(
             )
             if active
         )
-        typer.echo(
-            f"{item.name} | {column.dtype} | {item.role.value} | "
-            f"{item.confidence:.2f} | {column.null_pct or 0:.1%} | "
-            f"{distinct} | {flags}"
+        if not quiet:
+            safe_echo(
+                f"{item.name} | {column.dtype} | {item.role.value} | "
+                f"{item.confidence:.2f} | {column.null_pct or 0:.1%} | "
+                f"{distinct} | {flags}"
+            )
+    if not quiet:
+        safe_echo(
+            f"Duplicates: full={result.duplicates.full_row_duplicates}, "
+            "excluding identifiers="
+            f"{result.duplicates.duplicates_excluding_identifiers}"
         )
-    typer.echo(
-        f"Duplicates: full={result.duplicates.full_row_duplicates}, "
-        "excluding identifiers="
-        f"{result.duplicates.duplicates_excluding_identifiers}"
-    )
+        if omitted:
+            safe_echo(
+                f"... {omitted} more columns omitted (use --limit 0 or --format json)"
+            )
+        if only_flagged and omitted_by_filter:
+            safe_echo(f"Only flagged: {omitted_by_filter} unflagged columns omitted")
     warnings = [
         f"{item.name}: {warning}"
         for item in classifications
@@ -338,9 +424,13 @@ def profile(
         for item in result.column_profiles
         if item.failure_reason
     )
-    if warnings:
-        typer.echo("Warnings: " + "; ".join(warnings))
-    typer.echo(f"Elapsed: {time.perf_counter() - started:.3f}s; run {run_id}")
+    if warnings and not quiet:
+        safe_echo("Warnings: " + "; ".join(warnings))
+    if not quiet:
+        safe_echo(f"Elapsed: {time.perf_counter() - started:.3f}s; run {run_id}")
+        safe_echo(
+            f"stage done in {time.perf_counter() - started:.3f} s: profile", err=True
+        )
 
 
 @app.command()
@@ -354,6 +444,8 @@ def plan(
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
     exclude: list[str] | None = typer.Option(None, "--exclude"),  # noqa: B008
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
+    limit: int = typer.Option(40, "--limit", min=0),
+    quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Detect a problem and plan a portable preprocessing specification."""
     if output_format not in {"text", "json"}:
@@ -363,6 +455,8 @@ def plan(
             "dataset prefix must be at least 8 hexadecimal characters"
         )
     started = time.perf_counter()
+    if not quiet:
+        safe_echo("stage start: plan", err=True)
     settings = Settings()
     storage = LocalDatasetStorage(settings.home)
     budget = ResourceBudget(
@@ -510,74 +604,119 @@ def plan(
                 encoding="utf-8",
             )
             metadata.finish_run(run_id, "succeeded")
+        except KeyboardInterrupt as exc:
+            metadata.finish_run(run_id, "cancelled")
+            raise typer.Exit(code=130) from exc
         except Exception:
             metadata.finish_run(run_id, "failed")
             raise
     if output_format == "json":
-        typer.echo(json.dumps(document, ensure_ascii=False))
+        if not quiet:
+            safe_echo(json.dumps(document, ensure_ascii=True))
         return
-    typer.echo(f"Problem: {problem.task} (target={problem.target})")
-    typer.echo(f"Why: {'; '.join(problem_reasons)}")
-    typer.echo(f"Metric: {problem.primary_metric} ({problem.metric_direction})")
-    typer.echo(
-        f"Split: {split_resolution.spec.strategy} "
-        f"train={len(train_indices)} valid={len(valid_indices)} "
-        f"test={split_result.test_set.count}"
-    )
-    typer.echo(f"Preprocessing family: {family}")
-    typer.echo(f"Included: {', '.join(preprocessing.included_columns)}")
-    typer.echo(
-        "Excluded: "
-        + "; ".join(
-            f"{item.name} ({item.reason})" for item in preprocessing.excluded_columns
+    if not quiet:
+        safe_echo(f"Problem: {problem.task} (target={problem.target})")
+        safe_echo(f"Why: {'; '.join(problem_reasons)}")
+        safe_echo(f"Metric: {problem.primary_metric} ({problem.metric_direction})")
+        safe_echo(
+            f"Split: {split_resolution.spec.strategy} "
+            f"train={len(train_indices)} valid={len(valid_indices)} "
+            f"test={split_result.test_set.count}"
         )
-    )
-    typer.echo(
-        f"Training mode: {preprocessing.training_mode}; estimated peak RSS: "
-        f"{estimate:,} bytes / 70% budget "
-        f"{int(budget.memory_gb * 1024**3 * 0.7):,} bytes"
-    )
-    if fit_reason:
-        typer.echo(f"Warning: {fit_reason}")
-    if warnings:
-        typer.echo("Warnings: " + "; ".join(warnings))
-    typer.echo(f"Spec: {output_dir / 'spec.json'}")
-    typer.echo(f"Elapsed: {time.perf_counter() - started:.3f}s; run {run_id}")
+        safe_echo(f"Preprocessing family: {family}")
+        included_shown = (
+            preprocessing.included_columns[:limit]
+            if limit
+            else preprocessing.included_columns
+        )
+        excluded_shown = (
+            preprocessing.excluded_columns[:limit]
+            if limit
+            else preprocessing.excluded_columns
+        )
+        safe_echo(f"Included: {', '.join(included_shown)}")
+        safe_echo(
+            "Excluded: "
+            + "; ".join(f"{item.name} ({item.reason})" for item in excluded_shown)
+        )
+        if limit and len(preprocessing.included_columns) > limit:
+            safe_echo(
+                f"... {len(preprocessing.included_columns) - limit} more "
+                "columns omitted (use --limit 0 or --format json)"
+            )
+        safe_echo(
+            f"Training mode: {preprocessing.training_mode}; estimated peak RSS: "
+            f"{estimate:,} bytes / 70% budget "
+            f"{int(budget.memory_gb * 1024**3 * 0.7):,} bytes"
+        )
+        if fit_reason:
+            safe_echo(f"Warning: {fit_reason}")
+        if warnings:
+            safe_echo("Warnings: " + "; ".join(warnings))
+        safe_echo(f"Spec: {output_dir / 'spec.json'}")
+        safe_echo(f"Elapsed: {time.perf_counter() - started:.3f}s; run {run_id}")
+        safe_echo(
+            f"stage done in {time.perf_counter() - started:.3f} s: plan", err=True
+        )
 
 
 @datasets_app.command("list")
-def list_datasets() -> None:
+def list_datasets(
+    limit: int = typer.Option(40, "--limit", min=0),
+    output_format: str = typer.Option("text", "--format"),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
     """List registered dataset versions."""
     settings = Settings()
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
-        typer.echo(
-            json.dumps(metadata.list_datasets(), ensure_ascii=False, default=str)
-        )
+        rows = metadata.list_datasets()
+        if output_format == "json":
+            if not quiet:
+                safe_echo(json.dumps(rows, ensure_ascii=True, default=str))
+        elif output_format == "text":
+            shown = rows if limit == 0 else rows[:limit]
+            if not quiet:
+                for row in shown:
+                    safe_echo(
+                        f"{row['dataset_hash']} | {row['rows']} rows | "
+                        f"{row['columns']} columns"
+                    )
+                if len(shown) < len(rows):
+                    safe_echo(
+                        f"... {len(rows) - len(shown)} more datasets omitted "
+                        "(use --limit 0 or --format json)"
+                    )
+        else:
+            raise typer.BadParameter("format must be text or json")
 
 
 @models_app.command("list")
-def list_models() -> None:
+def list_models(quiet: bool = typer.Option(False, "--quiet")) -> None:
     """List registered M1 trainers and their supported tasks."""
     from glassbox.modeling.trainers import default_registry
 
-    typer.echo(
-        json.dumps(
-            [
-                {
-                    "name": trainer.name,
-                    "tasks": list(trainer.tasks),
-                    "family": trainer.family,
-                    "notes": trainer.notes,
-                }
-                for trainer in default_registry().list_trainers()
-            ],
-            ensure_ascii=False,
+    if not quiet:
+        safe_echo(
+            json.dumps(
+                [
+                    {
+                        "name": trainer.name,
+                        "tasks": list(trainer.tasks),
+                        "family": trainer.family,
+                        "notes": trainer.notes,
+                    }
+                    for trainer in default_registry().list_trainers()
+                ],
+                ensure_ascii=False,
+            )
         )
-    )
 
 
 @experiments_app.command("list")
-def list_experiments(dataset_prefix: str | None = typer.Argument(None)) -> None:
+def list_experiments(
+    dataset_prefix: str | None = typer.Argument(None),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
     """List recorded experiments, optionally filtered by dataset prefix."""
     settings = Settings()
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
@@ -593,24 +732,29 @@ def list_experiments(dataset_prefix: str | None = typer.Argument(None)) -> None:
             found = metadata.find_versions_by_prefix(dataset_prefix.lower())
             if len(found) != 1:
                 state = "unknown" if not found else "ambiguous"
-                typer.echo(f"Dataset prefix {dataset_prefix!r} is {state}", err=True)
+                safe_echo(f"Dataset prefix {dataset_prefix!r} is {state}", err=True)
                 raise typer.Exit(code=2)
             version_id = str(found[0]["id"])
-        typer.echo(
-            json.dumps(
-                metadata.list_experiments(version_id), ensure_ascii=False, default=str
+        if not quiet:
+            safe_echo(
+                json.dumps(
+                    metadata.list_experiments(version_id),
+                    ensure_ascii=False,
+                    default=str,
+                )
             )
-        )
 
 
 @experiments_app.command("show")
-def show_experiment(experiment_id: str) -> None:
+def show_experiment(
+    experiment_id: str, quiet: bool = typer.Option(False, "--quiet")
+) -> None:
     """Show an experiment configuration, runs and its ledgered selection."""
     settings = Settings()
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
         experiment = metadata.get_experiment(experiment_id)
         if experiment is None:
-            typer.echo(f"Unknown experiment {experiment_id!r}", err=True)
+            safe_echo(f"Unknown experiment {experiment_id!r}", err=True)
             raise typer.Exit(code=2)
         runs = metadata.list_runs(experiment_id)
         ledger = Ledger(
@@ -622,17 +766,18 @@ def show_experiment(experiment_id: str) -> None:
             for entry in ledger.query(stage="model_selection")
         ]
         config = json.loads(str(experiment["config_json"]))
-        typer.echo(
-            json.dumps(
-                {
-                    "experiment": {**experiment, "config_json": config},
-                    "runs": runs,
-                    "selection": selection,
-                },
-                ensure_ascii=False,
-                default=str,
+        if not quiet:
+            safe_echo(
+                json.dumps(
+                    {
+                        "experiment": {**experiment, "config_json": config},
+                        "runs": runs,
+                        "selection": selection,
+                    },
+                    ensure_ascii=False,
+                    default=str,
+                )
             )
-        )
 
 
 @ledger_app.command("show")
@@ -642,6 +787,8 @@ def ledger_show(
     output_format: str = typer.Option("text", "--format"),
     run_id: str | None = typer.Option(None, "--run"),
     all_runs: bool = typer.Option(False, "--all"),
+    limit: int = typer.Option(40, "--limit", min=0),
+    quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Show decisions for a uniquely prefixed dataset hash."""
     if len(dataset_prefix) < 8 or re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix) is None:
@@ -655,14 +802,14 @@ def ledger_show(
         matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
         if not matches:
             message = f"No dataset matches prefix {dataset_prefix!r}"
-            typer.echo(
+            safe_echo(
                 str(DatasetPrefixError(message)),
                 err=True,
             )
             raise typer.Exit(code=2)
         if len(matches) > 1:
             message = f"Dataset prefix {dataset_prefix!r} is ambiguous"
-            typer.echo(
+            safe_echo(
                 str(DatasetPrefixError(message)),
                 err=True,
             )
@@ -682,19 +829,34 @@ def ledger_show(
                 Ledger(metadata.ledger_store_for(run_id), run_id).query(stage=stage)
             )
         if output_format == "json":
-            typer.echo(
+            if quiet:
+                return
+            safe_echo(
                 json.dumps(
                     [entry.model_dump(mode="json") for entry in entries],
                     ensure_ascii=False,
                 )
             )
         elif output_format == "markdown":
-            typer.echo(render_markdown(entries))
+            if not quiet:
+                shown = entries if limit == 0 else entries[:limit]
+                safe_echo(render_markdown(shown))
+                if len(shown) < len(entries):
+                    safe_echo(
+                        f"... {len(entries) - len(shown)} more entries omitted "
+                        "(use --limit 0 or --format json)"
+                    )
         else:
-            for entry in entries:
-                typer.echo(
+            shown = entries if limit == 0 else entries[:limit]
+            for entry in shown if not quiet else []:
+                safe_echo(
                     f"{entry.display_id} [{entry.stage}] "
                     f"{entry.subject}: {entry.decision}"
+                )
+            if not quiet and len(shown) < len(entries):
+                safe_echo(
+                    f"... {len(entries) - len(shown)} more entries omitted "
+                    "(use --limit 0 or --format json)"
                 )
 
 
