@@ -520,6 +520,38 @@ def classify_columns(
                 f"Invalid override role for {name}: {raw_role}"
             ) from exc
 
+    result_profiler_hash = hashlib.sha256(b"classifier-results-v1").hexdigest()
+    result_signature = json.dumps(
+        {
+            "classifier": config.model_dump(mode="json"),
+            "profiler_version": profile.profiler_version,
+            "schema_hash": profile.schema_hash,
+            "column_profiles": [
+                item.model_dump(mode="json") for item in profile.column_profiles
+            ],
+            "target": target,
+            "overrides": sorted(requested.items()),
+        },
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    result_config_hash = hashlib.sha256(result_signature.encode()).hexdigest()
+    cache_timings = timings if timings is not None else {}
+    with measure_stage(cache_timings, "classification_result_cache_read"):
+        cached_result = (
+            storage.get_profile_cache(
+                profile.dataset_hash, result_profiler_hash, result_config_hash
+            )
+            if storage is not None and profile.rows > 20_000
+            else None
+        )
+    if cached_result is not None:
+        return [
+            ColumnClassification.model_validate(item)
+            for item in json.loads(cached_result)
+        ]
+
     sampled: dict[str, list[object]] = {
         item.name: list(item.sample_values) for item in profile.column_profiles
     }
@@ -682,6 +714,19 @@ def classify_columns(
                         "string_evidence": string_evidence,
                         "exact_shares": exact_shares,
                     },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ),
+            )
+    if storage is not None and profile.rows > 20_000:
+        with measure_stage(cache_timings, "classification_result_cache_write"):
+            storage.put_profile_cache(
+                profile.dataset_hash,
+                result_profiler_hash,
+                result_config_hash,
+                json.dumps(
+                    [item.model_dump(mode="json") for item in classifications],
                     ensure_ascii=False,
                     sort_keys=True,
                     separators=(",", ":"),
