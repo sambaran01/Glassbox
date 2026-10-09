@@ -31,8 +31,10 @@ SQLite queue and subprocess runner now; Redis/RQ or SQS and containerized worker
 
 M1 runs generated training programs with `orchestration.runner.run_subprocess`.
 The portable watchdog samples RSS for the child and its recursive descendants
-every 250 ms and terminates the process tree at 85% of the supplied memory
-budget. It also enforces the time limit, captures bounded stdout/stderr tails,
+every 100 ms by default (configurable for direct runner callers) and terminates
+the process tree at 85% of the supplied memory budget. The run result records
+the maximum sampled overshoot above that threshold and per-progress-stage RSS.
+It also enforces the time limit, captures bounded stdout/stderr tails,
 and parses JSON progress lines. Exit codes 1, 2, 3 and 4 map to trainer,
 configuration, data-hash and repeated-test-evaluation failures respectively.
 Thread environment variables are set from the explicit `ResourceBudget`.

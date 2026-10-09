@@ -22,6 +22,8 @@ def test_runner_captures_progress_and_nonzero_exit() -> None:
         budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
     )
     assert result.progress == ({"stage": "ready"},)
+    assert "ready" in result.peak_rss_by_stage_mb
+    assert result.watchdog_overshoot_mb == 0
     with pytest.raises(RunnerFailure) as captured:
         run_subprocess(
             [
@@ -74,10 +76,35 @@ def test_runner_memory_watchdog_kills_process_tree(
             budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
         )
     assert captured.value.reason == FailureReason.MEMORY_LIMIT
+    assert captured.value.result.watchdog_overshoot_mb > 0
     if marker.exists():
         pid = int(marker.read_text())
         time.sleep(0.1)
         assert not psutil.pid_exists(pid)
+
+
+def test_runner_samples_more_frequently_and_records_fast_allocation_overshoot(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(ResourceBudget, "watchdog_memory_gb", lambda self: 0.1)
+    script = (
+        "x=bytearray(220*1024*1024); "
+        "[x.__setitem__(i,1) for i in range(0,len(x),4096)]; "
+        "import time; time.sleep(5)"
+    )
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [sys.executable, "-c", script],
+            cwd=".",
+            env={},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+            sample_interval=0.1,
+        )
+    result = captured.value.result
+    assert captured.value.reason == FailureReason.MEMORY_LIMIT
+    assert result.peak_rss_mb > 100
+    assert result.watchdog_overshoot_mb > 20
 
 
 @pytest.mark.parametrize(
