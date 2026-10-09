@@ -23,6 +23,7 @@ from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.experiments.compare import compare_runs
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger import Ledger
+from glassbox.ledger.store import LedgerStore
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.preprocessing.memory import MIN_SAMPLED_ROWS
 from glassbox.modeling.preprocessing.planner import (
@@ -49,21 +50,56 @@ from glassbox.storage.local import LocalDatasetStorage
 
 
 class ExperimentMetadata(Protocol):
-    def create_experiment(self, **kwargs: Any) -> str: ...
+    def create_experiment(
+        self,
+        *,
+        run_id: str,
+        dataset_version_id: str,
+        task: str,
+        config_json: str,
+        config_hash: str,
+        seed: int,
+        code_version: str,
+    ) -> str: ...
     def update_experiment(self, experiment_id: str, *, status: str) -> None: ...
-    def add_experiment_run(self, **kwargs: Any) -> int: ...
-    def update_experiment_run(self, experiment_run_id: int, **kwargs: Any) -> None: ...
+    def add_experiment_run(
+        self,
+        *,
+        experiment_id: str,
+        model: str,
+        rung: int | None,
+        params_json: str,
+        metrics_json: str,
+        train_seconds: float | None,
+        peak_rss_mb: float | None,
+        status: str,
+        failure_reason: str | None = None,
+    ) -> int: ...
+    def update_experiment_run(
+        self,
+        experiment_run_id: int,
+        *,
+        metrics_json: str,
+        status: str | None = None,
+        failure_reason: str | None = None,
+    ) -> None: ...
     def find_versions_by_prefix(self, prefix: str) -> list[dict[str, object]]: ...
     def get_dataset_version(self, dataset_hash: str) -> dict[str, object] | None: ...
-    def create_run(self, **kwargs: Any) -> str: ...
+    def create_run(
+        self,
+        *,
+        kind: str,
+        dataset_version_id: str | None,
+        code_version: str,
+    ) -> str: ...
     def finish_run(self, run_id: str, status: str) -> None: ...
-    def ledger_store_for(self, run_id: str) -> Any: ...
+    def ledger_store_for(self, run_id: str) -> LedgerStore: ...
     def list_runs(self, experiment_id: str) -> list[dict[str, object]]: ...
 
 
 Runner = Callable[..., Any]
 Progress = Callable[[dict[str, object]], None]
-Registration = Callable[[ExperimentMetadata, Any, str], object]
+Registration = Callable[[Any, Any, str], object]
 
 
 def _code_version() -> str:
@@ -121,6 +157,23 @@ def _combined_memory(
             estimate_memory_bytes(spec, rows, profile),
             trainer.estimate_memory_bytes(model, rows),
         )
+    )
+
+
+def _planned_feature_count(spec: Any, profile: Any) -> int:
+    by_name = {column.name: column for column in profile.column_profiles}
+    one_hot_width = sum(
+        min(spec.low_cardinality_max, max(1, by_name[name].distinct_count or 1))
+        for name in spec.categorical_low_columns
+    )
+    return int(
+        len(spec.numeric_columns)
+        + len(spec.boolean_columns)
+        + 6 * len(spec.datetime_columns)
+        + len(spec.categorical_high_columns)
+        + len(spec.gbdt_categorical_columns)
+        + len(spec.missing_indicator_columns)
+        + one_hot_width
     )
 
 
@@ -398,6 +451,17 @@ def run_experiment(
                         ),
                     }
                 )
+            model = model.model_copy(
+                update={
+                    "params": {
+                        **model.params,
+                        "input_features": _planned_feature_count(
+                            preprocessing, profile
+                        ),
+                        "dataset_rows": profile.rows,
+                    }
+                }
+            )
             candidates.append(
                 {
                     "trainer": trainer,
@@ -541,6 +605,15 @@ def run_experiment(
                     "run_info": run_info,
                     "stdout_tail": result.stdout_tail,
                     "peak_rss_mb": result.peak_rss_mb,
+                    "estimated_peak_bytes": _combined_memory(
+                        item["preprocessing"],
+                        item["trainer"],
+                        item["model"],
+                        rows_used,
+                        profile,
+                    ),
+                    "watchdog_overshoot_mb": result.watchdog_overshoot_mb,
+                    "peak_rss_by_stage_mb": result.peak_rss_by_stage_mb,
                     "train_seconds": result.wall_seconds,
                 }
                 experiment_run_id = metadata.add_experiment_run(
@@ -598,6 +671,14 @@ def run_experiment(
                 tail = getattr(process_result, "stderr_tail", "")
                 seconds = getattr(process_result, "wall_seconds", None)
                 peak = getattr(process_result, "peak_rss_mb", None)
+                overshoot = getattr(process_result, "watchdog_overshoot_mb", 0.0)
+                estimated_peak = _combined_memory(
+                    item["preprocessing"],
+                    item["trainer"],
+                    item["model"],
+                    rows_used,
+                    profile,
+                )
                 metadata.add_experiment_run(
                     experiment_id=experiment_id,
                     model=name,
@@ -610,6 +691,11 @@ def run_experiment(
                             "config_hash": config.config_hash,
                             "stdout_tail": getattr(process_result, "stdout_tail", ""),
                             "stderr_tail": tail,
+                            "watchdog_overshoot_mb": overshoot,
+                            "estimated_peak_bytes": estimated_peak,
+                            "peak_rss_by_stage_mb": getattr(
+                                process_result, "peak_rss_by_stage_mb", {}
+                            ),
                         }
                     ),
                     train_seconds=seconds,
@@ -634,6 +720,9 @@ def run_experiment(
                         "status": "failed",
                         "failure_reason": reason,
                         "config_hash": config.config_hash,
+                        "estimated_peak_bytes": estimated_peak,
+                        "peak_rss_mb": peak,
+                        "watchdog_overshoot_mb": overshoot,
                     }
                 )
         comparison = compare_runs(

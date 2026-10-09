@@ -156,6 +156,18 @@ def test_logistic_estimator_uses_float64_coefficients_and_warning_is_ledger_data
     assert draft["evidence"]["warning_category"] == "ConvergenceWarning"
 
 
+def test_dummy_memory_estimate_accounts_for_full_source_hash_scan() -> None:
+    trainer = default_registry().get("dummy")
+    small = trainer.estimate_memory_bytes(
+        ModelSpec(name="dummy", params={"dataset_rows": 100_000}), 60_000
+    )
+    large = trainer.estimate_memory_bytes(
+        ModelSpec(name="dummy", params={"dataset_rows": 2_000_000}), 956_000
+    )
+    assert large > small
+    assert large == 300 * 1024**2 + 2_000_000 * 100
+
+
 @pytest.mark.slow
 @pytest.mark.parametrize("rows", [20_000, 60_000, 200_000])
 def test_logistic_beats_dummy_and_converges_across_split_seeds(

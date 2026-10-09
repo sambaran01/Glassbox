@@ -91,7 +91,15 @@ places below 70% of the budget, with a 50,000-row minimum. Validation and test
 remain full-size and are transformed separately. If even the minimum sample
 does not fit, planning fails and explains that out-of-core arrives in M4.
 
-The planner estimates memory per trainer and logs the mode choice.
+The planner estimates process peak RSS from the imported-process baseline, raw
+projected frame, float32 transformed matrix, 100,000-row transform scratch,
+estimator copies/workspace, and a calibration margin. The logistic estimate
+reserves float64 solver workspace; the installed scikit-learn version retains
+float32 coefficients in the local dtype probe. Estimated peak RSS must fit
+within 70% of the budget, and the mode choice is recorded in the ledger.
+The dummy baseline's estimate also includes the measured source-hash scan cost
+(300 MiB process baseline plus 100 bytes per source row); it skips feature
+loading and preprocessing, but still verifies the dataset hash.
 
 ## Out-of-core design
 

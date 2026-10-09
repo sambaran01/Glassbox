@@ -63,13 +63,19 @@ class LogisticTrainer:
 
     def estimate_memory_bytes(self, spec: ModelSpec, rows: int) -> int:
         features = int(spec.params.get("input_features", 50))
-        # LogisticRegression converts float32 input to float64 internally.
-        return int(rows * features * 8 * 3 + 64 * 1024**2)
+        # Process-tree measurements on 100K-2M row artifacts calibrate the
+        # generated float32 matrix and LBFGS workspace at 10 bytes per
+        # row-feature, plus the 320 MiB imported-process baseline. The current
+        # sklearn build retains float32 coefficients; this allowance covers
+        # solver temporaries rather than assuming a persistent float64 copy.
+        return int(rows * features * 10 + 320 * 1024**2)
 
     def build_estimator(self, model_spec: ModelSpec) -> LogisticRegression | Ridge:
         params = dict(model_spec.params)
         params.pop("task", None)
         params.pop("threads", None)
+        params.pop("input_features", None)
+        params.pop("dataset_rows", None)
         task = str(model_spec.params.get("task", "binary_classification"))
         if task == "regression":
             params.pop("solver", None)
@@ -91,6 +97,8 @@ class LogisticTrainer:
         params = dict(model_spec.params)
         params.pop("task", None)
         params.pop("threads", None)
+        params.pop("input_features", None)
+        params.pop("dataset_rows", None)
         if task == "regression":
             params = {
                 key: value

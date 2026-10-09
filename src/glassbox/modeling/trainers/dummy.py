@@ -36,13 +36,20 @@ class DummyTrainer:
         return {"strategy": "mean" if profile.rows < 0 else "prior"}
 
     def estimate_memory_bytes(self, spec: ModelSpec, rows: int) -> int:
-        return 1024 * 1024
+        del rows
+        # Hash verification still scans the source Parquet in the generated
+        # process. Whole-process-tree measurements scale by about 100 bytes per
+        # source row, on top of a 300 MiB imported-process baseline.
+        source_rows = int(spec.params.get("dataset_rows", 0))
+        return 300 * 1024**2 + source_rows * 100
 
     def build_estimator(
         self, model_spec: ModelSpec
     ) -> DummyClassifier | DummyRegressor:
         params = dict(model_spec.params)
         task = str(params.pop("task", "binary_classification"))
+        params.pop("dataset_rows", None)
+        params.pop("input_features", None)
         if task == "regression":
             return DummyRegressor(strategy=str(params.get("strategy", "mean")))
         strategy = str(params.get("strategy", "prior"))
@@ -53,6 +60,8 @@ class DummyTrainer:
         class_name = "DummyRegressor" if task == "regression" else "DummyClassifier"
         params = dict(model_spec.params)
         params.pop("task", None)
+        params.pop("dataset_rows", None)
+        params.pop("input_features", None)
         if task != "regression":
             params["random_state"] = model_spec.seed
         return CodeFragment(

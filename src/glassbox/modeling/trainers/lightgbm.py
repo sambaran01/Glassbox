@@ -53,11 +53,13 @@ class LightGBMTrainer:
 
     def estimate_memory_bytes(self, spec: ModelSpec, rows: int) -> int:
         features = int(spec.params.get("input_features", 50))
-        return int(rows * features * 8 + 128 * 1024**2)
+        return int(rows * features * 12 + 320 * 1024**2)
 
     def build_estimator(self, model_spec: ModelSpec) -> LGBMClassifier | LGBMRegressor:
         params = dict(model_spec.params)
         task = str(params.pop("task", "binary_classification"))
+        params.pop("input_features", None)
+        params.pop("dataset_rows", None)
         params.setdefault("deterministic", True)
         params.setdefault("force_row_wise", True)
         params.setdefault("num_threads", model_spec.threads)
@@ -83,6 +85,8 @@ class LightGBMTrainer:
         task = str(model_spec.params.get("task", "binary_classification"))
         estimator = "LGBMRegressor" if task == "regression" else "LGBMClassifier"
         params = dict(model_spec.params)
+        params.pop("input_features", None)
+        params.pop("dataset_rows", None)
         params.pop("task", None)
         params.setdefault("deterministic", True)
         params.setdefault("force_row_wise", True)

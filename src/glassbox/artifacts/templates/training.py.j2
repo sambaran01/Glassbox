@@ -259,6 +259,7 @@ def main() -> int:
     params.pop("task", None)
     params.pop("threads", None)
     params.pop("input_features", None)
+    params.pop("dataset_rows", None)
     if model_spec["name"] == "dummy":
         if problem["task"] == "regression":
             estimator = DummyRegressor(

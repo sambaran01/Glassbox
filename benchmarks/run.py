@@ -136,6 +136,39 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def validate_memory_estimates(
+    records: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Check each measured trainer peak is bounded by its frozen estimate."""
+    checks: list[dict[str, object]] = []
+    for record in records:
+        worker = record.get("worker", {})
+        if not isinstance(worker, dict):
+            continue
+        model_runs = worker.get("runs")
+        candidates = model_runs if isinstance(model_runs, list) else [worker]
+        for run in candidates:
+            if not isinstance(run, dict):
+                continue
+            estimate = run.get("estimated_peak_bytes", run.get("memory_estimate_bytes"))
+            peak = run.get("peak_rss_mb")
+            if peak is None:
+                peak = record.get("metrics", {}).get("peak_rss_mb")
+            if estimate is None or peak is None:
+                continue
+            checks.append(
+                {
+                    "rows": record.get("rows"),
+                    "memory_gb": record.get("memory_gb"),
+                    "model": run.get("model", record.get("model", "unknown")),
+                    "estimated_peak_bytes": int(estimate),
+                    "measured_peak_rss_mb": float(peak),
+                    "status": memory_estimate_status(int(estimate), float(peak)),
+                }
+            )
+    return checks
+
+
 def _scenario_names(requested: list[str]) -> list[str]:
     return (
         [*SCENARIOS, "profile", *sorted(INGEST_SCENARIOS)]
@@ -410,6 +443,7 @@ def run_benchmarks(
                             break
 
     timestamp = datetime.now(UTC)
+    memory_calibration = validate_memory_estimates(records)
     payload: dict[str, object] = {
         "timestamp": timestamp.isoformat(),
         "environment": environment,
@@ -420,6 +454,10 @@ def run_benchmarks(
         "scenarios": selected_scenarios,
         "families": selected_families,
         "results": records,
+        "memory_calibration": memory_calibration,
+        "memory_calibration_passed": all(
+            check["status"] == "within_calibration" for check in memory_calibration
+        ),
     }
     latest_path = output_dir / "latest.json"
     if latest_path.is_file():
