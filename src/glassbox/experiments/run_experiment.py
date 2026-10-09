@@ -332,6 +332,8 @@ def run_experiment(
     ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
     base_dir = (settings.home / "experiments").resolve()
     base_dir.mkdir(parents=True, exist_ok=True)
+    experiment_dir: Path | None = None
+    experiment_id: str | None = None
     try:
         profile_started = time.perf_counter()
         with DuckDBEngine(budget, settings.home / "tmp", settings=settings) as engine:
@@ -651,6 +653,22 @@ def run_experiment(
                             "warnings": validation_metrics.get("warnings", []),
                         },
                     )
+                for column_name, parse_result in run_info.get(
+                    "date_parse_failures", {}
+                ).items():
+                    if float(parse_result.get("share", 0.0)) > 0.01:
+                        ledger.record(
+                            stage="preprocessing",
+                            subject=str(column_name),
+                            decision="warning=date_parse_failures",
+                            reasons=[
+                                "More than one percent of sampled feature values "
+                                "failed the selected date format"
+                            ],
+                            evidence=parse_result,
+                            confidence=1.0,
+                            overridable=False,
+                        )
                 if validation_metrics.get("converged") is False:
                     ledger.record(
                         stage="training",
@@ -930,6 +948,13 @@ def run_experiment(
             "elapsed_seconds": time.perf_counter() - started,
             "timings": timings,
         }
+    except KeyboardInterrupt:
+        metadata.finish_run(run_id, "cancelled")
+        if experiment_id is not None:
+            metadata.update_experiment(experiment_id, status="cancelled")
+        if experiment_dir is not None:
+            shutil.rmtree(experiment_dir, ignore_errors=True)
+        raise
     except Exception:
         metadata.finish_run(run_id, "failed")
         raise

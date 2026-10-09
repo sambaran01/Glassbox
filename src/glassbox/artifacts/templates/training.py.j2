@@ -158,6 +158,12 @@ def main() -> int:
         X_train, y_train, _ = load_features_from_parquet(
             args.data, preprocessing, problem, train_rows
         )
+    date_parse_failures = {
+        name: dict(values)
+        for name, values in getattr(X_train, "attrs", {}).get(
+            "date_parse_failures", {}
+        ).items()
+    }
     load_seconds = time.perf_counter() - timer
     _progress("load_features", rows=len(X_train), seconds=load_seconds)
     timer = time.perf_counter()
@@ -242,6 +248,15 @@ def main() -> int:
         X_valid, y_valid, _ = load_features_from_parquet(
             args.data, preprocessing, problem, valid_rows
         )
+        for name, values in getattr(X_valid, "attrs", {}).get(
+            "date_parse_failures", {}
+        ).items():
+            current = date_parse_failures.setdefault(name, dict(values))
+            current["count"] = int(current.get("count", 0)) + int(values["count"])
+            current["sample_size"] = int(current.get("sample_size", 0)) + int(
+                values["sample_size"]
+            )
+            current["share"] = current["count"] / max(current["sample_size"], 1)
         object_sizes["raw_valid_frame_bytes"] = int(
             X_valid.memory_usage(deep=True).sum()
         )
@@ -375,6 +390,7 @@ def main() -> int:
     metrics.update(
         {"n_iter": n_iter, "converged": converged, "warnings": warning_messages}
     )
+    metrics["date_parse_failures"] = date_parse_failures
     if not converged:
         warning_messages.append(
             "Estimator reached max_iter; convergence is not confirmed"
@@ -476,6 +492,7 @@ def main() -> int:
         "rows_used": len(y_train),
         "training_mode": config["training_mode"],
         "split_fallback": fallback,
+        "date_parse_failures": date_parse_failures,
     }
     if logistic_diagnostics is not None:
         run_info["logistic_diagnostics"] = logistic_diagnostics

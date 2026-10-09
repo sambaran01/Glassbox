@@ -43,7 +43,23 @@ def cast_feature_frame(frame: pd.DataFrame, spec: dict[str, Any]) -> pd.DataFram
     ):
         X[name] = X[name].astype("category")
     for name in spec["datetime_columns"]:
-        X[name] = pd.to_datetime(X[name], errors="coerce")
+        source = X[name]
+        parsed = pd.to_datetime(
+            source,
+            format=spec.get("datetime_formats", {}).get(name),
+            errors="coerce",
+        )
+        non_null = source.notna()
+        failures = int((non_null & parsed.isna()).sum())
+        denominator = int(non_null.sum())
+        parse_failures = X.attrs.setdefault("date_parse_failures", {})
+        parse_failures[name] = {
+            "count": failures,
+            "share": failures / denominator if denominator else 0.0,
+            "sample_size": denominator,
+            "format": spec.get("datetime_formats", {}).get(name),
+        }
+        X[name] = parsed
     X.reset_index(drop=True, inplace=True)
     return X
 

@@ -46,11 +46,13 @@ def register_ingested_dataset(
             decision=decision.decision,
             reasons=decision.reasons,
             evidence=decision.evidence,
-            confidence=1.0,
+            confidence=decision.confidence,
+            alternatives=decision.alternatives,
+            overridable=decision.overridable,
         )
     if not created and not any(
         decision.subject == "dataset_registration"
-        and decision.decision == "already registered"
+        and decision.decision.startswith("already registered")
         for decision in report.decisions
     ):
         ledger.record(

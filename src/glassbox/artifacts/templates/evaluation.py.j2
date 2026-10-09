@@ -53,6 +53,7 @@ def main() -> int:
         X_test = np.zeros((len(y_test), 1), dtype=np.float32)
     else:
         X_test, y_test, _ = load_features_from_parquet(args.data, config["preprocessing"], problem, test_rows)
+    date_parse_failures = getattr(X_test, "attrs", {}).get("date_parse_failures", {})
     prediction = predict_in_batches(model, X_test, 50_000)
     score = None
     if problem["task"] == "binary_classification" and hasattr(model, "predict_proba"):
@@ -66,6 +67,7 @@ def main() -> int:
     elif problem["task"] == "multiclass_classification" and hasattr(model, "predict_proba"):
         score = predict_in_batches(model, X_test, 50_000, method="predict_proba")
     result = compute_metrics(problem["task"], y_test, prediction, score, problem.get("positive_class"), threshold)
+    result["date_parse_failures"] = date_parse_failures
     marker.write_text(json.dumps({"evaluated": True, "rows": len(y_test)}, indent=2), encoding="utf-8")
     validation_metrics["test"] = result
     (args.out / "metrics.json").write_text(json.dumps(validation_metrics, allow_nan=False, indent=2), encoding="utf-8")

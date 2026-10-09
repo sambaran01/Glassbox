@@ -60,6 +60,7 @@ class PreprocessingSpec(BaseModel):
     categorical_low_columns: list[str]
     categorical_high_columns: list[str]
     datetime_columns: list[str]
+    datetime_formats: dict[str, str] = Field(default_factory=dict)
     gbdt_categorical_columns: list[str]
     target: str
     numeric_impute_strategy: Literal["median", "mean"]

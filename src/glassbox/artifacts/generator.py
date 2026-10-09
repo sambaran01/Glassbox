@@ -18,6 +18,7 @@ from glassbox.modeling.split import nested_training_sample, split_indices
 from glassbox.modeling.trainers.base import Trainer
 
 _ALLOWED_ROOTS = {
+    "codecs",
     "__future__",
     "argparse",
     "collections",

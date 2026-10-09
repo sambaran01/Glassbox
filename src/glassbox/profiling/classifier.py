@@ -6,7 +6,7 @@ import hashlib
 import json
 import re
 from collections import Counter
-from datetime import date, datetime
+from datetime import datetime
 from typing import Any
 
 import pyarrow as pa
@@ -114,22 +114,82 @@ def _known_boolean_pair(values: set[str]) -> bool:
     return len(values) == 2 and any(values == pair for pair in BOOLEAN_PAIRS)
 
 
-def _parse_date_ratio(values: list[str], maximum: int) -> tuple[int, float]:
+DATE_FORMATS = (
+    "%Y-%m-%d",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%dT%H:%M:%S",
+    "%Y-%m-%dT%H:%M:%SZ",
+    "%b-%Y",
+    "%B-%Y",
+    "%m/%d/%Y",
+    "%d/%m/%Y",
+    "%Y%m%d",
+    "%b %d, %Y",
+)
+
+
+def _detect_date_format(
+    values: list[str], maximum: int, minimum_coverage: float = 0.95
+) -> dict[str, Any]:
     selected = values[:maximum]
     if not selected:
-        return 0, 0.0
-    parsed = 0
-    for value in selected:
-        try:
-            datetime.fromisoformat(value.replace("Z", "+00:00"))
-            parsed += 1
-        except ValueError:
+        return {
+            "date_parse_sample_size": 0,
+            "date_parse_ratio": 0.0,
+            "datetime_format": None,
+            "date_format_ambiguous": False,
+        }
+    coverage: dict[str, float] = {}
+    for date_format in DATE_FORMATS:
+        parsed = 0
+        for value in selected:
             try:
-                date.fromisoformat(value[:10])
+                datetime.strptime(value.strip(), date_format)
                 parsed += 1
             except ValueError:
                 continue
-    return len(selected), parsed / len(selected)
+        coverage[date_format] = parsed / len(selected)
+    passing = [fmt for fmt in DATE_FORMATS if coverage[fmt] >= minimum_coverage]
+    ambiguous = False
+    chosen: str | None = None
+    month_day = {"%m/%d/%Y", "%d/%m/%Y"}
+    passing_ambiguous = [fmt for fmt in passing if fmt in month_day]
+    if len(passing_ambiguous) == 2:
+        disambiguates = any(_one_slash_format(value) is not None for value in selected)
+        if not disambiguates:
+            ambiguous = True
+        else:
+            chosen = max(
+                passing_ambiguous,
+                key=lambda fmt: (coverage[fmt], -DATE_FORMATS.index(fmt)),
+            )
+    elif passing:
+        chosen = max(passing, key=lambda fmt: (coverage[fmt], -DATE_FORMATS.index(fmt)))
+    return {
+        "date_parse_sample_size": len(selected),
+        "date_parse_ratio": (
+            coverage[chosen] if chosen is not None else max(coverage.values())
+        ),
+        "datetime_format": chosen,
+        "date_format_ambiguous": ambiguous,
+        "date_format_coverage": coverage,
+    }
+
+
+def _one_slash_format(value: str) -> str | None:
+    try:
+        datetime.strptime(value.strip(), "%m/%d/%Y")
+        month_day = True
+    except ValueError:
+        month_day = False
+    try:
+        datetime.strptime(value.strip(), "%d/%m/%Y")
+        day_month = True
+    except ValueError:
+        day_month = False
+    if month_day != day_month:
+        return "%m/%d/%Y" if month_day else "%d/%m/%Y"
+    return None
 
 
 def _sample_share(values: list[object]) -> float:
@@ -164,7 +224,7 @@ def _classify_one(
     dataset_ref: DatasetRef | None,
     sampled_share: float | None = None,
     sampled_row_count: int = 0,
-    date_parse_evidence: tuple[int, float] | None = None,
+    date_parse_evidence: dict[str, Any] | None = None,
     whitespace_share_evidence: float | None = None,
     exact_top_share: float | None = None,
 ) -> ColumnClassification:
@@ -257,20 +317,39 @@ def _classify_one(
 
     parsed_count = 0
     parse_ratio = 0.0
+    date_format_ambiguous = False
     if _is_datetime(dtype):
         candidates.append(
             (ColumnRole.DATETIME, 0.98, "Native date or timestamp logical type", False)
         )
     elif _is_string(dtype):
         sample_text = [str(value) for value in sampled_values if value is not None]
-        parsed_count, parse_ratio = (
-            date_parse_evidence
-            if date_parse_evidence is not None
-            else _parse_date_ratio(sample_text, config.date_sample_values)
+        date_info = date_parse_evidence or _detect_date_format(
+            sample_text, config.date_sample_values, config.date_parse_ratio
         )
+        parsed_count = int(date_info["date_parse_sample_size"])
+        parse_ratio = float(date_info["date_parse_ratio"])
+        date_format_ambiguous = bool(date_info["date_format_ambiguous"])
+        is_date_candidate = (
+            parse_ratio >= config.date_parse_ratio and parsed_count > 0
+        ) or date_format_ambiguous
         evidence["date_parse_sample_size"] = parsed_count
         evidence["date_parse_ratio"] = parse_ratio
-        if parsed_count and parse_ratio >= config.date_parse_ratio:
+        if is_date_candidate:
+            evidence["datetime_format"] = date_info["datetime_format"]
+            evidence["date_format_ambiguous"] = date_format_ambiguous
+            if date_info.get("date_format_coverage"):
+                evidence["date_format_coverage"] = date_info["date_format_coverage"]
+            if date_format_ambiguous:
+                evidence["date_format_alternatives"] = [
+                    "%m/%d/%Y",
+                    "%d/%m/%Y",
+                ]
+        if (
+            parsed_count
+            and parse_ratio >= config.date_parse_ratio
+            and not date_info["date_format_ambiguous"]
+        ):
             candidates.append(
                 (
                     ColumnRole.DATETIME,
@@ -376,6 +455,16 @@ def _classify_one(
             # categorical alternative to the reviewer.
             evidence["low_integer_cardinality"] = True
 
+    if date_format_ambiguous:
+        candidates.append(
+            (
+                ColumnRole.DATETIME,
+                0.69,
+                "Date values match both day/month formats without a "
+                "disambiguating sample",
+                False,
+            )
+        )
     if not candidates:
         candidates.append(
             (ColumnRole.UNKNOWN, 0.4, "Unsupported or unrecognized logical type", True)
@@ -397,7 +486,8 @@ def _classify_one(
         evidence=evidence,
         alternatives=alternatives,
         recommend_exclude=exclude,
-        needs_review=confidence < config.review_confidence,
+        needs_review=confidence < config.review_confidence
+        or bool(evidence.get("date_format_ambiguous")),
         warnings=warnings,
     )
 
@@ -501,8 +591,8 @@ def classify_columns(
                     for name in string_columns:
                         values = sample.column(name).to_pylist()
                         non_null = [str(value) for value in values if value is not None]
-                        parsed_count, parse_ratio = _parse_date_ratio(
-                            non_null, config.date_sample_values
+                        parsed_date_info = _detect_date_format(
+                            non_null, config.date_sample_values, config.date_parse_ratio
                         )
                         whitespace_share = (
                             sum(
@@ -514,8 +604,7 @@ def classify_columns(
                             else 0.0
                         )
                         string_evidence[name] = {
-                            "date_parse_sample_size": parsed_count,
-                            "date_parse_ratio": parse_ratio,
+                            **parsed_date_info,
                             "whitespace_share": whitespace_share,
                         }
                         del values, non_null
@@ -524,14 +613,11 @@ def classify_columns(
     classifications: list[ColumnClassification] = []
     for item in profile.column_profiles:
         sampled_values = sampled.get(item.name, [])
-        date_info: tuple[int, float] | None = None
+        date_info: dict[str, Any] | None = None
         whitespace_info: float | None = None
         if item.name in string_evidence:
             evidence = string_evidence[item.name]
-            date_info = (
-                int(evidence["date_parse_sample_size"]),
-                float(evidence["date_parse_ratio"]),
-            )
+            date_info = evidence
             whitespace_info = float(evidence["whitespace_share"])
         result = _classify_one(
             item,

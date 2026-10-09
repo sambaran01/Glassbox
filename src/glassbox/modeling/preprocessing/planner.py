@@ -55,6 +55,7 @@ def plan_preprocessing(
     low: list[str] = []
     high: list[str] = []
     datetime: list[str] = []
+    datetime_formats: dict[str, str] = {}
     gbdt_categories: list[str] = []
     missing_indicators: list[str] = []
     numeric_quantile: list[str] = []
@@ -135,6 +136,9 @@ def plan_preprocessing(
             boolean.append(name)
         elif item.role == ColumnRole.DATETIME:
             datetime.append(name)
+            selected_format = item.evidence.get("datetime_format")
+            if isinstance(selected_format, str):
+                datetime_formats[name] = selected_format
         elif item.role == ColumnRole.CATEGORICAL:
             level_count = column.distinct_count or 0
             if level_count > selected.low_cardinality_max:
@@ -326,6 +330,7 @@ def plan_preprocessing(
         categorical_low_columns=low,
         categorical_high_columns=high,
         datetime_columns=datetime,
+        datetime_formats=datetime_formats,
         gbdt_categorical_columns=gbdt_categories,
         target=problem.target,
         numeric_impute_strategy=selected.numeric_impute_strategy,
