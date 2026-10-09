@@ -24,7 +24,7 @@ Override the root with `GLASSBOX_HOME`.
 | Table | Key columns |
 |---|---|
 | datasets | id, name, created_at |
-| dataset_versions | id, dataset_id, dataset_hash (unique), schema_hash, source_sha256, rows, columns, size_bytes, storage_uri, created_at |
+| dataset_versions | id, dataset_id, dataset_hash (unique), schema_hash, source_sha256, rows, columns, size_bytes, storage_uri, created_at, parent_version_id (nullable self-FK), derivation_json |
 | runs | id, kind, nullable dataset_version_id, status, started_at, finished_at, code_version |
 | ledger_entries | id, run_id, seq, stage, subject, decision, reasons_json, evidence_json, confidence, alternatives_json, overridable, overrides_seq, actor, reason_for_override, timestamp |
 | experiments | id (`EXP-YYYY-NNNNN`), run_id, dataset_version_id, task, config_json, config_hash, status, seed, code_version, created_at, finished_at |
@@ -44,6 +44,12 @@ null-token settings, lenient mode, and ingest implementation version. The
 indexed `dataset_hash` is data only; source filenames never contribute to a
 storage path. A cache hit is accepted only if all three registered dataset
 files still exist.
+
+`glassbox derive` registers an immutable child version. Its
+`parent_version_id` points to the parent version and `derivation_json` stores
+the normalized typed filter, projection, drop names and expanded glob patterns.
+Repeating the same normalized spec for the same parent returns the prior
+version; storage paths continue to use only content hashes.
 
 The `runs` table is the minimal run abstraction used for ingestion now; profiler
 and experiment-specific tables will be added with their milestones.

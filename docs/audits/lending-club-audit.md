@@ -91,6 +91,14 @@ Every heavyweight command below was run by `benchmarks.harness.measure_subproces
 | render_report_final | `.venv\Scripts\python.exe -m scripts.audit_lending_club report` | 0.39 | 27.8 | 0 |  |
 | ruff_format_audit_final | `.venv\Scripts\ruff.exe format scripts\audit_lending_club.py` | 0.07 | 1.8 | 0 | 1 file left unchanged  |
 | ruff_check_audit_final | `.venv\Scripts\ruff.exe check scripts\audit_lending_club.py` | 0.07 | 1.8 | 0 | All checks passed!  |
+| render_report_final | `.venv\Scripts\python.exe -m scripts.audit_lending_club report` | 0.33 | 27.7 | 0 |  |
+| stage_authorized_files | `git add CHANGELOG.md STATE.md scripts/audit_lending_club.py docs/audits/lending-club-audit.md` | 0.12 | 14.5 | 128 | fatal: Unable to create 'C:/Users/Lenovo/Desktop/Glassbox/.git/index.lock': Permission denied  |
+| stage_authorized_files | `git add CHANGELOG.md STATE.md scripts/audit_lending_club.py docs/audits/lending-club-audit.md` | 0.08 | 5.2 | 0 | warning: in the working copy of 'CHANGELOG.md', LF will be replaced by CRLF the next time Git touches it warning: in the working copy of 'STATE.md', LF will be replaced by CRLF the next time Git touches it warning: in the working copy of 'docs/audits/lending-club-audit.md', LF will be replaced by CRLF the next time Git touches it warning: in the working copy of 'scripts/audit_lending_club.py', LF will be replaced by CRLF the next time Git touches it  |
+| staged_stat | `git diff --cached --stat` | 0.12 | 6.8 | 0 |  CHANGELOG.md                      \|    3 +  STATE.md                          \|    6 +  docs/audits/lending-club-audit.md \|  604 ++++++++++++++++  scripts/audit_lending_club.py     \| 1364 +++++++++++++++++++++++++++++++++++++  4 files changed, 1977 insertions(+)  |
+| staged_check | `git diff --cached --check` | 0.12 | 15.8 | 0 |  |
+| staged_names | `git diff --cached --name-only` | 0.12 | 6.8 | 0 | CHANGELOG.md STATE.md docs/audits/lending-club-audit.md scripts/audit_lending_club.py  |
+| commit_audit | `git commit -m docs(audit): add Lending Club real-data audit` | 0.63 | 21.1 | 0 | [main 27e9fd3] docs(audit): add Lending Club real-data audit  4 files changed, 1977 insertions(+)  create mode 100644 docs/audits/lending-club-audit.md  create mode 100644 scripts/audit_lending_club.py  |
+| final_log | `git log --oneline -3` | 0.12 | 12.4 | 0 | 27e9fd3 docs(audit): add Lending Club real-data audit 84ef083 bench: record corrected end-to-end results 62b46fe fix(modeling): use supported LightGBM eval arguments  |
 
 ## c. Dataset facts discovered
 
@@ -377,22 +385,6 @@ All binary runs fail in planner/eligibility before model training: no validation
 
 LC-01 through LC-07 are observed correctness/performance bugs or failures in existing behavior. LC-09 and LC-10 are missing capabilities. LC-11 is a missing M2 analyzer/split feature, not a claim that M1 promised leakage detection.
 
-## Real-data hardening follow-up (2026-10-09)
-
-| Audit issue | Status | Evidence |
-|---|---|---|
-| LC-03 | Fixed for named conversion conflicts | `id` alone falls back to VARCHAR for the mid-file summary text; 150 other columns retain inferred types. Full-file comparison still finds the twelve sparse VARCHAR/DOUBLE differences recorded in `docs/benchmarks.md`. |
-| LC-04 date strings | Fixed for date-format recognition | Eleven month-year columns parse as `%b-%Y` at 100% sample coverage; numeric semantic strings such as `term` remain text for later feature work. `next_pymnt_d` is still classified NEAR_CONSTANT due rule order. |
-| LC-05 | Fixed | Safe output escapes controls/ANSI and reconfigures incompatible terminal encoding; cp1252/cp437 tests pass. |
-| LC-07 | Fixed for trailing summaries | Exactly two contiguous terminal records removed, each with one populated field and ledger evidence. Two earlier policy-total lines at 421,097-421,098 remain because the policy only removes a trailing run. |
-| LC-08 | Improved; conversion remains material | First hardened ingest: 58.360 s, 986.8 MB peak versus audit baseline 64.34 s, 1,254.9 MB. |
-| LC-10 | Fixed | Text profile output defaults to 40 rows, reports omitted count, supports `--only-flagged`; JSON remains complete. |
-
-The initial profile attempt at default 2 GB failed with typed `MEMORY_LIMIT`;
-with `GLASSBOX_MEMORY_GB=3`, it completed in 84.536 s at 2,306.8 MB sampled
-peak RSS. This is recorded as a remaining supported-budget limitation in
-`STATE.md`.
-
 ## i. What worked well
 
 Magic-byte CSV detection ignored the filename extension. Streaming ingestion completed, generated stable content/schema hashes, recorded the all-VARCHAR fallback explicitly, and re-ingest was idempotent. Local Parquet compressed the source to 16.47% of CSV bytes. Profile/classification produced one ledger-backed result for 151 columns and cache reuse avoided recomputing aggregates. DuckDB could create the binary subset quickly (11.92 s, 2.20 GB sampled peak; 1,345,310 rows). The audit itself uses bounded file inspection and stores all derived datasets/results under ignored paths.
@@ -618,3 +610,64 @@ Last ten raw lines:
 Total amount funded in policy code 1: 1465324575,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
 Total amount funded in policy code 2: 521953170,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
 ```
+
+## Re-run after fixes
+
+This section records the follow-up checks made after the H1 hardening commits. The real source remains read-only; the binary subset is created by the public `glassbox derive` command. Measurements are from the Windows 11 / Python 3.12 environment recorded above. The completed 2 GB two-model package run was measured after commit `3fa7671`; the tracked working tree was clean and the only untracked item was the ignored audit scratch directory. The full repeated 2/3 GB three-model matrix remains incomplete because LightGBM rejects string target labels.
+
+### LC issue status
+
+| Issue | Status | Evidence | Remaining work |
+|---|---|---|---|
+| LC-01 | fixed | Full dataset problem detection sees nine observed classes and drops exactly 31 null labels after removal of the two footer rows; all observed class counts are non-null. | None in the reproduced path. The earlier 33 includes the two footer rows that H1 now removes. |
+| LC-02 | partly fixed | Typed binary plans now succeed at both budgets. Linear chooses 157,931 rows at 2 GB (1,503,235,618 B) and 279,827 at 3 GB (2,254,853,634 B); GBDT chooses 169,705 / 291,204 rows (1,503,236,058 / 2,254,855,568 B). | Model execution still has data-compatibility issues; LightGBM rejects string targets. |
+| LC-03 | partly fixed | H1 replaced whole-file `all_varchar` fallback with named-column retry. The real-file full-sample oracle still finds 12 sparse secondary-applicant columns that remain VARCHAR under the default 100,000-row inference sample. | Widen inference or selectively rescan columns that are null in the inference sample. |
+| LC-04 | partly fixed | Recorded `%b-%Y` date formats now identify `issue_d`, `earliest_cr_line`, `last_pymnt_d`, `last_credit_pull_d` and related fields; `next_pymnt_d` remains NEAR_CONSTANT due ordered classifier rules. | Preserve date role when a parseable date is also near-constant; semantic numeric strings such as `term` remain text by design. |
+| LC-05 | fixed | Profile and dataset output escape unencodable Unicode/control characters through the shared CLI output helper. | None observed in H1 follow-up. |
+| LC-06 | fixed for warm cache | Cache-hit profile improved from 40.63 s / 1,694.5 MB to 4.17 s / 219.47 MB; subsequent run: 4.48 s / 216.02 MB. | The 2 GB cold full profile still fails in the exact duplicate scan; use a 3 GB profile budget. |
+| LC-07 | partly fixed | The two trailing footer records are detected/removed and recorded; current ingestion has 2,260,699 rows. Two padded policy-summary records around rows 421,097–421,098 are interior records and are intentionally retained by the trailing-only detector. | Add a separately reviewed interior-summary rule if desired; do not silently remove interior rows. |
+| LC-08 | improved | H1 measured 58.360 s / 986.8 MB versus the prior 64.34 s / 1,254.9 MB; CSV conversion remains a full-source scan. | Keep profiling slow-inference scans and conversion memory bounded. |
+| LC-09 | fixed | `derive` created 1,345,310 rows from 2,260,699 using the two allowed labels and stored parent/version lineage. Same-spec second call returned `already_registered=true` in 4.01 s. | None for the implemented typed filter grammar. |
+| LC-10 | fixed | CLI tables default to 40 columns, report omitted count, support `--only-flagged`, `--limit` and complete JSON output. | None observed in this follow-up. |
+
+### Null-label detection and plans
+
+The older report's `Every target class must have at least 10 rows` came from representing a null group as a zero-count class. With H1's two terminal rows removed, current full data has 2,260,699 rows and 31 null target labels (the earlier 33 count included those two padded footer records). Class counts used for task detection are Fully Paid 1,076,751; Current 878,317; Charged Off 268,559; Late (31-120 days) 21,467; In Grace Period 8,436; Late (16-30 days) 4,349; policy-code Fully Paid 1,988; policy-code Charged Off 761; Default 40. Full linear and GBDT plans completed at 2 GB and 3 GB (cached profile path, approximately 6.15–6.48 s each, 510–523 MB peak process RSS).
+
+The previous binary 2/3 GB failures had no per-group estimate: they stopped at the 50,000-row minimum with 1,503,238,553 B and 2,254,857,830 B allowance. With the corrected typed data, the current binary linear 2 GB explanation for 157,931 selected rows estimates 1,503,235,618 B: numeric width 91 / 57,486,884 B; boolean 1 / 631,724 B; datetime 60 / 37,903,440 B; frequency 13 / 8,212,412 B; missing indicators 76 / 48,011,024 B; one-hot 123 / 77,702,052 B; raw frame 331,655,100 B. This is near the 70% cap by construction. The binary GBDT path at 2 GB uses 169,705 rows and estimates 1,503,236,058 B; at 3 GB it uses 291,204 rows and estimates 2,254,855,568 B. A selected 3 GB GBDT explanation estimated 155 output columns (91 numeric, one boolean, 60 datetime, three frequency, no one-hot) and 611,528,400 B raw loaded frame for 291,204 sampled rows. These are planner estimates, not claims of measured trainer peaks.
+
+### Derivation evidence
+
+| Parent rows | Filter | Child rows | Columns | Child dataset hash | Parent version id |
+|---:|---|---:|---:|---|---|
+| 2,260,699 | `loan_status in 'Fully Paid','Charged Off'` | 1,345,310 | 151 | `26137411861dfb70a634638f3df235a13e2b43a41d906c3814e2c0aad51510d4` | `c61ee2f571234fcabd24bc83308f2f04` |
+
+A hostile value such as `loan_status = '; DROP TABLE x; --` is rejected by the typed parser with `InvalidConfigError: Filter values must be quoted strings or numbers` (exit 1); it is not evaluated as SQL. Filter values accepted by the grammar remain bound parameters.
+
+### Profile cache-hit breakdown
+
+Before the cache optimization, the cache-hit command took 40.63 s and 1,694.5 MB, issuing eight engine calls: schema 4, sample 1, aggregate 1, top_value_share 1 and top_values 1. The optimized classification cache stores deterministic sampled string/date/near-constant evidence keyed by dataset, profile and classifier inputs. It still writes fresh ledger entries for each run.
+
+| Cache-hit stage | Wall s | Sampled peak RSS MB |
+|---|---:|---:|
+| profile cache read | 0.0053 | 209.37 |
+| classification result cache read | 0.0045 | 211.38 |
+| classification result | 0.0112 | 211.56 |
+| duplicate summary cache read | 0.0037 | 211.58 |
+| classification ledger write | 0.0110 | 212.13 |
+| profile ledger write | 0.0033 | 210.87 |
+| full command (first warmed measurement) | 4.17 | 219.47 |
+| full command (repeat) | 4.48 | 216.02 |
+
+### Model-run rerun and remaining issue
+
+The derived binary plans succeed. A no-exclusion 2 GB three-model attempt completed Dummy (15.38 s, validation AP 0.199627, RSS 723.48 MB) and Logistic (44.76 s, AP 0.999485, n_iter 111, converged, RSS 1,686.58 MB); LightGBM failed after 22.36 s / 1,592.63 MB with `ValueError: pandas dtypes must be int, float or bool. Fields with bad pandas dtypes: loan_status: str`. Logistic's near-perfect result is leakage, not a defensible estimate. A separate post-commit 2 GB exclusion run (same 35 names plus `hardship_*` and `settlement_*`, Dummy and Logistic selected) completed end to end in 135.807 s at 1,537.82 MB (0.751 of the 2,048 MB budget). The shared sampled training set had 218,034 rows. Dummy trained in 26.501 s (781.13 MB, validation AP 0.199627); Logistic trained in 67.766 s (1,304.77 MB, validation AP 0.395149, n_iter 427, converged). Logistic won; test AP was 0.400200. Relative to the no-exclusion attempt, Logistic validation AP fell by 0.604336, but the remaining AP lift over Dummy shows the configured exclusions do not establish leakage-free performance. The package is 3,942,130 bytes. A DuckDB projection of 10,000 indices from the generated test split was predicted successfully; output has 10,000 rows, `prediction` and `score` columns, no null scores, and score range 0.0079167–0.8736551. `verify_manifest` returned no errors before prediction. After package prediction, it reports the generated `source/__pycache__/preprocessing.cpython-312.pyc` as an unexpected file; this is an artifact immutability/manifest issue. The full 3-model comparison, 3 GB runs and full-multiclass LightGBM attempt were not completed.
+
+The original `glassbox run` call without exclusions also exposed a generated loader error on `debt_settlement_flag` values `N/Y`. The shared portable loader now maps common true/false, yes/no, y/n, t/f and 1/0 tokens while preserving nulls; tests cover linear and GBDT casts. Binary LightGBM target encoding remains open and prevents a valid 3-model comparison.
+
+| Remaining issue | Severity | Evidence | Suspected cause | Target |
+|---|---|---|---|---|
+| LC-02a | high | LightGBM fails on `loan_status: str` in `lightgbm.basic._check_for_bad_pandas_dtypes`; logistic/dummy succeed. | Generated LightGBM training passes raw string labels instead of deterministic class codes and inverse mapping. | M1 hardening follow-up |
+| LC-02b | high | After exclusions Logistic AP is 0.395149 versus Dummy 0.199627. | Remaining post-outcome predictors or target-correlated fields; current exclusion list is not a complete leakage model. | M2 leakage detection |
+| LC-06a | medium | Cold 2 GB profile previously fails in exact duplicate aggregation; warm cache succeeds under 5 s. | Exact duplicate scan working set exceeds DuckDB's 0.7 memory fraction. | M2 analyzer cost planner |
+| LC-11 | medium | Package prediction adds `source/__pycache__/preprocessing.cpython-312.pyc`; subsequent `verify_manifest` reports it as unmanifested. | Generated scripts import adjacent portable modules and Python writes bytecode beside package source. | M1 artifact hardening follow-up |

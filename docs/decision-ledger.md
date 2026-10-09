@@ -93,3 +93,13 @@ field count, fill ratio, confidence 0.9 and the alternative `keep as data`.
 Lenient malformed-row handling records the skipped count and up to twenty
 line-numbered escaped examples. Re-ingest source-cache hits are ledgered as
 `already registered (source hash match)`.
+
+Target problem-detection entries use non-null labels only. Empty or whitespace
+labels are counted with null targets, and `dropped_target_rows` records the
+exact total removed from supervised data. Rare-class errors name every class
+and count and include the suggested `glassbox derive ... --where` filter.
+
+Dataset derivation writes stage `derivation` entries for the typed filter spec,
+rows before/after, dropped columns (first 20 plus total), and expanded glob
+patterns, including no-match warnings. Plan/run glob and exclusion-file choices
+expand into the same user override entries used by explicit `--exclude` flags.

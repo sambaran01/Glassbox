@@ -6,14 +6,15 @@ The currently implemented M1 commands are:
 ```text
 glassbox version
 glassbox ingest PATH [--footer auto|off] [--null-token X]... [--no-default-null-tokens] [--lenient] [--quiet]
+glassbox derive DATASET_PREFIX [--where EXPR]... [--keep-columns a,b] [--drop-columns a,b] [--drop-pattern GLOB]... [--protect-column NAME]... [--name TEXT] [--dry-run] [--format text|json]
 glassbox datasets list [--limit N] [--format text|json] [--quiet]
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--limit N] [--only-flagged] [--format text|json] [--quiet]
-glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--include COLUMN] [--limit N] [--format text|json] [--quiet]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--limit N] [--format text|json] [--quiet]
 glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--limit N] [--format text|json|markdown] [--quiet]
 glassbox models list [--quiet]
 glassbox experiments list [DATASET_PREFIX] [--quiet]
 glassbox experiments show EXP_ID [--quiet]
-glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes] [--quiet]
+glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--exclude-pattern GLOB]... [--exclude-file PATH] [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes] [--quiet]
 glassbox predict PACKAGE_DIR --input FILE --output FILE [--quiet]
 ```
 
@@ -95,9 +96,25 @@ Environment variables use the `GLASSBOX_` prefix (for example `GLASSBOX_HOME`, `
 profiles and plans it, executes selected generated trainers in monitored
 subprocesses, compares validation results, evaluates the winner on the test set
 once, then writes a package. Useful options include repeatable `--exclude` and
-`--include`, comma-separated `--models`, `--memory-gb`, `--threads`,
+`--exclude-pattern`, UTF-8 `--exclude-file`, `--include`, comma-separated `--models`, `--memory-gb`, `--threads`,
 `--time-minutes`, `--seed`, `--out`, and `--yes`. Leakage detection has not run
 yet (deferred to M2), so the command prints that reminder.
+
+Plan and run exclusion files contain one name or glob per line; blank lines and
+`#` comments are ignored. Patterns expand against the schema, and an explicit
+`--include COLUMN` wins over an exclusion. The target cannot be excluded. Each
+expanded user choice is recorded as a ledger override. `plan --explain-memory`
+prints estimated widths for numeric, boolean, one-hot, frequency, datetime and
+indicator groups, raw frame size, largest column contributions, and the 70%
+budget limit.
+
+`glassbox derive DATASET_PREFIX` accepts repeatable `--where EXPR` filters using
+`=`, `!=`, `in`, `not in`, `is null`, `is not null`, `<`, `<=`, `>` and `>=`.
+String values must be quoted; `in` accepts comma-separated values. Multiple
+filters are ANDed. `--keep-columns`, `--drop-columns`, `--drop-pattern` and
+`--protect-column` shape the result. `--dry-run` reports row and column counts
+without writing a dataset. Derivation streams through DuckDB COPY and stores
+the normalized spec and parent version as lineage.
 
 `glassbox predict PACKAGE_DIR --input FILE --output FILE` runs the generated
 chunked prediction script through the process runner. `glassbox experiments show

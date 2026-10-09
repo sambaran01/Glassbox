@@ -39,3 +39,8 @@ Artifact prediction loads `model.joblib`, which uses pickle semantics and may
 execute code. Load only packages from trusted sources. The process runner has a
 portable process-tree RSS watchdog and timeout, but network isolation and OS
 resource limits are not enforced yet.
+
+`glassbox derive --where` uses a restricted parser. It accepts only documented
+comparison operators and quoted strings/numeric literals; the compiler quotes
+the column identifier and binds every value separately. Glob patterns are
+matched against actual schema names in Python and cannot change SQL syntax.

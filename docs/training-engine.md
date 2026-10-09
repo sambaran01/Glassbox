@@ -57,6 +57,12 @@ probability-based metrics. Native pandas categoricals are retained for GBDT.
 `build_estimator` and `render_code` consume the same frozen `ModelSpec`; parity
 tests compare estimator parameters for all three trainers and all tasks.
 
+Problem detection and generated feature loading agree on null targets: SQL null
+and labels that are empty after trimming are excluded from class lists, counts,
+and split indices. The exact number dropped is recorded. Every observed class
+must meet the configured minimum of 10; failures list all rare class counts and
+suggest a `glassbox derive --where` command for explicit filtering.
+
 ## Evaluation and selection
 
 Metrics return JSON-safe finite numbers. Undefined metrics return `null` with a

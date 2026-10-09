@@ -5,6 +5,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Fixed
+- Problem detection now excludes null and whitespace-only labels from observed classes, counts dropped rows, and names every rare class in actionable errors
+- Added SQL-free filter parsing and streamed `glassbox derive` with safe projections, glob expansion, immutable dataset lineage, dry-run and same-spec idempotence
+- Plan/run now expand exclusion globs and UTF-8 exclusion files against the actual schema; explicit inclusion takes precedence and targets remain protected
+- Memory fit failures and `plan --explain-memory` now include feature-group widths, byte estimates, raw-frame estimates, largest column costs, the 70% limit and suggestions
+- Cached classifier evidence and final classifications now avoid repeat sampling/date parsing/cardinality scans on profile cache hits
+- Generated feature loading now normalizes common string booleans (`Y/N`, `yes/no`, `true/false`, `1/0`) without losing nulls
+
+### Audit
+- Re-ran the real Lending Club target, derive, plan and cache paths; documented the complete measurements available and retained trainer failures caused by string labels in LightGBM
+
+### Fixed
 - Lending Club ingestion now detects only contiguous low-fill trailing summary rows, preserves strict middle-row handling, records footer/null-token evidence, and retries named columns as VARCHAR instead of widening the file
 - Added source-hash/options fast re-ingest, lenient malformed-row reporting, UTF-8-safe/control-escaped CLI output, bounded profile/dataset/ledger tables, and stderr progress with cancellation cleanup
 - String date classification records deterministic strptime formats, parse coverage and ambiguity, and generated preprocessing uses the same recorded format
