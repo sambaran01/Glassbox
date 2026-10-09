@@ -15,6 +15,8 @@ DuckDB runs SQL aggregates out-of-core with spill-to-disk, pushes down projectio
 - Baseline on the Lending Club file (1,675,133,810 bytes): DuckDB `sample_size=-1` typed inference plus conversion took 57.79 s and peaked at 1,940.83 MB; the old sampled conversion plus whole-file `all_varchar` retry took 56.38 s and peaked at 1,134.31 MB. The default sampled conversion failed at line 421,097 on `id` (`BIGINT`) for `Total amount funded in policy code 1: 6417608175`. That same pair of padded summary records occurs mid-file around lines 421,097-421,098, in addition to two terminal summary records. The raw tail had two one-field footer records; ordinary median fill was 71.52%, footer fill 0.66%. Final hardened real-file results are recorded in [benchmarks.md](benchmarks.md).
 - Pre-flight disk check: free space at least 2.5x the input size.
 - Identity: `source_sha256`, `schema_hash`, and `dataset_hash` (hash of per-row-group digests over Arrow-serialized logical content, stable across Parquet writer versions).
+- Target class counts use exact non-null values only. Empty/whitespace labels join SQL nulls in the dropped-row count; neither can become a class or trip the minimum-class check. The portable feature loader applies the same rule.
+- `glassbox derive` compiles a restricted filter grammar into quoted identifiers and bound values, then streams projected/filtered `read_parquet` data through DuckDB COPY into a new Parquet dataset. The normalized typed spec and parent version are stored as lineage. User filter text is never inserted into SQL.
 
 ## Operation classes
 
@@ -27,6 +29,17 @@ DuckDB runs SQL aggregates out-of-core with spill-to-disk, pushes down projectio
 Samples are deterministic: `hash(row_id, seed) % N`, optionally stratified on the target, cached as Parquet by `dataset_hash + seed + fraction`.
 
 ## Memory rules
+
+`glassbox plan --explain-memory` and failed in-memory checks report a component
+estimate for the selected training sample: process baseline, scan working set,
+raw projected frame, transformed train matrix, transform/estimator copies,
+model workspace, and a 5% safety factor. The explanation includes output widths
+and bytes for numeric, boolean, datetime, frequency, one-hot and missing-
+indicator groups, the raw-frame estimate, the ten largest source-column
+contributions, and the 70% budget allowance. A fit is accepted only when the
+estimated peak stays within that allowance. Suggestions cover exclusions,
+derivation, a larger memory budget, or a lower one-hot threshold. These are
+planner estimates, not substitutes for measured process peaks.
 
 - Set DuckDB `memory_limit` to `ResourceBudget.memory_gb * Settings.duckdb_memory_fraction`, plus `threads` and `temp_directory` from operation configuration. The fraction defaults to 0.7 and is configurable from 0.3 through 0.9; this leaves process-RSS room for Python, Arrow, and OS allocations outside DuckDB's buffer accounting.
 - Batch aggregate queries (about 20 columns each) to keep plans small.
@@ -60,6 +73,10 @@ from that sample without converting every column to Python objects. Derived samp
 signals and identifier-excluded duplicate counts are
 cached by dataset identity and the relevant configuration/column list. A cache hit
 re-runs classification and ledger writes without querying the DataEngine.
+Classifier results (including date-format evidence and exact near-constant
+confirmations) are cached by dataset identity, profile evidence and classifier
+configuration. The profile CLI emits per-stage wall/RSS timings for cache reads,
+classification, duplicate confirmation, ledger writes and rendering.
 
 ## Distinct-count policy
 

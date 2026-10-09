@@ -20,7 +20,13 @@ def frame_from_arrow(
     target_name = str(problem["target"])
     frame = table.to_pandas()
     target = frame.pop(target_name)
-    keep = target.notna().to_numpy()
+    if pd.api.types.is_string_dtype(target.dtype) or target.dtype == object:
+        target = target.map(
+            lambda value: value.strip() if isinstance(value, str) else value
+        )
+        keep = (target.notna() & target.astype("string").str.strip().ne("")).to_numpy()
+    else:
+        keep = target.notna().to_numpy()
     row_index = np.flatnonzero(keep).astype(np.int64, copy=False)
     X = frame.loc[keep]
     y = target.loc[keep].reset_index(drop=True)
@@ -33,9 +39,25 @@ def cast_feature_frame(frame: pd.DataFrame, spec: dict[str, Any]) -> pd.DataFram
     for name in spec["numeric_columns"]:
         X[name] = pd.to_numeric(X[name], errors="coerce").astype(np.float32)
     for name in spec["boolean_columns"]:
-        X[name] = X[name].astype(
-            np.float32 if spec["model_family"] == "linear" else "boolean"
+        normalized = X[name].astype("string").str.strip().str.lower()
+        boolean_values = normalized.map(
+            {
+                "true": True,
+                "false": False,
+                "yes": True,
+                "no": False,
+                "y": True,
+                "n": False,
+                "t": True,
+                "f": False,
+                "1": True,
+                "0": False,
+            }
         )
+        if spec["model_family"] == "linear":
+            X[name] = boolean_values.astype(np.float32)
+        else:
+            X[name] = boolean_values.astype("boolean")
     for name in (
         *spec["categorical_low_columns"],
         *spec["categorical_high_columns"],
