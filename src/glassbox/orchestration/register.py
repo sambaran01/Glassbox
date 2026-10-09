@@ -23,6 +23,8 @@ def register_ingested_dataset(
     *,
     storage_uri: str,
     code_version: str = "0.0.1",
+    parent_version_id: str | None = None,
+    derivation_json: str | None = None,
 ) -> RegistrationResult:
     """Persist an ingestion report and all its explicit decisions."""
     dataset_id, version_id, created = store.register_dataset(
@@ -34,6 +36,8 @@ def register_ingested_dataset(
         columns=report.columns,
         size_bytes=report.size_bytes,
         storage_uri=storage_uri,
+        parent_version_id=parent_version_id,
+        derivation_json=derivation_json,
     )
     run_id = store.create_run(
         kind="ingest", dataset_version_id=version_id, code_version=code_version

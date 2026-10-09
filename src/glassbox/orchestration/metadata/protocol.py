@@ -20,7 +20,13 @@ class MetadataStore(Protocol):
         columns: int,
         size_bytes: int,
         storage_uri: str,
+        parent_version_id: str | None = None,
+        derivation_json: str | None = None,
     ) -> tuple[str, str, bool]: ...
+
+    def find_derived_version(
+        self, parent_version_id: str, derivation_json: str
+    ) -> dict[str, object] | None: ...
 
     def get_dataset_version(self, dataset_hash: str) -> dict[str, object] | None: ...
 

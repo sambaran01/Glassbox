@@ -167,6 +167,8 @@ class SQLiteMetadataStore(MetadataStore):
         columns: int,
         size_bytes: int,
         storage_uri: str,
+        parent_version_id: str | None = None,
+        derivation_json: str | None = None,
     ) -> tuple[str, str, bool]:
         with Session(self.engine) as session:
             with session.begin():
@@ -192,6 +194,8 @@ class SQLiteMetadataStore(MetadataStore):
                         size_bytes=size_bytes,
                         storage_uri=storage_uri,
                         created_at=now,
+                        parent_version_id=parent_version_id,
+                        derivation_json=derivation_json,
                     )
                 )
                 return dataset_id, version_id, True
@@ -209,7 +213,21 @@ class SQLiteMetadataStore(MetadataStore):
             "size_bytes": row.size_bytes,
             "storage_uri": row.storage_uri,
             "created_at": row.created_at,
+            "parent_version_id": row.parent_version_id,
+            "derivation_json": row.derivation_json,
         }
+
+    def find_derived_version(
+        self, parent_version_id: str, derivation_json: str
+    ) -> dict[str, object] | None:
+        with Session(self.engine) as session:
+            row = session.scalar(
+                select(DatasetVersion).where(
+                    DatasetVersion.parent_version_id == parent_version_id,
+                    DatasetVersion.derivation_json == derivation_json,
+                )
+            )
+            return self._version_dict(row) if row is not None else None
 
     def get_dataset_version(self, dataset_hash: str) -> dict[str, object] | None:
         with Session(self.engine) as session:

@@ -1,8 +1,10 @@
 """Glassbox command line interface."""
 
+import fnmatch
 import hashlib
 import json
 import re
+import tempfile
 import time
 from pathlib import Path
 
@@ -11,18 +13,24 @@ import typer
 from glassbox import __version__
 from glassbox.cli.output import configure_streams, safe_echo
 from glassbox.core.budget import ResourceBudget
-from glassbox.core.errors import DatasetPrefixError
+from glassbox.core.errors import DatasetPrefixError, InvalidConfigError
 from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.identifiers import quote_identifier
 from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.ingest.registry import ingest_dataset
-from glassbox.ledger.ledger import Ledger
+from glassbox.ledger.ledger import Ledger, LedgerDraft
 from glassbox.ledger.render import render_markdown
 from glassbox.modeling.preprocessing.memory import choose_training_mode
-from glassbox.modeling.preprocessing.planner import plan_preprocessing
+from glassbox.modeling.preprocessing.planner import (
+    estimate_memory_breakdown,
+    plan_preprocessing,
+)
 from glassbox.modeling.preprocessing.spec import ModelFamily, PreprocessingConfig
 from glassbox.modeling.problem import ProblemConfig, detect_problem
 from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
+from glassbox.orchestration.columns import expand_exclusions
+from glassbox.orchestration.derive import FilterSpec, compile_filters, parse_filter
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
 from glassbox.profiling import (
@@ -32,6 +40,7 @@ from glassbox.profiling import (
     profile_dataset,
 )
 from glassbox.profiling.ledgering import write_classification_ledger
+from glassbox.profiling.timing import StageTiming, measure_stage
 from glassbox.storage.local import LocalDatasetStorage
 
 app = typer.Typer(no_args_is_help=True)
@@ -51,6 +60,22 @@ def main() -> None:
     configure_streams()
 
 
+def _plan_memory_explanation(
+    spec: object, profile: object, memory_gb: float, rows: int
+) -> dict[str, object]:
+    from glassbox.modeling.preprocessing.spec import PreprocessingSpec
+    from glassbox.profiling.models import DatasetProfile
+
+    if not isinstance(spec, PreprocessingSpec) or not isinstance(
+        profile, DatasetProfile
+    ):
+        return {}
+    result = estimate_memory_breakdown(spec, rows, profile)
+    result["allowed_bytes_at_70_percent"] = int(memory_gb * 1024**3 * 0.7)
+    result["raw_profile_memory_bytes"] = profile.estimated_memory_bytes
+    return result
+
+
 @app.command()
 def version(quiet: bool = typer.Option(False, "--quiet")) -> None:
     """Print the installed Glassbox version."""
@@ -58,11 +83,253 @@ def version(quiet: bool = typer.Option(False, "--quiet")) -> None:
         safe_echo(__version__)
 
 
+@app.command()
+def derive(
+    dataset_prefix: str,
+    where: list[str] | None = typer.Option(None, "--where"),  # noqa: B008
+    keep_columns: str | None = typer.Option(None, "--keep-columns"),
+    drop_columns: str | None = typer.Option(None, "--drop-columns"),
+    drop_pattern: list[str] | None = typer.Option(None, "--drop-pattern"),  # noqa: B008
+    protect_column: list[str] | None = typer.Option(None, "--protect-column"),  # noqa: B008
+    name: str | None = typer.Option(None, "--name"),
+    dry_run: bool = typer.Option(False, "--dry-run"),
+    output_format: str = typer.Option("text", "--format"),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Create and register a filtered, projected Parquet dataset."""
+    if output_format not in {"text", "json"}:
+        raise typer.BadParameter("format must be text or json")
+    settings = Settings()
+    storage = LocalDatasetStorage(settings.home)
+    budget = ResourceBudget(
+        memory_gb=settings.memory_gb,
+        threads=settings.threads,
+        time_minutes=settings.time_minutes,
+    )
+    filters: list[FilterSpec] = [parse_filter(item) for item in (where or [])]
+    canonical = json.dumps(
+        {
+            "where": sorted(
+                (item.model_dump(mode="json") for item in filters),
+                key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False),
+            ),
+            "keep": keep_columns,
+            "drop": drop_columns,
+            "patterns": drop_pattern or [],
+            "protect": protect_column or [],
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    tmp_path: Path | None = None
+    try:
+        parents = metadata.find_versions_by_prefix(dataset_prefix.lower())
+        if len(parents) != 1:
+            raise typer.BadParameter("dataset prefix is unknown or ambiguous")
+        parent = parents[0]
+        parent_version_id = str(parent["id"])
+        prior = metadata.find_derived_version(parent_version_id, canonical)
+        if prior is not None:
+            result = {
+                "dataset_hash": prior["dataset_hash"],
+                "rows": prior["rows"],
+                "columns": prior["columns"],
+                "already_registered": True,
+            }
+            if not quiet:
+                safe_echo(json.dumps(result, ensure_ascii=True))
+            return
+        parent_hash = str(parent["dataset_hash"])
+        source = storage.dataset_path(parent_hash) / "data.parquet"
+        with DuckDBEngine(budget, settings.home / "tmp", settings=settings) as engine:
+            schema = engine.schema(DatasetRef(path=source))
+            names = [column for column, _ in schema]
+            missing = {flt.column for flt in filters} - set(names)
+            if missing:
+                raise typer.BadParameter(f"Unknown filter column: {sorted(missing)[0]}")
+            selected_unknown = {
+                item.strip() for item in (keep_columns or "").split(",") if item.strip()
+            } - set(names)
+            if selected_unknown:
+                raise typer.BadParameter(
+                    f"Unknown kept column: {sorted(selected_unknown)[0]}"
+                )
+            protected = set(protect_column or [])
+            selected = (
+                [item.strip() for item in keep_columns.split(",") if item.strip()]
+                if keep_columns
+                else list(names)
+            )
+            dropped = {
+                item.strip() for item in (drop_columns or "").split(",") if item.strip()
+            }
+            expanded_patterns: dict[str, list[str]] = {}
+            pattern_warnings: list[str] = []
+            for pattern in drop_pattern or []:
+                matched = [
+                    column for column in names if fnmatch.fnmatchcase(column, pattern)
+                ]
+                expanded_patterns[pattern] = matched
+                if not matched:
+                    pattern_warnings.append(
+                        f"Drop pattern {pattern!r} matched no columns"
+                    )
+                dropped.update(matched)
+            protected_dropped = protected & (dropped | (set(names) - set(selected)))
+            if protected_dropped:
+                raise typer.BadParameter(
+                    f"Protected column cannot be dropped: "
+                    f"{sorted(protected_dropped)[0]}"
+                )
+            selected = [column for column in selected if column not in dropped]
+            if not selected:
+                raise typer.BadParameter("Derivation cannot drop every column")
+            where_sql, filter_values = compile_filters(filters)
+            schema_types = dict(schema)
+            for item in filters:
+                dtype = schema_types[item.column].upper()
+                is_text = dtype.startswith(("VARCHAR", "CHAR", "TEXT", "STRING"))
+                is_numeric = any(
+                    token in dtype
+                    for token in ("INT", "FLOAT", "DOUBLE", "REAL", "DECIMAL")
+                )
+                incompatible = (
+                    is_text and any(not isinstance(v, str) for v in item.values)
+                ) or (is_numeric and any(isinstance(v, str) for v in item.values))
+                if incompatible:
+                    raise InvalidConfigError(
+                        f"Filter values are incompatible with {item.column!r} ({dtype})"
+                    )
+            projection = ", ".join(quote_identifier(column) for column in selected)
+            connection = engine.connection
+            count_sql = f"SELECT COUNT(*) FROM read_parquet(?) WHERE {where_sql}"
+            before_row = connection.execute(
+                "SELECT COUNT(*) FROM read_parquet(?)", [str(source)]
+            ).fetchone()
+            after_row = connection.execute(
+                count_sql, [str(source), *filter_values]
+            ).fetchone()
+            assert before_row is not None and after_row is not None
+            before = int(before_row[0])
+            after = int(after_row[0])
+            result = {
+                "rows_before": before,
+                "rows_after": after,
+                "columns": len(selected),
+                "columns_dropped": sorted(set(names) - set(selected)),
+                "filters": [item.model_dump(mode="json") for item in filters],
+                "dry_run": dry_run,
+            }
+            if dry_run:
+                if not quiet:
+                    safe_echo(
+                        json.dumps(result, ensure_ascii=True)
+                        if output_format == "json"
+                        else str(result)
+                    )
+                return
+            settings.home.joinpath("tmp").mkdir(parents=True, exist_ok=True)
+            handle, tmp_name = tempfile.mkstemp(
+                suffix=".parquet", dir=settings.home / "tmp"
+            )
+            import os
+
+            os.close(handle)
+            Path(tmp_name).unlink(missing_ok=True)
+            tmp_path = Path(tmp_name)
+            copy_sql = (
+                f"COPY (SELECT {projection} FROM read_parquet(?) WHERE {where_sql}) "
+                "TO "
+                + "'"
+                + tmp_name.replace("'", "''")
+                + "' (FORMAT PARQUET, COMPRESSION ZSTD)"
+            )
+            connection.execute(copy_sql, [str(source), *filter_values])
+        report = ingest_dataset(tmp_path, storage, settings, budget)
+        registration = register_ingested_dataset(
+            metadata,
+            report,
+            storage_uri=str(storage.dataset_path(report.dataset_hash)),
+            parent_version_id=parent_version_id,
+            derivation_json=canonical,
+        )
+        result.update(
+            {
+                "dataset_hash": report.dataset_hash,
+                "dataset_id": report.dataset_id,
+                "run_id": registration.run_id,
+                "already_registered": registration.already_registered,
+                "name": name,
+            }
+        )
+        derive_run_id = metadata.create_run(
+            kind="derive",
+            dataset_version_id=registration.dataset_version_id,
+            code_version=__version__,
+        )
+        derivation_drafts: list[LedgerDraft] = [
+            {
+                "stage": "derivation",
+                "subject": "filter_spec",
+                "decision": "filters_applied",
+                "reasons": ["Applied the normalized typed filter specification"],
+                "evidence": {
+                    "filters": [item.model_dump(mode="json") for item in filters],
+                    "rows_before": before,
+                    "rows_after": after,
+                },
+                "confidence": 1.0,
+                "overridable": False,
+            },
+            {
+                "stage": "derivation",
+                "subject": "columns_dropped",
+                "decision": f"dropped={len(set(names) - set(selected))}",
+                "reasons": ["Applied explicit names and drop patterns"],
+                "evidence": {
+                    "first_20": sorted(set(names) - set(selected))[:20],
+                    "total": len(set(names) - set(selected)),
+                    "patterns_expanded": expanded_patterns,
+                },
+                "confidence": 1.0,
+            },
+        ]
+        for warning in pattern_warnings:
+            derivation_drafts.append(
+                {
+                    "stage": "derivation",
+                    "subject": "drop_pattern",
+                    "decision": "warning=no_match",
+                    "reasons": [warning],
+                    "evidence": {"patterns": drop_pattern or []},
+                    "confidence": 1.0,
+                }
+            )
+        Ledger(metadata.ledger_store_for(derive_run_id), derive_run_id).record_many(
+            derivation_drafts
+        )
+        metadata.finish_run(derive_run_id, "succeeded")
+    finally:
+        if tmp_path is not None:
+            tmp_path.unlink(missing_ok=True)
+        metadata.close()
+    if not quiet:
+        safe_echo(
+            json.dumps(result, ensure_ascii=True)
+            if output_format == "json"
+            else str(result)
+        )
+
+
 @app.command("run")
 def run_command(
     path_or_prefix: str,
     target: str = typer.Option(..., "--target"),
     exclude: list[str] | None = typer.Option(None, "--exclude"),  # noqa: B008
+    exclude_pattern: list[str] | None = typer.Option(None, "--exclude-pattern"),  # noqa: B008
+    exclude_file: Path | None = typer.Option(None, "--exclude-file"),  # noqa: B008
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
     models: str = typer.Option("dummy,logistic,lightgbm", "--models"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
@@ -103,6 +370,8 @@ def run_command(
                 ),
                 models=[name.strip() for name in models.split(",") if name.strip()],
                 excludes=exclude,
+                exclude_patterns=exclude_pattern,
+                exclude_file=exclude_file,
                 includes=include,
                 seed=seed,
                 out=out,
@@ -308,6 +577,7 @@ def profile(
             kind="profile", dataset_version_id=version_id, code_version=__version__
         )
         dataset = DatasetRef(path=storage.dataset_path(identity) / "data.parquet")
+        profile_stage_timings: dict[str, StageTiming] = {}
         try:
             with DuckDBEngine(budget, settings.home / "tmp") as engine:
                 ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
@@ -324,15 +594,30 @@ def profile(
                     else report.schema_hash,
                     force=force,
                 )
-                classifications = classify_columns(
-                    result,
-                    ClassifierConfig(),
-                    target=target,
-                    engine=engine,
-                    dataset_ref=dataset,
-                )
-                result = write_classification_ledger(
-                    ledger, result, classifications, engine, dataset
+                with measure_stage(profile_stage_timings, "classification"):
+                    classifications = classify_columns(
+                        result,
+                        ClassifierConfig(),
+                        target=target,
+                        engine=engine,
+                        dataset_ref=dataset,
+                        storage=storage,
+                        timings=profile_stage_timings,
+                    )
+                with measure_stage(
+                    profile_stage_timings, "classification_ledger_writing"
+                ):
+                    result = write_classification_ledger(
+                        ledger,
+                        result,
+                        classifications,
+                        engine,
+                        dataset,
+                        storage=storage,
+                        timings=profile_stage_timings,
+                    )
+                result = result.model_copy(
+                    update={"timings": {**result.timings, **profile_stage_timings}}
                 )
             metadata.finish_run(run_id, "succeeded")
         except KeyboardInterrupt as exc:
@@ -343,19 +628,21 @@ def profile(
             raise
     if output_format == "json":
         if not quiet:
-            safe_echo(
-                json.dumps(
-                    {
-                        "dataset_hash": identity,
-                        "run_id": run_id,
-                        "profile": result.model_dump(mode="json"),
-                        "classifications": [
-                            item.model_dump(mode="json") for item in classifications
-                        ],
-                    },
-                    ensure_ascii=True,
-                )
-            )
+            document = {
+                "dataset_hash": identity,
+                "run_id": run_id,
+                "profile": result.model_dump(mode="json"),
+                "classifications": [
+                    item.model_dump(mode="json") for item in classifications
+                ],
+            }
+            with measure_stage(profile_stage_timings, "rendering"):
+                json.dumps(document, ensure_ascii=True)
+            document["stage_timings"] = {
+                name: timing.model_dump(mode="json")
+                for name, timing in {**result.timings, **profile_stage_timings}.items()
+            }
+            safe_echo(json.dumps(document, ensure_ascii=True))
         if not quiet:
             safe_echo(
                 f"stage done in {time.perf_counter() - started:.3f} s: profile",
@@ -451,6 +738,9 @@ def plan(
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
     exclude: list[str] | None = typer.Option(None, "--exclude"),  # noqa: B008
+    exclude_pattern: list[str] | None = typer.Option(None, "--exclude-pattern"),  # noqa: B008
+    exclude_file: Path | None = typer.Option(None, "--exclude-file"),  # noqa: B008
+    explain_memory: bool = typer.Option(False, "--explain-memory"),
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
     limit: int = typer.Option(40, "--limit", min=0),
     quiet: bool = typer.Option(False, "--quiet"),
@@ -512,16 +802,39 @@ def plan(
                     storage=storage,
                 )
                 profile_result = write_classification_ledger(
-                    ledger, profile_result, classifications, engine, dataset_ref
+                    ledger,
+                    profile_result,
+                    classifications,
+                    engine,
+                    dataset_ref,
+                    storage=storage,
                 )
+                expanded_excludes, exclusion_warnings = expand_exclusions(
+                    [column.name for column in profile_result.column_profiles],
+                    explicit=exclude,
+                    patterns=exclude_pattern,
+                    exclude_file=exclude_file,
+                    target=target,
+                )
+                for warning in exclusion_warnings:
+                    ledger.record(
+                        stage="preprocessing",
+                        subject="exclusion_pattern",
+                        decision="warning=no_match",
+                        reasons=[warning],
+                        evidence={"patterns": exclude_pattern or []},
+                    )
                 target_counts_table = engine.aggregate(
                     dataset_ref,
                     [AggSpec(func="count", column=target, alias="count")],
                     group_by=[target],
                 )
                 target_counts = {
-                    str(row[target]): int(row["count"])
+                    (None if row[target] is None else str(row[target])): int(
+                        row["count"]
+                    )
                     for row in target_counts_table.to_pylist()
+                    if row[target] is None or str(row[target]).strip() != ""
                 }
                 problem = detect_problem(
                     profile_result,
@@ -532,7 +845,12 @@ def plan(
                     target_counts=target_counts,
                 )
                 labels_table = engine.to_arrow(dataset_ref, columns=[target])
-                labels = labels_table.to_pandas()[target].dropna().to_numpy()
+                label_series = labels_table.to_pandas()[target].dropna()
+                if label_series.dtype == object or str(label_series.dtype).startswith(
+                    "string"
+                ):
+                    label_series = label_series[label_series.str.strip().ne("")]
+                labels = label_series.to_numpy()
                 split_resolution = resolve_split_strategy(
                     labels,
                     SplitSpec(),
@@ -547,7 +865,7 @@ def plan(
                     family,
                     PreprocessingConfig(),
                     overrides={
-                        **{name: "exclude" for name in (exclude or [])},
+                        **{name: "exclude" for name in expanded_excludes},
                         **{name: "include" for name in (include or [])},
                     },
                     ledger=ledger,
@@ -605,6 +923,16 @@ def plan(
                 "training_rows_used": train_rows_used,
                 "fits_in_memory": fits,
                 "memory_warning": fit_reason,
+                "memory_explanation": (
+                    _plan_memory_explanation(
+                        preprocessing,
+                        profile_result,
+                        budget.memory_gb,
+                        train_rows_used,
+                    )
+                    if explain_memory
+                    else None
+                ),
                 "warnings": warnings,
             }
             (output_dir / "spec.json").write_text(
@@ -659,6 +987,9 @@ def plan(
         )
         if fit_reason:
             safe_echo(f"Warning: {fit_reason}")
+        if explain_memory and document["memory_explanation"] is not None:
+            safe_echo("Memory estimate breakdown:")
+            safe_echo(json.dumps(document["memory_explanation"], ensure_ascii=True))
         if warnings:
             safe_echo("Warnings: " + "; ".join(warnings))
         safe_echo(f"Spec: {output_dir / 'spec.json'}")
@@ -685,9 +1016,21 @@ def list_datasets(
             shown = rows if limit == 0 else rows[:limit]
             if not quiet:
                 for row in shown:
+                    lineage = (
+                        f" | derived from {row['parent_version_id']}"
+                        if row.get("parent_version_id")
+                        else ""
+                    )
+                    if row.get("derivation_json"):
+                        try:
+                            derivation = json.loads(str(row["derivation_json"]))
+                            filters = len(derivation.get("where", []))
+                            lineage += f" ({filters} filter(s))"
+                        except (ValueError, TypeError):
+                            lineage += " (derived)"
                     safe_echo(
                         f"{row['dataset_hash']} | {row['rows']} rows | "
-                        f"{row['columns']} columns"
+                        f"{row['columns']} columns{lineage}"
                     )
                 if len(shown) < len(rows):
                     safe_echo(

@@ -46,6 +46,10 @@ class DatasetVersion(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+    parent_version_id: Mapped[str | None] = mapped_column(
+        ForeignKey("dataset_versions.id"), nullable=True
+    )
+    derivation_json: Mapped[str | None] = mapped_column(Text)
 
 
 class Run(Base):

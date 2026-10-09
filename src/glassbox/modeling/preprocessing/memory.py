@@ -2,10 +2,15 @@
 
 from __future__ import annotations
 
+import json
+
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import ResourceEstimateError
 from glassbox.ledger.ledger import Ledger
-from glassbox.modeling.preprocessing.planner import estimate_memory_bytes
+from glassbox.modeling.preprocessing.planner import (
+    estimate_memory_breakdown,
+    estimate_memory_bytes,
+)
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.profiling.models import DatasetProfile
 
@@ -40,10 +45,15 @@ def choose_training_mode(
         minimum = min(MIN_SAMPLED_ROWS, train_rows)
         if used < minimum:
             minimum_estimate = estimate_memory_bytes(spec, minimum, profile)
+            breakdown = estimate_memory_breakdown(spec, minimum, profile)
+            breakdown["allowed_bytes_at_70_percent"] = allowed
             raise ResourceEstimateError(
                 f"Estimated peak RSS for the minimum {minimum:,}-row sample is "
                 f"{minimum_estimate:,} bytes; allowed 70% of {budget.memory_gb:g} "
-                f"GB is {allowed:,} bytes. Out-of-core training arrives in M4."
+                f"GB is {allowed:,} bytes. Exclude columns or derive a smaller "
+                "dataset, raise memory, or lower the one-hot threshold. "
+                "Out-of-core training arrives in M4. Breakdown: "
+                + json.dumps(breakdown, ensure_ascii=True)
             )
         mode = "SAMPLED"
         selected_estimate = estimate_memory_bytes(spec, used, profile)

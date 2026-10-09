@@ -44,7 +44,7 @@ def load_features(
     if row_limit < 0:
         raise ValueError("rows must be non-negative")
     estimate = estimate_memory_bytes(spec, row_limit, profile)
-    check_fits(budget, estimate)
+    check_fits(budget, estimate, spec=spec, profile=profile, rows=row_limit)
     features = [name for name in spec.included_columns if name != problem.target]
     if not features:
         raise DataError("Preprocessing plan contains no predictors")

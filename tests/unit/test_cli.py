@@ -55,6 +55,8 @@ def test_plan_command_prints_json_for_both_families(tmp_path: Path) -> None:
                 "normal_01",
                 "--include",
                 "merchant_id",
+                "--exclude-pattern",
+                "merchant_*",
                 "--format",
                 "json",
             ],
@@ -63,6 +65,8 @@ def test_plan_command_prints_json_for_both_families(tmp_path: Path) -> None:
         assert result.exit_code == 0, result.stdout + str(result.exception)
         assert '"binary_classification"' in result.stdout
         assert f'"model_family": "{family}"' in result.stdout
+        document = json.loads(result.stdout)
+        assert "merchant_id" in document["preprocessing"]["included_columns"]
 
 
 def test_run_and_predict_cli_error_paths(tmp_path: Path) -> None:

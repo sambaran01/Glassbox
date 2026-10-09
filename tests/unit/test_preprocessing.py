@@ -28,6 +28,7 @@ from glassbox.modeling.preprocessing.loader import load_features
 from glassbox.modeling.preprocessing.memory import choose_training_mode
 from glassbox.modeling.preprocessing.planner import (
     check_fits,
+    estimate_memory_breakdown,
     estimate_memory_bytes,
     memory_estimate_status,
     plan_preprocessing,
@@ -257,6 +258,42 @@ def test_transformers_support_all_null_empty_and_hostile_columns() -> None:
     assert flags["all-null__missing"].tolist() == [True, True]
 
 
+def test_portable_boolean_cast_supports_yes_no_flags() -> None:
+    from glassbox.modeling.preprocessing.portable import cast_feature_frame
+
+    frame = pd.DataFrame({"flag": ["Y", "N", None, " y "]})
+    linear = cast_feature_frame(
+        frame,
+        {
+            "numeric_columns": [],
+            "boolean_columns": ["flag"],
+            "categorical_low_columns": [],
+            "categorical_high_columns": [],
+            "gbdt_categorical_columns": [],
+            "datetime_columns": [],
+            "model_family": "linear",
+        },
+    )
+    assert linear["flag"].dtype == np.float32
+    assert linear["flag"].tolist()[:2] == [1.0, 0.0]
+    assert pd.isna(linear.loc[2, "flag"])
+
+    gbdt = cast_feature_frame(
+        frame,
+        {
+            "numeric_columns": [],
+            "boolean_columns": ["flag"],
+            "categorical_low_columns": [],
+            "categorical_high_columns": [],
+            "gbdt_categorical_columns": [],
+            "datetime_columns": [],
+            "model_family": "gbdt",
+        },
+    )
+    assert str(gbdt["flag"].dtype) == "boolean"
+    assert gbdt["flag"].tolist()[:2] == [True, False]
+
+
 def test_datetime_features_use_train_min_and_emit_names() -> None:
     train = pd.DataFrame({"event date": pd.to_datetime(["2020-03-04", "2020-03-05"])})
     transformer = DatetimeFeatures().fit(train)
@@ -424,8 +461,12 @@ def test_estimate_and_budget_guard_report_bytes_and_m4() -> None:
     estimate = estimate_memory_bytes(spec, 1_000, profile)
     assert estimate > 8_000
     check_fits(ResourceBudget(memory_gb=2, threads=1, time_minutes=1), estimate)
-    with pytest.raises(ResourceEstimateError, match="70%"):
+    with pytest.raises(ResourceEstimateError, match="70%.*one-hot threshold"):
         check_fits(ResourceBudget(memory_gb=2, threads=1, time_minutes=1), 2**31)
+    breakdown = estimate_memory_breakdown(spec, 1_000, profile)
+    assert breakdown["group_output_widths"]["numeric"] == 1
+    assert breakdown["raw_loaded_frame_estimate_bytes"] > 0
+    assert breakdown["allowed_bytes_at_70_percent"] is None
     assert memory_estimate_status(150 * 1024**2, 100) == "within_calibration"
     assert memory_estimate_status(90 * 1024**2, 100) == "underestimate"
     assert memory_estimate_status(170 * 1024**2, 100) == "overestimate"
