@@ -82,7 +82,7 @@ def lending_like_csv(
             if index < 3:
                 row[10] = ""
             writer.writerow(row)
-            if interior_summaries and index == 4_700:
+            if interior_summaries and index in {4_400, 4_700}:
                 writer.writerow(
                     [
                         "Total amount funded in policy code 1",
@@ -205,8 +205,8 @@ def test_auto_removes_typed_rejected_interior_rows_and_promotes_sparse_numeric(
     settings, storage, budget = _run_settings(tmp_path)
     report = ingest_dataset(source, storage, settings, budget, footer="auto")
     assert report.rows == 5_000
-    assert report.footer_rows == 4
-    assert len(report.footer_examples) == 4
+    assert report.footer_rows == 6
+    assert len(report.footer_examples) == 6
     assert [item.subject for item in report.decisions].count("sparse_numeric") == 1
     assert any(
         item.subject == "sparse_numeric" and item.decision == "type_promoted_double"
@@ -228,7 +228,7 @@ def test_trailing_mode_keeps_interior_typed_conflicts_as_column_fallback(
     )
     settings, storage, budget = _run_settings(tmp_path)
     report = ingest_dataset(source, storage, settings, budget, footer="trailing")
-    assert report.rows == 5_002
+    assert report.rows == 5_004
     assert report.footer_rows == 2
     assert any(
         item.subject == "id" and item.decision == "type_fallback_varchar"

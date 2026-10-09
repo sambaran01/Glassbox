@@ -16,7 +16,7 @@ class CostModel(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     numerical_exact_seconds_per_million_cells: float = Field(default=0.08, gt=0)
-    categorical_exact_seconds_per_million_cells: float = Field(default=0.022, gt=0)
+    categorical_exact_seconds_per_million_cells: float = Field(default=0.018, gt=0)
     numerical_sampled_seconds_per_million_cells: float = Field(default=0.08, gt=0)
     categorical_sampled_seconds_per_million_cells: float = Field(default=0.08, gt=0)
     numerical_exact_fixed_seconds: float = Field(default=0.7, ge=0)

@@ -244,13 +244,16 @@ def _sparse_rejected_records(
     *,
     width: int,
     median_fill: float,
+    null_tokens: list[str],
 ) -> list[TrailingSummaryRow]:
-    """Resolve a DuckDB typed-read rejection and adjacent sparse records.
+    """Resolve a typed-read rejection into all sparse conflicts for its column.
 
-    The read is bounded to the rejected record and its immediate neighbors.
-    A sparse record is removed only when DuckDB first identified it as a typed
-    conversion rejection and its non-empty field also conflicts with the
-    inferred type.
+    DuckDB supplies the rejected column and inferred type. One streaming CSV
+    pass then identifies every record whose value in that column conflicts
+    with that type and satisfies the sparse-row thresholds. Batching these
+    rejected rows prevents a full-file conversion retry per summary record.
+    The DuckDB-reported line must match a detected conflict (allowing its
+    documented diagnostic offset) before any row is removed.
     """
     if median_fill < 0.3:
         return []
@@ -261,57 +264,39 @@ def _sparse_rejected_records(
             column_index = header.index(column)
         except ValueError:
             return []
-        records: dict[int, tuple[list[str], str, int]] = {}
-        while reader.line_num < line_number + 4:
+        sparse: list[TrailingSummaryRow] = []
+        rejection_matches = False
+        null_values = set(null_tokens)
+        while True:
             start = reader.line_num + 1
             try:
                 row = next(reader)
             except StopIteration:
                 break
             end = reader.line_num
-            if start <= line_number + 4 and end >= line_number - 4:
-                raw = ",".join(row)
-                records[start] = (row, raw, end)
-        if not records:
-            return []
-        sparse: dict[int, TrailingSummaryRow] = {}
-        for start, (row, raw, _end) in records.items():
             count = sum(bool(value.strip()) for value in row)
             ratio = count / max(width, 1)
             conflicting = (
-                column_index < len(row)
+                len(row) == width
+                and column_index < len(row)
                 and bool(row[column_index].strip())
-                and row[column_index] not in {"NA", "N/A", ""}
+                and row[column_index].strip() not in null_values
                 and not _matches_sampled_numeric_type(row[column_index], inferred_type)
             )
             if count <= 2 and ratio < 0.05 and conflicting:
-                sparse[start] = TrailingSummaryRow(
-                    line_number=start,
-                    escaped_text=_escaped(raw, 120),
-                    non_empty_fields=count,
-                    fill_ratio=ratio,
+                if start - 2 <= line_number <= end + 2:
+                    rejection_matches = True
+                sparse.append(
+                    TrailingSummaryRow(
+                        line_number=start,
+                        escaped_text=_escaped(",".join(row), 120),
+                        non_empty_fields=count,
+                        fill_ratio=ratio,
+                    )
                 )
-        selected: list[TrailingSummaryRow] = []
-        cursor = line_number
-        possible = sorted(sparse)
-        # DuckDB's CSV diagnostic line can be the preceding physical line for
-        # a rejected record. Accept the nearest sparse record within two lines,
-        # then remove only its contiguous sparse siblings.
-        anchor = min(possible, key=lambda start: abs(start - line_number), default=None)
-        if anchor is not None and abs(anchor - line_number) > 2:
-            anchor = None
-        if anchor is None:
-            return []
-        selected.append(sparse[anchor])
-        cursor = anchor - 1
-        while cursor in sparse:
-            selected.insert(0, sparse[cursor])
-            cursor -= 1
-        cursor = anchor + 1
-        while cursor in sparse:
-            selected.append(sparse[cursor])
-            cursor += 1
-        return selected
+                if len(sparse) > 1000:
+                    return sparse
+        return sparse if rejection_matches else []
 
 
 def _filter_line_numbers(
@@ -536,6 +521,7 @@ def convert_csv_to_parquet(
                     inferred_type,
                     width=width,
                     median_fill=median_fill,
+                    null_tokens=null_tokens,
                 )
                 if sparse:
                     if len(sparse) > 1000:

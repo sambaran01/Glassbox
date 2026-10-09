@@ -244,6 +244,13 @@ def test_measured_cost_model_stays_between_one_and_two_times_actual() -> None:
         )
         assert 1 <= numeric_estimate / numerical[2] <= 2
         assert 1 <= categorical_estimate / categorical[2] <= 2
+    real_rows, real_columns, real_seconds = 2_260_668, 22, 0.6011658
+    real_estimate = (
+        model.categorical_exact_fixed_seconds
+        + (real_rows * real_columns / 1_000_000)
+        * model.categorical_exact_seconds_per_million_cells
+    )
+    assert 1 <= real_estimate / real_seconds <= 2
 
 
 def test_planner_caps_150_columns_in_role_priority_order(tmp_path: Path) -> None:
