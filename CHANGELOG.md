@@ -4,6 +4,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- Added a reproducible, subprocess-measured Lending Club real-data audit and evidence report covering ingestion, profiling/classification, planning, leakage signals, usability, and failed end-to-end attempts; source and derived data remain uncommitted.
+
 ### Fixed
 - Linear preprocessing now bounds heavy numeric tails and scales datetime and frequency-encoded features; generated LogisticRegression uses deterministic LBFGS with a higher iteration limit and records convergence diagnostics
 - Generated dummy training reads only labels and row indices, skips feature preprocessing, and packages explicit no-feature metadata; dummy package prediction ignores feature values

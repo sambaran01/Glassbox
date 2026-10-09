@@ -69,6 +69,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## Open questions
 
+- Lending Club’s requested temporal validation was not run: generated M1 experiment configs only support random row indices; a defensible issue-date split needs the M2 split/planning interface. The audit’s binary run did not reach model training.
 - Portable subprocess controls enforce timeout and sampled process-tree RSS only. Network isolation and OS-specific rlimits/job objects are not implemented in M1.
 
 - Generator metadata roles `leaky` and `temporal_leaky` are compared to BOOLEAN and DATETIME respectively because the generator's metadata describes their leakage purpose while the current classifier only assigns underlying column types; the target maps to TARGET.
@@ -118,6 +119,11 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - Reproducibility is tiered (T1/T2/T3); never claim bit-exact results across machines.
 - `approx_count_distinct` is inaccurate on this synthetic dataset (median relative error 6.9574%, maximum 33.8569%). The profiler must use exact counts for decisions; approximate float cardinalities are acceptable only as a screening signal.
 - The M0 correlation audit passed after excluding the 30 undefined values involving the constant column; no unexpected undefined pairs, diagonal failures, or symmetry failures remained.
+- Lending Club real-data audit (2026-10-09): ingestion accepted two padded funding-summary footer rows and fell back all 151 columns to VARCHAR; profile/classify peaked around 1.7 GB and the default Windows console encoding caused a UnicodeEncodeError until PYTHONUTF8 was enabled.
+- `glassbox plan --target loan_status` fails because the null target group is passed to `count(target)` and becomes a zero-sized class; all four plans failed despite observed class counts being at least 40.
+- The binary Lending Club runs at 2 GB and 3 GB could not find an eligible trainer for even the 50,000-row minimum after excluding identified payment, servicing, hardship and settlement fields; no model metrics/artifact were produced. This dataset remains unsupported by the current all-in-memory plan path.
+- Manual 200K association screen found strong post-outcome signals (`next_pymnt_d` NMI 0.7826, `out_prncp` stump accuracy lift 0.3880) and a 38.4% shared missingness pattern in later-vintage bureau fields. The numeric stump screen is in-sample and is evidence for leakage review, not an unbiased predictive metric.
+- The real-data audit’s projected leakage scan took 102.96 s and peaked at 3,725.0 MB RSS even though it projected one column at a time; the process-level memory cost of repeated DuckDB scans / Windows runtime remains high and should be measured before scaling this audit method further.
 - Sampled process-tree RSS can exceed DuckDB's `memory_limit` and the nominal ResourceBudget because the DuckDB limit covers its buffers, not the full Python/Arrow process. The 0.5 GB ingestion/hash results above are a concrete example.
 - Preprocessing benchmark stage runs currently include unmeasured profile/classify/plan setup in the subprocess RSS peak; operation wall times and in-process stage RSS are reported separately. Do not interpret process-level peak RSS as the isolated stage peak.
 - The 1 GB calibration failed the no-spill and <=0.85 RSS/budget criterion at fractions 0.5, 0.6, and 0.7; the supported minimum was raised to 2 GB, where fraction 0.7 passed all four scenarios without spilling.
