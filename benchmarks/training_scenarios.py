@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import inspect
 import time
 import warnings
 from pathlib import Path
@@ -240,12 +241,21 @@ def run_train_model(
             if model_name == "lightgbm":
                 from lightgbm import early_stopping
 
-                model.fit(
-                    X_train_transformed,
-                    y_train,
-                    eval_set=[(X_valid_transformed, y_valid)],
-                    callbacks=[early_stopping(50, verbose=False)],
-                )
+                if "eval_X" in inspect.signature(model.fit).parameters:
+                    model.fit(
+                        X_train_transformed,
+                        y_train,
+                        eval_X=X_valid_transformed,
+                        eval_y=y_valid,
+                        callbacks=[early_stopping(50, verbose=False)],
+                    )
+                else:
+                    model.fit(
+                        X_train_transformed,
+                        y_train,
+                        eval_set=[(X_valid_transformed, y_valid)],
+                        callbacks=[early_stopping(50, verbose=False)],
+                    )
             else:
                 model.fit(X_train_transformed, y_train)
             warning_messages = [str(item.message) for item in caught]

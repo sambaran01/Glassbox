@@ -104,11 +104,12 @@ class LightGBMTrainer:
         if model_spec.early_stopping.get("enabled", False):
             imports.append("from lightgbm import early_stopping")
             extra = {
-                "eval_set": "(X_valid, y_valid)",
+                "eval_X": "X_valid",
+                "eval_y": "y_valid",
                 "callbacks": [f"early_stopping({patience})"],
             }
             fit_call = (
-                "model.fit(X_train, y_train, eval_set=[(X_valid, y_valid)], "
+                "model.fit(X_train, y_train, eval_X=X_valid, eval_y=y_valid, "
                 f"callbacks=[early_stopping({patience})])"
             )
         return CodeFragment(
