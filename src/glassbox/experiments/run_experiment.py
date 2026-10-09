@@ -39,6 +39,7 @@ from glassbox.modeling.preprocessing.spec import (
 from glassbox.modeling.problem import ProblemConfig, detect_problem
 from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
 from glassbox.modeling.trainers import default_registry
+from glassbox.orchestration.columns import expand_exclusions
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -288,6 +289,8 @@ def run_experiment(
     register: Registration,
     models: list[str] | None = None,
     excludes: list[str] | None = None,
+    exclude_patterns: list[str] | None = None,
+    exclude_file: Path | None = None,
     includes: list[str] | None = None,
     seed: int = 42,
     out: str | Path | None = None,
@@ -358,13 +361,30 @@ def run_experiment(
             profile = write_classification_ledger(
                 ledger, profile, classifications, engine, dataset, storage=storage
             )
+            excludes, exclusion_warnings = expand_exclusions(
+                [column.name for column in profile.column_profiles],
+                explicit=excludes,
+                patterns=exclude_patterns,
+                exclude_file=exclude_file,
+                target=target,
+            )
+            for warning in exclusion_warnings:
+                ledger.record(
+                    stage="preprocessing",
+                    subject="exclusion_pattern",
+                    decision="warning=no_match",
+                    reasons=[warning],
+                    evidence={"patterns": exclude_patterns or []},
+                )
             counts = engine.aggregate(
                 dataset,
                 [AggSpec(func="count", column=target, alias="count")],
                 group_by=[target],
             )
             target_counts = {
-                str(row[target]): int(row["count"]) for row in counts.to_pylist()
+                (None if row[target] is None else str(row[target])): int(row["count"])
+                for row in counts.to_pylist()
+                if row[target] is None or str(row[target]).strip() != ""
             }
             problem = detect_problem(
                 profile,
@@ -376,7 +396,10 @@ def run_experiment(
             )
             label_table = engine.to_arrow(dataset, columns=[target])
             series = label_table[target].to_pandas()
-            labels = series.dropna().to_numpy()
+            series = series.dropna()
+            if series.dtype == object or str(series.dtype).startswith("string"):
+                series = series[series.str.strip().ne("")]
+            labels = series.to_numpy()
             split_resolution = resolve_split_strategy(
                 labels, SplitSpec(seed=seed), task=problem.task, ledger=ledger
             )
