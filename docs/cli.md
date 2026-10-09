@@ -5,17 +5,26 @@ The currently implemented M1 commands are:
 
 ```text
 glassbox version
-glassbox ingest PATH
-glassbox datasets list
-glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--format text|json]
-glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--include COLUMN] [--format text|json]
-glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--format text|json|markdown]
-glassbox models list
-glassbox experiments list [DATASET_PREFIX]
-glassbox experiments show EXP_ID
-glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes]
-glassbox predict PACKAGE_DIR --input FILE --output FILE
+glassbox ingest PATH [--footer auto|off] [--null-token X]... [--no-default-null-tokens] [--lenient] [--quiet]
+glassbox datasets list [--limit N] [--format text|json] [--quiet]
+glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--limit N] [--only-flagged] [--format text|json] [--quiet]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--include COLUMN] [--limit N] [--format text|json] [--quiet]
+glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--limit N] [--format text|json|markdown] [--quiet]
+glassbox models list [--quiet]
+glassbox experiments list [DATASET_PREFIX] [--quiet]
+glassbox experiments show EXP_ID [--quiet]
+glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes] [--quiet]
+glassbox predict PACKAGE_DIR --input FILE --output FILE [--quiet]
 ```
+
+`--limit` bounds text tables (default 40 rows); `--limit 0` shows all text
+rows. Profile text supports `--only-flagged` for review/exclusion/unknown
+columns. JSON output is always complete and ASCII-escaped. `--quiet` suppresses
+human-readable progress/output. Ingest accepts repeatable `--null-token`,
+`--no-default-null-tokens`, `--footer auto|off` (default `auto`) and
+`--lenient`. Long ingest/profile/plan/run stages report start and elapsed time
+to stderr. Ctrl-C cleans staging/processes, marks active work cancelled, and
+returns exit code 130.
 
 `ingest` stores the normalized dataset, registers its metadata version, creates
 an ingestion run, and persists ingestion decisions to that run's ledger. Ledger

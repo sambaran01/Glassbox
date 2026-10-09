@@ -362,6 +362,92 @@ Preparation (ingest/profile/classify/plan/split) is outside the operation wall t
 |---:|---:|---:|---:|---:|---:|---:|---:|---|
 | not measured | — | — | — | — | — | — | — | missing |
 
+### Lending Club real-data ingestion and profiling
+
+Measured after code commit `18f4480a6d184b563ca6c6f1703ba65795235487`;
+the documentation-only changes were uncommitted during the run (dirty tree).
+The source file was 1,675,133,810 bytes; 2,260,701 CSV records followed the
+header. The hardened output has 2,260,699 rows because the two terminal summary
+records were removed. Two similarly padded policy-total records remain in the
+middle of the file by design: the footer detector never removes non-trailing
+records.
+
+| Operation | Wall s | Glassbox stage s | Peak RSS MB | OS peak working set MB | Rows / result |
+|---|---:|---:|---:|---:|---|
+| Audit baseline ingest | 64.34 | — | 1,254.9 | — | 2,260,701 rows, 151 columns; 275,897,913-byte Parquet |
+| Hardened first ingest | 58.360 | 53.667 | 986.8 | 992.6 | 2,260,699 rows, 151 columns; 270,878,447-byte Parquet |
+| Source-hash fast re-ingest | 7.844 | 3.228 | 213.6 | 223.1 | existing dataset; source SHA-256 verified |
+| Full-file DuckDB type oracle (`sample_size=-1`, DESCRIBE only) | 17.169 | — | 1,707.2 | 1,709.1 | 151 inferred types |
+| Profile `--limit 40` (`GLASSBOX_MEMORY_GB=3`) | 88.856 | 84.536 | 2,306.8 | 2,312.3 | 2,260,699 rows, 151 columns |
+| Profile `--only-flagged --limit 40` (profile cache hit) | 38.606 | 33.694 | 2,331.6 | 2,331.9 | 13 flagged columns displayed |
+
+Step-0 conversion measurements before implementation changes:
+
+| Route | Wall s | Peak RSS MB | Outcome |
+|---|---:|---:|---|
+| `sample_size=-1` full inference plus conversion | 57.790 | 1,940.8 | succeeded |
+| Default sample plus legacy whole-file `all_varchar` fallback | 56.378 | 1,134.3 | succeeded; all types widened |
+| Default sampled typed conversion attempt | 4.019 | 1,101.8 | failed at line 421,097, column `id`, inferred `BIGINT` |
+
+The last row is the exact pre-change failure. The baseline did not have a
+targeted retry implementation; the sampled route retried the whole file as
+VARCHAR. The error value was `Total amount funded in policy code 1:
+6417608175`. The two terminal footer rows are at lines 2,260,701 and 2,260,702,
+with one populated field each (0.66% fill); median fill across the first 2,000
+data rows was 71.52%. Thus the hypothesis was partly right: padded policy-total
+rows do conflict with sampled `id` typing, but the first conversion failure is
+an earlier pair of similarly formatted records in the middle of the file, not
+the terminal pair.
+
+The hardened path is 5.98 s faster and 268.1 MB lower peak RSS than the audit
+baseline. `sample_size=-1` was rejected as the default because it peaked at
+1,940.8 MB; the bounded sample with per-column fallback preserves ordinary
+numeric types and costs 58.36 s / 986.8 MB on this file. The full-file type
+oracle found twelve sparse secondary-applicant columns for which the 4,096-row
+sample saw only nulls and inferred strings, while full-file inference found
+DOUBLE. They are listed below; the observed reason is that meaningful values
+occur outside the initial inference sample.
+
+| Column | Glassbox type | Full-file DuckDB type | Reason |
+|---|---|---|---|
+| revol_bal_joint | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_fico_range_low | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_fico_range_high | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_inq_last_6mths | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_mort_acc | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_open_acc | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_revol_util | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_open_act_il | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_num_rev_accts | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_chargeoff_within_12_mths | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_collections_12_mths_ex_med | VARCHAR | DOUBLE | sparse; no numeric sample values |
+| sec_app_mths_since_last_major_derog | VARCHAR | DOUBLE | sparse; no numeric sample values |
+
+The remaining 51 VARCHAR columns are: `id` (the individually ledgered
+BIGINT-to-VARCHAR fallback for the mid-file policy totals); the date strings
+`issue_d`, `earliest_cr_line`, `last_pymnt_d`, `next_pymnt_d`,
+`last_credit_pull_d`, `sec_app_earliest_cr_line`, `hardship_start_date`,
+`hardship_end_date`, `payment_plan_start_date`, `debt_settlement_flag_date`,
+and `settlement_date`; the twelve sparse columns in the type-difference table;
+all-null `member_id`; and the remaining native categorical, boolean, target,
+identifier, and text fields `term`, `grade`, `sub_grade`, `emp_title`,
+`emp_length`, `home_ownership`, `verification_status`, `loan_status`,
+`pymnt_plan`, `url`, `desc`, `purpose`, `title`, `zip_code`, `addr_state`,
+`initial_list_status`, `application_type`, `verification_status_joint`,
+`hardship_flag`, `hardship_type`, `hardship_reason`, `hardship_status`,
+`hardship_loan_status`, `disbursement_method`, `debt_settlement_flag`, and
+`settlement_status`.
+
+The profiler classified roles as BOOLEAN=3, CATEGORICAL=27, CONSTANT=5,
+DATETIME=10, HIGH_CARDINALITY=4, IDENTIFIER=2, NEAR_CONSTANT=5, NUMERICAL=93,
+TARGET=1, TEXT=1. Eleven date-like VARCHAR fields parsed at 100% coverage as
+`%b-%Y`: `issue_d`, `earliest_cr_line`, `last_pymnt_d`, `next_pymnt_d`,
+`last_credit_pull_d`, `sec_app_earliest_cr_line`, `hardship_start_date`,
+`hardship_end_date`, `payment_plan_start_date`, `debt_settlement_flag_date`,
+and `settlement_date`. `next_pymnt_d` retains role NEAR_CONSTANT because the
+classifier's near-constant rule precedes its datetime role rule; its format is
+still present in evidence. No sampled date field was ambiguous.
+
 ## Dataset hash step
 
 | Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | Parquet size MB | Status |

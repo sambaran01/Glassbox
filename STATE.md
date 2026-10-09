@@ -33,6 +33,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] Logistic validation threshold tuning uses sorted cumulative counts rather than rescanning every prediction for every score candidate; a 200K-score regression test covers the scalable path
 - [x] M1 exit criterion: 10 clean-tree 100K/1M/2M trials at 2/3 GB succeeded; at 2M, max process-tree RSS was 1,935.6 MB at 3 GB and 1,487.2 MB at 2 GB, below the 85% watchdog threshold. The 2M LightGBM package-source rerun matched validation metrics and the 1,000-row prediction sample exactly in 78.775 s; results were measured on clean commit `f5daa7b`.
 - [x] M1 memory regression correction: bounded linear scaling and a recalibrated estimator passed all 36 trainer/size peak checks; all 12 clean-tree 100K-2M end-to-end runs completed without a watchdog kill.
+- [x] Real-data hardening follow-up: trailing footer evidence/removal, per-column type fallback, null-token settings, source-hash fast re-ingest, lenient mode, date-string formats, safe bounded CLI output and cancellation handling.
+- [x] Lending Club verification: 2,260,699 rows × 151 columns ingested in 58.360 s at 986.8 MB peak RSS; two terminal rows removed. Profile completed at configured 3 GB in 84.536 s (2,306.8 MB peak); full results are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## In progress
 
@@ -56,7 +58,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 | [0005](docs/adr/0005-training-modes-and-out-of-core.md) | In-memory, sampled and out-of-core training modes |
 | [0006](docs/adr/0006-venv-and-requirements-txt.md) | `venv` + `requirements.txt` for dependency management |
 | M0 audit | DuckDB `approx_count_distinct` had 6.9574% median and 33.8569% maximum relative error on this data; use exact counts for decisions. Approximate counts for float columns may be used as a screening signal only. |
-| M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. If sampled CSV types conflict and DuckDB does not identify a column, retry with all columns as VARCHAR. |
+| M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. Named conversion conflicts retry only that column as VARCHAR; whole-file `all_varchar` is a warning-level last resort. Fast re-ingest keys source SHA-256 plus footer/null/lenient/version options. |
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
@@ -69,6 +71,10 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 | Profiler performance audit | Reuse one deterministic Arrow sample for sampled mode shares, cache classifier evidence and identifier-excluded duplicates by the full relevant inputs, and skip the full-row duplicate scan when an exact unique column proves there are no full-row duplicates. Golden fixtures change only with explained profiling behavior changes. |
 
 ## Open questions
+
+- Lending Club's mid-file padded summaries are not removed by auto footer detection, per its trailing-only contract; should M2 ingestion offer a user-reviewed malformed/domain-summary row analyzer?
+- How should sampled CSV inference widen columns that are null in the initial sample but numeric later? Current full-file DuckDB oracle found twelve secondary-applicant columns of this kind; whole-file `sample_size=-1` costs about 1,941 MB peak RSS.
+- Current `glassbox profile` default budget (2 GB) cannot complete the 2.26M-row Lending Club profile. A configured 3 GB run succeeds at about 2.31 GB RSS. Decide later whether profiling commands should expose an explicit budget option or choose a safe dataset-aware default.
 
 - Lending Club’s requested temporal validation was not run: generated M1 experiment configs only support random row indices; a defensible issue-date split needs the M2 split/planning interface. The audit’s binary run did not reach model training.
 - Portable subprocess controls enforce timeout and sampled process-tree RSS only. Network isolation and OS-specific rlimits/job objects are not implemented in M1.
@@ -103,6 +109,12 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - Calibration: no tested fraction (0.5, 0.6, 0.7) met the all-scenario success/no-spill and <=0.85 RSS/budget criterion at 1 GB. At 0.5, exact distinct and duplicate scans spilled; at 0.6 exact distinct failed typed; at 0.7 exact duplicates spilled and peaked at 870.7 MB (0.8503 ratio). At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Known risks
+
+- Real-data audit follow-up: LC-03 per-column fallback, LC-05 terminal encoding, LC-07 trailing footer handling, LC-10 bounded output, and the date-string portion of LC-04 are implemented. LC-08 is improved versus the audit measurement (58.360 s / 986.8 MB versus 64.34 s / 1,254.9 MB), but CSV conversion remains a substantial cost. Numeric-looking semantic strings such as `term` and `emp_length` are intentionally not cast in this task.
+- The classifier still assigns `next_pymnt_d` to NEAR_CONSTANT before DATETIME even though `%b-%Y` parses at 100%; evidence retains the detected date format.
+- The default 2 GB profile budget fails with typed `MEMORY_LIMIT` on the 2,260,699-row/151-column Lending Club dataset during the duplicate scan. Setting `GLASSBOX_MEMORY_GB=3` succeeds at about 2.31 GB RSS, within the 3 GB watchdog threshold.
+- Full-file DuckDB inference detects twelve sparse secondary-applicant numeric columns as DOUBLE, while the 4,096-row default inference sample contains only nulls and leaves those columns VARCHAR. These exact differences are listed in `docs/benchmarks.md` and should inform a later sparse-column inference design.
+- The input includes two additional padded policy-total rows around lines 421,097-421,098. They are outside the trailing block and remain in the ingested file by design; the end-only footer detector must not remove middle records.
 
 - The generated-code runner enforces timeout and sampled process-tree RSS but does not enforce network isolation or OS-specific resource limits.
 

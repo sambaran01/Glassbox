@@ -20,6 +20,13 @@ Reporting process: see [../SECURITY.md](../SECURITY.md).
 ## Principles
 
 Least privilege, validate at boundaries, fail closed, log security-relevant events without sensitive data.
+
+CLI text passes through a single sanitizer: control characters, newlines and
+ANSI escapes in data-derived names, values and messages are escaped, and
+non-UTF-8 terminals use replacement encoding. JSON output is complete and uses
+ASCII escapes. CSV paths and option values are passed as DuckDB parameters;
+identifiers are quoted. No data-derived string is emitted into generated
+Python source or interpolated into SQL.
 ## Security boundaries
 
 Generated artifact Python is rendered only from packaged templates and trusted

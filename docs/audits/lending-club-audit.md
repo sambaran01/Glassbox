@@ -377,6 +377,22 @@ All binary runs fail in planner/eligibility before model training: no validation
 
 LC-01 through LC-07 are observed correctness/performance bugs or failures in existing behavior. LC-09 and LC-10 are missing capabilities. LC-11 is a missing M2 analyzer/split feature, not a claim that M1 promised leakage detection.
 
+## Real-data hardening follow-up (2026-10-09)
+
+| Audit issue | Status | Evidence |
+|---|---|---|
+| LC-03 | Fixed for named conversion conflicts | `id` alone falls back to VARCHAR for the mid-file summary text; 150 other columns retain inferred types. Full-file comparison still finds the twelve sparse VARCHAR/DOUBLE differences recorded in `docs/benchmarks.md`. |
+| LC-04 date strings | Fixed for date-format recognition | Eleven month-year columns parse as `%b-%Y` at 100% sample coverage; numeric semantic strings such as `term` remain text for later feature work. `next_pymnt_d` is still classified NEAR_CONSTANT due rule order. |
+| LC-05 | Fixed | Safe output escapes controls/ANSI and reconfigures incompatible terminal encoding; cp1252/cp437 tests pass. |
+| LC-07 | Fixed for trailing summaries | Exactly two contiguous terminal records removed, each with one populated field and ledger evidence. Two earlier policy-total lines at 421,097-421,098 remain because the policy only removes a trailing run. |
+| LC-08 | Improved; conversion remains material | First hardened ingest: 58.360 s, 986.8 MB peak versus audit baseline 64.34 s, 1,254.9 MB. |
+| LC-10 | Fixed | Text profile output defaults to 40 rows, reports omitted count, supports `--only-flagged`; JSON remains complete. |
+
+The initial profile attempt at default 2 GB failed with typed `MEMORY_LIMIT`;
+with `GLASSBOX_MEMORY_GB=3`, it completed in 84.536 s at 2,306.8 MB sampled
+peak RSS. This is recorded as a remaining supported-budget limitation in
+`STATE.md`.
+
 ## i. What worked well
 
 Magic-byte CSV detection ignored the filename extension. Streaming ingestion completed, generated stable content/schema hashes, recorded the all-VARCHAR fallback explicitly, and re-ingest was idempotent. Local Parquet compressed the source to 16.47% of CSV bytes. Profile/classification produced one ledger-backed result for 151 columns and cache reuse avoided recomputing aggregates. DuckDB could create the binary subset quickly (11.92 s, 2.20 GB sampled peak; 1,345,310 rows). The audit itself uses bounded file inspection and stores all derived datasets/results under ignored paths.

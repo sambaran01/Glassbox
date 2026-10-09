@@ -29,6 +29,7 @@ Override the root with `GLASSBOX_HOME`.
 | ledger_entries | id, run_id, seq, stage, subject, decision, reasons_json, evidence_json, confidence, alternatives_json, overridable, overrides_seq, actor, reason_for_override, timestamp |
 | experiments | id (`EXP-YYYY-NNNNN`), run_id, dataset_version_id, task, config_json, config_hash, status, seed, code_version, created_at, finished_at |
 | experiment_runs | id, experiment_id, model, rung, params_json, metrics_json, train_seconds, peak_rss_mb, status, failure_reason, created_at |
+| ingest_sources | source_sha256, options_hash, dataset_hash, created_at |
 
 The SQLite store lives at `GLASSBOX_HOME/glassbox.db`. It owns its SQLAlchemy
 engine and applies the package's Alembic migrations on open. Foreign keys,
@@ -36,6 +37,13 @@ WAL mode and a 30-second busy timeout are configured on each connection.
 Dataset versions are idempotent by `dataset_hash`; only the hash is used as a
 dataset storage directory name. A run references a version optionally, and
 ledger sequences are unique within a run.
+
+`ingest_sources` is an idempotent source/options index for fast re-ingest. Its
+composite key is the streamed source SHA-256 and a hash of footer mode, effective
+null-token settings, lenient mode, and ingest implementation version. The
+indexed `dataset_hash` is data only; source filenames never contribute to a
+storage path. A cache hit is accepted only if all three registered dataset
+files still exist.
 
 The `runs` table is the minimal run abstraction used for ingestion now; profiler
 and experiment-specific tables will be added with their milestones.

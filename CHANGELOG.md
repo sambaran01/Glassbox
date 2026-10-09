@@ -5,6 +5,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Fixed
+- Lending Club ingestion now detects only contiguous low-fill trailing summary rows, preserves strict middle-row handling, records footer/null-token evidence, and retries named columns as VARCHAR instead of widening the file
+- Added source-hash/options fast re-ingest, lenient malformed-row reporting, UTF-8-safe/control-escaped CLI output, bounded profile/dataset/ledger tables, and stderr progress with cancellation cleanup
+- String date classification records deterministic strptime formats, parse coverage and ambiguity, and generated preprocessing uses the same recorded format
+
+### Benchmarks
+- Re-measured Lending Club ingestion and profiling on the real 2.26M-row file; default profile budget still fails at 2 GB, while a configured 3 GB profile completes. Full-file type comparison found twelve sparse columns that require a larger inference sample to infer as numeric.
+
+### Fixed
 - Linear preprocessing now quantile-transforms only profiled heavy tails using a deterministic 100,000-row fit cap, fits transformer groups without a full throwaway matrix, and transforms in bounded float32 batches; wide one-hot output remains sparse
 - Recalibrated peak-RSS components against generated subprocess measurements, retained the 70% planning guard, and reduced process-tree watchdog sampling to 100 ms with per-stage RSS and overshoot reporting
 - End-to-end benchmark tables now keep AP cells aligned when a trainer fails and include per-trainer memory estimates and measured peaks

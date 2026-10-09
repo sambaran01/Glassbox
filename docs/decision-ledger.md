@@ -83,3 +83,13 @@ models, `model_selection` entries for validation rankings and selection,
 `training` warning entries for convergence or failed runs, and `artifact`
 entries when the final package is written. Test metrics are added only after
 the selected model's one-time final evaluation.
+
+Ingestion additionally records the effective null-token list, each per-column
+VARCHAR fallback with inferred type, offending value and conversion reason,
+and any last-resort whole-file fallback as a warning with DuckDB's error text.
+When footer auto-detection removes a trailing summary record, the
+`trailing_summary_rows` entry records its source line, escaped preview, populated
+field count, fill ratio, confidence 0.9 and the alternative `keep as data`.
+Lenient malformed-row handling records the skipped count and up to twenty
+line-numbered escaped examples. Re-ingest source-cache hits are ledgered as
+`already registered (source hash match)`.
