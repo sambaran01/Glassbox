@@ -97,6 +97,24 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
         )["seconds"]
         assert dummy_seconds["load"] < 15
         assert dummy_seconds["fit_preprocessor"] < 0.01
+        assert (
+            json.loads(
+                (dummy_run / "output" / "run_info.json").read_text(encoding="utf-8")
+            )["hash_check"]
+            == "verified"
+        )
+        logistic_run_info = json.loads(
+            (
+                settings.home
+                / "experiments"
+                / result["experiment_id"]
+                / "runs"
+                / "logistic"
+                / "output"
+                / "run_info.json"
+            ).read_text(encoding="utf-8")
+        )
+        assert logistic_run_info["hash_check"] == "skipped_by_runner"
         labels = pq.read_table(source, columns=["churn"])["churn"].to_numpy()
         _train, valid, _test, _fallback = split_indices(
             labels,
@@ -115,7 +133,11 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
         )
 
         def fail_logistic(command: list[str], **kwargs: object) -> RunnerResult:
-            if Path(command[1]).parent.name == "logistic":
+            script = next(
+                (Path(part) for part in command if part.endswith("training.py")),
+                Path("missing"),
+            )
+            if script.parent.name == "logistic":
                 empty = RunnerResult(1, 0.01, 100.0, "", "injected failure", ())
                 raise RunnerFailure(
                     FailureReason.TRAINER_ERROR, "injected trainer failure", empty

@@ -21,6 +21,9 @@ from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.experiments.compare import compare_runs
+from glassbox.ingest.hashing import dataset_hash as hash_dataset
+from glassbox.ingest.hashing import parquet_schema
+from glassbox.ingest.hashing import schema_hash as hash_schema
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger import Ledger
 from glassbox.ledger.store import LedgerStore
@@ -556,6 +559,30 @@ def run_experiment(
         )
         run_records: list[dict[str, Any]] = []
         work: dict[str, tuple[Path, Path, ExperimentConfig, int]] = {}
+        verification_started = time.perf_counter()
+        actual_schema_hash = hash_schema(parquet_schema(dataset.path))
+        actual_dataset_hash = hash_dataset(dataset.path)
+        if actual_schema_hash != schema_identity or actual_dataset_hash != dataset_hash:
+            raise DataError(
+                "Dataset hash or schema hash changed before model execution"
+            )
+        timings["dataset_hash_verification"] = (
+            time.perf_counter() - verification_started
+        )
+        ledger.record(
+            stage="experiment",
+            subject="dataset_hash_verification",
+            decision="verified_once_by_runner",
+            reasons=[
+                "The runner verified dataset and schema hashes before launching models"
+            ],
+            evidence={
+                "dataset_hash": actual_dataset_hash,
+                "schema_hash": actual_schema_hash,
+                "seconds": timings["dataset_hash_verification"],
+            },
+        )
+        hash_verified_by_runner = True
         for item in candidates:
             name = item["model"].name
             remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
@@ -596,6 +623,7 @@ def run_experiment(
             output_dir = source_dir / "output"
             command = [
                 sys.executable,
+                "-B",
                 str(source_dir / "training.py"),
                 "--data",
                 str(dataset.path),
@@ -603,12 +631,16 @@ def run_experiment(
                 str(output_dir),
                 "--threads",
                 str(budget.threads),
+                "--skip-hash-check",
             ]
+            if hash_verified_by_runner:
+                command.append("--runner-hash-verified")
+                hash_verified_by_runner = False
             try:
                 result = runner(
                     command,
                     cwd=source_dir,
-                    env={},
+                    env={"PYTHONDONTWRITEBYTECODE": "1"},
                     timeout=remaining,
                     budget=budget,
                     on_progress=on_progress,
@@ -780,6 +812,7 @@ def run_experiment(
             raise DataError("Time budget expired before final test evaluation")
         final_command = [
             sys.executable,
+            "-B",
             str(winner_source / "evaluation.py"),
             "--final",
             "--data",
@@ -792,7 +825,7 @@ def run_experiment(
         final_result = runner(
             final_command,
             cwd=winner_source,
-            env={},
+            env={"PYTHONDONTWRITEBYTECODE": "1"},
             timeout=remaining,
             budget=budget,
             on_progress=on_progress,
