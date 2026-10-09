@@ -46,6 +46,11 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
             seed=42,
         )
         assert result["winner"] != "dummy"
+        logistic_result = next(
+            row for row in result["runs"] if row["model"] == "logistic"
+        )
+        assert logistic_result["validation_metrics"]["average_precision"] >= 0.315
+        assert logistic_result["converged"] is True
         package = Path(result["package_path"])
         assert verify_manifest(package) == []
         assert result["test_metrics"]

@@ -2,11 +2,17 @@
   "rows": 5000,
   "train_rows": 3000,
   "linear": {
-    "shape": [5000, 18],
-    "hash": "fe8a82505140d59a59d3c5b01a6b28d4bb8bfcde9d1a32de289a0ba650edd9bc"
+    "shape": [
+      5000,
+      18
+    ],
+    "hash": "c471204b0ad0703d76e60715b84275aac659ac8519bc03318d38c9a4c8c51c80"
   },
   "gbdt": {
-    "shape": [5000, 13],
-    "hash": "fb2a153e8454363f31c286ecf6160e69420b192ac1ce0d681becb3a9e5209d32"
+    "shape": [
+      5000,
+      13
+    ],
+    "hash": "74f83a0fcffefe172243894b003941e31e6da882a9c6314be7a30086291f84d9"
   }
 }

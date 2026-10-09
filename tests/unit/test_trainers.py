@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import json
 import warnings
 from pathlib import Path
 
@@ -155,6 +156,7 @@ def test_logistic_estimator_uses_float64_coefficients_and_warning_is_ledger_data
     assert draft["evidence"]["warning_category"] == "ConvergenceWarning"
 
 
+@pytest.mark.slow
 @pytest.mark.parametrize("rows", [20_000, 60_000, 200_000])
 def test_logistic_beats_dummy_and_converges_across_split_seeds(
     tmp_path: Path, rows: int
@@ -228,6 +230,13 @@ def test_logistic_beats_dummy_and_converges_across_split_seeds(
         )
         score = average_precision_score(y[valid_indices], scores)
         assert score >= baseline + 0.10, {"rows": rows, "seed": seed, "ap": score}
+        if rows == 60_000 and seed == 42:
+            fixture = json.loads(
+                (
+                    Path(__file__).parents[1] / "fixtures" / "logistic_quality.json"
+                ).read_text(encoding="utf-8")
+            )
+            assert abs(score - float(fixture["validation_average_precision"])) <= 0.01
         assert int(np.max(model.n_iter_)) < model.max_iter
         assert not any(isinstance(item.message, Warning) for item in captured)
 

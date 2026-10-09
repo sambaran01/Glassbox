@@ -1,0 +1,7 @@
+{
+  "rows": 60000,
+  "seed": 42,
+  "train_rows": 36000,
+  "validation_average_precision": 0.3297688637941093,
+  "note": "Recorded after selective profile-driven scaling: ordinary numeric columns use standard scaling; this direct fixture uses the documented default standard-scaling plan."
+}

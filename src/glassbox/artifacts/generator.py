@@ -23,6 +23,7 @@ _ALLOWED_ROOTS = {
     "collections",
     "ctypes",
     "csv",
+    "gc",
     "datetime",
     "hashlib",
     "importlib",

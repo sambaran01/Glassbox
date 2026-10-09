@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
+from sklearn.preprocessing import FunctionTransformer  # type: ignore[import-untyped]
 
 
 def frame_from_arrow(
@@ -96,3 +98,157 @@ def load_features_from_parquet(
     X, y, kept = frame_from_arrow(table, spec, problem)
     original = requested[kept]
     return X, y, original
+
+
+def transform_in_batches(
+    transformer: Any,
+    frame: pd.DataFrame,
+    batch_size: int = 100_000,
+    stage_callback: Any = None,
+) -> Any:
+    """Transform a linear-family frame into one preallocated float32 buffer.
+
+    Each temporary ColumnTransformer result is bounded by ``batch_size``;
+    output column names come from the fitted transformer, never from source.
+    """
+    if batch_size < 1:
+        raise ValueError("batch_size must be positive")
+    names = [str(name) for name in transformer.get_feature_names_out()]
+    sparse_output = bool(getattr(transformer, "_glassbox_sparse_one_hot", False))
+    group_seconds: dict[str, float] = {}
+    if sparse_output:
+        sparse_batches: list[Any] = []
+        output = None
+    else:
+        sparse_batches = []
+        output = np.empty((len(frame), len(names)), dtype=np.float32)
+    for start in range(0, len(frame), batch_size):
+        stop = min(start + batch_size, len(frame))
+        batch = frame.iloc[start:stop]
+        if sparse_output:
+            if stage_callback is not None:
+                stage_callback("transformer_transform:sparse_one_hot")
+            group_started = time.perf_counter()
+            sparse_result = transformer.transform(batch).tocsr().astype(np.float32)
+            group_seconds["sparse_one_hot"] = (
+                group_seconds.get("sparse_one_hot", 0.0)
+                + time.perf_counter()
+                - group_started
+            )
+            sparse_batches.append(sparse_result)
+            del sparse_result, batch
+            continue
+        for name, fitted, columns in transformer.transformers_:
+            if name == "remainder" or fitted == "drop":
+                continue
+            selected_columns = [columns] if isinstance(columns, str) else list(columns)
+            if not selected_columns:
+                continue
+            group_slice = transformer.output_indices_[name]
+            if group_slice.stop == group_slice.start:
+                continue
+            if stage_callback is not None:
+                stage_callback(f"transformer_transform:{name}")
+            group_started = time.perf_counter()
+            result = fitted.transform(batch.loc[:, selected_columns])
+            group_seconds[name] = group_seconds.get(name, 0.0) + (
+                time.perf_counter() - group_started
+            )
+            if hasattr(result, "toarray"):
+                values = np.asarray(result.toarray(), dtype=np.float32)
+            elif hasattr(result, "to_numpy"):
+                values = np.asarray(result.to_numpy(), dtype=np.float32)
+            else:
+                values = np.asarray(result, dtype=np.float32)
+            output_width = group_slice.stop - group_slice.start
+            shape = values.shape
+            if len(shape) != 2 or shape[1] != output_width:
+                raise ValueError(
+                    f"preprocessor group {name!r} returned an unexpected shape"
+                )
+            assert output is not None
+            output[start:stop, group_slice] = values
+            del result, values
+        del batch
+    transformer._glassbox_group_transform_seconds = group_seconds
+    if sparse_output:
+        matrix_type = type(sparse_batches[0])
+        data_parts = [matrix.data for matrix in sparse_batches]
+        indices_parts = [matrix.indices for matrix in sparse_batches]
+        indptr_parts = [sparse_batches[0].indptr]
+        offset = int(sparse_batches[0].indptr[-1])
+        for matrix in sparse_batches[1:]:
+            indptr_parts.append(matrix.indptr[1:] + offset)
+            offset += int(matrix.indptr[-1])
+        combined = matrix_type(
+            (
+                np.concatenate(data_parts),
+                np.concatenate(indices_parts),
+                np.concatenate(indptr_parts),
+            ),
+            shape=(len(frame), len(names)),
+        )
+        del sparse_batches, data_parts, indices_parts, indptr_parts
+        return combined
+    assert output is not None
+    return pd.DataFrame(output, columns=names)
+
+
+def fit_preprocessor_in_groups(
+    transformer: Any,
+    frame: pd.DataFrame,
+    target: pd.Series,
+    stage_callback: Any = None,
+) -> Any:
+    """Fit each ColumnTransformer group without retaining group outputs.
+
+    Standard ``ColumnTransformer.fit`` invokes ``fit_transform`` and
+    materializes the combined transformed data before throwing it away. This
+    fits groups independently while preserving full-training-row statistics.
+    """
+    transformer.n_features_in_ = frame.shape[1]
+    transformer.feature_names_in_ = np.asarray(frame.columns, dtype=object)
+    transformer._validate_column_callables(frame)
+    transformer._validate_remainder(frame)
+    fitted: list[tuple[str, Any, Any]] = []
+    output_indices: dict[str, slice] = {}
+    fit_seconds: dict[str, float] = {}
+    offset = 0
+    for name, current, columns, _weight in transformer._iter(
+        fitted=False,
+        column_as_labels=True,
+        skip_drop=False,
+        skip_empty_columns=False,
+    ):
+        if current == "drop":
+            fitted.append((name, current, columns))
+            output_indices[name] = slice(offset, offset)
+            continue
+        selected_columns = [columns] if isinstance(columns, str) else list(columns)
+        fitted_transformer = current
+        width = 0
+        if current == "passthrough":
+            fitted_transformer = FunctionTransformer()
+            width = len(selected_columns)
+        elif current != "drop" and selected_columns:
+            names = [str(column) for column in selected_columns]
+            if stage_callback is not None:
+                stage_callback(f"transformer_fit:{name}")
+            group_started = time.perf_counter()
+            fitted_transformer.fit(frame.loc[:, names], target)
+            fit_seconds[name] = time.perf_counter() - group_started
+            if stage_callback is not None:
+                stage_callback(f"transformer_fit:{name}")
+            probe = fitted_transformer.transform(frame.loc[:, names].iloc[:1])
+            width = int(probe.shape[1])
+            del probe
+        fitted.append((name, fitted_transformer, columns))
+        output_indices[name] = slice(offset, offset + width)
+        offset += width
+    transformer.transformers_ = fitted
+    transformer.output_indices_ = output_indices
+    transformer._glassbox_group_fit_seconds = fit_seconds
+    transformer.sparse_output_ = bool(
+        getattr(transformer, "_glassbox_sparse_one_hot", False)
+    )
+    return transformer

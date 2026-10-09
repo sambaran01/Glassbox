@@ -35,13 +35,25 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
     """Build the portable preprocessor from a JSON-decoded plain dictionary."""
     transforms: list[tuple[str, object, list[str]]] = []
     numeric_columns = cast(list[str], spec["numeric_columns"])
+    numeric_quantile_columns = cast(
+        list[str], spec.get("numeric_quantile_columns", numeric_columns)
+    )
+    numeric_standard_columns = cast(list[str], spec.get("numeric_standard_columns", []))
+    if (
+        numeric_columns
+        and not numeric_quantile_columns
+        and not numeric_standard_columns
+    ):
+        # Backward-compatible specs without profile-driven scaling choices use
+        # ordinary train-fitted standardization rather than quantiles for all.
+        numeric_standard_columns = numeric_columns
     boolean_columns = cast(list[str], spec["boolean_columns"])
     categorical_low_columns = cast(list[str], spec["categorical_low_columns"])
     categorical_high_columns = cast(list[str], spec["categorical_high_columns"])
     datetime_columns = cast(list[str], spec["datetime_columns"])
     gbdt_categorical_columns = cast(list[str], spec["gbdt_categorical_columns"])
     missing_indicator_columns = cast(list[str], spec["missing_indicator_columns"])
-    if numeric_columns:
+    if numeric_quantile_columns:
         steps: list[tuple[str, object]] = [
             ("impute", _imputer(str(spec["numeric_impute_strategy"])))
         ]
@@ -57,15 +69,25 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
                 (
                     "quantile_scale",
                     BoundedQuantileTransformer(
-                        n_quantiles=1000,
+                        n_quantiles=cast(int, spec.get("quantile_n_quantiles", 1000)),
                         random_state=int(cast(int, spec.get("seed", 42))),
-                        subsample=100_000,
+                        subsample=cast(int, spec.get("quantile_fit_rows", 100_000)),
                     ),
                 )
             )
+        transforms.append(
+            ("numeric_quantile", Pipeline(steps), numeric_quantile_columns)
+        )
+
+    if numeric_standard_columns:
+        standard_steps: list[tuple[str, object]] = [
+            ("impute", _imputer(str(spec["numeric_impute_strategy"])))
+        ]
         if bool(spec["scale_numeric"]):
-            steps.append(("scale", StandardScaler()))
-        transforms.append(("numeric", Pipeline(steps), numeric_columns))
+            standard_steps.append(("scale", StandardScaler()))
+        transforms.append(
+            ("numeric_standard", Pipeline(standard_steps), numeric_standard_columns)
+        )
 
     if boolean_columns:
         transformer: object
@@ -88,7 +110,7 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
                 OneHotEncoder(
                     handle_unknown="ignore",
                     min_frequency=spec["min_frequency"],
-                    sparse_output=False,
+                    sparse_output=bool(spec.get("sparse_one_hot", False)),
                     dtype=np.float32,
                 ),
                 categorical_low_columns,
@@ -103,7 +125,7 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
             frequency_transformer = Pipeline(
                 [
                     ("encode", frequency_transformer),
-                    ("scale", MaxAbsScaler()),
+                    ("scale", StandardScaler()),
                 ]
             )
         transforms.append(
@@ -151,7 +173,13 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
         remainder="drop",
         verbose_feature_names_out=False,
     )
-    preprocessor.set_output(transform="pandas")
+    if bool(spec.get("sparse_one_hot", False)):
+        for name, transformer, _columns in transforms:
+            if name != "categorical_low" and hasattr(transformer, "set_output"):
+                transformer.set_output(transform="pandas")
+    else:
+        preprocessor.set_output(transform="pandas")
+    preprocessor._glassbox_sparse_one_hot = bool(spec.get("sparse_one_hot", False))
     return preprocessor
 
 

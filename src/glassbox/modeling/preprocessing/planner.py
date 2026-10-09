@@ -57,6 +57,8 @@ def plan_preprocessing(
     datetime: list[str] = []
     gbdt_categories: list[str] = []
     missing_indicators: list[str] = []
+    numeric_quantile: list[str] = []
+    numeric_standard: list[str] = []
     drafts: list[LedgerDraft] = []
     override_actions: list[tuple[str, bool]] = []
 
@@ -211,6 +213,72 @@ def plan_preprocessing(
         ):
             missing_indicators.append(name)
 
+    if family == "linear":
+        for name in numeric:
+            column = profiles[name]
+            skew = column.skewness
+            kurtosis = column.kurtosis
+            use_quantile = (
+                skew is not None and abs(skew) > selected.quantile_abs_skew_threshold
+            ) or (
+                kurtosis is not None and kurtosis > selected.quantile_kurtosis_threshold
+            )
+            statistic = (
+                "skewness"
+                if skew is not None and abs(skew) > selected.quantile_abs_skew_threshold
+                else "kurtosis"
+            )
+            observed = skew if statistic == "skewness" else kurtosis
+            method = "quantile" if use_quantile else "standard"
+            (numeric_quantile if use_quantile else numeric_standard).append(name)
+            drafts.append(
+                {
+                    "stage": "preprocessing",
+                    "subject": name,
+                    "decision": f"numeric_scaling={method}",
+                    "reasons": [
+                        f"Used {method} scaling based on the profiled "
+                        f"{statistic} statistic"
+                    ],
+                    "evidence": {
+                        "statistic": statistic,
+                        "value": observed,
+                        "abs_skew_threshold": selected.quantile_abs_skew_threshold,
+                        "kurtosis_threshold": selected.quantile_kurtosis_threshold,
+                    },
+                    "confidence": 1.0 if observed is not None else 0.5,
+                    "overridable": False,
+                }
+            )
+    else:
+        numeric_standard.extend(numeric)
+
+    onehot_width = sum(
+        min(selected.low_cardinality_max, max(1, profiles[name].distinct_count or 1))
+        for name in low
+    )
+    sparse_one_hot = (
+        family == "linear" and onehot_width >= selected.sparse_onehot_min_features
+    )
+    if sparse_one_hot:
+        for name in low:
+            drafts.append(
+                {
+                    "stage": "preprocessing",
+                    "subject": name,
+                    "decision": "one_hot_output=sparse",
+                    "reasons": [
+                        "Combined one-hot width crossed the sparse output threshold"
+                    ],
+                    "evidence": {
+                        "planned_total_width": onehot_width,
+                        "sparse_min_features": selected.sparse_onehot_min_features,
+                    },
+                    "confidence": 1.0,
+                    "overridable": False,
+                }
+            )
+
     drafts.insert(
         0,
         {
@@ -247,6 +315,13 @@ def plan_preprocessing(
         included_columns=included,
         excluded_columns=excluded,
         numeric_columns=numeric,
+        numeric_quantile_columns=numeric_quantile,
+        numeric_standard_columns=numeric_standard,
+        quantile_abs_skew_threshold=selected.quantile_abs_skew_threshold,
+        quantile_kurtosis_threshold=selected.quantile_kurtosis_threshold,
+        quantile_fit_rows=selected.quantile_fit_rows,
+        quantile_n_quantiles=selected.quantile_n_quantiles,
+        transform_batch_rows=selected.transform_batch_rows,
         boolean_columns=boolean,
         categorical_low_columns=low,
         categorical_high_columns=high,
@@ -262,40 +337,36 @@ def plan_preprocessing(
         nan_policy="impute_and_indicate" if family == "linear" else "preserve",
         low_cardinality_max=selected.low_cardinality_max,
         gbdt_category_max_levels=selected.gbdt_category_max_levels,
+        sparse_one_hot=sparse_one_hot,
     )
 
 
 def estimate_memory_bytes(
     spec: PreprocessingSpec, rows: int, profile: DatasetProfile
 ) -> int:
-    """Estimate peak process RSS from calibrated materialization components.
+    """Estimate peak RSS from baseline, raw data, matrices, and model copies.
 
-    Provenance: Windows benchmark observations at 100K/500K/1M/2M showed
-    roughly 1.8 GiB peaks at 2M despite compact output matrices. Components
-    therefore include a 256 MiB import/engine baseline, 0.75x the profiler's
-    type-width estimate for scan/setup residency, and a 0.5x raw-frame
-    transient allowance, a 1.5x transformed-matrix component (including a
-    0.5x fit/transform temporary), and a 10% safety margin. Raw widths use
-    measured string lengths plus
-    object-pointer overhead; transformed width uses dense float32 and observed
-    one-hot levels. These intentionally conservative factors are versioned
-    below and are checked against benchmark peaks.
+    Calibration uses measured process-tree peaks at 100K, 500K, 1M, and 2M.
+    The linear model accounts for the float32 output plus sklearn's measured
+    float32 input and measured LBFGS workspace; transforms use a bounded chunk
+    scratch allocation. GBDT uses its binned-data workspace.
+    The frozen factors below are kept in the versioned MemoryModel.
     """
     by_name = {column.name: column for column in profile.column_profiles}
-    width = 4 * (
+    width = (
         len(spec.numeric_columns)
-        + len(spec.categorical_high_columns)
+        + len(spec.boolean_columns)
         + 6 * len(spec.datetime_columns)
+        + len(spec.categorical_high_columns)
         + len(spec.gbdt_categorical_columns)
+        + len(spec.missing_indicator_columns)
     )
-    width += len(spec.boolean_columns) + len(spec.missing_indicator_columns)
     for name in spec.categorical_low_columns:
-        width += 4 * min(
+        width += min(
             spec.low_cardinality_max,
             max(1, by_name[name].distinct_count or 1),
         )
-    target_width = 8 if spec.nan_policy == "preserve" else 4
-    transformed = rows * (width + target_width)
+    transformed = rows * max(1, width) * model_float_bytes(spec)
     raw_width = 0
     for name in spec.included_columns:
         column = by_name[name]
@@ -311,11 +382,28 @@ def estimate_memory_bytes(
     model = MemoryModel()
     raw = rows * raw_width
     baseline = model.baseline_mib * 1024 * 1024
-    scan_working = profile.estimated_memory_bytes * model.scan_factor
-    transient = raw * model.raw_frame_factor + transformed * (model.matrix_factor - 1)
+    scale = rows / max(1, profile.rows)
+    scan_working = profile.estimated_memory_bytes * scale * model.scan_factor
+    transform_peak = min(rows, model.transform_batch_rows) * max(1, width) * 4
+    fit_peak = transformed * model.linear_fit_copy_factor
+    model_workspace = transformed * model.model_workspace_factor
     return int(
-        (baseline + scan_working + raw + transformed + transient) * model.safety_factor
+        (
+            baseline
+            + scan_working
+            + raw * model.raw_frame_factor
+            + transformed
+            + transform_peak
+            + fit_peak
+            + model_workspace
+        )
+        * model.safety_factor
     )
+
+
+def model_float_bytes(spec: PreprocessingSpec) -> int:
+    """Output matrix element width used for the selected family."""
+    return 8 if spec.model_family == "gbdt" else 4
 
 
 def check_fits(budget: ResourceBudget, estimate: int) -> None:
@@ -340,12 +428,25 @@ def memory_estimate_status(estimate_bytes: int, measured_peak_rss_mb: float) -> 
 
 
 class MemoryModel(BaseModel):
-    """Calibrated RSS factors derived from the four-size preprocessing runs."""
+    """Process-tree peak-RSS component model for generated M1 experiments.
+
+    Factors are calibrated against child-plus-descendant psutil RSS at 100K,
+    500K, 1M and 2M rows after group-wise fitting and chunked float32 output.
+    The 330 MiB baseline covers interpreter/library startup and resident engine
+    state; scan_factor reserves projected setup buffers; raw_frame_factor covers
+    pandas objects; linear_fit_copy_factor and model_workspace_factor cover
+    float32 transformed storage and measured sklearn/LightGBM fit temporaries;
+    transform_batch_rows bounds scratch, and safety_factor covers 100 ms
+    sampling gaps. sklearn 1.9.1 retained float32 LogisticRegression
+    coefficients, so the model does not assume a persistent float64 duplicate.
+    """
 
     model_config = ConfigDict(frozen=True)
 
-    baseline_mib: float = Field(default=256.0, ge=0)
-    scan_factor: float = Field(default=0.75, ge=0, le=1)
-    raw_frame_factor: float = Field(default=0.5, ge=0)
-    matrix_factor: float = Field(default=1.5, ge=1)
-    safety_factor: float = Field(default=1.1, ge=1)
+    baseline_mib: float = Field(default=342.0, ge=0)
+    scan_factor: float = Field(default=0.15, ge=0, le=1)
+    raw_frame_factor: float = Field(default=1.25, ge=0)
+    linear_fit_copy_factor: float = Field(default=1.0, ge=0)
+    model_workspace_factor: float = Field(default=0.4, ge=0)
+    transform_batch_rows: int = Field(default=100_000, ge=1)
+    safety_factor: float = Field(default=1.05, ge=1)

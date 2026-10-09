@@ -32,6 +32,10 @@ from glassbox.modeling.preprocessing.planner import (
     memory_estimate_status,
     plan_preprocessing,
 )
+from glassbox.modeling.preprocessing.portable import (
+    fit_preprocessor_in_groups,
+    transform_in_batches,
+)
 from glassbox.modeling.preprocessing.spec import (
     PreprocessingSpec,
 )
@@ -137,6 +141,7 @@ def _spec(family: str) -> PreprocessingSpec:
         included_columns=['measure "🧪', "kind", "many", "when", "flag"],
         excluded_columns=[],
         numeric_columns=['measure "🧪'],
+        numeric_standard_columns=['measure "🧪'],
         boolean_columns=["flag"],
         categorical_low_columns=["kind"] if family == "linear" else [],
         categorical_high_columns=["many"],
@@ -199,7 +204,7 @@ def test_pipeline_learns_statistics_only_from_training_rows() -> None:
         }
     )
     pipeline = build_preprocessor(_spec("linear")).fit(train)
-    numeric = pipeline.named_transformers_["numeric"]
+    numeric = pipeline.named_transformers_["numeric_standard"]
     categorical = pipeline.named_transformers_["categorical_low"]
     high = pipeline.named_transformers_["categorical_high"]
     dates = pipeline.named_transformers_["datetime"].named_steps["parts"]
@@ -316,13 +321,14 @@ def test_planner_routes_columns_records_exclusions_and_round_trips() -> None:
     assert "many" in gbdt.gbdt_categorical_columns
     assert "merchant_code" in gbdt.categorical_high_columns
     assert linear.missing_indicator_columns == ["measure", "when"]
+    assert linear.numeric_standard_columns == ["measure"]
     assert any("Constant" in item.reason for item in linear.excluded_columns)
     assert (
         len(
             [
                 item
                 for item in ledger.query(stage="preprocessing")
-                if item.subject not in {"leakage_detection"}
+                if item.subject != "leakage_detection"
             ]
         )
         >= profile.columns
@@ -348,6 +354,62 @@ def test_planner_routes_columns_records_exclusions_and_round_trips() -> None:
             "linear",
             overrides={"missing": "include"},
         )
+
+
+def test_planner_selects_quantile_scaling_from_profile_and_records_evidence() -> None:
+    profile, classes = _profile(
+        [
+            ("target", "INTEGER", ColumnRole.TARGET, 2, 0),
+            ("heavy", "DOUBLE", ColumnRole.NUMERICAL, 90, 0),
+        ]
+    )
+    columns = [
+        item.model_copy(update={"skewness": 8.0, "kurtosis": 90.0})
+        if item.name == "heavy"
+        else item
+        for item in profile.column_profiles
+    ]
+    profile = profile.model_copy(update={"column_profiles": columns})
+    ledger = Ledger(InMemoryLedgerStore(), "scale-policy")
+    plan = plan_preprocessing(profile, classes, _problem(), "linear", ledger=ledger)
+    assert plan.numeric_quantile_columns == ["heavy"]
+    assert plan.numeric_standard_columns == []
+    choice = next(
+        entry
+        for entry in ledger.query(stage="preprocessing")
+        if entry.subject == "heavy" and entry.decision.startswith("numeric_scaling")
+    )
+    assert choice.evidence["statistic"] == "skewness"
+    assert choice.evidence["value"] == 8.0
+
+
+def test_linear_transforms_are_float32_finite_and_bounded() -> None:
+    spec = _spec("linear")
+    frame = pd.DataFrame(
+        {
+            'measure "🧪': np.asarray(
+                [1.0, 2.0, 3.0, 1_000_000.0] * 100, dtype=np.float32
+            ),
+            "kind": ["a", "b", "a", "c"] * 100,
+            "many": [f"level-{i % 80}" for i in range(400)],
+            "when": pd.date_range("2020-01-01", periods=400),
+            "flag": [True, False, True, False] * 100,
+        }
+    )
+    fitted = build_preprocessor(spec).fit(frame)
+    output = fitted.transform(frame)
+    assert all(dtype == np.dtype("float32") for dtype in output.dtypes)
+    assert np.isfinite(output.to_numpy()).all()
+    assert float(np.nanmax(output.std(axis=0).to_numpy())) < 10.0
+
+
+def test_bounded_quantile_transform_has_a_deterministic_fit_bound() -> None:
+    values = np.linspace(-5, 5, 2_000, dtype=np.float32).reshape(-1, 1)
+    transformer = BoundedQuantileTransformer(
+        n_quantiles=1000, random_state=42, subsample=100_000
+    ).fit(values)
+    assert transformer.transformer_.subsample <= 100_000
+    assert transformer.transformer_.n_quantiles <= 1_000
 
 
 def test_estimate_and_budget_guard_report_bytes_and_m4() -> None:
@@ -700,3 +762,80 @@ def test_5000_row_preprocessor_golden_outputs_remain_unchanged() -> None:
         expected = golden[family]
         assert list(output.shape) == expected["shape"]
         assert actual == expected["hash"]
+
+
+def test_groupwise_fit_matches_column_transformer_fit_without_full_fit_output() -> None:
+    rows = 500
+    frame = pd.DataFrame(
+        {
+            'measure "🧪': np.linspace(-5, 5, rows, dtype=np.float32),
+            "kind": np.asarray(["a", "b", "c", "d", "e"] * 100),
+            "many": np.asarray([f"level-{i % 80}" for i in range(rows)]),
+            "when": pd.date_range("2020-01-01", periods=rows),
+            "flag": np.arange(rows) % 2 == 0,
+        }
+    )
+    frame.loc[::11, 'measure "🧪'] = np.nan
+    frame.loc[::13, "kind"] = None
+    target = pd.Series(np.arange(rows) % 2)
+    expected = build_preprocessor(_spec("linear")).fit(frame, target).transform(frame)
+    actual_transformer = fit_preprocessor_in_groups(
+        build_preprocessor(_spec("linear")), frame, target
+    )
+    actual = actual_transformer.transform(frame)
+    assert_frame_equal(actual, expected)
+
+
+def test_wide_onehot_transform_stays_sparse_and_float32() -> None:
+    rows = 400
+    frame = pd.DataFrame(
+        {
+            'measure "🧪': np.linspace(-5, 5, rows, dtype=np.float32),
+            "kind": np.asarray([f"category-{i}" for i in range(rows)]),
+            "many": np.asarray([f"level-{i % 80}" for i in range(rows)]),
+            "when": pd.date_range("2020-01-01", periods=rows),
+            "flag": np.arange(rows) % 2 == 0,
+        }
+    )
+    spec = _spec("linear").model_copy(update={"sparse_one_hot": True})
+    transformer = fit_preprocessor_in_groups(
+        build_preprocessor(spec), frame, pd.Series(np.arange(rows) % 2)
+    )
+    actual = transform_in_batches(transformer, frame, batch_size=73)
+    expected = transformer.transform(frame)
+    assert hasattr(actual, "tocsr")
+    assert actual.dtype == np.float32
+    assert actual.shape == expected.shape
+    assert np.array_equal(actual.toarray(), expected.toarray())
+
+
+def test_wide_onehot_plan_is_ledgered_as_sparse() -> None:
+    specs = [("target", "INTEGER", ColumnRole.TARGET, 2, 0.0)] + [
+        (f"category_{index}", "VARCHAR", ColumnRole.CATEGORICAL, 30, 0.0)
+        for index in range(34)
+    ]
+    profile, classifications = _profile(specs)
+    ledger = Ledger(InMemoryLedgerStore(), "sparse-one-hot")
+    spec = plan_preprocessing(
+        profile, classifications, _problem(), "linear", ledger=ledger
+    )
+    assert spec.sparse_one_hot
+    decisions = [
+        entry
+        for entry in ledger.query(stage="preprocessing")
+        if entry.decision == "one_hot_output=sparse"
+    ]
+    assert len(decisions) == 34
+    assert decisions[0].evidence["planned_total_width"] == 1020
+
+
+def test_quantile_fit_is_deterministic_and_bounded() -> None:
+    values = pd.DataFrame({"tail": np.linspace(0, 1, 2_000, dtype=np.float32) ** 4})
+    first = BoundedQuantileTransformer(
+        n_quantiles=50, random_state=17, subsample=100
+    ).fit(values)
+    second = BoundedQuantileTransformer(
+        n_quantiles=50, random_state=17, subsample=100
+    ).fit(values)
+    assert first.transformer_.quantiles_.shape == (50, 1)
+    assert np.array_equal(first.transformer_.quantiles_, second.transformer_.quantiles_)

@@ -24,15 +24,24 @@ class BoundedQuantileTransformer(BaseEstimator, TransformerMixin):  # type: igno
 
     def fit(self, X: object, y: object = None) -> BoundedQuantileTransformer:
         del y
-        values = np.asarray(X)
+        values = np.asarray(X, dtype=np.float32)
         if values.ndim != 2:
             raise ValueError("BoundedQuantileTransformer expects a 2D array")
+        if len(values) > self.subsample:
+            selected = np.sort(
+                np.random.default_rng(self.random_state).choice(
+                    len(values), size=self.subsample, replace=False
+                )
+            )
+            fit_values = values[selected]
+        else:
+            fit_values = values
         self.transformer_ = QuantileTransformer(
-            n_quantiles=min(self.n_quantiles, max(1, len(values))),
+            n_quantiles=min(self.n_quantiles, max(1, len(fit_values))),
             output_distribution="normal",
             random_state=self.random_state,
-            subsample=self.subsample,
-        ).fit(values)
+            subsample=len(fit_values),
+        ).fit(fit_values)
         self.n_features_in_ = values.shape[1]
         self.feature_names_in_ = np.asarray(
             X.columns
@@ -198,7 +207,7 @@ class MissingIndicator(BaseEstimator, TransformerMixin):  # type: ignore[misc]
         return (
             X.loc[:, list(self.feature_names_in_)]
             .isna()
-            .astype(bool)
+            .astype(np.float32)
             .rename(
                 columns={name: f"{name}__missing" for name in self.feature_names_in_}
             )

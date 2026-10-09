@@ -43,18 +43,30 @@ All learned transforms are fitted on train only. Leakage probes rerun after feat
 ### Implemented M1 profiles
 
 The current frozen `PreprocessingSpec` supports `linear` and `gbdt` families.
-Linear numeric features use median imputation, a deterministic train-fitted
-normal-score quantile transform (at most 1,000 quantiles and a 100,000-row
-fit subsample), then standard scaling. This limits heavy-tail and outlier
-influence before LogisticRegression. Boolean and datetime outputs are scaled;
-high-cardinality frequency encodings use max-absolute scaling. One-hot and
-missing-indicator outputs are already bounded 0/1. Missing indicators are
-planned for columns above 5% nulls. Low-cardinality strings (at most 30
+Linear numeric features use median imputation. Columns with absolute profiled
+skewness above 2.0 or excess kurtosis above 10.0 use a train-fitted bounded
+normal-score quantile transform. It fits on a deterministic subsample of at
+most 100,000 training rows and uses at most 1,000 quantiles. Other numeric
+columns use train-fitted mean/std standardization. The transform is applied
+only to profiled heavy-tail candidates. The planner records the statistic and
+value behind each choice in the `preprocessing` ledger stage. Boolean and
+missing-indicator outputs remain bounded; datetime-derived parts and
+high-cardinality frequency encodings use standard scaling. Missing indicators
+are planned for columns above 5% nulls. Low-cardinality strings (at most 30
 observed levels by default) use one-hot encoding with an explicit rare-level
-minimum and `handle_unknown=ignore`; high-cardinality strings use smoothed
-frequency encoding fitted on training data. Date/time columns yield year,
-month, day, weekday, hour, and days since the training minimum, followed by
-train-fitted scaling for linear models.
+minimum and `handle_unknown=ignore`; when the combined planned width reaches
+1,000 outputs, one-hot values remain sparse CSR float32. High-cardinality
+strings use smoothed frequency encoding fitted on training data. Date/time
+columns yield year, month, day, weekday, hour, and days since the training
+minimum, followed by train-fitted scaling for linear models.
+
+The generated linear path fits each transformer group separately on the
+training rows, avoiding sklearn's full throwaway `ColumnTransformer.fit`
+result. Training transforms use 100,000-row batches and preallocated float32
+storage (CSR float32 when sparse one-hot is planned), then release the raw
+training frame before loading validation rows. Validation and test predictions
+run the fitted preprocessing pipeline in bounded batches. All learned values
+use training rows only.
 
 The GBDT profile keeps numeric NaNs, stores categoricals as pandas `category`
 with categories learned on train only, and maps unseen categories to missing.
@@ -65,15 +77,14 @@ ledgered, and exclusions can be overridden where doing so does not put the
 target among predictors. Leakage detection is deferred to M2; configured
 `suspect_names` produce warning ledger entries.
 
-The peak-RSS estimator is a component model. It adds a 256 MiB process baseline,
-75% of the profiler's type-width estimate for scan/setup residency, the raw
-projected frame, the transformed matrix, 0.5x raw-frame transient allowance,
-0.5x matrix transient allowance during sklearn fitting/transforms, and a 10%
-safety margin. Raw string widths use measured average length plus 16
-bytes of pandas/object overhead; numeric/date widths use 8 bytes. Output widths
-use float32 values, observed one-hot levels, and the existing GBDT category
-policy. These factors are frozen in `MemoryModel` and are calibration defaults
-from the 100K, 500K, 1M and 2M benchmark matrix. The guard compares estimated
-peak RSS with 70% of the requested budget; out-of-core preprocessing is
-deferred to M4. If the full training split does not fit, the planner chooses the
-largest deterministic nested sample of at least 50,000 rows.
+The peak-RSS estimator is a calibrated component model. It includes the
+process baseline, projected scan/setup residency, raw projected frame,
+transformed storage, bounded transform scratch, trainer fit workspace, and a
+safety margin for sampling gaps. The installed scikit-learn path retains
+float32 LogisticRegression coefficients and training input; its estimate does
+not assume a persistent float64 feature copy. Frozen `MemoryModel` factors are
+validated against process-tree peaks at 100K, 500K, 1M and 2M rows. The guard
+compares estimated peak RSS with 70% of the requested budget; out-of-core
+preprocessing is deferred to M4. If the full training split does not fit, the
+planner chooses the largest deterministic nested sample of at least 50,000
+rows.

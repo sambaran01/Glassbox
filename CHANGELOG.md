@@ -4,6 +4,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Linear preprocessing now quantile-transforms only profiled heavy tails using a deterministic 100,000-row fit cap, fits transformer groups without a full throwaway matrix, and transforms in bounded float32 batches; wide one-hot output remains sparse
+- Recalibrated peak-RSS components against generated subprocess measurements, retained the 70% planning guard, and reduced process-tree watchdog sampling to 100 ms with per-stage RSS and overshoot reporting
+- End-to-end benchmark tables now keep AP cells aligned when a trainer fails and include per-trainer memory estimates and measured peaks
+
 ### Added
 - Added a reproducible, subprocess-measured Lending Club real-data audit and evidence report covering ingestion, profiling/classification, planning, leakage signals, usability, and failed end-to-end attempts; source and derived data remain uncommitted.
 
