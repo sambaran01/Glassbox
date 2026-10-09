@@ -269,7 +269,11 @@ def profile(
         safe_echo("stage start: profile", err=True)
     settings = Settings()
     storage = LocalDatasetStorage(settings.home)
-    budget = ResourceBudget(memory_gb=2.0, threads=4, time_minutes=60.0)
+    budget = ResourceBudget(
+        memory_gb=settings.memory_gb,
+        threads=settings.threads,
+        time_minutes=settings.time_minutes,
+    )
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
         candidate = Path(target_or_prefix)
         if candidate.is_file():

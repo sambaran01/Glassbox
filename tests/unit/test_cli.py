@@ -19,7 +19,7 @@ def test_profile_command_ingests_and_profiles_file(tmp_path: Path) -> None:
     result = CliRunner().invoke(
         app,
         ["profile", str(dataset), "--target", "churn", "--format", "json"],
-        env={"GLASSBOX_HOME": str(tmp_path / "home")},
+        env={"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"},
     )
     assert result.exit_code == 0, result.stdout + str(result.exception)
     assert '"rows": 300' in result.stdout
