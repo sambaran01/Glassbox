@@ -136,3 +136,13 @@ The profiler's in-memory estimate is `rows * sum(column_width)`. Numeric and
 fixed-width logical types use their logical storage width; string columns use
 the measured average non-null string length plus an 8-byte per-value offset.
 This is an estimate, not a process-RSS guarantee.
+
+EDA engine operations include `histogram` (one exact scan with explicit
+underflow/overflow buckets), `outlier_counts` (several lower/upper fence pairs
+in one scan), `mad` (exact median absolute deviation via a full-data quantile;
+potentially memory-intensive and spillable), and `category_stats` (one grouped
+scan returning only top-K categories plus scalar cardinality, rare-level,
+coverage and Shannon entropy results). `category_stats_sample` applies those
+grouped statistics to the engine's deterministic sample and is explicitly
+marked sampled by its caller. Every caller-controlled column is quoted through
+`quote_identifier`; query values are bound parameters.

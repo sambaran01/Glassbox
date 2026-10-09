@@ -23,6 +23,7 @@ from benchmarks.scenarios import SCENARIOS
 from glassbox.modeling.preprocessing.planner import memory_estimate_status
 
 INGEST_SCENARIOS = {"ingest_csv", "dataset_hash"}
+EDA_SCENARIOS = {"eda_numerical", "eda_categorical", "eda_all"}
 
 PACKAGE_VERSIONS = {
     "duckdb": "duckdb",
@@ -117,11 +118,15 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         choices=(
             "all",
             *SCENARIOS,
+            *sorted(EDA_SCENARIOS),
             "profile",
             "plan",
             "load_features",
             "fit_transform",
             "plan_end_to_end",
+            "eda_numerical",
+            "eda_categorical",
+            "eda_all",
             "train_model",
             "glassbox_run",
             *sorted(INGEST_SCENARIOS),
@@ -171,7 +176,7 @@ def validate_memory_estimates(
 
 def _scenario_names(requested: list[str]) -> list[str]:
     return (
-        [*SCENARIOS, "profile", *sorted(INGEST_SCENARIOS)]
+        [*SCENARIOS, *sorted(EDA_SCENARIOS), "profile", *sorted(INGEST_SCENARIOS)]
         if "all" in requested
         else requested
     )
@@ -249,6 +254,32 @@ def run_benchmarks(
         if not dataset_path.is_file():
             generate(rows=rows, cols=50, out=dataset_path)
         datasets[rows] = dataset_path
+
+    if selected_scenarios and any(item in EDA_SCENARIOS for item in selected_scenarios):
+        # Warm profile/classification caches outside each measured EDA worker.
+        for dataset_path in datasets.values():
+            warm_command = [
+                sys.executable,
+                "-m",
+                "benchmarks.worker",
+                "--scenario",
+                "profile",
+                "--dataset",
+                str(dataset_path.absolute()),
+                "--memory-gb",
+                str(max(memory_gb)),
+                "--threads",
+                str(threads),
+                "--profile-cache-dir",
+                str((datasets_dir / ".benchmark-profile-cache").absolute()),
+            ]
+            subprocess.run(
+                warm_command,
+                cwd=project_root,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
 
     csv_temp = tempfile.TemporaryDirectory(prefix="glassbox-csv-", dir=datasets_dir)
     csv_root = Path(csv_temp.name)
@@ -351,6 +382,9 @@ def run_benchmarks(
                                 "load_features",
                                 "fit_transform",
                                 "plan_end_to_end",
+                                "eda_numerical",
+                                "eda_categorical",
+                                "eda_all",
                                 "train_model",
                                 "glassbox_run",
                             }

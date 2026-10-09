@@ -30,6 +30,8 @@ def _config_hash(context: AnalysisContext, analyzer: Analyzer, plan: Any) -> str
             "mode": plan.mode.value,
             "columns": plan.columns,
             "memory_gb": context.budget.memory_gb,
+            "profile_version": context.profile.profiler_version,
+            "profile_schema_version": context.profile.profile_schema_version,
         },
         sort_keys=True,
         ensure_ascii=False,
@@ -51,7 +53,7 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
     while pending:
         progressed = False
         for item in pending[:]:
-            analyzer = analyzers.get(item.analyzer)
+            analyzer = item.implementation or analyzers.get(item.analyzer)
             if analyzer is None:
                 pending.remove(item)
                 continue
@@ -82,6 +84,7 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
                 completed.add(analyzer.name)
                 continue
             key = _config_hash(context, analyzer, item)
+            cache_started = time.perf_counter()
             cached = (
                 context.storage.get_analysis_cache(
                     context.dataset_hash, analyzer.name, analyzer.version, key
@@ -91,7 +94,17 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
             )
             if cached is not None:
                 result = AnalysisResult.model_validate_json(cached)
-                result = result.model_copy(update={"mode": item.mode})
+                cache_seconds = time.perf_counter() - cache_started
+                result = result.model_copy(
+                    update={
+                        "mode": item.mode,
+                        "timings": {
+                            **result.timings,
+                            "wall_seconds": cache_seconds,
+                            "cache_read_seconds": cache_seconds,
+                        },
+                    }
+                )
                 results.append(result)
                 completed.add(analyzer.name)
                 _record_findings(context, analyzer.name, result)
@@ -112,6 +125,7 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
                             columns=item.columns,
                             skipped=item.skipped,
                             reason="retried after typed MEMORY_LIMIT",
+                            implementation=analyzer,
                         )
                         result = analyzer.run(context, sampled_plan)
                         result = result.model_copy(
@@ -145,7 +159,7 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
                 _record_findings(context, analyzer.name, result)
         if not progressed:
             for item in pending:
-                analyzer = analyzers.get(item.analyzer)
+                analyzer = item.implementation or analyzers.get(item.analyzer)
                 if analyzer is not None:
                     results.append(
                         AnalysisResult(

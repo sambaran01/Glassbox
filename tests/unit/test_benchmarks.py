@@ -401,6 +401,41 @@ def test_report_preserves_prior_m0_provenance() -> None:
     assert "| 2,000,000 | 3 | row_count_schema | 1.000 | 100.0 |" in report
 
 
+def test_report_replaces_eda_placeholder_when_results_exist() -> None:
+    report = render_report(
+        {
+            "timestamp": "now",
+            "environment": {"git_commit": "eda-commit", "versions": {}},
+            "results": [
+                {
+                    "rows": 100_000,
+                    "memory_gb": 3,
+                    "scenario": "eda_numerical",
+                    "status": "succeeded",
+                    "metrics": {"peak_rss_mb": 250},
+                    "worker": {
+                        "analyzers": [
+                            {
+                                "analyzer": "numerical",
+                                "mode": "STREAMING",
+                                "status": "SUCCESS",
+                                "timings": {"wall_seconds": 1.0},
+                                "columns_analyzed": 29,
+                            }
+                        ],
+                        "estimates": [
+                            {"analyzer": "numerical", "est_seconds": 1.2}
+                        ],
+                    },
+                }
+            ],
+        }
+    )
+    assert report.count("## EDA") == 1
+    assert "Not measured yet (milestone M1+)." not in report
+    assert "| 100000 | 3 | numerical | STREAMING | 1.000 | 250.0 |" in report
+
+
 def test_report_renders_profile_measurement_numbers() -> None:
     report = render_report(
         {

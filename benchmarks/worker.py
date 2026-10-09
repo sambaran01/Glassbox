@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import tempfile
 import threading
@@ -14,6 +13,7 @@ import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 
+from benchmarks.eda_scenarios import run_eda_scenario
 from benchmarks.harness import SAMPLE_INTERVAL_SECONDS
 from benchmarks.modeling_scenarios import run_modeling_scenario
 from benchmarks.scenarios import SCENARIOS
@@ -24,7 +24,7 @@ from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef, DuplicateCount
 from glassbox.experiments.run_experiment import run_experiment
-from glassbox.ingest.hashing import dataset_hash
+from glassbox.ingest.hashing import dataset_hash, source_sha256
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger import InMemoryLedgerStore, Ledger
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
@@ -43,6 +43,7 @@ from glassbox.storage.local import LocalDatasetStorage
 MIB = 1024 * 1024
 SPILL_THRESHOLD_BYTES = MIB
 INGEST_SCENARIOS = {"ingest_csv", "dataset_hash"}
+EDA_SCENARIOS = {"eda_numerical", "eda_categorical", "eda_all"}
 META_ROLE_TO_CLASSIFIER = {
     "identifier": "IDENTIFIER",
     "numerical": "NUMERICAL",
@@ -95,6 +96,43 @@ class _CountingEngine:
         self.query_count += 1
         with measure_stage(self.timings, f"engine_top_value_share:{column}"):
             return self._engine.top_value_share(dataset, column)
+
+    def histogram(
+        self, dataset: DatasetRef, column: str, bins: int, lo: float, hi: float
+    ) -> pa.Table:
+        self.query_count += 1
+        return self._engine.histogram(dataset, column, bins, lo, hi)
+
+    def outlier_counts(
+        self, dataset: DatasetRef, column: str, bounds: list[tuple[float, float]]
+    ) -> pa.Table:
+        self.query_count += 1
+        return self._engine.outlier_counts(dataset, column, bounds)
+
+    def mad(self, dataset: DatasetRef, column: str, median: float) -> float | None:
+        self.query_count += 1
+        return self._engine.mad(dataset, column, median)
+
+    def category_stats(
+        self, dataset: DatasetRef, column: str, top_k: int, rare_threshold: int
+    ) -> pa.Table:
+        self.query_count += 1
+        return self._engine.category_stats(dataset, column, top_k, rare_threshold)
+
+    def category_stats_sample(
+        self,
+        dataset: DatasetRef,
+        column: str,
+        top_k: int,
+        rare_threshold: int,
+        fraction: float,
+        seed: int,
+        stratify_on: str | None = None,
+    ) -> pa.Table:
+        self.query_count += 1
+        return self._engine.category_stats_sample(
+            dataset, column, top_k, rare_threshold, fraction, seed, stratify_on
+        )
 
     def duplicate_row_count(
         self, dataset: DatasetRef, columns: list[str] | None = None
@@ -210,7 +248,7 @@ def _run_profile_scenario(args: argparse.Namespace, temp_path: Path) -> int:
         memory_gb=args.memory_gb, threads=args.threads, time_minutes=24 * 60
     )
     cache = LocalDatasetStorage(temp_path / "profile-cache")
-    identity = hashlib.sha256(str(args.dataset.resolve()).encode()).hexdigest()
+    identity = source_sha256(args.dataset)
     monitor = SpillMonitor(temp_path)
     try:
         with DuckDBEngine(
@@ -356,6 +394,7 @@ def _parse_args() -> argparse.Namespace:
             "plan_end_to_end",
             "train_model",
             "glassbox_run",
+            *sorted(EDA_SCENARIOS),
             *sorted(INGEST_SCENARIOS),
         ),
         required=True,
@@ -397,6 +436,25 @@ def main() -> int:
                 settings=Settings(duckdb_memory_fraction=args.duckdb_memory_fraction),
             ) as engine:
                 monitor.start()
+                if args.scenario in EDA_SCENARIOS:
+                    cache = LocalDatasetStorage(
+                        args.profile_cache_dir
+                        if args.profile_cache_dir is not None
+                        else temp_path / "profile-cache"
+                    )
+                    result = run_eda_scenario(
+                        args.scenario, engine, ref, budget, cache.home, target=None
+                    )
+                    monitor.stop()
+                    result.update(
+                        {
+                            "spill_detected": monitor.spilled,
+                            "spill_bytes_peak": monitor.peak_bytes,
+                            "peak_temp_dir_mb": monitor.peak_temp_dir_mb,
+                        }
+                    )
+                    print(json.dumps(result, default=str, separators=(",", ":")))
+                    return 0
                 if args.scenario in {
                     "plan",
                     "load_features",

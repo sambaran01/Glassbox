@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-09
 **Current milestone:** M2 Intelligence
-**Overall status:** M0 and M1 are complete. The corrected clean-tree end-to-end benchmark completed the requested matrix at 100K-2M and 2/3 GB without watchdog kills; M2 analysis work is next.
+**Overall status:** M0 and M1 are complete. M2 part 1 implements the analyzer framework, numerical/categorical analyses and EDA CLI; the measured EDA matrix is complete.
 
 ## Summary
 
@@ -35,17 +35,17 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 memory regression correction: bounded linear scaling and a recalibrated estimator passed all 36 trainer/size peak checks; all 12 clean-tree 100K-2M end-to-end runs completed without a watchdog kill.
 - [x] Real-data hardening follow-up: trailing footer evidence/removal, per-column type fallback, null-token settings, source-hash fast re-ingest, lenient mode, date-string formats, safe bounded CLI output and cancellation handling.
 - [x] Lending Club verification: 2,260,699 rows × 151 columns ingested in 58.360 s at 986.8 MB peak RSS; two terminal rows removed. Profile completed at configured 3 GB in 84.536 s (2,306.8 MB peak); full results are in [docs/benchmarks.md](docs/benchmarks.md).
+- [x] M2 part 1 implementation: exact distribution/category engine methods, cost-model planner, cache-aware scheduler, numerical and categorical analyzers, ledger stages, and `glassbox eda`.
 
 ## In progress
 
-- M2 Intelligence is now active. M1 implementation, tests, generated-code round trip and measured exit criterion are complete.
+- M2 Intelligence is active. Part 1 implementation and clean-tree benchmark matrix are complete.
 
 ## Next up (ordered)
 
-1. Implement the M2 cost-model planner and analyzer interfaces from the M2 scope in [ROADMAP.md](ROADMAP.md).
-2. Add leakage detection tiers 1-3 and ledgered findings, then integrate warnings into experiment planning.
-3. Expand the analyzer set and add split-strategy resolution, successive halving and bootstrap confidence intervals.
-4. Add the static HTML report and validate the M2 fault-isolation exit criterion.
+1. Add datetime, target, quality and correlation analyzers, then leakage detection and target-aware split strategies.
+2. Add successive halving, additional models and bootstrap confidence intervals.
+3. Add static HTML reporting, reviewed plan.yaml gate/presets and M2 fault-injection benchmarks.
 
 ## Decisions made
 
@@ -59,6 +59,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 | [0006](docs/adr/0006-venv-and-requirements-txt.md) | `venv` + `requirements.txt` for dependency management |
 | M0 audit | DuckDB `approx_count_distinct` had 6.9574% median and 33.8569% maximum relative error on this data; use exact counts for decisions. Approximate counts for float columns may be used as a screening signal only. |
 | M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. Named conversion conflicts retry only that column as VARCHAR; whole-file `all_varchar` is a warning-level last resort. Fast re-ingest keys source SHA-256 plus footer/null/lenient/version options. |
+| M2 part 1 cost model | Numerical estimate is 0.6 s + 0.137 s per million row-columns; categorical estimate is 0.11 s + 0.045 s per million row-columns, calibrated on local 100K–2M synthetic data. See docs/benchmarks.md for measured validation. |
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
@@ -71,6 +72,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 | Profiler performance audit | Reuse one deterministic Arrow sample for sampled mode shares, cache classifier evidence and identifier-excluded duplicates by the full relevant inputs, and skip the full-row duplicate scan when an exact unique column proves there are no full-row duplicates. Golden fixtures change only with explained profiling behavior changes. |
 
 ## Open questions
+
+- The profile schema currently exposes 1% and 99% quantiles; numerical histograms use those available bounds rather than 0.5% and 99.5%. Extend the profile quantile set in a later schema change if the tighter histogram range is required.
 
 - Lending Club's mid-file padded summaries are not removed by auto footer detection, per its trailing-only contract; should M2 ingestion offer a user-reviewed malformed/domain-summary row analyzer?
 - How should sampled CSV inference widen columns that are null in the initial sample but numeric later? Current full-file DuckDB oracle found twelve secondary-applicant columns of this kind; whole-file `sample_size=-1` costs about 1,941 MB peak RSS.

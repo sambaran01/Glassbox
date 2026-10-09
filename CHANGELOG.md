@@ -4,6 +4,12 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- Added exact DuckDB histogram, multi-fence outlier, MAD and exact/sampled category statistics for EDA.
+- Added the M2 analyzer protocol/registry, budget-aware planner, failure-isolated scheduler, hash-keyed result cache, numerical and categorical analyzers, and `glassbox eda`.
+- Added a deterministic 20,000-row AnalysisBundle golden fixture and EDA benchmark scenarios.
+- Calibrated numerical and categorical EDA time estimates with measured per-analysis overhead and row-column scan rates.
+
 ### Fixed
 - Problem detection now excludes null and whitespace-only labels from observed classes, counts dropped rows, and names every rare class in actionable errors
 - Added SQL-free filter parsing and streamed `glassbox derive` with safe projections, glob expansion, immutable dataset lineage, dry-run and same-spec idempotence

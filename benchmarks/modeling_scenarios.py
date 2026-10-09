@@ -92,6 +92,43 @@ class _CountingEngine:
         self.query_count += 1
         return self.engine.top_value_share(ds, column)
 
+    def histogram(
+        self, ds: DatasetRef, column: str, bins: int, lo: float, hi: float
+    ) -> pa.Table:
+        self.query_count += 1
+        return self.engine.histogram(ds, column, bins, lo, hi)
+
+    def outlier_counts(
+        self, ds: DatasetRef, column: str, bounds: list[tuple[float, float]]
+    ) -> pa.Table:
+        self.query_count += 1
+        return self.engine.outlier_counts(ds, column, bounds)
+
+    def mad(self, ds: DatasetRef, column: str, median: float) -> float | None:
+        self.query_count += 1
+        return self.engine.mad(ds, column, median)
+
+    def category_stats(
+        self, ds: DatasetRef, column: str, top_k: int, rare_threshold: int
+    ) -> pa.Table:
+        self.query_count += 1
+        return self.engine.category_stats(ds, column, top_k, rare_threshold)
+
+    def category_stats_sample(
+        self,
+        ds: DatasetRef,
+        column: str,
+        top_k: int,
+        rare_threshold: int,
+        fraction: float,
+        seed: int,
+        stratify_on: str | None = None,
+    ) -> pa.Table:
+        self.query_count += 1
+        return self.engine.category_stats_sample(
+            ds, column, top_k, rare_threshold, fraction, seed, stratify_on
+        )
+
 
 def run_modeling_scenario(
     scenario: str,

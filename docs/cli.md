@@ -120,3 +120,13 @@ the normalized spec and parent version as lineage.
 chunked prediction script through the process runner. `glassbox experiments show
 EXP_ID` includes the experiment configuration, run results, selected model and
 final test result.
+
+## Exploratory analysis
+
+`glassbox eda DATASET_PREFIX [--target T] [--analyzers numerical,categorical]`
+runs the cache-aware profile and classifier, emits a budget-aware analysis plan,
+and executes the numerical and categorical analyzers. `--memory-gb`, `--threads`
+and `--time-minutes` override settings; `--force` bypasses the analyzer-result
+cache. `--format json` emits the complete AnalysisBundle on stdout. Text output
+shows analyzer mode/status/column counts and the ten highest-severity findings.
+Findings recommend investigation and never alter source data.

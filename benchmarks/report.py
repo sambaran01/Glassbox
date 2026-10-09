@@ -25,6 +25,9 @@ def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
             "plan",
             "load_features",
             "fit_transform",
+            "eda_numerical",
+            "eda_categorical",
+            "eda_all",
         }
     ]
     groups: dict[tuple[int, str], list[dict[str, Any]]] = {}
@@ -910,18 +913,22 @@ def render_report(results: dict[str, Any]) -> str:
             "",
         ]
     )
-    lines.extend(
-        [
-            "",
-            "## EDA",
-            "",
-            "Not measured yet (milestone M1+).",
-            "",
-            "| Rows | EDA s | Peak RSS MB | Rows/s |",
-            "|---:|---:|---:|---:|",
-        ]
-    )
-    lines.extend([f"| {size} | | | |" for size in ("100K", "500K", "1M", "2M")])
+    if not any(
+        str(item.get("scenario", "")).startswith("eda_")
+        for item in current_records
+    ):
+        lines.extend(
+            [
+                "",
+                "## EDA",
+                "",
+                "Not measured yet (milestone M1+).",
+                "",
+                "| Rows | EDA s | Peak RSS MB | Rows/s |",
+                "|---:|---:|---:|---:|",
+            ]
+        )
+        lines.extend([f"| {size} | | | |" for size in ("100K", "500K", "1M", "2M")])
     if not training_records:
         lines.extend(
             [
@@ -1237,6 +1244,105 @@ def render_report(results: dict[str, Any]) -> str:
             )
     else:
         lines.append("Not measured yet.")
+
+    eda_records = [
+        item
+        for item in current_records
+        if str(item.get("scenario", "")).startswith("eda_")
+    ]
+    if eda_records:
+        eda_environment = results.get("environment", environment)
+        dirty = eda_environment.get("working_tree_dirty", "unknown")
+        lines.extend(
+            [
+                "## EDA",
+                "",
+                f"Measured on commit `{eda_environment.get('git_commit', 'unknown')}`; working tree dirty flag `{dirty}`.",
+                "",
+                "Profile, classification and dataset identity preparation use warm caches outside the reported analyzer operation timer. Process-tree RSS still includes Python imports and cached setup.",
+                "",
+                "| Rows | GB | Analyzer | Mode | Wall s (median) | Peak RSS MB | RSS / budget | Queries | Columns | Rows/s | Status |",
+                "|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---|",
+            ]
+        )
+        grouped_eda: dict[tuple[int, float, str], list[dict[str, Any]]] = {}
+        for record in eda_records:
+            worker = record.get("worker", {})
+            for analysis in worker.get("analyzers", []):
+                key = (
+                    int(record.get("rows", 0)),
+                    float(record.get("memory_gb", 0)),
+                    str(analysis.get("analyzer", "unknown")),
+                )
+                grouped_eda.setdefault(key, []).append(
+                    {"record": record, "worker": worker, "analysis": analysis}
+                )
+        for (rows, budget, name), trials in sorted(grouped_eda.items()):
+            walls = [
+                float(item["analysis"].get("timings", {}).get("wall_seconds", 0))
+                for item in trials
+            ]
+            peaks = [
+                float(item["record"].get("metrics", {}).get("peak_rss_mb", 0))
+                for item in trials
+            ]
+            analysis = trials[0]["analysis"]
+            queries = next(
+                (
+                    int(item.get("queries", 0))
+                    for item in trials[0]["worker"].get("estimates", [])
+                    if item.get("analyzer") == name
+                ),
+                0,
+            )
+            status = "/".join(
+                sorted({str(item["record"].get("status", "unknown")) for item in trials})
+            )
+            wall = statistics.median(walls)
+            peak = max(peaks, default=0.0)
+            lines.append(
+                f"| {rows} | {budget:g} | {name} | {analysis.get('mode', 'n/a')} | {wall:.3f} | {peak:.1f} | {peak / (budget * 1024):.3f} | {queries} | {analysis.get('columns_analyzed', 0)} | {rows / wall if wall else 0:.1f} | {status} |"
+            )
+        lines.extend(
+            [
+                "",
+                "### Cost-model time validation",
+                "",
+                "| Rows | GB | Analyzer | Estimated s | Measured s (median) | Estimate / measured | Check |",
+                "|---:|---:|---|---:|---:|---:|---|",
+            ]
+        )
+        for key, trials in sorted(grouped_eda.items()):
+            rows, budget, name = key
+            worker = trials[0]["worker"]
+            estimate = next(
+                (
+                    float(item.get("est_seconds", 0))
+                    for item in worker.get("estimates", [])
+                    if item.get("analyzer") == name
+                ),
+                0.0,
+            )
+            actual = statistics.median(
+                float(item["analysis"].get("timings", {}).get("wall_seconds", 0))
+                for item in trials
+            )
+            ratio = estimate / actual if actual else float("inf")
+            check = "PASS" if actual <= estimate <= 3 * actual else "FAIL"
+            lines.append(
+                f"| {rows} | {budget:g} | {name} | {estimate:.3f} | {actual:.3f} | {ratio:.3f} | {check} |"
+            )
+        accuracy = results.get("eda_sampled_accuracy")
+        if isinstance(accuracy, dict):
+            lines.extend(
+                [
+                    "",
+                    "2M sampled-versus-exact summary: maximum absolute error "
+                    f"{accuracy.get('max_absolute_error', 'n/a')}; median absolute "
+                    f"error {accuracy.get('median_absolute_error', 'n/a')}.",
+                ]
+            )
+        lines.append("")
     lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 

@@ -117,3 +117,23 @@ def test_run_cli_executes_generated_dummy(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output + str(result.exception)
     assert "Selected: dummy" in result.output
     assert "Leakage detection has not run" in result.output
+
+
+def test_eda_command_emits_complete_json_bundle(tmp_path: Path) -> None:
+    dataset = tmp_path / "tiny-eda.parquet"
+    generate(rows=500, cols=12, out=dataset, chunk_rows=100)
+    env = {"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"}
+    ingest_result = CliRunner().invoke(app, ["ingest", str(dataset)], env=env)
+    assert ingest_result.exit_code == 0, ingest_result.output
+    dataset_hash = json.loads(ingest_result.stdout)["dataset_hash"]
+    result = CliRunner().invoke(
+        app,
+        ["eda", dataset_hash[:8], "--target", "churn", "--format", "json"],
+        env=env,
+    )
+    assert result.exit_code == 0, result.output + str(result.exception)
+    bundle = json.loads(result.stdout)
+    assert [item["analyzer"] for item in bundle["results"]] == [
+        "numerical",
+        "categorical",
+    ]

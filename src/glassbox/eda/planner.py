@@ -1,7 +1,7 @@
 """Budget-aware analysis planning with ledgered mode and cap decisions."""
 
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from glassbox.eda.analyzer import AnalysisContext, Analyzer, Estimate
 from glassbox.eda.cost_model import CostModel
@@ -17,6 +17,7 @@ class AnalyzerPlan:
     columns: tuple[str, ...]
     skipped: dict[str, str]
     reason: str
+    implementation: Analyzer | None = field(default=None, repr=False, compare=False)
 
 
 @dataclass(frozen=True)
@@ -69,12 +70,17 @@ def plan_analyses(
         mode = AnalysisMode(estimate.mode)
         reason = "most exact estimated mode fits remaining time and memory"
         if estimate.est_peak_bytes > memory_limit or estimate.est_seconds > remaining:
+            sampled_coefficient = (
+                model.categorical_sampled_seconds_per_million_cells
+                if analyzer.name == "categorical"
+                else model.numerical_sampled_seconds_per_million_cells
+            )
             sample_seconds = max(
                 0.001,
-                context.profile.rows
+                min(context.profile.rows, 200_000)
                 * max(len(selected), 1)
                 / 1_000_000
-                * model.sampled_seconds_per_million_cells,
+                * sampled_coefficient,
             )
             sample_cells = min(context.profile.rows, 200_000) * max(len(selected), 1)
             sample_memory = (
@@ -103,6 +109,7 @@ def plan_analyses(
                 tuple(item.name for item in selected),
                 skipped,
                 reason,
+                analyzer,
             )
         )
         time_before = remaining

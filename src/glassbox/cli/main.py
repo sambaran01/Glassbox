@@ -1214,3 +1214,146 @@ def ledger_show(
 def _runs_for_version(metadata: SQLiteMetadataStore, version_id: str) -> list[str]:
     """Return run ids that refer to a dataset version."""
     return metadata.run_ids_for_version(version_id)
+
+
+@app.command()
+def eda(
+    dataset_prefix: str,
+    target: str | None = typer.Option(None, "--target"),
+    analyzers: str = typer.Option("numerical,categorical", "--analyzers"),
+    memory_gb: float | None = typer.Option(None, "--memory-gb"),
+    threads: int | None = typer.Option(None, "--threads"),
+    time_minutes: float | None = typer.Option(None, "--time-minutes"),
+    force: bool = typer.Option(False, "--force"),
+    output_format: str = typer.Option("text", "--format"),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Run budgeted numerical and categorical EDA analyzers."""
+    import hashlib
+    import time as clock
+
+    from glassbox.eda.analyzer import AnalysisContext
+    from glassbox.eda.analyzers import CategoricalAnalyzer, NumericalAnalyzer
+    from glassbox.eda.planner import plan_analyses
+    from glassbox.eda.scheduler import run_analyses
+
+    if output_format not in {"text", "json"}:
+        raise typer.BadParameter("format must be text or json")
+    selected = [item.strip() for item in analyzers.split(",") if item.strip()]
+    available = {"numerical": NumericalAnalyzer, "categorical": CategoricalAnalyzer}
+    if not selected or set(selected) - set(available):
+        raise typer.BadParameter("analyzers must be numerical and/or categorical")
+    settings = Settings()
+    budget = ResourceBudget(
+        memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
+        threads=threads if threads is not None else settings.threads,
+        time_minutes=time_minutes
+        if time_minutes is not None
+        else settings.time_minutes,
+    )
+    storage = LocalDatasetStorage(settings.home)
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
+        if len(matches) != 1:
+            raise typer.BadParameter("dataset prefix is unknown or ambiguous")
+        version_row = matches[0]
+        dataset_hash = str(version_row["dataset_hash"])
+        version_id = str(version_row["id"])
+        dataset_ref = DatasetRef(
+            path=storage.dataset_path(dataset_hash) / "data.parquet"
+        )
+        run_id = metadata.create_run(
+            kind="eda", dataset_version_id=version_id, code_version=__version__
+        )
+        try:
+            with DuckDBEngine(
+                budget, settings.home / "tmp", settings=settings
+            ) as engine:
+                ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+                started = clock.perf_counter()
+                profile_result = profile_dataset(
+                    engine,
+                    dataset_ref,
+                    ledger,
+                    ProfilerConfig(),
+                    budget,
+                    storage=storage,
+                    dataset_hash=dataset_hash,
+                    schema_hash=str(version_row["schema_hash"]),
+                    force=force,
+                )
+                classification = classify_columns(
+                    profile_result,
+                    ClassifierConfig(),
+                    target=target,
+                    engine=engine,
+                    dataset_ref=dataset_ref,
+                    storage=storage,
+                )
+                profile_result = write_classification_ledger(
+                    ledger,
+                    profile_result,
+                    classification,
+                    engine,
+                    dataset_ref,
+                    storage=storage,
+                )
+                objects = [available[name]() for name in selected]
+                config_hash = hashlib.sha256(
+                    json.dumps(
+                        {"analyzers": selected, "target": target}, sort_keys=True
+                    ).encode()
+                ).hexdigest()
+                context = AnalysisContext(
+                    engine=engine,
+                    dataset_ref=dataset_ref,
+                    dataset_hash=dataset_hash,
+                    profile=profile_result,
+                    classification=classification,
+                    budget=budget,
+                    config={
+                        "analyzers_by_name": {item.name: item for item in objects},
+                        "config_hash": config_hash,
+                        "force": force,
+                    },
+                    deadline=clock.monotonic() + min(600.0, budget.time_minutes * 60.0),
+                    ledger=ledger,
+                    storage=storage,
+                    target=target,
+                )
+                plan = plan_analyses(
+                    objects,
+                    context,
+                    time_budget_seconds=min(600.0, budget.time_minutes * 60.0),
+                )
+                bundle = run_analyses(plan, context)
+                metadata.finish_run(run_id, "succeeded")
+            elapsed = clock.perf_counter() - started
+        except KeyboardInterrupt as exc:
+            metadata.finish_run(run_id, "cancelled")
+            raise typer.Exit(code=130) from exc
+        except Exception:
+            metadata.finish_run(run_id, "failed")
+            raise
+    if quiet:
+        return
+    if output_format == "json":
+        safe_echo(bundle.model_dump_json())
+        return
+    safe_echo("Analyzer | Mode | Status | Columns analyzed / skipped | Seconds")
+    for result in bundle.results:
+        safe_echo(
+            f"{result.analyzer} | {result.mode.value} | {result.status.value} | "
+            f"{result.columns_analyzed} / {len(result.columns_skipped)} | "
+            f"{result.timings.get('wall_seconds', 0.0):.3f}"
+        )
+    findings = sorted(
+        (finding for result in bundle.results for finding in result.findings),
+        key=lambda finding: {"CRITICAL": 0, "WARNING": 1, "INFO": 2}[
+            finding.severity.value
+        ],
+    )
+    safe_echo("Top findings:")
+    for finding in findings[:10]:
+        safe_echo(f"{finding.severity.value} {finding.code}: {finding.message}")
+    safe_echo(f"Elapsed: {elapsed:.3f}s")

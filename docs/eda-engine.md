@@ -74,6 +74,14 @@ a full-data `QUANTILE_CONT` scan and may be costly or spill; budgets and
 analysis-mode selection guard that work. A future profiler schema can add
 0.5% and 99.5% cutoffs.
 
+The initial cost model was calibrated on local synthetic data with 50 columns
+from 100K to 2M rows. It estimates numerical work as a 0.6 s per-analysis
+overhead plus 0.137 s per million row-columns, and categorical work as 0.11 s
+plus 0.045 s per million row-columns. These estimates target a conservative
+envelope; the benchmark matrix checks each measured size remains between the
+measured time and three times that time. Recalibrate on materially different
+hardware or query plans.
+
 ## Leakage tiers
 
 1. Name heuristics (low)
