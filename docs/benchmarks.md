@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on commit `f5daa7b149cc099fd80534dfa8028a539155f5b4` at 2026-10-08T19:15:18.907326+00:00.
+Measured on commit `62b46fea29b7658754fb79ce396b4495694a5549` at 2026-10-09T04:16:28.217177+00:00.
 
 ## Method
 
@@ -12,13 +12,13 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|
 | CPU / cores | Intel64 Family 6 Model 154 Stepping 4, GenuineIntel / 10 physical / 12 logical |
 | RAM | 7.73 GiB |
-| Disk total / free | 322.69 / 189.21 GiB |
+| Disk total / free | 322.69 / 171.28 GiB |
 | OS | Windows-11-10.0.26300-SP0 |
 | Python | 3.12.10 |
 | DuckDB / PyArrow / LightGBM | 1.5.6 / 25.0.1 / 4.7.0 |
 | NumPy / scikit-learn / Glassbox | 2.5.3 / 1.9.1 / 0.0.1 |
 | Memory budgets | 3.0, 2.0, 1.0, 0.25, 0.1 GB |
-| Git commit | `f5daa7b149cc099fd80534dfa8028a539155f5b4` |
+| Git commit | `62b46fea29b7658754fb79ce396b4495694a5549` |
 | Working tree at measurement | working tree: clean |
 
 ## Engine scan scenarios
@@ -394,32 +394,51 @@ Not measured yet (milestone M1+).
 
 ## End-to-end
 
-Measured on commit `f5daa7b149cc099fd80534dfa8028a539155f5b4`; working tree dirty flag `False`.
+Measured on commit `62b46fea29b7658754fb79ce396b4495694a5549`; working tree dirty flag `False`.
 
 Each row is one subprocess trial; total wall time includes worker startup and orchestration. The 2M cases have three trials per budget.
 
 | Rows | GB | Trial | Total wall s | Operation s | Peak RSS MB | RSS / budget | Mode / rows used | Winner | Validation primary | Test primary | Artifact MB | Status |
 |---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---|
-| 100000 | 2 | 1 | 51.836 | 45.384 | 690.1 | 0.337 | IN_MEMORY / 60000 | lightgbm | 0.32919553343254243 | 0.33467662910201884 | 2.66 | succeeded |
-| 100000 | 3 | 1 | 49.178 | 43.167 | 682.9 | 0.222 | IN_MEMORY / 60000 | lightgbm | 0.32919553343254243 | 0.33467662910201884 | 2.66 | succeeded |
-| 1000000 | 2 | 1 | 189.812 | 181.863 | 1494.3 | 0.730 | IN_MEMORY / 600000 | logistic | 0.33406723025556206 | 0.33184634849309863 | 2.40 | succeeded |
-| 1000000 | 3 | 1 | 193.010 | 185.692 | 1504.9 | 0.490 | IN_MEMORY / 600000 | logistic | 0.33406723025556206 | 0.33184634849309863 | 2.40 | succeeded |
-| 2000000 | 2 | 1 | 220.706 | 213.333 | 1487.2 | 0.726 | SAMPLED / 445565 | lightgbm | 0.3323260785093919 | 0.3336948993471936 | 2.77 | succeeded |
-| 2000000 | 2 | 2 | 203.562 | 196.018 | 1467.4 | 0.716 | SAMPLED / 445565 | lightgbm | 0.3323260785093919 | 0.3336948993471936 | 2.77 | succeeded |
-| 2000000 | 2 | 3 | 209.999 | 202.685 | 1418.8 | 0.693 | SAMPLED / 445565 | lightgbm | 0.3323260785093919 | 0.3336948993471936 | 2.77 | succeeded |
-| 2000000 | 3 | 1 | 280.932 | 272.894 | 1902.0 | 0.619 | SAMPLED / 958545 | lightgbm | 0.3329271797495422 | 0.3341729422250374 | 2.81 | succeeded |
-| 2000000 | 3 | 2 | 308.040 | 300.064 | 1935.6 | 0.630 | SAMPLED / 958545 | lightgbm | 0.3329271797495422 | 0.3341729422250374 | 2.81 | succeeded |
-| 2000000 | 3 | 3 | 300.414 | 290.833 | 1834.2 | 0.597 | SAMPLED / 958545 | lightgbm | 0.3329271797495422 | 0.3341729422250374 | 2.81 | succeeded |
+| 100000 | 2 | 1 | 32.043 | 27.615 | 729.3 | 0.356 | IN_MEMORY / 60000 | logistic | 0.33223251812111887 | 0.3375672672362123 | 2.65 | succeeded |
+| 100000 | 3 | 1 | 32.184 | 27.682 | 708.3 | 0.231 | IN_MEMORY / 60000 | logistic | 0.33223251812111887 | 0.3375672672362123 | 2.65 | succeeded |
+| 1000000 | 2 | 1 | 86.398 | 81.818 | 2452.6 | 1.198 | IN_MEMORY / 600000 | lightgbm | 0.3327280671033257 | 0.3305708273755464 | 2.81 | succeeded |
+| 1000000 | 3 | 1 | 99.608 | 95.116 | 2491.8 | 0.811 | IN_MEMORY / 600000 | logistic | 0.33345095098275995 | 0.33170050629958125 | 2.65 | succeeded |
+| 2000000 | 2 | 1 | 105.527 | 101.001 | 1995.0 | 0.974 | SAMPLED / 445565 | lightgbm | 0.3323260785093919 | 0.3336948993471936 | 2.78 | succeeded |
+| 2000000 | 2 | 2 | 123.386 | 119.036 | 2170.4 | 1.060 | SAMPLED / 445565 | logistic | 0.3342459695405892 | 0.3350767769983686 | 2.65 | succeeded |
+| 2000000 | 2 | 3 | 123.829 | 119.320 | 2083.8 | 1.017 | SAMPLED / 445565 | logistic | 0.3342459695405892 | 0.3350767769983686 | 2.65 | succeeded |
+| 2000000 | 3 | 1 | 137.281 | 132.810 | 3076.2 | 1.001 | SAMPLED / 958545 | lightgbm | 0.3329271797495422 | 0.3341729422250374 | 2.81 | succeeded |
+| 2000000 | 3 | 2 | 137.036 | 132.378 | 2864.9 | 0.933 | SAMPLED / 958545 | lightgbm | 0.3329271797495422 | 0.3341729422250374 | 2.81 | succeeded |
+| 2000000 | 3 | 3 | 134.846 | 130.261 | 2872.6 | 0.935 | SAMPLED / 958545 | lightgbm | 0.3329271797495422 | 0.3341729422250374 | 2.81 | succeeded |
 
 Per-run stage wall times:
 
 | Rows | GB | Trial | Register | Profile + problem | Plan | Dummy | Logistic | LightGBM | Final test | Package |
 |---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| 2000000 | 2 | 1 | 6.150 | 37.242 | 0.034 | 49.484 | 51.470 | 48.697 | 19.011 | 0.652 |
-| 2000000 | 2 | 2 | 5.959 | 35.785 | 0.016 | 34.450 | 49.719 | 49.169 | 19.784 | 0.696 |
-| 2000000 | 2 | 3 | 6.012 | 35.762 | 0.030 | 49.576 | 48.548 | 44.652 | 16.756 | 0.736 |
-| 2000000 | 3 | 1 | 6.189 | 34.659 | 0.024 | 63.541 | 71.110 | 75.179 | 20.319 | 0.945 |
-| 2000000 | 3 | 2 | 5.868 | 43.281 | 0.061 | 74.834 | 84.046 | 70.230 | 20.317 | 0.610 |
-| 2000000 | 3 | 3 | 6.912 | 39.605 | 0.055 | 71.268 | 81.149 | 71.798 | 18.536 | 0.723 |
+| 100000 | 2 | 1 | 0.270 | 4.177 | 0.016 | 3.801 | 7.585 | 6.578 | 4.310 | 0.532 |
+| 100000 | 3 | 1 | 0.268 | 4.194 | 0.016 | 3.803 | 7.837 | 6.329 | 4.319 | 0.566 |
+| 1000000 | 2 | 1 | 1.895 | 13.667 | 0.018 | 5.569 | 0.000 | 24.247 | 7.598 | 0.552 |
+| 1000000 | 3 | 1 | 1.878 | 13.431 | 0.018 | 5.572 | 38.902 | 24.254 | 10.126 | 0.560 |
+| 2000000 | 2 | 1 | 3.565 | 22.594 | 0.022 | 7.340 | 0.000 | 28.045 | 11.128 | 0.569 |
+| 2000000 | 2 | 2 | 3.564 | 22.758 | 0.018 | 7.336 | 41.193 | 27.808 | 15.409 | 0.572 |
+| 2000000 | 2 | 3 | 3.645 | 23.236 | 0.019 | 7.332 | 40.921 | 27.792 | 15.414 | 0.577 |
+| 2000000 | 3 | 1 | 3.669 | 23.024 | 0.017 | 7.344 | 0.000 | 41.235 | 11.378 | 0.549 |
+| 2000000 | 3 | 2 | 3.587 | 23.091 | 0.016 | 7.589 | 0.000 | 40.690 | 11.370 | 0.599 |
+| 2000000 | 3 | 3 | 3.545 | 22.489 | 0.018 | 7.336 | 0.000 | 39.922 | 11.639 | 0.583 |
 
-2M package-source round trip: lightgbm, 78.775 s; validation metrics exact=True, prediction sample exact=True (1000 rows), measured on `f5daa7b149cc099fd80534dfa8028a539155f5b4` with dirty flag `True`.
+Per-model validation results and generated training stage times:
+
+| Rows | GB | Trial | Dummy AP | Logistic AP | Logistic n_iter | Logistic converged | LightGBM AP | Dummy train s | Logistic train s | LightGBM train s | Winner | Test AP |
+|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|
+| 100000 | 2 | 1 | 0.150500 | 0.332233 | 28 | true | 0.329196 | 3.801 | 7.585 | 6.578 | logistic | 0.337567 |
+| 100000 | 3 | 1 | 0.150500 | 0.332233 | 28 | true | 0.329196 | 3.803 | 7.837 | 6.329 | logistic | 0.337567 |
+| 1000000 | 2 | 1 | 0.150450 | failed | n/a | n/a | 0.332728 | 5.569 | 0.000 | 24.247 | lightgbm | 0.330571 |
+| 1000000 | 3 | 1 | 0.150450 | 0.333451 | 26 | true | 0.332728 | 5.572 | 38.902 | 24.254 | logistic | 0.331701 |
+| 2000000 | 2 | 1 | 0.150245 | failed | n/a | n/a | 0.332326 | 7.340 | 0.000 | 28.045 | lightgbm | 0.333695 |
+| 2000000 | 2 | 2 | 0.150245 | 0.334246 | 22 | true | 0.332326 | 7.336 | 41.193 | 27.808 | logistic | 0.335077 |
+| 2000000 | 2 | 3 | 0.150245 | 0.334246 | 22 | true | 0.332326 | 7.332 | 40.921 | 27.792 | logistic | 0.335077 |
+| 2000000 | 3 | 1 | 0.150245 | failed | n/a | n/a | 0.332927 | 7.344 | 0.000 | 41.235 | lightgbm | 0.334173 |
+| 2000000 | 3 | 2 | 0.150245 | failed | n/a | n/a | 0.332927 | 7.589 | 0.000 | 40.690 | lightgbm | 0.334173 |
+| 2000000 | 3 | 3 | 0.150245 | failed | n/a | n/a | 0.332927 | 7.336 | 0.000 | 39.922 | lightgbm | 0.334173 |
+
+2M package-source round trip: lightgbm, 39.071 s; validation metrics exact=True, prediction sample exact=True (1000 rows), measured on `62b46fea29b7658754fb79ce396b4495694a5549` with dirty flag `False`.

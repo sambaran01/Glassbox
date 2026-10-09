@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-09
 **Current milestone:** M2 Intelligence
-**Overall status:** M0 and M1 are complete. The clean-tree M1 end-to-end benchmark passed at 100K, 1M and 2M rows under 2/3 GB budgets; M2 analysis work is next.
+**Overall status:** M0 and M1 are complete. The corrected clean-tree end-to-end benchmark completed the requested matrix, with Logistic subprocess memory-watchdog failures recorded at several larger sizes; M2 analysis work is next.
 
 ## Summary
 
@@ -122,12 +122,13 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - Preprocessing benchmark stage runs currently include unmeasured profile/classify/plan setup in the subprocess RSS peak; operation wall times and in-process stage RSS are reported separately. Do not interpret process-level peak RSS as the isolated stage peak.
 - The 1 GB calibration failed the no-spill and <=0.85 RSS/budget criterion at fractions 0.5, 0.6, and 0.7; the supported minimum was raised to 2 GB, where fraction 0.7 passed all four scenarios without spilling.
 - The stage-accurate preprocessing benchmark on `9e89002` found process-tree RSS above the in-process stage RSS during transient sklearn fit allocations. The proposed memory model underestimates 22 fit measurements; several sampled fits exceed the 85% watchdog threshold (including 2M linear at both 2 GB and 3 GB). The 1–1.6x calibration criterion is therefore not met and must not be treated as validated. Follow-up: capture transient allocations more frequently and reduce dense intermediate copies before recalibrating the model. Full numbers and stage timings are in [docs/benchmarks.md](docs/benchmarks.md).
-- The clean M1 run benchmark still shows Logistic validation AP near Dummy at 100K (0.150755), 2M/3GB (0.150251) and 2M/2GB (0.150095), despite convergence (n_iter 17, 16, 16 respectively); 1M reaches 0.334067 (n_iter 49). The 2M train sample is shared across models per run. This size-dependent signal remains unresolved and Logistic must not be described as a reliable baseline until diagnosed.
+  - The linear preprocessing fix bounds and scales numeric-like outputs; successful clean generated runs now give Logistic AP 0.332233 at 100K, 0.333451 at 1M/3GB and 0.334246 at 2M/2GB, with convergence. However, Logistic was killed by the RSS watchdog at 1M/2GB, all three 2M/3GB trials, and the first 2M/2GB trial. The failure reason is recorded in benchmark JSON; predictor memory is still a risk.
+  - The corrected end-to-end run exceeded the 85% watchdog RSS threshold at 1M/2GB and all six 2M trials (both budgets), although runs completed unless an individual model was killed. See the per-trial table in `docs/benchmarks.md`.
 - `approx_count_distinct` expected range for high-cardinality columns uses the generator's documented 50,000 levels and intended null rate; the metadata sidecar records role/null rate but not the cardinality count.
 
 ## Benchmarks
 
-M0-M1 results are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The end-to-end matrix is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `f5daa7b149cc099fd80534dfa8028a539155f5b4` with `working_tree_dirty: false`. All 10 requested runs succeeded with no spill or watchdog kills; maximum wall time was 308.040 s, below 10 minutes. The separate 2M package-source rerun took 78.775 s and matched validation metrics and prediction rows exactly (the worktree had report-only edits at that round-trip measurement).
+M0-M1 results are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The corrected end-to-end matrix is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `62b46fea29b7658754fb79ce396b4495694a5549` with `working_tree_dirty: false`. All 10 orchestration trials completed; Logistic failed with typed MEMORY_LIMIT in five model runs. The 2M package-source rerun took 39.071 s and matched validation metrics and the 1,000-row prediction sample exactly.
 
 ## How to update this file
 

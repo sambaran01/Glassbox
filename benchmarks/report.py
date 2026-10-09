@@ -1034,11 +1034,66 @@ def render_report(results: dict[str, Any]) -> str:
                     ),
                 )
                 for item in sorted(
-                    (item for item in end_to_end if item.get("rows") == 2_000_000),
+                    end_to_end,
                     key=lambda value: (
+                        int(value.get("rows", 0)),
                         float(value.get("memory_gb", 0)),
                         int(value.get("repeat_index", 0)),
                     ),
+                )
+            )
+        lines.extend(
+            [
+                "",
+                "Per-model validation results and generated training stage times:",
+                "",
+                "| Rows | GB | Trial | Dummy AP | Logistic AP | Logistic n_iter | Logistic converged | LightGBM AP | Dummy train s | Logistic train s | LightGBM train s | Winner | Test AP |",
+                "|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|---:|",
+            ]
+        )
+        for item in sorted(
+            end_to_end,
+            key=lambda value: (
+                int(value.get("rows", 0)),
+                float(value.get("memory_gb", 0)),
+                int(value.get("repeat_index", 0)),
+            ),
+        ):
+            worker = item.get("worker", {})
+            by_model = {
+                str(run.get("model")): run
+                for run in worker.get("runs", [])
+                if isinstance(run, dict)
+            }
+
+            def model_ap(model_runs: dict[str, Any], name: str) -> str:
+                run = model_runs.get(name, {})
+                value = run.get("validation_metrics", {}).get("average_precision")
+                return "failed" if value is None else f"{float(value):.6f}"
+
+            logistic = by_model.get("logistic", {})
+            logistic_iter = logistic.get("n_iter")
+            logistic_converged = logistic.get("converged")
+            timings = worker.get("timings", {})
+            lines.append(
+                "| {rows} | {budget:g} | {trial} | {dummy_ap} | {logistic_ap} | {n_iter} | {converged} | {lightgbm_ap} | {dummy_s:.3f} | {logistic_s:.3f} | {lightgbm_s:.3f} | {winner} | {test_ap} |".format(
+                    rows=int(item.get("rows", 0)),
+                    budget=float(item.get("memory_gb", 0)),
+                    trial=int(item.get("repeat_index", 0)) + 1,
+                    dummy_ap=model_ap(by_model, "dummy"),
+                    logistic_ap=model_ap(by_model, "logistic"),
+                    n_iter="n/a" if logistic_iter is None else logistic_iter,
+                    converged="n/a"
+                    if logistic_converged is None
+                    else str(logistic_converged).lower(),
+                    lightgbm_ap=model_ap(by_model, "lightgbm"),
+                    dummy_s=float(timings.get("training_dummy", 0)),
+                    logistic_s=float(timings.get("training_logistic", 0)),
+                    lightgbm_s=float(timings.get("training_lightgbm", 0)),
+                    winner=worker.get("winner", "n/a"),
+                    test_ap="n/a"
+                    if worker.get("test_metrics", {}).get("average_precision") is None
+                    else f"{float(worker['test_metrics']['average_precision']):.6f}",
                 )
             )
         round_trip = results.get("round_trip_verification")

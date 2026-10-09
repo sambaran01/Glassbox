@@ -26,6 +26,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - `glassbox models list`, `glassbox experiments list`, and `glassbox experiments show`; training benchmark scenarios and reporting
 
 ### Benchmarks
+- Recorded the corrected 100K, 1M and 2M generated end-to-end matrix on clean code commit `62b46fe`, including per-model validation AP, Logistic iteration/convergence status, RSS, stage times and exact package-source round-trip; Logistic watchdog failures and over-budget RSS are retained in the results
 - Recorded the clean-tree M1 end-to-end matrix: 100K, 1M and 2M rows at 2/3 GB, three repeats at 2M, process-tree RSS and per-run stages; added exact 2M package-source round-trip results to `docs/benchmarks.md`
 - Recorded clean-tree Dummy, Logistic, and LightGBM training runs at 100K-2M rows and 2/3 GB, including three 2M repeats, training stages, validation metrics, memory estimates, and mode/row counts in `docs/benchmarks.md`
 

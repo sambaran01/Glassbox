@@ -476,6 +476,22 @@ def test_report_renders_end_to_end_table_with_aligned_cells() -> None:
                         "test_metrics": {"average_precision": 0.4},
                         "artifact_size_bytes": 1024 * 1024,
                         "timings": {"profile_and_problem_detection": 12.5},
+                        "runs": [
+                            {
+                                "model": "dummy",
+                                "validation_metrics": {"average_precision": 0.15},
+                            },
+                            {
+                                "model": "logistic",
+                                "validation_metrics": {"average_precision": 0.31},
+                                "n_iter": 24,
+                                "converged": True,
+                            },
+                            {
+                                "model": "lightgbm",
+                                "validation_metrics": {"average_precision": 0.32},
+                            },
+                        ],
                     },
                     "metrics": {"wall_seconds": 125, "peak_rss_mb": 1200},
                 }
@@ -487,14 +503,17 @@ def test_report_renders_end_to_end_table_with_aligned_cells() -> None:
         "lightgbm | 0.42 | 0.4 | 1.00 | succeeded |" in report
     )
     assert "2M package-source round trip: lightgbm, 78.775 s" in report
+    assert "| 2000000 | 2 | 1 | 0.150000 | 0.310000 | 24 | true | 0.320000 |" in report
     assert (
         "validation metrics exact=True, prediction sample exact=True (1000 rows)"
         in report
     )
     lines = report.splitlines()
     for index, line in enumerate(lines[:-2]):
-        if line.startswith("| Rows | GB | Trial | Total wall s |") or line.startswith(
-            "| Rows | GB | Trial | Register |"
+        if (
+            line.startswith("| Rows | GB | Trial | Total wall s |")
+            or line.startswith("| Rows | GB | Trial | Register |")
+            or line.startswith("| Rows | GB | Trial | Dummy AP |")
         ):
             expected = len(line.strip("|").split("|"))
             data_lines = lines[index + 2 :]
