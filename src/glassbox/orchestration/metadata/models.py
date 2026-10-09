@@ -131,3 +131,14 @@ class ExperimentRun(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
+
+
+class IngestSource(Base):
+    __tablename__ = "ingest_sources"
+
+    source_sha256: Mapped[str] = mapped_column(String, primary_key=True)
+    options_hash: Mapped[str] = mapped_column(String, primary_key=True)
+    dataset_hash: Mapped[str] = mapped_column(String, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )

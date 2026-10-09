@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import codecs
 import hashlib
 import json
 from collections.abc import Iterator
@@ -16,12 +17,23 @@ LOGICAL_BATCH_ROWS = 65_536
 HASH_BLOCK_BYTES = 1024 * 1024
 
 
-def source_sha256(path: Path) -> str:
-    """Hash a source file in fixed, bounded blocks."""
+def source_sha256(path: Path, *, validate_utf8: bool = False) -> str:
+    """Hash a source file in bounded blocks, optionally validating CSV UTF-8."""
     digest = hashlib.sha256()
+    decoder = codecs.getincrementaldecoder("utf-8")() if validate_utf8 else None
     with path.open("rb") as stream:
         while block := stream.read(HASH_BLOCK_BYTES):
             digest.update(block)
+            if decoder is not None:
+                try:
+                    decoder.decode(block)
+                except UnicodeDecodeError as exc:
+                    raise ValueError("CSV input is not valid UTF-8") from exc
+    if decoder is not None:
+        try:
+            decoder.decode(b"", final=True)
+        except UnicodeDecodeError as exc:
+            raise ValueError("CSV input is not valid UTF-8") from exc
     return digest.hexdigest()
 
 

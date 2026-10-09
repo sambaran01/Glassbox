@@ -20,6 +20,7 @@ from glassbox.orchestration.metadata.models import (
     DatasetVersion,
     Experiment,
     ExperimentRun,
+    IngestSource,
     LedgerRecord,
     Run,
 )
@@ -239,6 +240,25 @@ class SQLiteMetadataStore(MetadataStore):
                 {**self._version_dict(version), "name": dataset.name}
                 for dataset, version in rows
             ]
+
+    def find_ingest_source(self, source_sha256: str, options_hash: str) -> str | None:
+        with Session(self.engine) as session:
+            row = session.get(IngestSource, (source_sha256, options_hash))
+            return row.dataset_hash if row is not None else None
+
+    def remember_ingest_source(
+        self, source_sha256: str, options_hash: str, dataset_hash: str
+    ) -> None:
+        with Session(self.engine) as session:
+            with session.begin():
+                session.merge(
+                    IngestSource(
+                        source_sha256=source_sha256,
+                        options_hash=options_hash,
+                        dataset_hash=dataset_hash,
+                        created_at=datetime.now(UTC),
+                    )
+                )
 
     def create_run(
         self, *, kind: str, dataset_version_id: str | None, code_version: str

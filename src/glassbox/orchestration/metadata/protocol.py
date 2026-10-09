@@ -28,6 +28,14 @@ class MetadataStore(Protocol):
 
     def list_datasets(self) -> list[dict[str, object]]: ...
 
+    def find_ingest_source(
+        self, source_sha256: str, options_hash: str
+    ) -> str | None: ...
+
+    def remember_ingest_source(
+        self, source_sha256: str, options_hash: str, dataset_hash: str
+    ) -> None: ...
+
     def create_run(
         self, *, kind: str, dataset_version_id: str | None, code_version: str
     ) -> str: ...

@@ -226,6 +226,25 @@ def test_concurrent_appends_do_not_lose_sequences(tmp_path: Path) -> None:
     store.close()
 
 
+def test_ingest_source_index_is_idempotent_and_option_specific(tmp_path: Path) -> None:
+    store = _store(tmp_path / "ingest-source.db")
+    _, version, _ = store.register_dataset(
+        name="source",
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        source_sha256="c" * 64,
+        rows=1,
+        columns=1,
+        size_bytes=1,
+        storage_uri="uri",
+    )
+    assert store.find_ingest_source("s", "o") is None
+    store.remember_ingest_source("s", "o", "a" * 64)
+    assert store.find_ingest_source("s", "o") == "a" * 64
+    assert store.find_ingest_source("s", "x") is None
+    store.close()
+
+
 def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
     db = tmp_path / "new.db"
     store = _store(db)
@@ -242,6 +261,7 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "ledger_entries",
         "experiments",
         "experiment_runs",
+        "ingest_sources",
     }
     # SQLAlchemy metadata is the same declarative metadata used as Alembic's target.
     assert set(Base.metadata.tables) == {
@@ -251,6 +271,7 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "ledger_entries",
         "experiments",
         "experiment_runs",
+        "ingest_sources",
     }
     with engine.connect() as connection:
         context = MigrationContext.configure(connection)
