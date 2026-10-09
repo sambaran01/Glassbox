@@ -203,25 +203,29 @@ def ingest(
     budget = ResourceBudget(memory_gb=3.0, threads=4, time_minutes=60.0)
     if not quiet:
         safe_echo("stage start: ingest", err=True)
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
-        report = ingest_dataset(
-            path,
-            LocalDatasetStorage(settings.home),
-            settings,
-            budget,
-            lenient=lenient,
-            footer=footer,  # type: ignore[arg-type]
-            null_tokens=null_token,
-            no_default_null_tokens=no_default_null_tokens,
-            source_index=metadata,
-        )
-        registration = register_ingested_dataset(
-            metadata,
-            report,
-            storage_uri=str(
-                LocalDatasetStorage(settings.home).dataset_path(report.dataset_hash)
-            ),
-        )
+    try:
+        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            report = ingest_dataset(
+                path,
+                LocalDatasetStorage(settings.home),
+                settings,
+                budget,
+                lenient=lenient,
+                footer=footer,  # type: ignore[arg-type]
+                null_tokens=null_token,
+                no_default_null_tokens=no_default_null_tokens,
+                source_index=metadata,
+            )
+            registration = register_ingested_dataset(
+                metadata,
+                report,
+                storage_uri=str(
+                    LocalDatasetStorage(settings.home).dataset_path(report.dataset_hash)
+                ),
+            )
+    except KeyboardInterrupt as exc:
+        safe_echo("ingest cancelled", err=True, quiet=quiet)
+        raise typer.Exit(code=130) from exc
     if not quiet:
         safe_echo(
             json.dumps(

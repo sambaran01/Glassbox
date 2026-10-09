@@ -38,6 +38,24 @@ def test_cli_ingest_list_and_ledger_formats(tmp_path: Path, monkeypatch) -> None
     assert runner.invoke(app, ["ledger", "show", "deadbeef"]).exit_code == 2
 
 
+def test_cli_ingest_interrupt_exits_130_and_cleans_up(
+    tmp_path: Path, monkeypatch
+) -> None:
+    import glassbox.cli.main as cli
+
+    monkeypatch.setenv("GLASSBOX_HOME", str(tmp_path / "home"))
+
+    def interrupt(*args, **kwargs):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(cli, "ingest_dataset", interrupt)
+    source = tmp_path / "input.parquet"
+    pq.write_table(pa.table({"value": [1]}), source)
+    result = CliRunner().invoke(app, ["ingest", str(source)])
+    assert result.exit_code == 130
+    assert "ingest cancelled" in result.stderr
+
+
 def test_cli_ambiguous_and_unknown_prefix_errors(tmp_path: Path, monkeypatch) -> None:
     home = tmp_path / "home"
     monkeypatch.setenv("GLASSBOX_HOME", str(home))
