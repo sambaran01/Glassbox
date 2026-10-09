@@ -291,6 +291,160 @@ class DuckDBEngine:
         )
         return top_count / int(non_null) if non_null else 0.0
 
+    def histogram(
+        self, ds: DatasetRef, column: str, bins: int, lo: float, hi: float
+    ) -> pyarrow.Table:
+        """Return exact fixed-width bins and explicit under/overflow buckets."""
+        if bins < 1 or hi <= lo:
+            raise ValueError("bins must be positive and hi must exceed lo")
+        self._validate_columns(ds, [column])
+        quoted = quote_identifier(column)
+        sql = (
+            "WITH source AS (SELECT " + quoted + " AS value FROM read_parquet(?)), "
+            "bucketed AS (SELECT CASE WHEN value < ? THEN -1 "
+            "WHEN value > ? THEN ? ELSE LEAST(?, GREATEST(0, "
+            "CAST(FLOOR((value - ?) / (? - ?) * ?) AS INTEGER))) END AS bin_index "
+            "FROM source WHERE value IS NOT NULL), counts AS ("
+            "SELECT bin_index, COUNT(*) AS count FROM bucketed GROUP BY bin_index), "
+            "indices AS (SELECT UNNEST(GENERATE_SERIES(0, ? - 1)) AS bin_index) "
+            "SELECT indices.bin_index, COALESCE(counts.count, 0) AS count, "
+            "(SELECT COUNT(*) FROM bucketed WHERE bin_index = -1) AS underflow, "
+            f"(SELECT COUNT(*) FROM bucketed WHERE bin_index = {bins}) AS overflow "
+            "FROM indices LEFT JOIN counts USING (bin_index) ORDER BY indices.bin_index"
+        )
+        params: list[Any] = [
+            str(ds.path),
+            lo,
+            hi,
+            bins,
+            bins - 1,
+            lo,
+            hi,
+            lo,
+            bins,
+            bins,
+        ]
+        return self._execute_arrow(sql, params, ds)
+
+    def outlier_counts(
+        self, ds: DatasetRef, column: str, bounds: list[tuple[float, float]]
+    ) -> pyarrow.Table:
+        """Count values outside each supplied pair in a single Parquet scan."""
+        self._validate_columns(ds, [column])
+        if not bounds:
+            return pyarrow.table({"bound_index": [], "below": [], "above": []})
+        quoted = quote_identifier(column)
+        expressions: list[str] = []
+        params: list[Any] = [str(ds.path)]
+        for index, (lower, upper) in enumerate(bounds):
+            expressions.extend(
+                [
+                    f"COUNT(*) FILTER (WHERE {quoted} < ?) AS below_{index}",
+                    f"COUNT(*) FILTER (WHERE {quoted} > ?) AS above_{index}",
+                ]
+            )
+            params.extend([lower, upper])
+        sql = f"SELECT {', '.join(expressions)} FROM read_parquet(?)"
+        # Keep binding order aligned with SQL's FROM relation first by selecting
+        # from a CTE whose path parameter precedes the aggregate parameters.
+        sql = (
+            f"WITH source AS (SELECT {quoted} FROM read_parquet(?)) "
+            f"SELECT {', '.join(expressions)} FROM source"
+        )
+        row = self._execute_arrow(sql, [str(ds.path), *params[1:]], ds).to_pylist()[0]
+        return pyarrow.table(
+            {
+                "bound_index": list(range(len(bounds))),
+                "below": [int(row[f"below_{i}"]) for i in range(len(bounds))],
+                "above": [int(row[f"above_{i}"]) for i in range(len(bounds))],
+            }
+        )
+
+    def mad(self, ds: DatasetRef, column: str, median: float) -> float | None:
+        """Compute exact median absolute deviation; DuckDB may spill for large data."""
+        self._validate_columns(ds, [column])
+        quoted = quote_identifier(column)
+        result = self._execute(
+            f"SELECT QUANTILE_CONT(ABS({quoted} - ?), 0.5) FROM read_parquet(?)",
+            [median, str(ds.path)],
+            ds,
+        ).fetchone()[0]
+        return None if result is None else float(result)
+
+    def category_stats(
+        self, ds: DatasetRef, column: str, top_k: int, rare_threshold: int
+    ) -> pyarrow.Table:
+        """Exact grouped statistics with only top-k categories transferred."""
+        if top_k < 1 or rare_threshold < 1:
+            raise ValueError("top_k and rare_threshold must be positive")
+        self._validate_columns(ds, [column])
+        quoted = quote_identifier(column)
+        sql = (
+            f"WITH levels AS (SELECT {quoted} AS value, COUNT(*) AS n "
+            f"FROM read_parquet(?) WHERE {quoted} IS NOT NULL GROUP BY {quoted}), "
+            "totals AS (SELECT SUM(n) AS total FROM levels), "
+            "summary AS (SELECT COUNT(*) AS distinct_levels, SUM(n) AS non_null_rows, "
+            "COUNT(*) FILTER (WHERE n < ?) AS rare_levels, "
+            "SUM(n) FILTER (WHERE n < ?) AS rare_rows, "
+            "SUM(-((n / NULLIF(totals.total, 0)) * "
+            "LN(n / NULLIF(totals.total, 0)))) AS entropy "
+            "FROM levels CROSS JOIN totals) SELECT summary.*, "
+            "(SELECT COALESCE(SUM(n), 0) FROM (SELECT n FROM levels "
+            "ORDER BY n DESC, value LIMIT ?)) AS top_k_rows, "
+            "(SELECT LIST(STRUCT_PACK(value := value, count := n) "
+            "ORDER BY n DESC, value) "
+            "FROM (SELECT value, n FROM levels "
+            "ORDER BY n DESC, value LIMIT ?)) AS top_values "
+            "FROM summary"
+        )
+        return self._execute_arrow(
+            sql, [str(ds.path), rare_threshold, rare_threshold, top_k, top_k], ds
+        )
+
+    def category_stats_sample(
+        self,
+        ds: DatasetRef,
+        column: str,
+        top_k: int,
+        rare_threshold: int,
+        fraction: float,
+        seed: int,
+        stratify_on: str | None = None,
+    ) -> pyarrow.Table:
+        """Estimate category statistics on the deterministic engine sample."""
+        self._validate_columns(ds, [column])
+        sampled = self.sample(ds, fraction, seed, stratify_on)
+        relation = "__glassbox_category_sample"
+        self._connection.register(relation, sampled)
+        quoted = quote_identifier(column)
+        try:
+            sql = (
+                f"WITH levels AS (SELECT {quoted} AS value, COUNT(*) AS n FROM "
+                f"{quote_identifier(relation)} WHERE {quoted} IS NOT NULL "
+                f"GROUP BY {quoted}), "
+                "totals AS (SELECT SUM(n) AS total FROM levels), "
+                "summary AS (SELECT COUNT(*) AS distinct_levels, "
+                "SUM(n) AS non_null_rows, "
+                "COUNT(*) FILTER (WHERE n < ?) AS rare_levels, "
+                "SUM(n) FILTER (WHERE n < ?) AS rare_rows, "
+                "SUM(-((n / NULLIF(totals.total, 0)) * "
+                "LN(n / NULLIF(totals.total, 0)))) AS entropy "
+                "FROM levels CROSS JOIN totals) SELECT summary.*, "
+                "(SELECT COALESCE(SUM(n), 0) FROM (SELECT n FROM levels "
+                "ORDER BY n DESC, value LIMIT ?)) AS top_k_rows, "
+                "(SELECT LIST(STRUCT_PACK(value := value, count := n) "
+                "ORDER BY n DESC, value) FROM (SELECT value, n FROM levels "
+                "ORDER BY n DESC, value LIMIT ?)) AS top_values FROM summary"
+            )
+            try:
+                return self._connection.execute(
+                    sql, [rare_threshold, rare_threshold, top_k, top_k]
+                ).to_arrow_table()
+            except duckdb.Error as exc:
+                raise DuckDBFailureError("DuckDB category sample query failed") from exc
+        finally:
+            self._connection.unregister(relation)
+
     def _execute(self, sql: str, parameters: list[Any], ds: DatasetRef) -> Any:
         self._require_file(ds)
         try:
