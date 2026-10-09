@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-09
 **Current milestone:** M2 Intelligence
-**Overall status:** M0 and M1 are complete. The corrected clean-tree end-to-end benchmark completed the requested matrix, with Logistic subprocess memory-watchdog failures recorded at several larger sizes; M2 analysis work is next.
+**Overall status:** M0 and M1 are complete. The corrected clean-tree end-to-end benchmark completed the requested matrix at 100K-2M and 2/3 GB without watchdog kills; M2 analysis work is next.
 
 ## Summary
 
@@ -32,6 +32,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M1 orchestration integration: all three generated trainers are exercised on a 20K generated dataset; a failed model still permits a dummy package
 - [x] Logistic validation threshold tuning uses sorted cumulative counts rather than rescanning every prediction for every score candidate; a 200K-score regression test covers the scalable path
 - [x] M1 exit criterion: 10 clean-tree 100K/1M/2M trials at 2/3 GB succeeded; at 2M, max process-tree RSS was 1,935.6 MB at 3 GB and 1,487.2 MB at 2 GB, below the 85% watchdog threshold. The 2M LightGBM package-source rerun matched validation metrics and the 1,000-row prediction sample exactly in 78.775 s; results were measured on clean commit `f5daa7b`.
+- [x] M1 memory regression correction: bounded linear scaling and a recalibrated estimator passed all 36 trainer/size peak checks; all 12 clean-tree 100K-2M end-to-end runs completed without a watchdog kill.
 
 ## In progress
 
@@ -59,11 +60,11 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 | M1 memory calibration | DuckDB's `memory_limit` is `memory_gb * Settings.duckdb_memory_fraction`; the fraction is configurable from 0.3 to 0.9 and defaults to 0.7. The supported `ResourceBudget` minimum is 2 GB: 1 GB failed the all-scenario/RSS criterion; at 2 GB and 0.7 all four measured scenarios succeeded without spills and stayed below 0.85 RSS/budget. |
 | M1 metadata | SQLite migrations are packaged with the metadata module and applied on store open. Ingestion runs use the minimal generic `runs` table; experiment-specific tables are deferred. |
 | M1 profiling | Integer/string/boolean/date/timestamp cardinalities are exact; float/decimal approximate counts are marked and excluded from decisions. Classifier overrides are ledgered as appended overrides. |
-| M1 experiments | LightGBM uses validation data for early stopping with patience 50; class weights remain unset to preserve observed class prevalence. Validation metrics alone choose a model; ties resolve by model name. Current scikit-learn retained float32 LogisticRegression coefficients in the local probe; memory estimates reserve extra solver workspace conservatively. |
+| M1 experiments | LightGBM uses validation data for early stopping with patience 50; class weights remain unset to preserve observed class prevalence. Validation metrics alone choose a model; ties resolve by model name. Current scikit-learn retains float32 LogisticRegression coefficients; calibrated estimates reserve solver workspace. |
 | M1 artifacts | Validation F1 threshold selection sorts the validation scores once and uses cumulative positive counts, preserving the highest-threshold tie break in O(n log n) instead of evaluating every threshold against all rows. |
 | M1 generated execution | `training.py` is the only production training path; all selected models use the same deterministic nested train sample and full validation set. `evaluation.py --final` claims a one-use marker before reading test rows. |
-| M1 modeling | Problem, split and preprocessing choices are frozen JSON-safe specs; learned transformer state is fitted on train only. The memory estimator compares estimated process peak RSS with 70% of budget; out-of-core behavior is deferred to M4. Standalone preprocessing calibration still shows underestimation cases, so estimates remain advisory; actual M1 end-to-end runs stayed below watchdog thresholds. |
-| Preprocessing calibration | Peak RSS uses a component estimate (256 MiB baseline, 0.75x profiler width for scan/setup residency, raw frame, transformed matrix, 0.5x raw and matrix transient factors, 10% margin); the planner caps estimates at 70% of the memory budget. A too-large train split selects a deterministic nested sample with a 50,000-row minimum. |
+| M1 modeling | Problem, split and preprocessing choices are frozen JSON-safe specs; learned transformer state is fitted on train only. The calibrated process peak estimate is checked against 70% of budget; out-of-core behavior is deferred to M4. The dummy estimate includes the source hash scan. |
+| Preprocessing calibration | Linear quantile fitting uses a deterministic 100,000-row training subsample and at most 1,000 quantiles; other numeric-like columns use train-fitted standard scaling. Transforms use float32 batches with sparse CSR one-hot when wide. The process-tree estimator passed the 1.0-1.6x range at 100K, 500K, 1M and 2M for dummy, logistic and LightGBM (36 recorded model/trial checks). The planner caps estimates at 70% of budget and selects a nested sample with a 50,000-row minimum. |
 | Profiler performance audit | High-cardinality validation compares exact cardinalities with the uniform occupancy expectation `levels * (1 - exp(-nonnull_rows / levels))` at 10% tolerance; approximate sketches are not suitable for that validation at small row counts. Approximate profile counts are clamped to non-null rows but remain marked approximate. |
 | Profiler performance audit | Reuse one deterministic Arrow sample for sampled mode shares, cache classifier evidence and identifier-excluded duplicates by the full relevant inputs, and skip the full-row duplicate scan when an exact unique column proves there are no full-row duplicates. Golden fixtures change only with explained profiling behavior changes. |
 
@@ -105,7 +106,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 - The generated-code runner enforces timeout and sampled process-tree RSS but does not enforce network isolation or OS-specific resource limits.
 
-- Historical 2M/2GB fit runs peaked at 1,888.2 MiB (linear) and 1,839.5 MiB (GBDT), above the 1,740.8 MiB 85% watchdog limit. The previous estimate omitted process baseline and transformation temporaries. The new 70% peak-RSS guard and sampled mode are intended to keep planning below this observed risk; clean-tree benchmark results still need to validate the model across all sizes.
+- The latest memory model is calibrated on the synthetic workload and this Windows/Python/library environment. It is not a guarantee for different dtypes, encoders, sklearn versions or datasets; keep watching measured process-tree peaks as workloads change.
 
 - Exact duplicate scans and exact string/integer cardinalities remain major profile costs when no complete unique column proves that full-row duplicates are zero; the 2M identifier-excluded duplicate count still requires an exact scan.
 - The profiler performance audit found approximate high-cardinality estimates are the source of the old 20K validator warning. At 20K rows, `email_domain_id` had 1,008 nulls, 18,992 non-null values, 15,729 exact distinct values (0.828191 unique ratio); `merchant_id` had 2,049 nulls, 17,951 non-null values, 15,003 exact distinct values (0.835775). Uniform occupancy expectations were 15,801.46 and 15,081.98. At 2M rows, both exact counts were 50,000. The generator is uniform and unchanged; validation now checks exact counts with the occupancy formula and 10% tolerance.
@@ -127,14 +128,12 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - Sampled process-tree RSS can exceed DuckDB's `memory_limit` and the nominal ResourceBudget because the DuckDB limit covers its buffers, not the full Python/Arrow process. The 0.5 GB ingestion/hash results above are a concrete example.
 - Preprocessing benchmark stage runs currently include unmeasured profile/classify/plan setup in the subprocess RSS peak; operation wall times and in-process stage RSS are reported separately. Do not interpret process-level peak RSS as the isolated stage peak.
 - The 1 GB calibration failed the no-spill and <=0.85 RSS/budget criterion at fractions 0.5, 0.6, and 0.7; the supported minimum was raised to 2 GB, where fraction 0.7 passed all four scenarios without spilling.
-- The stage-accurate preprocessing benchmark on `9e89002` found process-tree RSS above the in-process stage RSS during transient sklearn fit allocations. The proposed memory model underestimates 22 fit measurements; several sampled fits exceed the 85% watchdog threshold (including 2M linear at both 2 GB and 3 GB). The 1–1.6x calibration criterion is therefore not met and must not be treated as validated. Follow-up: capture transient allocations more frequently and reduce dense intermediate copies before recalibrating the model. Full numbers and stage timings are in [docs/benchmarks.md](docs/benchmarks.md).
-  - The linear preprocessing fix bounds and scales numeric-like outputs; successful clean generated runs now give Logistic AP 0.332233 at 100K, 0.333451 at 1M/3GB and 0.334246 at 2M/2GB, with convergence. However, Logistic was killed by the RSS watchdog at 1M/2GB, all three 2M/3GB trials, and the first 2M/2GB trial. The failure reason is recorded in benchmark JSON; predictor memory is still a risk.
-  - The corrected end-to-end run exceeded the 85% watchdog RSS threshold at 1M/2GB and all six 2M trials (both budgets), although runs completed unless an individual model was killed. See the per-trial table in `docs/benchmarks.md`.
+- The corrected clean-tree matrix on `6088b3dd479bcd8bf4aa549e33085b6c04059c86` completed all 12 runs. Maximum whole-run RSS was 1,928.2 MB at 3 GB (0.628 ratio) and 1,528.1 MB at 2 GB (0.746); no trial crossed 85%, no logistic job was killed, and maximum observed watchdog overshoot was 0 MB. All 36 estimate/peak comparisons were within 1.0-1.6x.
 - `approx_count_distinct` expected range for high-cardinality columns uses the generator's documented 50,000 levels and intended null rate; the metadata sidecar records role/null rate but not the cardinality count.
 
 ## Benchmarks
 
-M0-M1 results are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The corrected end-to-end matrix is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on code commit `62b46fea29b7658754fb79ce396b4495694a5549` with `working_tree_dirty: false`. All 10 orchestration trials completed; Logistic failed with typed MEMORY_LIMIT in five model runs. The 2M package-source rerun took 39.071 s and matched validation metrics and the 1,000-row prediction sample exactly.
+M0-M1 results are carried forward in [docs/benchmarks.md](docs/benchmarks.md). The corrected matrix is in [benchmarks/results/latest.json](benchmarks/results/latest.json), measured on clean code commit `6088b3dd479bcd8bf4aa549e33085b6c04059c86`. All 12 trials succeeded. At 2M, the shared train sample was 956,569 rows at 3 GB and 563,508 at 2 GB; Logistic validation AP was 0.334728 and 0.334677, converged in 28 and 27 iterations. A 2M generated-source replay matched validation metrics exactly in 36.624 s; prediction equality was not measured for this task.
 
 ## How to update this file
 
