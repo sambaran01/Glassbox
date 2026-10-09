@@ -24,6 +24,7 @@ class TrailingSummaryRow:
     escaped_text: str
     non_empty_fields: int
     fill_ratio: float
+    byte_offset: int | None = None
 
 
 def detect_trailing_summary_rows(
@@ -31,6 +32,7 @@ def detect_trailing_summary_rows(
     *,
     maximum_non_empty_fields: int = 2,
     minimum_data_fill_ratio: float = 0.3,
+    physical_line_count: int | None = None,
 ) -> list[TrailingSummaryRow]:
     """Inspect a bounded tail and flag only contiguous low-fill CSV records.
 
@@ -52,29 +54,45 @@ def detect_trailing_summary_rows(
         if median_fill < minimum_data_fill_ratio:
             return []
         with source.open("rb") as stream:
-            stream.seek(max(0, source.stat().st_size - _HEADER_BYTES))
+            file_size = source.stat().st_size
+            tail_start = max(0, file_size - _HEADER_BYTES)
+            stream.seek(tail_start)
             tail = stream.read(_HEADER_BYTES)
         # A partial physical line at the beginning can invalidate CSV quoting.
         if source.stat().st_size > _HEADER_BYTES and b"\n" in tail:
-            tail = tail[tail.index(b"\n") + 1 :]
+            skipped = tail.index(b"\n") + 1
+            tail_start += skipped
+            tail = tail[skipped:]
         text = tail.decode("utf-8")
         physical_lines = text.splitlines(keepends=True)
         reader = csv.reader(io.StringIO(text, newline=""), strict=True)
         candidates: list[TrailingSummaryRow] = []
         previous_end = 0
+        byte_cursor = tail_start
+        ends_in_newline = tail.endswith(b"\n")
         for row in reader:
             physical_end = reader.line_num
-            raw_line = "".join(physical_lines[previous_end:physical_end]).rstrip("\r\n")
+            physical_record = "".join(physical_lines[previous_end:physical_end])
+            raw_line = physical_record.rstrip("\r\n")
             previous_end = physical_end
+            byte_offset = byte_cursor
+            byte_cursor += len(physical_record.encode("utf-8"))
             non_empty = sum(bool(value.strip()) for value in row)
             ratio = non_empty / width
+            line_number = None
+            if physical_line_count is not None:
+                suffix_start = max(0, byte_offset - tail_start)
+                newlines_after = tail[suffix_start:].count(b"\n")
+                line_number = (
+                    physical_line_count - newlines_after + (1 if ends_in_newline else 0)
+                )
             candidates.append(
                 TrailingSummaryRow(
-                    # The streaming filter replaces this with the exact line.
-                    line_number=None,
+                    line_number=line_number,
                     escaped_text=json.dumps(raw_line[:120], ensure_ascii=True)[1:-1],
                     non_empty_fields=non_empty,
                     fill_ratio=ratio,
+                    byte_offset=byte_offset,
                 )
             )
         selected: list[TrailingSummaryRow] = []

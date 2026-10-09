@@ -24,6 +24,7 @@ from glassbox.ingest.hashing import (
     parquet_schema,
     schema_hash,
     source_sha256,
+    source_sha256_with_line_count,
 )
 from glassbox.ingest.preflight import check_disk_space
 from glassbox.storage.protocol import DatasetStorage
@@ -212,7 +213,13 @@ def ingest_dataset(
         input_format = detect_format(source, settings.max_input_gb, validate_utf8=False)
         source = source.absolute()
         source_size = source.stat().st_size
-        source_digest = source_sha256(source, validate_utf8=input_format == "csv")
+        physical_line_count: int | None = None
+        if input_format == "csv":
+            source_digest, physical_line_count = source_sha256_with_line_count(
+                source, validate_utf8=True
+            )
+        else:
+            source_digest = source_sha256(source)
         if source_index is not None:
             cached_hash = source_index.find_ingest_source(source_digest, options_hash)
             if cached_hash is not None:
@@ -246,7 +253,11 @@ def ingest_dataset(
         with DuckDBEngine(budget, temp_path, settings=settings) as engine:
             if input_format == "csv":
                 detected_footer = (
-                    detect_trailing_summary_rows(source) if footer == "auto" else []
+                    detect_trailing_summary_rows(
+                        source, physical_line_count=physical_line_count
+                    )
+                    if footer == "auto"
+                    else []
                 )
                 conversion = convert_csv_to_parquet(
                     source,

@@ -202,6 +202,20 @@ def _sample_types(
     return {str(row[0]): str(row[1]) for row in rows}
 
 
+def _copy_prefix(source: Path, destination: Path, byte_count: int) -> None:
+    """Copy the unchanged CSV prefix, omitting a parsed contiguous tail."""
+    copied = 0
+    with source.open("rb") as input_stream, destination.open("wb") as output_stream:
+        while copied < byte_count:
+            block = input_stream.read(min(1024 * 1024, byte_count - copied))
+            if not block:
+                raise DataError("CSV source changed while removing its footer")
+            output_stream.write(block)
+            copied += len(block)
+    if copied != byte_count:
+        raise DataError("CSV footer boundary was not copied exactly")
+
+
 def _copy(
     engine: DuckDBEngine,
     src: Path,
@@ -257,7 +271,16 @@ def convert_csv_to_parquet(
     input_path = source
     prepared: Path | None = None
     overrides: dict[str, str] = {}
-    if result.footer_rows or lenient:
+    if result.footer_rows and not lenient:
+        if staging_dir is None:
+            raise DataError("CSV footer removal requires a staging directory")
+        first_offset = result.footer_rows[0].byte_offset
+        if first_offset is None:
+            raise DataError("CSV footer boundary could not be established")
+        prepared = staging_dir / "filtered.csv"
+        _copy_prefix(source, prepared, first_offset)
+        input_path = prepared
+    elif lenient:
         if staging_dir is None:
             raise DataError("CSV filtering requires a staging directory")
         prepared = staging_dir / "filtered.csv"

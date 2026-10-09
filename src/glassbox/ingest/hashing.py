@@ -19,11 +19,26 @@ HASH_BLOCK_BYTES = 1024 * 1024
 
 def source_sha256(path: Path, *, validate_utf8: bool = False) -> str:
     """Hash a source file in bounded blocks, optionally validating CSV UTF-8."""
+    return _source_hash(path, validate_utf8=validate_utf8)[0]
+
+
+def source_sha256_with_line_count(
+    path: Path, *, validate_utf8: bool = False
+) -> tuple[str, int]:
+    """Return the source digest and physical line count in the same pass."""
+    return _source_hash(path, validate_utf8=validate_utf8)
+
+
+def _source_hash(path: Path, *, validate_utf8: bool) -> tuple[str, int]:
     digest = hashlib.sha256()
     decoder = codecs.getincrementaldecoder("utf-8")() if validate_utf8 else None
+    newline_count = 0
+    last_byte = b""
     with path.open("rb") as stream:
         while block := stream.read(HASH_BLOCK_BYTES):
             digest.update(block)
+            newline_count += block.count(b"\n")
+            last_byte = block[-1:]
             if decoder is not None:
                 try:
                     decoder.decode(block)
@@ -34,7 +49,7 @@ def source_sha256(path: Path, *, validate_utf8: bool = False) -> str:
             decoder.decode(b"", final=True)
         except UnicodeDecodeError as exc:
             raise ValueError("CSV input is not valid UTF-8") from exc
-    return digest.hexdigest()
+    return digest.hexdigest(), newline_count + int(last_byte not in (b"", b"\n"))
 
 
 def parquet_schema(path: Path) -> list[dict[str, object]]:
