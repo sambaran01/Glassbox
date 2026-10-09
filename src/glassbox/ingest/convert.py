@@ -109,13 +109,24 @@ def _write_filtered_csv(
                 # streamed and its memory use is bounded by the footer size.
                 if len(records) > footer_count:
                     line_number, accepted, _ = records.pop(0)
-                    for index, (column, value) in enumerate(
-                        zip(header, accepted, strict=False)
-                    ):
+                    non_empty = [
+                        (index, column, value)
+                        for index, (column, value) in enumerate(
+                            zip(header, accepted, strict=False)
+                        )
+                        if value.strip()
+                    ]
+                    # Summary-like rows are the likely source of a conflict
+                    # that would otherwise force a failed full COPY. Dense
+                    # rows remain covered by DuckDB's bounded targeted retry.
+                    if len(non_empty) <= 2:
+                        candidates = non_empty
+                    else:
+                        candidates = []
+                    for index, column, value in candidates:
                         inferred_type = sample_types.get(column, "").upper()
                         if (
                             column in fallback_columns
-                            or not value.strip()
                             or value in null_tokens
                             or not _is_numeric_type(inferred_type)
                             or _matches_sampled_numeric_type(value, inferred_type)
