@@ -1,0 +1,125 @@
+{
+  "dataset_hash": "46ccefe4198a22db59cf932d93d0c5788ff4f8d6bd83fb51d3b94263e247b196",
+  "schema_hash": "d88e33031a0b3aaa648392944ad3d6bddce8d787589da2a52ad794ecfe196e18",
+  "source_sha256": "398685fb2fa99a36cae7605e5a82f4ce1797b0188e503d0eb03f6064a8820fc8",
+  "rows": 2,
+  "columns": 2,
+  "size_bytes": 360,
+  "source_filename": "bad.csv",
+  "source_size_bytes": 22,
+  "format": "csv",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 1,
+  "malformed_examples": [
+    {
+      "line_number": 3,
+      "text": "3,4,5"
+    }
+  ],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "46ccefe4198a22db59cf932d93d0c5788ff4f8d6bd83fb51d3b94263e247b196",
+    "rows": 2,
+    "columns": 2,
+    "source_size_bytes": 22,
+    "size_bytes": 360,
+    "source_sha256": "398685fb2fa99a36cae7605e5a82f4ce1797b0188e503d0eb03f6064a8820fc8",
+    "schema_hash": "d88e33031a0b3aaa648392944ad3d6bddce8d787589da2a52ad794ecfe196e18",
+    "dataset_hash": "46ccefe4198a22db59cf932d93d0c5788ff4f8d6bd83fb51d3b94263e247b196",
+    "format": "csv",
+    "source_filename": "bad.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 1,
+    "malformed_examples": [
+      {
+        "line_number": 3,
+        "text": "3,4,5"
+      }
+    ],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "malformed_rows",
+        "decision": "warning=skipped",
+        "reasons": [
+          "Malformed CSV records were skipped because lenient mode is on"
+        ],
+        "evidence": {
+          "count": 1,
+          "examples": [
+            {
+              "line_number": 3,
+              "text": "3,4,5"
+            }
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.03426549999858253
+  },
+  "created_at": "2026-10-09T10:04:19.957967+00:00"
+}

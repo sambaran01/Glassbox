@@ -1,0 +1,39 @@
+{
+  "validation": {
+    "accuracy": 0.69475,
+    "confusion_matrix": [
+      [
+        2428,
+        971
+      ],
+      [
+        250,
+        351
+      ]
+    ],
+    "precision": 0.26550680786686837,
+    "recall": 0.5840266222961731,
+    "f1": 0.36505460218408736,
+    "roc_auc": 0.7054952543054896,
+    "average_precision": 0.3038830928700095,
+    "log_loss": 0.387939669216503,
+    "threshold": 0.1645404038405423,
+    "n_iter": 71,
+    "converged": true,
+    "warnings": [],
+    "date_parse_failures": {
+      "signup_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 14382,
+        "format": null
+      },
+      "event_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 13686,
+        "format": null
+      }
+    }
+  }
+}

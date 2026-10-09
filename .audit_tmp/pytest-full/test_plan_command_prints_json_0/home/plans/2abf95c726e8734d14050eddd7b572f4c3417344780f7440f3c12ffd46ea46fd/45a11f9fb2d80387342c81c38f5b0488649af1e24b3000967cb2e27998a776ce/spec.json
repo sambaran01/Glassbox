@@ -1,0 +1,240 @@
+{
+  "dataset_hash": "2abf95c726e8734d14050eddd7b572f4c3417344780f7440f3c12ffd46ea46fd",
+  "run_id": "356b7c8b2b2c49c49442496a03d9e674",
+  "problem": {
+    "target": "churn",
+    "task": "binary_classification",
+    "classes": [
+      "0",
+      "1"
+    ],
+    "positive_class": "1",
+    "primary_metric": "average_precision",
+    "metric_direction": "maximize",
+    "n_target_rows_dropped": 0
+  },
+  "problem_reasons": [
+    "Target has exactly two distinct non-null values"
+  ],
+  "split": {
+    "strategy": "stratified",
+    "train_fraction": 0.6,
+    "valid_fraction": 0.2,
+    "test_fraction": 0.2,
+    "seed": 42,
+    "min_stratum_size": 10
+  },
+  "preprocessing": {
+    "model_family": "linear",
+    "included_columns": [
+      "normal_02",
+      "normal_03",
+      "normal_04",
+      "normal_05",
+      "normal_06",
+      "normal_07",
+      "normal_08",
+      "normal_09",
+      "normal_10",
+      "normal_11",
+      "normal_12",
+      "normal_13",
+      "normal_14",
+      "lognormal_value",
+      "heavy_outlier_value",
+      "normal_15",
+      "normal_16",
+      "visit_count",
+      "purchase_count",
+      "support_tickets",
+      "zero_inflated_count",
+      "days_since_signup",
+      "region",
+      "plan_type",
+      "device_type",
+      "acquisition_channel",
+      "payment_method",
+      "country_group",
+      "browser",
+      "support_tier",
+      "account_segment",
+      "language",
+      "merchant_id",
+      "is_enterprise",
+      "signup_date",
+      "event_date",
+      "post_event_date",
+      "refund_status"
+    ],
+    "excluded_columns": [
+      {
+        "name": "customer_id",
+        "reason": "Identifier; excluded to avoid memorizing row identity"
+      },
+      {
+        "name": "normal_01",
+        "reason": "Excluded by user"
+      },
+      {
+        "name": "constant_value",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "near_constant_value",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "email_domain_id",
+        "reason": "Identifier; excluded to avoid memorizing row identity"
+      },
+      {
+        "name": "churn",
+        "reason": "Target is kept separate from predictor features"
+      }
+    ],
+    "numeric_columns": [
+      "normal_02",
+      "normal_03",
+      "normal_04",
+      "normal_05",
+      "normal_06",
+      "normal_07",
+      "normal_08",
+      "normal_09",
+      "normal_10",
+      "normal_11",
+      "normal_12",
+      "normal_13",
+      "normal_14",
+      "lognormal_value",
+      "heavy_outlier_value",
+      "normal_15",
+      "normal_16",
+      "visit_count",
+      "purchase_count",
+      "support_tickets",
+      "zero_inflated_count",
+      "days_since_signup"
+    ],
+    "numeric_quantile_columns": [
+      "lognormal_value",
+      "heavy_outlier_value",
+      "zero_inflated_count"
+    ],
+    "numeric_standard_columns": [
+      "normal_02",
+      "normal_03",
+      "normal_04",
+      "normal_05",
+      "normal_06",
+      "normal_07",
+      "normal_08",
+      "normal_09",
+      "normal_10",
+      "normal_11",
+      "normal_12",
+      "normal_13",
+      "normal_14",
+      "normal_15",
+      "normal_16",
+      "visit_count",
+      "purchase_count",
+      "support_tickets",
+      "days_since_signup"
+    ],
+    "quantile_abs_skew_threshold": 2.0,
+    "quantile_kurtosis_threshold": 10.0,
+    "sparse_onehot_min_features": 1000,
+    "quantile_fit_rows": 100000,
+    "quantile_n_quantiles": 1000,
+    "transform_batch_rows": 100000,
+    "boolean_columns": [
+      "is_enterprise",
+      "refund_status"
+    ],
+    "categorical_low_columns": [
+      "region",
+      "plan_type",
+      "device_type",
+      "acquisition_channel",
+      "payment_method",
+      "country_group",
+      "browser",
+      "support_tier",
+      "account_segment",
+      "language"
+    ],
+    "categorical_high_columns": [
+      "merchant_id"
+    ],
+    "datetime_columns": [
+      "signup_date",
+      "event_date",
+      "post_event_date"
+    ],
+    "datetime_formats": {},
+    "gbdt_categorical_columns": [],
+    "target": "churn",
+    "numeric_impute_strategy": "median",
+    "scale_numeric": true,
+    "log_transform_numeric": false,
+    "min_frequency": 10,
+    "frequency_smoothing": 1.0,
+    "missing_indicator_columns": [
+      "normal_02",
+      "normal_03",
+      "normal_04",
+      "normal_07",
+      "normal_08",
+      "normal_11",
+      "normal_12",
+      "normal_14",
+      "lognormal_value",
+      "heavy_outlier_value",
+      "normal_15",
+      "normal_16",
+      "visit_count",
+      "purchase_count",
+      "support_tickets",
+      "zero_inflated_count",
+      "days_since_signup",
+      "region",
+      "plan_type",
+      "device_type",
+      "acquisition_channel",
+      "payment_method",
+      "country_group",
+      "support_tier",
+      "account_segment",
+      "language",
+      "merchant_id",
+      "signup_date",
+      "event_date",
+      "post_event_date"
+    ],
+    "nan_policy": "impute_and_indicate",
+    "low_cardinality_max": 30,
+    "gbdt_category_max_levels": 5000,
+    "sparse_one_hot": false,
+    "seed": 42,
+    "training_mode": "IN_MEMORY",
+    "feature_use_reason": null
+  },
+  "split_rows": {
+    "train": 300,
+    "valid": 100,
+    "test": 100,
+    "fallback_reason": null
+  },
+  "memory_estimate_bytes": 377219687,
+  "memory_budget_gb": 2.0,
+  "training_mode": "IN_MEMORY",
+  "training_rows_used": 300,
+  "fits_in_memory": true,
+  "memory_warning": null,
+  "memory_explanation": null,
+  "warnings": [
+    "class_imbalance: Minority class share is below the configured threshold",
+    "leakage_detection: Leakage detection is deferred to M2; review configured suspects manually"
+  ]
+}

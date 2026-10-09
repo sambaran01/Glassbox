@@ -1,0 +1,96 @@
+{
+  "dataset_hash": "8512cabcffb9fc328148099f33d36a2a402d5aa0428fc4e1e4c0b12aaa37f24a",
+  "schema_hash": "2e3e5c8d7f0e1421e41f2a077625c376b7cfb2c2f75a6889b63581c199d65514",
+  "source_sha256": "df731c3026fd2b9543b5dda1cbd8c281e8133d692486335295c2c37cf469c182",
+  "rows": 2,
+  "columns": 2,
+  "size_bytes": 349,
+  "source_filename": "values.csv",
+  "source_size_bytes": 34,
+  "format": "csv",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "8512cabcffb9fc328148099f33d36a2a402d5aa0428fc4e1e4c0b12aaa37f24a",
+    "rows": 2,
+    "columns": 2,
+    "source_size_bytes": 34,
+    "size_bytes": 349,
+    "source_sha256": "df731c3026fd2b9543b5dda1cbd8c281e8133d692486335295c2c37cf469c182",
+    "schema_hash": "2e3e5c8d7f0e1421e41f2a077625c376b7cfb2c2f75a6889b63581c199d65514",
+    "dataset_hash": "8512cabcffb9fc328148099f33d36a2a402d5aa0428fc4e1e4c0b12aaa37f24a",
+    "format": "csv",
+    "source_filename": "values.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.040142500001820736
+  },
+  "created_at": "2026-10-09T09:36:41.503451+00:00"
+}

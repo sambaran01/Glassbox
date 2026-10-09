@@ -1,0 +1,166 @@
+{
+  "ranking": [
+    {
+      "model": "logistic",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.8003731481963265,
+        "confusion_matrix": [
+          [
+            0,
+            53712
+          ],
+          [
+            0,
+            215350
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {
+          "earliest_cr_line": {
+            "count": 0,
+            "format": "%b-%Y",
+            "sample_size": 487096,
+            "share": 0.0
+          },
+          "issue_d": {
+            "count": 0,
+            "format": "%b-%Y",
+            "sample_size": 487096,
+            "share": 0.0
+          },
+          "sec_app_earliest_cr_line": {
+            "count": 0,
+            "format": "%b-%Y",
+            "sample_size": 6660,
+            "share": 0.0
+          }
+        },
+        "f1": 0.0,
+        "log_loss": 1.6435786485671997,
+        "n_iter": 427,
+        "precision": 0.0,
+        "recall": 0.0,
+        "roc_auc": 0.7229099887202072,
+        "threshold": 1.0,
+        "warnings": []
+      },
+      "validation_score": 0.39514870732078594
+    },
+    {
+      "model": "dummy",
+      "rank": 2,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.8003731481963265,
+        "confusion_matrix": [
+          [
+            0,
+            53712
+          ],
+          [
+            0,
+            215350
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.0,
+        "log_loss": 1.3341055309799632,
+        "n_iter": null,
+        "precision": 0.0,
+        "recall": 0.0,
+        "roc_auc": 0.5,
+        "threshold": 1.0,
+        "warnings": []
+      },
+      "validation_score": 0.1996268518036735
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "4c61f1cb8f99d14bb2b6f6ef6315657d6428baf6576126a8be95bddcf4c0cc43",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.8003731481963265,
+        "average_precision": 0.1996268518036735,
+        "confusion_matrix": [
+          [
+            0,
+            53712
+          ],
+          [
+            0,
+            215350
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.0,
+        "log_loss": 1.3341055309799632,
+        "n_iter": null,
+        "precision": 0.0,
+        "recall": 0.0,
+        "roc_auc": 0.5,
+        "threshold": 1.0,
+        "warnings": []
+      }
+    },
+    {
+      "config_hash": "5be422279ed168c2b917cc1d6ce949f145e9abf8ff3dfdaa527f60afef239e0d",
+      "model": "logistic",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.8003731481963265,
+        "average_precision": 0.39514870732078594,
+        "confusion_matrix": [
+          [
+            0,
+            53712
+          ],
+          [
+            0,
+            215350
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {
+          "earliest_cr_line": {
+            "count": 0,
+            "format": "%b-%Y",
+            "sample_size": 487096,
+            "share": 0.0
+          },
+          "issue_d": {
+            "count": 0,
+            "format": "%b-%Y",
+            "sample_size": 487096,
+            "share": 0.0
+          },
+          "sec_app_earliest_cr_line": {
+            "count": 0,
+            "format": "%b-%Y",
+            "sample_size": 6660,
+            "share": 0.0
+          }
+        },
+        "f1": 0.0,
+        "log_loss": 1.6435786485671997,
+        "n_iter": 427,
+        "precision": 0.0,
+        "recall": 0.0,
+        "roc_auc": 0.7229099887202072,
+        "threshold": 1.0,
+        "warnings": []
+      }
+    }
+  ],
+  "selected_model": "logistic",
+  "warning": null
+}

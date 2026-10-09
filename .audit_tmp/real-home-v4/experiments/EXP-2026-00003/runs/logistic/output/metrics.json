@@ -1,0 +1,45 @@
+{
+  "validation": {
+    "accuracy": 0.8003731481963265,
+    "confusion_matrix": [
+      [
+        0,
+        53712
+      ],
+      [
+        0,
+        215350
+      ]
+    ],
+    "precision": 0.0,
+    "recall": 0.0,
+    "f1": 0.0,
+    "roc_auc": 0.7229099887202072,
+    "average_precision": 0.39514870732078594,
+    "log_loss": 1.6435786485671997,
+    "threshold": 1.0,
+    "n_iter": 427,
+    "converged": true,
+    "warnings": [],
+    "date_parse_failures": {
+      "issue_d": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 487096,
+        "format": "%b-%Y"
+      },
+      "earliest_cr_line": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 487096,
+        "format": "%b-%Y"
+      },
+      "sec_app_earliest_cr_line": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 6660,
+        "format": "%b-%Y"
+      }
+    }
+  }
+}

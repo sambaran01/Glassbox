@@ -1,0 +1,69 @@
+{
+  "dataset_hash": "efa0d663500cbd6f7534d720cd8bf2776022fd4a71ec8951b36a8760aa542858",
+  "schema_hash": "2e3e5c8d7f0e1421e41f2a077625c376b7cfb2c2f75a6889b63581c199d65514",
+  "source_sha256": "2d19dcc8b2040a47729c16c4ff7499713dddbb3bd7800a1daa0d956765d2ec2f",
+  "rows": 2,
+  "columns": 2,
+  "size_bytes": 348,
+  "source_filename": "values.csv",
+  "source_size_bytes": 36,
+  "format": "csv",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "custom"
+  ],
+  "ingest_report": {
+    "dataset_id": "efa0d663500cbd6f7534d720cd8bf2776022fd4a71ec8951b36a8760aa542858",
+    "rows": 2,
+    "columns": 2,
+    "source_size_bytes": 36,
+    "size_bytes": 348,
+    "source_sha256": "2d19dcc8b2040a47729c16c4ff7499713dddbb3bd7800a1daa0d956765d2ec2f",
+    "schema_hash": "2e3e5c8d7f0e1421e41f2a077625c376b7cfb2c2f75a6889b63581c199d65514",
+    "dataset_hash": "efa0d663500cbd6f7534d720cd8bf2776022fd4a71ec8951b36a8760aa542858",
+    "format": "csv",
+    "source_filename": "values.csv",
+    "null_tokens": [
+      "custom"
+    ],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "custom"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.02878749999217689
+  },
+  "created_at": "2026-10-09T10:04:19.869919+00:00"
+}

@@ -1,0 +1,3844 @@
+[
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "duplicate_rows=0",
+    "evidence": {
+      "duplicate_rows": 0,
+      "rows": 2000000
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Exact duplicate row count across all columns"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 1,
+    "stage": "profiling",
+    "subject": "full_row_duplicates",
+    "timestamp": "2026-10-09T10:02:27.101284Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "HIGH_CARDINALITY"
+    ],
+    "confidence": 0.99,
+    "decision": "role=IDENTIFIER, recommend_exclude=true",
+    "evidence": {
+      "code_name_pattern": false,
+      "distinct_count": 2000000,
+      "distinct_is_exact": true,
+      "dtype": "BIGINT",
+      "name_pattern": true,
+      "sequential_values": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 4.994231662429893e-06,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Exact uniqueness ratio and identifier evidence"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 2,
+    "stage": "column_classification",
+    "subject": "customer_id",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1901881,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 9.988463324859786e-06,
+      "unique_ratio": 0.9509405
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 3,
+    "stage": "column_classification",
+    "subject": "normal_01",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1724556,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0511875791675646e-05,
+      "unique_ratio": 0.9076433774710703
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 4,
+    "stage": "column_classification",
+    "subject": "normal_02",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1530335,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1104016878105654e-05,
+      "unique_ratio": 0.8501931960544116
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 5,
+    "stage": "column_classification",
+    "subject": "normal_03",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1699976,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1736262704504378e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 6,
+    "stage": "column_classification",
+    "subject": "normal_04",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1696927,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 9.988463324859786e-06,
+      "unique_ratio": 0.8484635
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 7,
+    "stage": "column_classification",
+    "subject": "normal_05",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1710246,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0514252068679094e-05,
+      "unique_ratio": 0.8999504309142707
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 8,
+    "stage": "column_classification",
+    "subject": "normal_06",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1564038,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.110944469440695e-05,
+      "unique_ratio": 0.869117622543163
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 9,
+    "stage": "column_classification",
+    "subject": "normal_07",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1484862,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.7627668388302278e-05,
+      "unique_ratio": 0.8738080386041311
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 10,
+    "stage": "column_classification",
+    "subject": "normal_08",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1623776,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 9.988463324859786e-06,
+      "unique_ratio": 0.811888
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 11,
+    "stage": "column_classification",
+    "subject": "normal_09",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1899857,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.5764416558943152e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 12,
+    "stage": "column_classification",
+    "subject": "normal_10",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1738390,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1126936086879118e-05,
+      "unique_ratio": 0.9659326743720207
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 13,
+    "stage": "column_classification",
+    "subject": "normal_11",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1699607,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.760780377863469e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 14,
+    "stage": "column_classification",
+    "subject": "normal_12",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 2000000,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.498269498728968e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 15,
+    "stage": "column_classification",
+    "subject": "normal_13",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1843031,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0520889225557345e-05,
+      "unique_ratio": 0.970131710403448
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 16,
+    "stage": "column_classification",
+    "subject": "normal_14",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1800573,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.665630274495869e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 17,
+    "stage": "column_classification",
+    "subject": "lognormal_value",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1699611,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.76456056560048e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 18,
+    "stage": "column_classification",
+    "subject": "heavy_outlier_value",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "NEAR_CONSTANT"
+    ],
+    "confidence": 1.0,
+    "decision": "role=CONSTANT, recommend_exclude=true",
+    "evidence": {
+      "distinct_count": 1,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_sample_rows": 200231,
+      "top_value_share_exact": 1.0,
+      "top_value_share_sample": 1.0,
+      "unique_ratio": 5e-07
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "All values are null or one distinct value remains"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 19,
+    "stage": "column_classification",
+    "subject": "constant_value",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "NUMERICAL"
+    ],
+    "confidence": 0.99,
+    "decision": "role=NEAR_CONSTANT, recommend_exclude=true",
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_sample_rows": 200231,
+      "top_value_share_exact": 0.9990005,
+      "top_value_share_sample": 0.9988762978759532,
+      "unique_ratio": 1e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Most common value reaches the near-constant threshold"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 20,
+    "stage": "column_classification",
+    "subject": "near_constant_value",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1800593,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.6626025271558412e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 21,
+    "stage": "column_classification",
+    "subject": "normal_15",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1700633,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1760278483394486e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 22,
+    "stage": "column_classification",
+    "subject": "normal_16",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 16,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2246273207039381,
+      "unique_ratio": 8.423579705490595e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 23,
+    "stage": "column_classification",
+    "subject": "visit_count",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 12,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.3458299118932955,
+      "unique_ratio": 6.667789077828101e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 24,
+    "stage": "column_classification",
+    "subject": "purchase_count",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 8,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.4946752865119013,
+      "unique_ratio": 4.7066243384251165e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 25,
+    "stage": "column_classification",
+    "subject": "support_tickets",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 12,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.7404231952426416,
+      "unique_ratio": 7.50217563093297e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Integer has few distinct values; categorical use may be appropriate"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 26,
+    "stage": "column_classification",
+    "subject": "zero_inflated_count",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 3650,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00043271311120726956,
+      "unique_ratio": 0.0024342551045996082
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 27,
+    "stage": "column_classification",
+    "subject": "days_since_signup",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 5,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2008039303260384,
+      "unique_ratio": 2.63161911418648e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 28,
+    "stage": "column_classification",
+    "subject": "region",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2510733899151273,
+      "unique_ratio": 2.2225160882383337e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 29,
+    "stage": "column_classification",
+    "subject": "plan_type",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25058590652514845,
+      "unique_ratio": 2.353382781827884e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 30,
+    "stage": "column_classification",
+    "subject": "device_type",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25094824192510296,
+      "unique_ratio": 2.50007343965729e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 31,
+    "stage": "column_classification",
+    "subject": "acquisition_channel",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25028463377121435,
+      "unique_ratio": 2.666033927947767e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 32,
+    "stage": "column_classification",
+    "subject": "payment_method",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25308433994049967,
+      "unique_ratio": 2.8574775902319985e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 33,
+    "stage": "column_classification",
+    "subject": "country_group",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.251692990388862,
+      "unique_ratio": 2.105091426752028e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 34,
+    "stage": "column_classification",
+    "subject": "browser",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 3,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.33458694649830845,
+      "unique_ratio": 1.666910220771146e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 35,
+    "stage": "column_classification",
+    "subject": "support_tier",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 3,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.3341688142055283,
+      "unique_ratio": 1.7646352969410635e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 36,
+    "stage": "column_classification",
+    "subject": "account_segment",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=CATEGORICAL, recommend_exclude=false",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 5,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2019216943918281,
+      "unique_ratio": 3.125701329235747e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "String column is within the low-cardinality limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 37,
+    "stage": "column_classification",
+    "subject": "language",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.85,
+    "decision": "role=HIGH_CARDINALITY, recommend_exclude=false",
+    "evidence": {
+      "code_name_pattern": false,
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 50000,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 7.363499134788851e-05,
+      "unique_ratio": 0.026313753620114653,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Categorical column has more than the configured distinct-value limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 38,
+    "stage": "column_classification",
+    "subject": "email_domain_id",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.85,
+    "decision": "role=HIGH_CARDINALITY, recommend_exclude=false",
+    "evidence": {
+      "code_name_pattern": false,
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "distinct_count": 50000,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 7.769533439516958e-05,
+      "unique_ratio": 0.02778748796107084,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Categorical column has more than the configured distinct-value limit"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 39,
+    "stage": "column_classification",
+    "subject": "merchant_id",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "role=BOOLEAN, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "BOOLEAN",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.8805232069284453,
+      "unique_ratio": 1.0524814618546512e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Boolean dtype or known two-value boolean pair"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 40,
+    "stage": "column_classification",
+    "subject": "is_enterprise",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "role=DATETIME, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 3650,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00041052725013314396,
+      "unique_ratio": 0.0020275986732283093
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Native date or timestamp logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 41,
+    "stage": "column_classification",
+    "subject": "signup_date",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "role=DATETIME, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 4376,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00042254760996508116,
+      "unique_ratio": 0.0025734757919201327
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Native date or timestamp logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 42,
+    "stage": "column_classification",
+    "subject": "event_date",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "role=DATETIME, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 4441,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0004107528433532974,
+      "unique_ratio": 0.0024672701969204957
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Native date or timestamp logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 43,
+    "stage": "column_classification",
+    "subject": "post_event_date",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.99,
+    "decision": "role=TARGET, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "TINYINT",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.8500681712621921,
+      "unique_ratio": 1e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Explicitly selected target column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 44,
+    "stage": "column_classification",
+    "subject": "churn",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.98,
+    "decision": "role=BOOLEAN, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "TINYINT",
+      "low_integer_cardinality": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.8358644830351604,
+      "unique_ratio": 1.0100540782953519e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Boolean dtype or known two-value boolean pair"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 45,
+    "stage": "column_classification",
+    "subject": "refund_status",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1500718,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.328127075198555e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 46,
+    "stage": "column_classification",
+    "subject": "filler_numeric_01",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1900411,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0511931041732366e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 47,
+    "stage": "column_classification",
+    "subject": "filler_numeric_02",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1699637,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1748879450622396e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 48,
+    "stage": "column_classification",
+    "subject": "filler_numeric_03",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1322836,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.9942830552416406e-05,
+      "unique_ratio": 0.8817078592371849
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 49,
+    "stage": "column_classification",
+    "subject": "filler_numeric_04",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1652244,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.5764085210135257e-05,
+      "unique_ratio": 0.8695874595796281
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 50,
+    "stage": "column_classification",
+    "subject": "filler_numeric_05",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "role=NUMERICAL, recommend_exclude=false",
+    "evidence": {
+      "distinct_count": 1673101,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1738604749439482e-05,
+      "unique_ratio": 0.9838882586817164
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Numeric logical type"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 51,
+    "stage": "column_classification",
+    "subject": "filler_numeric_06",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "duplicate_rows=9959",
+    "evidence": {
+      "duplicate_rows": 9959,
+      "identifier_columns": [
+        "customer_id"
+      ],
+      "rows": 2000000
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Exact duplicate count after excluding classified identifiers"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 52,
+    "stage": "profiling",
+    "subject": "duplicates_excluding_identifiers",
+    "timestamp": "2026-10-09T10:02:36.778379Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "task=binary_classification",
+    "evidence": {
+      "classes": [
+        "0",
+        "1"
+      ],
+      "distinct_count": 2,
+      "dtype": "TINYINT",
+      "minority_share": 0.1502445,
+      "needs_review": false,
+      "null_share": 0.0,
+      "target_rows_dropped": 0,
+      "task": "binary_classification"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Target has exactly two distinct non-null values"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 53,
+    "stage": "problem_detection",
+    "subject": "churn",
+    "timestamp": "2026-10-09T10:02:36.803221Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "metric=average_precision",
+    "evidence": {
+      "metric": "average_precision",
+      "minority_share": 0.1502445
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Metric selected for binary_classification with minority share 0.150245"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 54,
+    "stage": "problem_detection",
+    "subject": "primary_metric",
+    "timestamp": "2026-10-09T10:02:36.803221Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "drop=0",
+    "evidence": {
+      "null_share": 0.0,
+      "rows": 0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Rows with null target values are omitted before fitting"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 55,
+    "stage": "problem_detection",
+    "subject": "dropped_target_rows",
+    "timestamp": "2026-10-09T10:02:36.803221Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "warning=minority_below_threshold",
+    "evidence": {
+      "minority_share": 0.1502445,
+      "threshold": 0.2
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Minority class share is below the configured threshold"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 56,
+    "stage": "problem_detection",
+    "subject": "class_imbalance",
+    "timestamp": "2026-10-09T10:02:36.803221Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "positive_class=1",
+    "evidence": {
+      "classes": [
+        "0",
+        "1"
+      ],
+      "counts": {
+        "0": 1699511,
+        "1": 300489
+      }
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Selected the minority class as positive"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 57,
+    "stage": "problem_detection",
+    "subject": "positive_class",
+    "timestamp": "2026-10-09T10:02:36.803221Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "strategy=stratified",
+    "evidence": {
+      "fractions": [
+        0.6,
+        0.2,
+        0.2
+      ],
+      "rows": 2000000,
+      "seed": 42,
+      "task": "binary_classification"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used requested stratified strategy"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 58,
+    "stage": "split",
+    "subject": "strategy",
+    "timestamp": "2026-10-09T10:02:37.609285Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "warning=not_run",
+    "evidence": {
+      "configured_suspect_names": []
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Leakage detection is deferred to M2; review configured suspects manually"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 59,
+    "stage": "preprocessing",
+    "subject": "leakage_detection",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "HIGH_CARDINALITY"
+    ],
+    "confidence": 0.99,
+    "decision": "excluded",
+    "evidence": {
+      "code_name_pattern": false,
+      "default_included": false,
+      "distinct_count": 2000000,
+      "distinct_is_exact": true,
+      "dtype": "BIGINT",
+      "model_family": "linear",
+      "name_pattern": true,
+      "role": "IDENTIFIER",
+      "sequential_values": true,
+      "top_value_share_exact": null,
+      "top_value_share_sample": 4.994231662429893e-06,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Identifier; excluded to avoid memorizing row identity"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 60,
+    "stage": "preprocessing",
+    "subject": "customer_id",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1901881,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 9.988463324859786e-06,
+      "unique_ratio": 0.9509405
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 61,
+    "stage": "preprocessing",
+    "subject": "normal_01",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1724556,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0511875791675646e-05,
+      "unique_ratio": 0.9076433774710703
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 62,
+    "stage": "preprocessing",
+    "subject": "normal_02",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1530335,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1104016878105654e-05,
+      "unique_ratio": 0.8501931960544116
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 63,
+    "stage": "preprocessing",
+    "subject": "normal_03",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1699976,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1736262704504378e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 64,
+    "stage": "preprocessing",
+    "subject": "normal_04",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1696927,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 9.988463324859786e-06,
+      "unique_ratio": 0.8484635
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 65,
+    "stage": "preprocessing",
+    "subject": "normal_05",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1710246,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0514252068679094e-05,
+      "unique_ratio": 0.8999504309142707
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 66,
+    "stage": "preprocessing",
+    "subject": "normal_06",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1564038,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.110944469440695e-05,
+      "unique_ratio": 0.869117622543163
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 67,
+    "stage": "preprocessing",
+    "subject": "normal_07",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1484862,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.7627668388302278e-05,
+      "unique_ratio": 0.8738080386041311
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 68,
+    "stage": "preprocessing",
+    "subject": "normal_08",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1623776,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 9.988463324859786e-06,
+      "unique_ratio": 0.811888
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 69,
+    "stage": "preprocessing",
+    "subject": "normal_09",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1899857,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.5764416558943152e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 70,
+    "stage": "preprocessing",
+    "subject": "normal_10",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1738390,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1126936086879118e-05,
+      "unique_ratio": 0.9659326743720207
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 71,
+    "stage": "preprocessing",
+    "subject": "normal_11",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1699607,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.760780377863469e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 72,
+    "stage": "preprocessing",
+    "subject": "normal_12",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 2000000,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.498269498728968e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 73,
+    "stage": "preprocessing",
+    "subject": "normal_13",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1843031,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0520889225557345e-05,
+      "unique_ratio": 0.970131710403448
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 74,
+    "stage": "preprocessing",
+    "subject": "normal_14",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1800573,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.665630274495869e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 75,
+    "stage": "preprocessing",
+    "subject": "lognormal_value",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1699611,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.76456056560048e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 76,
+    "stage": "preprocessing",
+    "subject": "heavy_outlier_value",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "NEAR_CONSTANT"
+    ],
+    "confidence": 1.0,
+    "decision": "excluded",
+    "evidence": {
+      "default_included": false,
+      "distinct_count": 1,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "CONSTANT",
+      "top_value_sample_rows": 200231,
+      "top_value_share_exact": 1.0,
+      "top_value_share_sample": 1.0,
+      "unique_ratio": 5e-07
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Constant column has no predictive information"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 77,
+    "stage": "preprocessing",
+    "subject": "constant_value",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "NUMERICAL"
+    ],
+    "confidence": 0.99,
+    "decision": "excluded",
+    "evidence": {
+      "default_included": false,
+      "distinct_count": 2,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NEAR_CONSTANT",
+      "top_value_sample_rows": 200231,
+      "top_value_share_exact": 0.9990005,
+      "top_value_share_sample": 0.9988762978759532,
+      "unique_ratio": 1e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Near-constant column has little variation"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 78,
+    "stage": "preprocessing",
+    "subject": "near_constant_value",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1800593,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.6626025271558412e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 79,
+    "stage": "preprocessing",
+    "subject": "normal_15",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1700633,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1760278483394486e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 80,
+    "stage": "preprocessing",
+    "subject": "normal_16",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 16,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2246273207039381,
+      "unique_ratio": 8.423579705490595e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 81,
+    "stage": "preprocessing",
+    "subject": "visit_count",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 12,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.3458299118932955,
+      "unique_ratio": 6.667789077828101e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 82,
+    "stage": "preprocessing",
+    "subject": "purchase_count",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 8,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.4946752865119013,
+      "unique_ratio": 4.7066243384251165e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 83,
+    "stage": "preprocessing",
+    "subject": "support_tickets",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.6,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 12,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "low_integer_cardinality": true,
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.7404231952426416,
+      "unique_ratio": 7.50217563093297e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 84,
+    "stage": "preprocessing",
+    "subject": "zero_inflated_count",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 3650,
+      "distinct_is_exact": true,
+      "dtype": "INTEGER",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00043271311120726956,
+      "unique_ratio": 0.0024342551045996082
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 85,
+    "stage": "preprocessing",
+    "subject": "days_since_signup",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 5,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2008039303260384,
+      "unique_ratio": 2.63161911418648e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 86,
+    "stage": "preprocessing",
+    "subject": "region",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2510733899151273,
+      "unique_ratio": 2.2225160882383337e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 87,
+    "stage": "preprocessing",
+    "subject": "plan_type",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25058590652514845,
+      "unique_ratio": 2.353382781827884e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 88,
+    "stage": "preprocessing",
+    "subject": "device_type",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25094824192510296,
+      "unique_ratio": 2.50007343965729e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 89,
+    "stage": "preprocessing",
+    "subject": "acquisition_channel",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25028463377121435,
+      "unique_ratio": 2.666033927947767e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 90,
+    "stage": "preprocessing",
+    "subject": "payment_method",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.25308433994049967,
+      "unique_ratio": 2.8574775902319985e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 91,
+    "stage": "preprocessing",
+    "subject": "country_group",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 4,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.251692990388862,
+      "unique_ratio": 2.105091426752028e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 92,
+    "stage": "preprocessing",
+    "subject": "browser",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 3,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.33458694649830845,
+      "unique_ratio": 1.666910220771146e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 93,
+    "stage": "preprocessing",
+    "subject": "support_tier",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 3,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.3341688142055283,
+      "unique_ratio": 1.7646352969410635e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 94,
+    "stage": "preprocessing",
+    "subject": "account_segment",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 5,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "CATEGORICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.2019216943918281,
+      "unique_ratio": 3.125701329235747e-06,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included CATEGORICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 95,
+    "stage": "preprocessing",
+    "subject": "language",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.85,
+    "decision": "included",
+    "evidence": {
+      "code_name_pattern": false,
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 50000,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "HIGH_CARDINALITY",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 7.363499134788851e-05,
+      "unique_ratio": 0.026313753620114653,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included HIGH_CARDINALITY column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 96,
+    "stage": "preprocessing",
+    "subject": "email_domain_id",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.85,
+    "decision": "included",
+    "evidence": {
+      "code_name_pattern": false,
+      "date_parse_ratio": 0.0,
+      "date_parse_sample_size": 10000,
+      "default_included": true,
+      "distinct_count": 50000,
+      "distinct_is_exact": true,
+      "dtype": "VARCHAR",
+      "model_family": "linear",
+      "role": "HIGH_CARDINALITY",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 7.769533439516958e-05,
+      "unique_ratio": 0.02778748796107084,
+      "whitespace_share": 0.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included HIGH_CARDINALITY column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 97,
+    "stage": "preprocessing",
+    "subject": "merchant_id",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "BOOLEAN",
+      "model_family": "linear",
+      "role": "BOOLEAN",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.8805232069284453,
+      "unique_ratio": 1.0524814618546512e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included BOOLEAN column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 98,
+    "stage": "preprocessing",
+    "subject": "is_enterprise",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 3650,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "model_family": "linear",
+      "role": "DATETIME",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00041052725013314396,
+      "unique_ratio": 0.0020275986732283093
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included DATETIME column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 99,
+    "stage": "preprocessing",
+    "subject": "signup_date",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 4376,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "model_family": "linear",
+      "role": "DATETIME",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.00042254760996508116,
+      "unique_ratio": 0.0025734757919201327
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included DATETIME column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 100,
+    "stage": "preprocessing",
+    "subject": "event_date",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.98,
+    "decision": "excluded",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 4441,
+      "distinct_is_exact": true,
+      "dtype": "TIMESTAMP",
+      "model_family": "linear",
+      "role": "DATETIME",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.0004107528433532974,
+      "unique_ratio": 0.0024672701969204957
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included DATETIME column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 101,
+    "stage": "preprocessing",
+    "subject": "post_event_date",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.99,
+    "decision": "excluded",
+    "evidence": {
+      "default_included": false,
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "TINYINT",
+      "low_integer_cardinality": true,
+      "model_family": "linear",
+      "role": "TARGET",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.8500681712621921,
+      "unique_ratio": 1e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Target is kept separate from predictor features"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 102,
+    "stage": "preprocessing",
+    "subject": "churn",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [
+      "CATEGORICAL"
+    ],
+    "confidence": 0.98,
+    "decision": "excluded",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "dtype": "TINYINT",
+      "low_integer_cardinality": true,
+      "model_family": "linear",
+      "role": "BOOLEAN",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 0.8358644830351604,
+      "unique_ratio": 1.0100540782953519e-06
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included BOOLEAN column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 103,
+    "stage": "preprocessing",
+    "subject": "refund_status",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1500718,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.328127075198555e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 104,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_01",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1900411,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.0511931041732366e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 105,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_02",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1699637,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1748879450622396e-05,
+      "unique_ratio": 1.0
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 106,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_03",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1322836,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.9942830552416406e-05,
+      "unique_ratio": 0.8817078592371849
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 107,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_04",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1652244,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.5764085210135257e-05,
+      "unique_ratio": 0.8695874595796281
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 108,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_05",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 0.9,
+    "decision": "included",
+    "evidence": {
+      "default_included": true,
+      "distinct_count": 1673101,
+      "distinct_is_exact": false,
+      "dtype": "FLOAT",
+      "model_family": "linear",
+      "role": "NUMERICAL",
+      "top_value_share_exact": null,
+      "top_value_share_sample": 1.1738604749439482e-05,
+      "unique_ratio": 0.9838882586817164
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Included NUMERICAL column"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 109,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_06",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.0021710330114017478
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 110,
+    "stage": "preprocessing",
+    "subject": "normal_01",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.004651726367043555
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 111,
+    "stage": "preprocessing",
+    "subject": "normal_02",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.0032688911178445313
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 112,
+    "stage": "preprocessing",
+    "subject": "normal_03",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.0032878846276614424
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 113,
+    "stage": "preprocessing",
+    "subject": "normal_04",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -0.0005330272852481276
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 114,
+    "stage": "preprocessing",
+    "subject": "normal_05",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 3.9684344686446636e-05
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 115,
+    "stage": "preprocessing",
+    "subject": "normal_06",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.0030348204459568896
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 116,
+    "stage": "preprocessing",
+    "subject": "normal_07",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -0.005743628395740423
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 117,
+    "stage": "preprocessing",
+    "subject": "normal_08",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -0.0007494393743168555
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 118,
+    "stage": "preprocessing",
+    "subject": "normal_09",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.0023973507421850065
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 119,
+    "stage": "preprocessing",
+    "subject": "normal_10",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.0006258572601508478
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 120,
+    "stage": "preprocessing",
+    "subject": "normal_11",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -0.0040505419122112704
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 121,
+    "stage": "preprocessing",
+    "subject": "normal_12",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -0.00233790967695885
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 122,
+    "stage": "preprocessing",
+    "subject": "normal_13",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.004879184507174774
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 123,
+    "stage": "preprocessing",
+    "subject": "normal_14",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=quantile",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "skewness",
+      "value": 6.030751161316568
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used quantile scaling based on the profiled skewness statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 124,
+    "stage": "preprocessing",
+    "subject": "lognormal_value",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=quantile",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 222.0971303302071
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used quantile scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 125,
+    "stage": "preprocessing",
+    "subject": "heavy_outlier_value",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.005757165966369935
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 126,
+    "stage": "preprocessing",
+    "subject": "normal_15",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -0.0011230234528611855
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 127,
+    "stage": "preprocessing",
+    "subject": "normal_16",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.3311035729814037
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 128,
+    "stage": "preprocessing",
+    "subject": "visit_count",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.7034921262983584
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 129,
+    "stage": "preprocessing",
+    "subject": "purchase_count",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 1.4364159394594969
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 130,
+    "stage": "preprocessing",
+    "subject": "support_tickets",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=quantile",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "skewness",
+      "value": 2.194463846038009
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used quantile scaling based on the profiled skewness statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 131,
+    "stage": "preprocessing",
+    "subject": "zero_inflated_count",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -1.2008668121180694
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 132,
+    "stage": "preprocessing",
+    "subject": "days_since_signup",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.002024875765870123
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 133,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_01",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.002691868440918606
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 134,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_02",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": -0.0029303334709819633
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 135,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_03",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.001589521152722208
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 136,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_04",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.000766634086662032
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 137,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_05",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "numeric_scaling=standard",
+    "evidence": {
+      "abs_skew_threshold": 2.0,
+      "kurtosis_threshold": 10.0,
+      "statistic": "kurtosis",
+      "value": 0.004461845695036487
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Used standard scaling based on the profiled kurtosis statistic"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 138,
+    "stage": "preprocessing",
+    "subject": "filler_numeric_06",
+    "timestamp": "2026-10-09T10:02:38.500016Z"
+  },
+  {
+    "actor": "user",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "excluded",
+    "evidence": {
+      "overridden_entry": 101
+    },
+    "overridable": true,
+    "overrides": 101,
+    "reason_for_override": "User overrode the default preprocessing inclusion choice",
+    "reasons": [
+      "User overrode the default preprocessing inclusion choice"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 139,
+    "stage": "preprocessing",
+    "subject": "post_event_date",
+    "timestamp": "2026-10-09T10:02:38.508591Z"
+  },
+  {
+    "actor": "user",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "excluded",
+    "evidence": {
+      "overridden_entry": 103
+    },
+    "overridable": true,
+    "overrides": 103,
+    "reason_for_override": "User overrode the default preprocessing inclusion choice",
+    "reasons": [
+      "User overrode the default preprocessing inclusion choice"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 140,
+    "stage": "preprocessing",
+    "subject": "refund_status",
+    "timestamp": "2026-10-09T10:02:38.508591Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "rows=1200000; mode=IN_MEMORY",
+    "evidence": {
+      "allowed_peak_bytes": 1503238553,
+      "estimates_at_minimum_bytes": {
+        "dummy": 514572800
+      },
+      "estimates_by_trainer_bytes": {
+        "dummy": 514572800
+      },
+      "rows_requested": 1200000,
+      "rows_used": 1200000,
+      "sampling_method": "none"
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "All selected models use the same deterministic nested train sample sized to fit the highest per-model estimate"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 141,
+    "stage": "training_mode",
+    "subject": "shared_train_rows",
+    "timestamp": "2026-10-09T10:02:38.508591Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "started",
+    "evidence": {
+      "models": [
+        "dummy"
+      ],
+      "shared_train_rows": 1200000,
+      "training_mode": "IN_MEMORY"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Generated sources will be trained in monitored subprocesses"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 142,
+    "stage": "experiment",
+    "subject": "EXP-2026-00001",
+    "timestamp": "2026-10-09T10:02:38.508591Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "rank=1",
+    "evidence": {
+      "metric": "average_precision",
+      "secondary_metrics": {
+        "accuracy": 0.150245,
+        "confusion_matrix": [
+          [
+            0,
+            339902
+          ],
+          [
+            0,
+            60098
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.261239996696356,
+        "log_loss": 0.42313382978057634,
+        "n_iter": null,
+        "precision": 0.150245,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.15024416666666668,
+        "warnings": []
+      },
+      "validation_score": 0.150245
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Ranked by validation average_precision; ties break by model name"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 143,
+    "stage": "model_selection",
+    "subject": "dummy",
+    "timestamp": "2026-10-09T10:02:46.085799Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "selected=dummy",
+    "evidence": {
+      "direction": "maximize",
+      "metric": "average_precision"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Best model did not beat the dummy baseline on the validation primary metric"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 144,
+    "stage": "model_selection",
+    "subject": "selected_model",
+    "timestamp": "2026-10-09T10:02:46.085799Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "package_created",
+    "evidence": {
+      "test_evaluation_seconds": 4.323346799996216,
+      "winner": "dummy"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Generated source, validation comparison and one-time test metrics were packaged"
+    ],
+    "run_id": "5565cca570d14403923a31256a6c1341",
+    "seq": 145,
+    "stage": "artifact",
+    "subject": "EXP-2026-00001",
+    "timestamp": "2026-10-09T10:02:50.420923Z"
+  }
+]

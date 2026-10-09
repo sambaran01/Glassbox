@@ -1,0 +1,83 @@
+{
+  "ranking": [
+    {
+      "model": "dummy",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.15025,
+        "confusion_matrix": [
+          [
+            0,
+            3399
+          ],
+          [
+            0,
+            601
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.26124755487937407,
+        "log_loss": 0.42314252027136523,
+        "n_iter": null,
+        "precision": 0.15025,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.15033333333333335,
+        "warnings": []
+      },
+      "validation_score": 0.15025
+    },
+    {
+      "model": "logistic",
+      "rank": 2,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {},
+      "validation_score": null
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "912d20d17baa1f235cef4089b09b5123f71b2cef4bd3700c25b6b7061bf7e8ab",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.15025,
+        "average_precision": 0.15025,
+        "confusion_matrix": [
+          [
+            0,
+            3399
+          ],
+          [
+            0,
+            601
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.26124755487937407,
+        "log_loss": 0.42314252027136523,
+        "n_iter": null,
+        "precision": 0.15025,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.15033333333333335,
+        "warnings": []
+      }
+    },
+    {
+      "config_hash": "9a68f3d2682473de55cc20e391edc1fedaf7698e7261fc4871ef62fe77ed7a7b",
+      "model": "logistic",
+      "status": "failed",
+      "validation_metrics": {}
+    }
+  ],
+  "selected_model": "dummy",
+  "warning": "Best model did not beat the dummy baseline on the validation primary metric"
+}

@@ -1,0 +1,16 @@
+{
+  "cpu_count": 12,
+  "git_commit": "a6b1701dbd065af7f5e17063b712032c9b459066",
+  "glassbox_version": "0.0.1",
+  "packages": {
+    "joblib": "1.6.0",
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit-learn": "1.9.1"
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "python": "3.12.10",
+  "seed": 42,
+  "threads": 2
+}

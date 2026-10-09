@@ -1,0 +1,13 @@
+{
+  "name": "logistic",
+  "params": {
+    "C": 1.0,
+    "dataset_rows": 20000,
+    "input_features": 119,
+    "max_iter": 2000,
+    "solver": "lbfgs",
+    "task": "binary_classification",
+    "threads": 1
+  },
+  "task": "binary_classification"
+}

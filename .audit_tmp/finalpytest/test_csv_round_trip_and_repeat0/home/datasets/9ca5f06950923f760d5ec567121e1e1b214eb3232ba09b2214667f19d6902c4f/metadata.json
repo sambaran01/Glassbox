@@ -1,0 +1,96 @@
+{
+  "dataset_hash": "9ca5f06950923f760d5ec567121e1e1b214eb3232ba09b2214667f19d6902c4f",
+  "schema_hash": "5c91f7cbc92cd5ca314fe21cfd26eab5688f504b0f4d20252da5d23558ee9286",
+  "source_sha256": "9c54242cbdfe24ce6ee5fff7a7efc75fd54646c2074bb1487425f55ea122140f",
+  "rows": 2,
+  "columns": 2,
+  "size_bytes": 346,
+  "source_filename": "hostile space .. ☃ ; DROP TABLE.csv",
+  "source_size_bytes": 23,
+  "format": "csv",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "9ca5f06950923f760d5ec567121e1e1b214eb3232ba09b2214667f19d6902c4f",
+    "rows": 2,
+    "columns": 2,
+    "source_size_bytes": 23,
+    "size_bytes": 346,
+    "source_sha256": "9c54242cbdfe24ce6ee5fff7a7efc75fd54646c2074bb1487425f55ea122140f",
+    "schema_hash": "5c91f7cbc92cd5ca314fe21cfd26eab5688f504b0f4d20252da5d23558ee9286",
+    "dataset_hash": "9ca5f06950923f760d5ec567121e1e1b214eb3232ba09b2214667f19d6902c4f",
+    "format": "csv",
+    "source_filename": "hostile space .. ☃ ; DROP TABLE.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.041132199999992736
+  },
+  "created_at": "2026-10-09T10:02:57.651474+00:00"
+}

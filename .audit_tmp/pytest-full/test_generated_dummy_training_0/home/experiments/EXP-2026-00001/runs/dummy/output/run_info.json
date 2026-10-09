@@ -1,0 +1,28 @@
+{
+  "seconds": {
+    "load": 0.00713240000186488,
+    "fit_preprocessor": 3.00002284348011e-07,
+    "transform": 4.00003045797348e-07,
+    "fit_model": 0.04005979999783449,
+    "predict_validation": 0.028493499994510785,
+    "total": 4.119540799991228
+  },
+  "transformer_fit_seconds": {},
+  "transformer_transform_seconds": {},
+  "preprocessing_fit_rows": 1200000,
+  "object_sizes": {},
+  "transformed_groups": {},
+  "peak_rss_bytes": 498417664,
+  "python": "3.12.10",
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "threads": 2,
+  "rows_used": 1200000,
+  "training_mode": "IN_MEMORY",
+  "split_fallback": null,
+  "date_parse_failures": {}
+}

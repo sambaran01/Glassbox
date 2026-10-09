@@ -1,0 +1,795 @@
+{
+  "budget": {
+    "memory_gb": 2.0,
+    "threads": 4,
+    "time_minutes": 60.0
+  },
+  "code_version": "f3981b8fb3b18f7b151cef841d526945c32b1f82",
+  "dataset_hash": "26137411861dfb70a634638f3df235a13e2b43a41d906c3814e2c0aad51510d4",
+  "glassbox_version": "0.0.1",
+  "model": {
+    "early_stopping": {
+      "enabled": false,
+      "patience": 50
+    },
+    "name": "dummy",
+    "params": {
+      "dataset_rows": 1345310,
+      "input_features": 0,
+      "strategy": "prior",
+      "task": "binary_classification"
+    },
+    "seed": 42,
+    "threads": 4
+  },
+  "preprocessing": {
+    "boolean_columns": [],
+    "categorical_high_columns": [],
+    "categorical_low_columns": [],
+    "datetime_columns": [],
+    "datetime_formats": {
+      "debt_settlement_flag_date": "%b-%Y",
+      "earliest_cr_line": "%b-%Y",
+      "hardship_end_date": "%b-%Y",
+      "hardship_start_date": "%b-%Y",
+      "issue_d": "%b-%Y",
+      "last_credit_pull_d": "%b-%Y",
+      "last_pymnt_d": "%b-%Y",
+      "payment_plan_start_date": "%b-%Y",
+      "sec_app_earliest_cr_line": "%b-%Y",
+      "settlement_date": "%b-%Y"
+    },
+    "excluded_columns": [
+      {
+        "name": "id",
+        "reason": "Identifier; excluded to avoid memorizing row identity"
+      },
+      {
+        "name": "member_id",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "loan_status",
+        "reason": "Target is kept separate from predictor features"
+      },
+      {
+        "name": "pymnt_plan",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "url",
+        "reason": "Identifier; excluded to avoid memorizing row identity"
+      },
+      {
+        "name": "desc",
+        "reason": "Text preprocessing is not supported in this profile"
+      },
+      {
+        "name": "out_prncp",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "out_prncp_inv",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "next_pymnt_d",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "policy_code",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "acc_now_delinq",
+        "reason": "Near-constant column has little variation"
+      },
+      {
+        "name": "delinq_amnt",
+        "reason": "Near-constant column has little variation"
+      },
+      {
+        "name": "num_tl_120dpd_2m",
+        "reason": "Near-constant column has little variation"
+      },
+      {
+        "name": "num_tl_30dpd",
+        "reason": "Near-constant column has little variation"
+      },
+      {
+        "name": "hardship_flag",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "hardship_type",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "deferral_term",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "hardship_length",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "loan_amnt",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "funded_amnt",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "funded_amnt_inv",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "term",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "int_rate",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "installment",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "grade",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sub_grade",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "emp_title",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "emp_length",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "home_ownership",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "annual_inc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "verification_status",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "issue_d",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "purpose",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "title",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "zip_code",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "addr_state",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "dti",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "delinq_2yrs",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "earliest_cr_line",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "fico_range_low",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "fico_range_high",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "inq_last_6mths",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_last_delinq",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_last_record",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "open_acc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "pub_rec",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "revol_bal",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "revol_util",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_acc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "initial_list_status",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_pymnt",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_pymnt_inv",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_rec_prncp",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_rec_int",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_rec_late_fee",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "recoveries",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "collection_recovery_fee",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "last_pymnt_d",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "last_pymnt_amnt",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "last_credit_pull_d",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "last_fico_range_high",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "last_fico_range_low",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "collections_12_mths_ex_med",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_last_major_derog",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "application_type",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "annual_inc_joint",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "dti_joint",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "verification_status_joint",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "tot_coll_amt",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "tot_cur_bal",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "open_acc_6m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "open_act_il",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "open_il_12m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "open_il_24m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_rcnt_il",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_bal_il",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "il_util",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "open_rv_12m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "open_rv_24m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "max_bal_bc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "all_util",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_rev_hi_lim",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "inq_fi",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_cu_tl",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "inq_last_12m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "acc_open_past_24mths",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "avg_cur_bal",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "bc_open_to_buy",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "bc_util",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "chargeoff_within_12_mths",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mo_sin_old_il_acct",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mo_sin_old_rev_tl_op",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mo_sin_rcnt_rev_tl_op",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mo_sin_rcnt_tl",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mort_acc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_recent_bc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_recent_bc_dlq",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_recent_inq",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "mths_since_recent_revol_delinq",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_accts_ever_120_pd",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_actv_bc_tl",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_actv_rev_tl",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_bc_sats",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_bc_tl",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_il_tl",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_op_rev_tl",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_rev_accts",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_rev_tl_bal_gt_0",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_sats",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_tl_90g_dpd_24m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "num_tl_op_past_12m",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "pct_tl_nvr_dlq",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "percent_bc_gt_75",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "pub_rec_bankruptcies",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "tax_liens",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "tot_hi_cred_lim",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_bal_ex_mort",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_bc_limit",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "total_il_high_credit_limit",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "revol_bal_joint",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_fico_range_low",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_fico_range_high",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_earliest_cr_line",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_inq_last_6mths",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_mort_acc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_open_acc",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_revol_util",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_open_act_il",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_num_rev_accts",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_chargeoff_within_12_mths",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_collections_12_mths_ex_med",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "sec_app_mths_since_last_major_derog",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_reason",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_status",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_amount",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_start_date",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_end_date",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "payment_plan_start_date",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_dpd",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_loan_status",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "orig_projected_additional_accrued_interest",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_payoff_balance_amount",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "hardship_last_payment_amount",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "disbursement_method",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "debt_settlement_flag",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "debt_settlement_flag_date",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "settlement_status",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "settlement_date",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "settlement_amount",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "settlement_percentage",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "settlement_term",
+        "reason": "Dummy baseline ignores predictor features"
+      }
+    ],
+    "feature_use_reason": "Dummy estimator ignores predictor feature values",
+    "frequency_smoothing": 1.0,
+    "gbdt_categorical_columns": [],
+    "gbdt_category_max_levels": 5000,
+    "included_columns": [],
+    "log_transform_numeric": false,
+    "low_cardinality_max": 30,
+    "min_frequency": 10,
+    "missing_indicator_columns": [],
+    "model_family": "linear",
+    "nan_policy": "impute_and_indicate",
+    "numeric_columns": [],
+    "numeric_impute_strategy": "median",
+    "numeric_quantile_columns": [
+      "annual_inc",
+      "dti",
+      "delinq_2yrs",
+      "pub_rec",
+      "revol_bal",
+      "total_rec_int",
+      "total_rec_late_fee",
+      "recoveries",
+      "collection_recovery_fee",
+      "last_fico_range_low",
+      "collections_12_mths_ex_med",
+      "annual_inc_joint",
+      "tot_coll_amt",
+      "tot_cur_bal",
+      "open_act_il",
+      "mths_since_rcnt_il",
+      "total_bal_il",
+      "max_bal_bc",
+      "total_rev_hi_lim",
+      "inq_fi",
+      "total_cu_tl",
+      "inq_last_12m",
+      "avg_cur_bal",
+      "bc_open_to_buy",
+      "chargeoff_within_12_mths",
+      "mo_sin_rcnt_rev_tl_op",
+      "mo_sin_rcnt_tl",
+      "mths_since_recent_bc",
+      "num_accts_ever_120_pd",
+      "num_il_tl",
+      "num_tl_90g_dpd_24m",
+      "pct_tl_nvr_dlq",
+      "pub_rec_bankruptcies",
+      "tax_liens",
+      "tot_hi_cred_lim",
+      "total_bal_ex_mort",
+      "total_bc_limit",
+      "total_il_high_credit_limit",
+      "settlement_percentage"
+    ],
+    "numeric_standard_columns": [
+      "loan_amnt",
+      "funded_amnt",
+      "funded_amnt_inv",
+      "int_rate",
+      "installment",
+      "fico_range_low",
+      "fico_range_high",
+      "inq_last_6mths",
+      "mths_since_last_delinq",
+      "mths_since_last_record",
+      "open_acc",
+      "revol_util",
+      "total_acc",
+      "total_pymnt",
+      "total_pymnt_inv",
+      "total_rec_prncp",
+      "last_pymnt_amnt",
+      "last_fico_range_high",
+      "mths_since_last_major_derog",
+      "dti_joint",
+      "open_acc_6m",
+      "open_il_12m",
+      "open_il_24m",
+      "il_util",
+      "open_rv_12m",
+      "open_rv_24m",
+      "all_util",
+      "acc_open_past_24mths",
+      "bc_util",
+      "mo_sin_old_il_acct",
+      "mo_sin_old_rev_tl_op",
+      "mort_acc",
+      "mths_since_recent_bc_dlq",
+      "mths_since_recent_inq",
+      "mths_since_recent_revol_delinq",
+      "num_actv_bc_tl",
+      "num_actv_rev_tl",
+      "num_bc_sats",
+      "num_bc_tl",
+      "num_op_rev_tl",
+      "num_rev_accts",
+      "num_rev_tl_bal_gt_0",
+      "num_sats",
+      "num_tl_op_past_12m",
+      "percent_bc_gt_75",
+      "hardship_amount",
+      "hardship_dpd",
+      "orig_projected_additional_accrued_interest",
+      "hardship_payoff_balance_amount",
+      "hardship_last_payment_amount",
+      "settlement_amount",
+      "settlement_term"
+    ],
+    "quantile_abs_skew_threshold": 2.0,
+    "quantile_fit_rows": 100000,
+    "quantile_kurtosis_threshold": 10.0,
+    "quantile_n_quantiles": 1000,
+    "scale_numeric": true,
+    "seed": 42,
+    "sparse_one_hot": false,
+    "sparse_onehot_min_features": 1000,
+    "target": "loan_status",
+    "training_mode": "SAMPLED",
+    "transform_batch_rows": 100000
+  },
+  "primary_metric": "average_precision",
+  "problem": {
+    "classes": [
+      "Charged Off",
+      "Fully Paid"
+    ],
+    "metric_direction": "maximize",
+    "n_target_rows_dropped": 0,
+    "positive_class": "Charged Off",
+    "primary_metric": "average_precision",
+    "target": "loan_status",
+    "task": "binary_classification"
+  },
+  "sample_rows": 157931,
+  "sample_seed": 42,
+  "schema_hash": "a0eef1778a4f4a0ade77fb68592be592181f45a225637bc8c85381625f42838f",
+  "seed": 42,
+  "split": {
+    "min_stratum_size": 10,
+    "seed": 42,
+    "strategy": "stratified",
+    "test_fraction": 0.2,
+    "train_fraction": 0.6,
+    "valid_fraction": 0.2
+  },
+  "training_mode": "SAMPLED",
+  "validation_threshold": null
+}

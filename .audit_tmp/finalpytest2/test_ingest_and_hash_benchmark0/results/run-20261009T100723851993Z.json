@@ -1,0 +1,146 @@
+{
+  "timestamp": "2026-10-09T10:07:23.851993+00:00",
+  "environment": {
+    "cpu_model": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+    "physical_cores": 10,
+    "logical_cores": 12,
+    "total_ram_bytes": 8301043712,
+    "disk_total_bytes": 346480963584,
+    "disk_free_bytes": 171128254464,
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "versions": {
+      "duckdb": "1.5.6",
+      "pyarrow": "25.0.1",
+      "numpy": "2.5.3",
+      "scikit_learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "glassbox": "0.0.1"
+    },
+    "git_commit": "a6b1701dbd065af7f5e17063b712032c9b459066",
+    "working_tree_dirty": true
+  },
+  "memory_budgets_gb": [
+    2.0
+  ],
+  "duckdb_memory_fractions": [
+    0.7
+  ],
+  "threads": 1,
+  "sizes": [
+    200
+  ],
+  "scenarios": [
+    "ingest_csv",
+    "dataset_hash"
+  ],
+  "families": [
+    "linear",
+    "gbdt"
+  ],
+  "results": [
+    {
+      "rows": 200,
+      "scenario": "ingest_csv",
+      "model": null,
+      "family": null,
+      "memory_gb": 2.0,
+      "duckdb_memory_fraction": 0.7,
+      "threads": 1,
+      "repeat_index": 0,
+      "dataset": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.audit_tmp\\finalpytest2\\test_ingest_and_hash_benchmark0\\data\\synth_200.parquet",
+      "dataset_file_bytes": 82240,
+      "csv_size_bytes": 82240,
+      "parquet_size_bytes": 51157,
+      "rows_processed": 200,
+      "rows_per_second": 44.179834724105426,
+      "operation_seconds": 4.526952200001688,
+      "estimated_peak_rss_mb": null,
+      "estimate_to_peak_rss_ratio": null,
+      "estimate_calibration": "not_applicable",
+      "rss_budget_ratio": 0.10861396789550781,
+      "status": "succeeded",
+      "spill_detected": false,
+      "spill_bytes_peak": 0,
+      "peak_temp_dir_mb": 0.0,
+      "process_killed": false,
+      "error_reason": null,
+      "error": null,
+      "metrics": {
+        "wall_seconds": 4.526952200001688,
+        "peak_rss_mb": 222.44140625,
+        "cpu_seconds": 3.84375,
+        "cpu_utilization": 0.8490811986039011,
+        "exit_code": 0,
+        "stdout_tail": "{\"scenario\":\"ingest_csv\",\"status\":\"succeeded\",\"rows_processed\":200,\"seconds\":0.12684250000165775,\"csv_size_bytes\":82240,\"parquet_size_bytes\":51157,\"dataset_hash\":\"5a56e72dab5860e98fcdd05d1356a3f2dd0b267154fe1bdfcd690414c2a3a742\",\"spill_detected\":false,\"spill_bytes_peak\":0,\"peak_temp_dir_mb\":0.0}\r\n",
+        "stderr_tail": "",
+        "peak_rss_mb_os": 232.94140625
+      },
+      "worker": {
+        "scenario": "ingest_csv",
+        "status": "succeeded",
+        "rows_processed": 200,
+        "seconds": 0.12684250000165775,
+        "csv_size_bytes": 82240,
+        "parquet_size_bytes": 51157,
+        "dataset_hash": "5a56e72dab5860e98fcdd05d1356a3f2dd0b267154fe1bdfcd690414c2a3a742",
+        "spill_detected": false,
+        "spill_bytes_peak": 0,
+        "peak_temp_dir_mb": 0.0
+      }
+    },
+    {
+      "rows": 200,
+      "scenario": "dataset_hash",
+      "model": null,
+      "family": null,
+      "memory_gb": 2.0,
+      "duckdb_memory_fraction": 0.7,
+      "threads": 1,
+      "repeat_index": 0,
+      "dataset": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.audit_tmp\\finalpytest2\\test_ingest_and_hash_benchmark0\\data\\synth_200.parquet",
+      "dataset_file_bytes": 70333,
+      "csv_size_bytes": null,
+      "parquet_size_bytes": 70333,
+      "rows_processed": 200,
+      "rows_per_second": 11715.638036199945,
+      "operation_seconds": 0.017071199996280484,
+      "estimated_peak_rss_mb": null,
+      "estimate_to_peak_rss_ratio": null,
+      "estimate_calibration": "not_applicable",
+      "rss_budget_ratio": 0.11193275451660156,
+      "status": "succeeded",
+      "spill_detected": false,
+      "spill_bytes_peak": 0,
+      "peak_temp_dir_mb": 0.0,
+      "process_killed": false,
+      "error_reason": null,
+      "error": null,
+      "metrics": {
+        "wall_seconds": 4.21133330000157,
+        "peak_rss_mb": 229.23828125,
+        "cpu_seconds": 3.375,
+        "cpu_utilization": 0.8014089029711189,
+        "exit_code": 0,
+        "stdout_tail": "{\"scenario\":\"dataset_hash\",\"status\":\"succeeded\",\"rows_processed\":200,\"dataset_hash\":\"499faba5b4b8136f732944fce23f576832ac4705c83a8609dabc7f1e3e483d91\",\"hash_seconds\":0.017071199996280484,\"rss_start_mb\":209.6875,\"rss_end_mb\":224.5625,\"arrow_allocated_bytes_end\":0,\"arrow_pool_max_bytes\":13134912,\"peak_temp_dir_mb\":0.0,\"spill_detected\":false}\r\n",
+        "stderr_tail": "",
+        "peak_rss_mb_os": 231.4296875
+      },
+      "worker": {
+        "scenario": "dataset_hash",
+        "status": "succeeded",
+        "rows_processed": 200,
+        "dataset_hash": "499faba5b4b8136f732944fce23f576832ac4705c83a8609dabc7f1e3e483d91",
+        "hash_seconds": 0.017071199996280484,
+        "rss_start_mb": 209.6875,
+        "rss_end_mb": 224.5625,
+        "arrow_allocated_bytes_end": 0,
+        "arrow_pool_max_bytes": 13134912,
+        "peak_temp_dir_mb": 0.0,
+        "spill_detected": false
+      }
+    }
+  ],
+  "memory_calibration": [],
+  "memory_calibration_passed": true
+}

@@ -1,0 +1,158 @@
+{
+  "dataset_hash": "38e3a5f6cdac090d840fdbe12154da0d44886dd8a1fff891b4cb66436e720296",
+  "schema_hash": "6e9c11ba58a07d421dfb9fcc4f21475e1791838728522f890256cb5ebda7d824",
+  "source_sha256": "12b199c0c56b8ebf9d0da0ec73296a2cc1075972751e53974503d7c94ce0a130",
+  "rows": 10,
+  "columns": 40,
+  "size_bytes": 7011,
+  "source_filename": "loans.csv",
+  "source_size_bytes": 1958,
+  "format": "csv",
+  "footer_rows": 2,
+  "footer_examples": [
+    {
+      "line_number": 12,
+      "text": "Total amount funded in policy code 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      "non_empty_fields": 1,
+      "fill_ratio": 0.025
+    },
+    {
+      "line_number": 13,
+      "text": "Total amount funded in policy code 2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      "non_empty_fields": 1,
+      "fill_ratio": 0.025
+    }
+  ],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "38e3a5f6cdac090d840fdbe12154da0d44886dd8a1fff891b4cb66436e720296",
+    "rows": 10,
+    "columns": 40,
+    "source_size_bytes": 1958,
+    "size_bytes": 7011,
+    "source_sha256": "12b199c0c56b8ebf9d0da0ec73296a2cc1075972751e53974503d7c94ce0a130",
+    "schema_hash": "6e9c11ba58a07d421dfb9fcc4f21475e1791838728522f890256cb5ebda7d824",
+    "dataset_hash": "38e3a5f6cdac090d840fdbe12154da0d44886dd8a1fff891b4cb66436e720296",
+    "format": "csv",
+    "source_filename": "loans.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 2,
+    "footer_examples": [
+      {
+        "line_number": 12,
+        "text": "Total amount funded in policy code 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+        "non_empty_fields": 1,
+        "fill_ratio": 0.025
+      },
+      {
+        "line_number": 13,
+        "text": "Total amount funded in policy code 2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+        "non_empty_fields": 1,
+        "fill_ratio": 0.025
+      }
+    ],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "trailing_summary_rows",
+        "decision": "excluded",
+        "reasons": [
+          "Trailing low-fill summary record excluded in footer=auto mode"
+        ],
+        "evidence": {
+          "line_number": 12,
+          "text": "Total amount funded in policy code 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          "non_empty_fields": 1,
+          "fill_ratio": 0.025
+        },
+        "confidence": 0.9,
+        "alternatives": [
+          "keep as data"
+        ],
+        "overridable": true
+      },
+      {
+        "subject": "trailing_summary_rows",
+        "decision": "excluded",
+        "reasons": [
+          "Trailing low-fill summary record excluded in footer=auto mode"
+        ],
+        "evidence": {
+          "line_number": 13,
+          "text": "Total amount funded in policy code 2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          "non_empty_fields": 1,
+          "fill_ratio": 0.025
+        },
+        "confidence": 0.9,
+        "alternatives": [
+          "keep as data"
+        ],
+        "overridable": true
+      }
+    ],
+    "seconds": 0.05079200000909623
+  },
+  "created_at": "2026-10-09T09:15:36.534201+00:00"
+}

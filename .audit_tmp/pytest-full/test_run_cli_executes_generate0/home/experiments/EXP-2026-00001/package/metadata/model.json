@@ -1,0 +1,10 @@
+{
+  "name": "dummy",
+  "params": {
+    "dataset_rows": 500,
+    "input_features": 0,
+    "strategy": "prior",
+    "task": "binary_classification"
+  },
+  "task": "binary_classification"
+}

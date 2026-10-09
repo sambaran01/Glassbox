@@ -1,0 +1,29 @@
+Invalid Input Error: Attempting to execute an unsuccessful or closed pending query result
+Error: Conversion Error: CSV Error on Line: 421097
+Original Line: Total amount funded in policy code 1: 6417608175,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+Error when converting column "id". Could not convert string "Total amount funded in policy code 1: 6417608175" to 'BIGINT'
+
+Column id is being converted as type BIGINT
+This type was auto-detected from the CSV file.
+Possible solutions:
+* Override the type for this column manually by setting the type explicitly, e.g., types={'id': 'VARCHAR'}
+* Set the sample size to a larger value to enable the auto-detection to scan more values, e.g., sample_size=-1
+* Use a COPY statement to automatically derive types from an existing table.
+* Check whether the null string value is set correctly (e.g., nullstr = 'N/A')
+
+  file = C:\Users\Lenovo\Desktop\Glassbox\data\accepted_2007_to_2018Q4.csv
+  delimiter = , (Set By User)
+  quote = " (Auto-Detected)
+  escape = " (Auto-Detected)
+  new_line = \n (Auto-Detected)
+  header = true (Set By User)
+  skip_rows = 0 (Auto-Detected)
+  comment = (empty) (Auto-Detected)
+  strict_mode = true (Auto-Detected)
+  date_format =  (Auto-Detected)
+  timestamp_format =  (Auto-Detected)
+  null_padding = 0
+  sample_size = 4096
+  ignore_errors = false
+  all_varchar = 0
+

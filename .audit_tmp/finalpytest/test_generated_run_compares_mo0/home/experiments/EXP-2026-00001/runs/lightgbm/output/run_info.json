@@ -1,0 +1,53 @@
+{
+  "seconds": {
+    "load": 0.18735400000878144,
+    "fit_preprocessor": 0.15096660000563134,
+    "transform": 0.10714969999389723,
+    "fit_model": 0.6110760000010487,
+    "predict_validation": 0.21080590000201482,
+    "total": 1.8479648999928031
+  },
+  "transformer_fit_seconds": {
+    "numeric_standard": 0.021229999998467974,
+    "categorical_high": 0.035020700001041405,
+    "datetime": 0.009973099993658252,
+    "gbdt_categorical": 0.001277000003028661
+  },
+  "transformer_transform_seconds": {},
+  "preprocessing_fit_rows": 12000,
+  "object_sizes": {
+    "raw_train_frame_bytes": 3726100,
+    "train_matrix_bytes": 2210100,
+    "transform_batch_bytes": 2592000,
+    "train_matrix_dtype": "mixed",
+    "raw_valid_frame_bytes": 2510100,
+    "valid_matrix_bytes": 738100
+  },
+  "transformed_groups": {},
+  "peak_rss_bytes": 267390976,
+  "python": "3.12.10",
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "threads": 1,
+  "rows_used": 12000,
+  "training_mode": "IN_MEMORY",
+  "split_fallback": null,
+  "date_parse_failures": {
+    "signup_date": {
+      "count": 0,
+      "share": 0.0,
+      "sample_size": 14382,
+      "format": null
+    },
+    "event_date": {
+      "count": 0,
+      "share": 0.0,
+      "sample_size": 13686,
+      "format": null
+    }
+  }
+}

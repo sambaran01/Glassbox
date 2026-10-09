@@ -1,0 +1,167 @@
+{
+  "profile_schema_version": 1,
+  "profiler_version": "1",
+  "dataset_hash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "schema_hash": "32ec50a878d7b4e6d9582dae813d6b91b29f3b6bb9bb552c8aefe26060464b97",
+  "rows": 3,
+  "columns": 2,
+  "file_size_bytes": 740,
+  "estimated_memory_bytes": 51,
+  "missingness": {
+    "columns_with_nulls": 0,
+    "worst_columns": [],
+    "total_null_cells": 0
+  },
+  "duplicates": {
+    "full_row_duplicates": 0,
+    "full_row_duplicate_fraction": 0.0,
+    "duplicates_excluding_identifiers": null,
+    "duplicate_fraction_excluding_identifiers": null
+  },
+  "column_profiles": [
+    {
+      "name": "x",
+      "dtype": "BIGINT",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 3,
+      "distinct_is_exact": true,
+      "unique_ratio": 1.0,
+      "min": 1,
+      "max": 3,
+      "mean": 2.0,
+      "std": 1.0,
+      "skewness": 0.0,
+      "kurtosis": null,
+      "zeros_pct": 0.0,
+      "negatives_pct": 0.0,
+      "quantiles": {
+        "0.01": 1.0,
+        "0.05": 1.0,
+        "0.25": 1.0,
+        "0.5": 2.0,
+        "0.75": 3.0,
+        "0.95": 3.0,
+        "0.99": 3.0
+      },
+      "quantiles_approximate": true,
+      "min_length": null,
+      "max_length": null,
+      "avg_length": null,
+      "top_values": [
+        {
+          "value": 1,
+          "count": 1
+        },
+        {
+          "value": 2,
+          "count": 1
+        },
+        {
+          "value": 3,
+          "count": 1
+        }
+      ],
+      "sample_values": [
+        "1",
+        "2",
+        "3"
+      ]
+    },
+    {
+      "name": "category",
+      "dtype": "VARCHAR",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "unique_ratio": 0.6666666666666666,
+      "min": "a",
+      "max": "b",
+      "mean": null,
+      "std": null,
+      "skewness": null,
+      "kurtosis": null,
+      "zeros_pct": null,
+      "negatives_pct": null,
+      "quantiles": {},
+      "quantiles_approximate": true,
+      "min_length": 1,
+      "max_length": 1,
+      "avg_length": 1.0,
+      "top_values": [
+        {
+          "value": "a",
+          "count": 2
+        },
+        {
+          "value": "b",
+          "count": 1
+        }
+      ],
+      "sample_values": [
+        "a",
+        "b",
+        "a"
+      ]
+    }
+  ],
+  "created_at": "2026-10-09T11:09:56.292324Z",
+  "seconds": 0.03455969999777153,
+  "analysis_status": {
+    "profile": "SUCCESS",
+    "aggregates": "SUCCESS",
+    "duplicates": "SUCCESS",
+    "cache": "SKIPPED"
+  },
+  "timings": {
+    "cache_read": {
+      "wall_seconds": 0.005108700002892874,
+      "peak_rss_mb": 595.734375
+    },
+    "schema": {
+      "wall_seconds": 0.0031300999980885535,
+      "peak_rss_mb": 595.734375
+    },
+    "row_count": {
+      "wall_seconds": 0.0013786000054096803,
+      "peak_rss_mb": 595.734375
+    },
+    "sample": {
+      "wall_seconds": 0.0033303999953204766,
+      "peak_rss_mb": 595.75
+    },
+    "aggregate_batch_numeric_1": {
+      "wall_seconds": 0.005558799995924346,
+      "peak_rss_mb": 595.75390625
+    },
+    "distinct_counts": {
+      "wall_seconds": 0.000603899999987334,
+      "peak_rss_mb": 595.75390625
+    },
+    "quantiles": {
+      "wall_seconds": 0.00022849999368190765,
+      "peak_rss_mb": 595.75390625
+    },
+    "aggregate_batch_string_1": {
+      "wall_seconds": 0.004583000001730397,
+      "peak_rss_mb": 595.75390625
+    },
+    "top_values": {
+      "wall_seconds": 0.007686700002523139,
+      "peak_rss_mb": 595.765625
+    },
+    "duplicates": {
+      "wall_seconds": 0.00030250000418163836,
+      "peak_rss_mb": 595.765625
+    },
+    "ledger_writing": {
+      "wall_seconds": 0.00027999999292660505,
+      "peak_rss_mb": 595.765625
+    }
+  }
+}

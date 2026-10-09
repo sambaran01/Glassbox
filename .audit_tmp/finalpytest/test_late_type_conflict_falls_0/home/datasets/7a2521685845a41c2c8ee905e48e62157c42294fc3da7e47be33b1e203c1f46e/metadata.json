@@ -1,0 +1,111 @@
+{
+  "dataset_hash": "7a2521685845a41c2c8ee905e48e62157c42294fc3da7e47be33b1e203c1f46e",
+  "schema_hash": "f1a600f6af3c2ab856e60d049bda8d7dd5f9b569dd71bcda18e441e33714383c",
+  "source_sha256": "93b78abecd11c4d5d62968f0e0126ae93eeb68abf594e22a5a72461207db11b9",
+  "rows": 1000002,
+  "columns": 1,
+  "size_bytes": 1695,
+  "source_filename": "mixed.csv",
+  "source_size_bytes": 3000020,
+  "format": "csv",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "7a2521685845a41c2c8ee905e48e62157c42294fc3da7e47be33b1e203c1f46e",
+    "rows": 1000002,
+    "columns": 1,
+    "source_size_bytes": 3000020,
+    "size_bytes": 1695,
+    "source_sha256": "93b78abecd11c4d5d62968f0e0126ae93eeb68abf594e22a5a72461207db11b9",
+    "schema_hash": "f1a600f6af3c2ab856e60d049bda8d7dd5f9b569dd71bcda18e441e33714383c",
+    "dataset_hash": "7a2521685845a41c2c8ee905e48e62157c42294fc3da7e47be33b1e203c1f46e",
+    "format": "csv",
+    "source_filename": "mixed.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "value",
+        "decision": "type_fallback_varchar",
+        "reasons": [
+          "Conversion Error: CSV Error on Line: 1000003"
+        ],
+        "evidence": {
+          "offending_value": "later-text",
+          "inferred_type": "BIGINT",
+          "line_number": 1000003
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.8432440000033239
+  },
+  "created_at": "2026-10-09T10:02:58.653924+00:00"
+}

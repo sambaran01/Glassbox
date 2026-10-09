@@ -1,0 +1,126 @@
+{
+  "dataset_hash": "00ea0462874090bc8afd34eacb4519e0273655aff27a4ae17528a08876b1f6f1",
+  "schema_hash": "12d60edcf91855d45c19e58f544bb061db5df1f2eee1b6f568b5c7f6020b353d",
+  "source_sha256": "8a24477311e764df0c748f16a75a8259189f06c0fa0c80b2f88248020d1b2ea9",
+  "rows": 5002,
+  "columns": 40,
+  "size_bytes": 26082,
+  "source_filename": "loans.csv",
+  "source_size_bytes": 776076,
+  "format": "csv",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "00ea0462874090bc8afd34eacb4519e0273655aff27a4ae17528a08876b1f6f1",
+    "rows": 5002,
+    "columns": 40,
+    "source_size_bytes": 776076,
+    "size_bytes": 26082,
+    "source_sha256": "8a24477311e764df0c748f16a75a8259189f06c0fa0c80b2f88248020d1b2ea9",
+    "schema_hash": "12d60edcf91855d45c19e58f544bb061db5df1f2eee1b6f568b5c7f6020b353d",
+    "dataset_hash": "00ea0462874090bc8afd34eacb4519e0273655aff27a4ae17528a08876b1f6f1",
+    "format": "csv",
+    "source_filename": "loans.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "stray_numeric",
+        "decision": "type_fallback_varchar",
+        "reasons": [
+          "Conversion Error: CSV Error on Line: 4502"
+        ],
+        "evidence": {
+          "offending_value": "unknown",
+          "inferred_type": "BIGINT",
+          "line_number": 4502
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "id",
+        "decision": "type_fallback_varchar",
+        "reasons": [
+          "Conversion Error: CSV Error on Line: 5002"
+        ],
+        "evidence": {
+          "offending_value": "Total amount funded in policy code 1",
+          "inferred_type": "BIGINT",
+          "line_number": 5002
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.17086480000580195
+  },
+  "created_at": "2026-10-09T09:39:12.768408+00:00"
+}

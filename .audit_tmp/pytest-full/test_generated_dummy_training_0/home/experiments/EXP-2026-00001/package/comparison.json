@@ -1,0 +1,68 @@
+{
+  "ranking": [
+    {
+      "model": "dummy",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.150245,
+        "confusion_matrix": [
+          [
+            0,
+            339902
+          ],
+          [
+            0,
+            60098
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.261239996696356,
+        "log_loss": 0.42313382978057634,
+        "n_iter": null,
+        "precision": 0.150245,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.15024416666666668,
+        "warnings": []
+      },
+      "validation_score": 0.150245
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "7c35cd12ae202e4155c20059f828c79b56a09af409a1a6c05ac187af2796dc37",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.150245,
+        "average_precision": 0.150245,
+        "confusion_matrix": [
+          [
+            0,
+            339902
+          ],
+          [
+            0,
+            60098
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.261239996696356,
+        "log_loss": 0.42313382978057634,
+        "n_iter": null,
+        "precision": 0.150245,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.15024416666666668,
+        "warnings": []
+      }
+    }
+  ],
+  "selected_model": "dummy",
+  "warning": "Best model did not beat the dummy baseline on the validation primary metric"
+}

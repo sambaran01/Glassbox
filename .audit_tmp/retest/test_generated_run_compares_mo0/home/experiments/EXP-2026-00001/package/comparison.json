@@ -1,0 +1,240 @@
+{
+  "ranking": [
+    {
+      "model": "logistic",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.7045,
+        "confusion_matrix": [
+          [
+            2470,
+            929
+          ],
+          [
+            253,
+            348
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {
+          "event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 13686,
+            "share": 0.0
+          },
+          "signup_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 14382,
+            "share": 0.0
+          }
+        },
+        "f1": 0.3706070287539936,
+        "log_loss": 0.3833802044391632,
+        "n_iter": 34,
+        "precision": 0.2725137039937353,
+        "recall": 0.5790349417637272,
+        "roc_auc": 0.7203856081777991,
+        "threshold": 0.1953580677509308,
+        "warnings": []
+      },
+      "validation_score": 0.324648298353273
+    },
+    {
+      "model": "lightgbm",
+      "rank": 2,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.69475,
+        "confusion_matrix": [
+          [
+            2428,
+            971
+          ],
+          [
+            250,
+            351
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {
+          "event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 13686,
+            "share": 0.0
+          },
+          "signup_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 14382,
+            "share": 0.0
+          }
+        },
+        "f1": 0.36505460218408736,
+        "log_loss": 0.387939669216503,
+        "n_iter": 71,
+        "precision": 0.26550680786686837,
+        "recall": 0.5840266222961731,
+        "roc_auc": 0.7054952543054896,
+        "threshold": 0.1645404038405423,
+        "warnings": []
+      },
+      "validation_score": 0.3038830928700095
+    },
+    {
+      "model": "dummy",
+      "rank": 3,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.15025,
+        "confusion_matrix": [
+          [
+            0,
+            3399
+          ],
+          [
+            0,
+            601
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.26124755487937407,
+        "log_loss": 0.42314252027136523,
+        "n_iter": null,
+        "precision": 0.15025,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.15033333333333335,
+        "warnings": []
+      },
+      "validation_score": 0.15025
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "912d20d17baa1f235cef4089b09b5123f71b2cef4bd3700c25b6b7061bf7e8ab",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.15025,
+        "average_precision": 0.15025,
+        "confusion_matrix": [
+          [
+            0,
+            3399
+          ],
+          [
+            0,
+            601
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.26124755487937407,
+        "log_loss": 0.42314252027136523,
+        "n_iter": null,
+        "precision": 0.15025,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.15033333333333335,
+        "warnings": []
+      }
+    },
+    {
+      "config_hash": "9a68f3d2682473de55cc20e391edc1fedaf7698e7261fc4871ef62fe77ed7a7b",
+      "model": "logistic",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.7045,
+        "average_precision": 0.324648298353273,
+        "confusion_matrix": [
+          [
+            2470,
+            929
+          ],
+          [
+            253,
+            348
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {
+          "event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 13686,
+            "share": 0.0
+          },
+          "signup_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 14382,
+            "share": 0.0
+          }
+        },
+        "f1": 0.3706070287539936,
+        "log_loss": 0.3833802044391632,
+        "n_iter": 34,
+        "precision": 0.2725137039937353,
+        "recall": 0.5790349417637272,
+        "roc_auc": 0.7203856081777991,
+        "threshold": 0.1953580677509308,
+        "warnings": []
+      }
+    },
+    {
+      "config_hash": "704b5835f587d7b755717b3c4906ae6f49ad3c67f4b3bcda378c5b4c9f2f18c5",
+      "model": "lightgbm",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.69475,
+        "average_precision": 0.3038830928700095,
+        "confusion_matrix": [
+          [
+            2428,
+            971
+          ],
+          [
+            250,
+            351
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {
+          "event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 13686,
+            "share": 0.0
+          },
+          "signup_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 14382,
+            "share": 0.0
+          }
+        },
+        "f1": 0.36505460218408736,
+        "log_loss": 0.387939669216503,
+        "n_iter": 71,
+        "precision": 0.26550680786686837,
+        "recall": 0.5840266222961731,
+        "roc_auc": 0.7054952543054896,
+        "threshold": 0.1645404038405423,
+        "warnings": []
+      }
+    }
+  ],
+  "selected_model": "logistic",
+  "warning": null
+}

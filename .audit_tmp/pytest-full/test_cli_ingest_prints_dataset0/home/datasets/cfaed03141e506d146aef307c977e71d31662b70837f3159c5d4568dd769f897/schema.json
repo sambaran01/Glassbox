@@ -1,0 +1,14 @@
+{
+  "columns": [
+    {
+      "name": "number",
+      "logical_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "label",
+      "logical_type": "string",
+      "nullable": true
+    }
+  ]
+}

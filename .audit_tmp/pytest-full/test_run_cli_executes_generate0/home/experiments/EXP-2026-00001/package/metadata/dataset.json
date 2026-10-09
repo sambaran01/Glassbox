@@ -1,0 +1,20 @@
+{
+  "columns": 44,
+  "dataset_hash": "2abf95c726e8734d14050eddd7b572f4c3417344780f7440f3c12ffd46ea46fd",
+  "rows": 500,
+  "schema_hash": "03145ab4dcc71c8aca9abcc4a68b5d87b684e3e31be9b894516eafc8998d33f0",
+  "source": {
+    "columns": 44,
+    "created_at": "2026-10-09 11:07:01.602999",
+    "dataset_hash": "2abf95c726e8734d14050eddd7b572f4c3417344780f7440f3c12ffd46ea46fd",
+    "dataset_id": "01bc945a997b425399f178b498fe6e43",
+    "derivation_json": null,
+    "id": "14b3ba44b580400091aa4bc6ee6a0609",
+    "parent_version_id": null,
+    "rows": 500,
+    "schema_hash": "03145ab4dcc71c8aca9abcc4a68b5d87b684e3e31be9b894516eafc8998d33f0",
+    "size_bytes": 235467,
+    "source_sha256": "966122d716a8fa3efbbd0a21f8251a2cf3cb03b55a0a76cb64f4cc68e72b6a80",
+    "storage_uri": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.audit_tmp\\pytest-full\\test_run_cli_executes_generate0\\home\\datasets\\2abf95c726e8734d14050eddd7b572f4c3417344780f7440f3c12ffd46ea46fd"
+  }
+}

@@ -1,0 +1,87 @@
+{
+  "validation": {
+    "accuracy": 0.9806661661624458,
+    "confusion_matrix": [
+      [
+        48510,
+        5202
+      ],
+      [
+        0,
+        215350
+      ]
+    ],
+    "precision": 1.0,
+    "recall": 0.9031501340482574,
+    "f1": 0.9491107589364325,
+    "roc_auc": 0.9996805564028022,
+    "average_precision": 0.9994847750147007,
+    "log_loss": 10.886113166809082,
+    "threshold": 1.0,
+    "n_iter": 111,
+    "converged": true,
+    "warnings": [],
+    "date_parse_failures": {
+      "issue_d": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 426993,
+        "format": "%b-%Y"
+      },
+      "earliest_cr_line": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 426993,
+        "format": "%b-%Y"
+      },
+      "last_pymnt_d": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 426265,
+        "format": "%b-%Y"
+      },
+      "last_credit_pull_d": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 426980,
+        "format": "%b-%Y"
+      },
+      "sec_app_earliest_cr_line": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 5921,
+        "format": "%b-%Y"
+      },
+      "hardship_start_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 1792,
+        "format": "%b-%Y"
+      },
+      "hardship_end_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 1792,
+        "format": "%b-%Y"
+      },
+      "payment_plan_start_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 1792,
+        "format": "%b-%Y"
+      },
+      "debt_settlement_flag_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 10493,
+        "format": "%b-%Y"
+      },
+      "settlement_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 10493,
+        "format": "%b-%Y"
+      }
+    }
+  }
+}

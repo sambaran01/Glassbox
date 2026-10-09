@@ -1,0 +1,173 @@
+{
+  "dataset_hash": "2f89496a5865a80909d4e429b70566ae72c33271eae7f561e80c7265aff791ef",
+  "schema_hash": "a0eef1778a4f4a0ade77fb68592be592181f45a225637bc8c85381625f42838f",
+  "source_sha256": "3eae03c28fd9d2e8a076ebeb73507e8d4d0f44d90500decdb0936e0933d1f36a",
+  "rows": 2260699,
+  "columns": 151,
+  "size_bytes": 270878447,
+  "source_filename": "accepted_2007_to_2018Q4.csv",
+  "source_size_bytes": 1675133810,
+  "format": "csv",
+  "footer_rows": 2,
+  "footer_examples": [
+    {
+      "line_number": 2260701,
+      "text": "Total amount funded in policy code 1: 1465324575,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      "non_empty_fields": 1,
+      "fill_ratio": 0.006622516556291391
+    },
+    {
+      "line_number": 2260702,
+      "text": "Total amount funded in policy code 2: 521953170,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      "non_empty_fields": 1,
+      "fill_ratio": 0.006622516556291391
+    }
+  ],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "2f89496a5865a80909d4e429b70566ae72c33271eae7f561e80c7265aff791ef",
+    "rows": 2260699,
+    "columns": 151,
+    "source_size_bytes": 1675133810,
+    "size_bytes": 270878447,
+    "source_sha256": "3eae03c28fd9d2e8a076ebeb73507e8d4d0f44d90500decdb0936e0933d1f36a",
+    "schema_hash": "a0eef1778a4f4a0ade77fb68592be592181f45a225637bc8c85381625f42838f",
+    "dataset_hash": "2f89496a5865a80909d4e429b70566ae72c33271eae7f561e80c7265aff791ef",
+    "format": "csv",
+    "source_filename": "accepted_2007_to_2018Q4.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 2,
+    "footer_examples": [
+      {
+        "line_number": 2260701,
+        "text": "Total amount funded in policy code 1: 1465324575,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+        "non_empty_fields": 1,
+        "fill_ratio": 0.006622516556291391
+      },
+      {
+        "line_number": 2260702,
+        "text": "Total amount funded in policy code 2: 521953170,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+        "non_empty_fields": 1,
+        "fill_ratio": 0.006622516556291391
+      }
+    ],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "trailing_summary_rows",
+        "decision": "excluded",
+        "reasons": [
+          "Trailing low-fill summary record excluded in footer=auto mode"
+        ],
+        "evidence": {
+          "line_number": 2260701,
+          "text": "Total amount funded in policy code 1: 1465324575,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          "non_empty_fields": 1,
+          "fill_ratio": 0.006622516556291391
+        },
+        "confidence": 0.9,
+        "alternatives": [
+          "keep as data"
+        ],
+        "overridable": true
+      },
+      {
+        "subject": "trailing_summary_rows",
+        "decision": "excluded",
+        "reasons": [
+          "Trailing low-fill summary record excluded in footer=auto mode"
+        ],
+        "evidence": {
+          "line_number": 2260702,
+          "text": "Total amount funded in policy code 2: 521953170,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          "non_empty_fields": 1,
+          "fill_ratio": 0.006622516556291391
+        },
+        "confidence": 0.9,
+        "alternatives": [
+          "keep as data"
+        ],
+        "overridable": true
+      },
+      {
+        "subject": "id",
+        "decision": "type_fallback_varchar",
+        "reasons": [
+          "Conversion Error: CSV Error on Line: 421097"
+        ],
+        "evidence": {
+          "offending_value": "Total amount funded in policy code 1: 6417608175",
+          "inferred_type": "BIGINT",
+          "line_number": 421097
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 107.56371839999338
+  },
+  "created_at": "2026-10-09T09:28:23.584078+00:00"
+}

@@ -1,0 +1,50 @@
+{
+  "dataset_hash": "cfaed03141e506d146aef307c977e71d31662b70837f3159c5d4568dd769f897",
+  "schema_hash": "44d2c0b305c136ae5d6d7ea56c2094233f94575b8adb161ff5c60f3001cc27f6",
+  "source_sha256": "7491e7b0a3c0c930d33a601efbef90e48f7590872e8f42dcf35aa842051615a7",
+  "rows": 3,
+  "columns": 2,
+  "size_bytes": 745,
+  "source_filename": "small.parquet",
+  "source_size_bytes": 745,
+  "format": "parquet",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [],
+  "ingest_report": {
+    "dataset_id": "cfaed03141e506d146aef307c977e71d31662b70837f3159c5d4568dd769f897",
+    "rows": 3,
+    "columns": 2,
+    "source_size_bytes": 745,
+    "size_bytes": 745,
+    "source_sha256": "7491e7b0a3c0c930d33a601efbef90e48f7590872e8f42dcf35aa842051615a7",
+    "schema_hash": "44d2c0b305c136ae5d6d7ea56c2094233f94575b8adb161ff5c60f3001cc27f6",
+    "dataset_hash": "cfaed03141e506d146aef307c977e71d31662b70837f3159c5d4568dd769f897",
+    "format": "parquet",
+    "source_filename": "small.parquet",
+    "null_tokens": [],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "parquet",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.03312940000614617
+  },
+  "created_at": "2026-10-09T10:13:58.483240+00:00"
+}

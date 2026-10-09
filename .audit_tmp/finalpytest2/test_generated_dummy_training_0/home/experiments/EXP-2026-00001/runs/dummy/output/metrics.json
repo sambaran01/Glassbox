@@ -1,0 +1,47 @@
+{
+  "validation": {
+    "accuracy": 0.150245,
+    "confusion_matrix": [
+      [
+        0,
+        339902
+      ],
+      [
+        0,
+        60098
+      ]
+    ],
+    "precision": 0.150245,
+    "recall": 1.0,
+    "f1": 0.261239996696356,
+    "roc_auc": 0.5,
+    "average_precision": 0.150245,
+    "log_loss": 0.42313382978057634,
+    "threshold": 0.15024416666666668,
+    "n_iter": null,
+    "converged": true,
+    "warnings": [],
+    "date_parse_failures": {}
+  },
+  "test": {
+    "accuracy": 0.150245,
+    "confusion_matrix": [
+      [
+        0,
+        339902
+      ],
+      [
+        0,
+        60098
+      ]
+    ],
+    "precision": 0.150245,
+    "recall": 1.0,
+    "f1": 0.261239996696356,
+    "roc_auc": 0.5,
+    "average_precision": 0.150245,
+    "log_loss": 0.4231338297805764,
+    "threshold": 0.15024416666666668,
+    "date_parse_failures": {}
+  }
+}

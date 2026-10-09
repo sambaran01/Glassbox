@@ -1,0 +1,20 @@
+{
+  "columns": 151,
+  "dataset_hash": "26137411861dfb70a634638f3df235a13e2b43a41d906c3814e2c0aad51510d4",
+  "rows": 1345310,
+  "schema_hash": "a0eef1778a4f4a0ade77fb68592be592181f45a225637bc8c85381625f42838f",
+  "source": {
+    "columns": 151,
+    "created_at": "2026-10-09 10:34:07.826339",
+    "dataset_hash": "26137411861dfb70a634638f3df235a13e2b43a41d906c3814e2c0aad51510d4",
+    "dataset_id": "53b25e70e13b44748931f1e23a022430",
+    "derivation_json": "{\"drop\":null,\"keep\":null,\"patterns\":[],\"protect\":[],\"where\":[{\"column\":\"loan_status\",\"op\":\"in\",\"values\":[\"Fully Paid\",\"Charged Off\"]}]}",
+    "id": "5781b55a7454476bbb808216e0661c53",
+    "parent_version_id": "c61ee2f571234fcabd24bc83308f2f04",
+    "rows": 1345310,
+    "schema_hash": "a0eef1778a4f4a0ade77fb68592be592181f45a225637bc8c85381625f42838f",
+    "size_bytes": 158889828,
+    "source_sha256": "5ed9351cd992a2a17d8c44755ccb73cef8124a526d179471eb733ffefd52e81b",
+    "storage_uri": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.audit_tmp\\real-home-v4\\datasets\\26137411861dfb70a634638f3df235a13e2b43a41d906c3814e2c0aad51510d4"
+  }
+}

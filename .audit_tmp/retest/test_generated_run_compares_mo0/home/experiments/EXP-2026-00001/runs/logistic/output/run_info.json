@@ -1,0 +1,232 @@
+{
+  "seconds": {
+    "load": 0.1896651999995811,
+    "fit_preprocessor": 0.36175229999935254,
+    "transform": 0.15843080000195187,
+    "fit_model": 0.04998960001103114,
+    "predict_validation": 0.20461309999518562,
+    "total": 1.5211948000069242
+  },
+  "transformer_fit_seconds": {
+    "numeric_quantile": 0.008919999992940575,
+    "numeric_standard": 0.027193500005523674,
+    "boolean": 0.006484400000772439,
+    "categorical_low": 0.08897609999985434,
+    "categorical_high": 0.08196949999546632,
+    "datetime": 0.04302559999632649,
+    "missing_indicator": 0.006310800003120676
+  },
+  "transformer_transform_seconds": {
+    "numeric_quantile": 0.007685400007176213,
+    "numeric_standard": 0.007914300003903918,
+    "boolean": 0.003463100001681596,
+    "categorical_low": 0.03539499999897089,
+    "categorical_high": 0.04615330000524409,
+    "datetime": 0.024963100004242733,
+    "missing_indicator": 0.005698499997379258
+  },
+  "preprocessing_fit_rows": 12000,
+  "object_sizes": {
+    "raw_train_frame_bytes": 3750100,
+    "train_matrix_bytes": 6192132,
+    "transform_batch_bytes": 6192000,
+    "train_matrix_dtype": "mixed",
+    "raw_valid_frame_bytes": 2518100
+  },
+  "transformed_groups": {
+    "numeric_quantile": {
+      "min": -5.199337482452393,
+      "max": 5.199337482452393,
+      "std": 2.515327215194702,
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "output_columns": 3
+    },
+    "numeric_standard": {
+      "min": -5.3680620193481445,
+      "max": 5.89141321182251,
+      "std": 1.0,
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "output_columns": 26
+    },
+    "boolean": {
+      "min": -0.34342828392982483,
+      "max": 2.911816358566284,
+      "std": 1.0,
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "output_columns": 1
+    },
+    "categorical_low": {
+      "min": 0.0,
+      "max": 1.0,
+      "std": 0.4000000059604645,
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "output_columns": 50
+    },
+    "categorical_high": {
+      "min": -3.088209390640259,
+      "max": 4.947004318237305,
+      "std": 1.0,
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "output_columns": 2
+    },
+    "datetime": {
+      "min": -2.175424814224243,
+      "max": 2.182600975036621,
+      "std": 0.9128709435462952,
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 2,
+      "output_columns": 12
+    },
+    "missing_indicator": {
+      "min": 0.0,
+      "max": 1.0,
+      "std": 0.34612780809402466,
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "output_columns": 35
+    }
+  },
+  "peak_rss_bytes": 266145792,
+  "python": "3.12.10",
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "threads": 1,
+  "rows_used": 12000,
+  "training_mode": "IN_MEMORY",
+  "split_fallback": null,
+  "date_parse_failures": {
+    "signup_date": {
+      "count": 0,
+      "share": 0.0,
+      "sample_size": 14382,
+      "format": null
+    },
+    "event_date": {
+      "count": 0,
+      "share": 0.0,
+      "sample_size": 13686,
+      "format": null
+    }
+  },
+  "logistic_diagnostics": {
+    "solver": "lbfgs",
+    "C": 1.0,
+    "max_iter": 2000,
+    "n_iter": 34,
+    "hit_max_iter": false,
+    "positive_rate_train": 0.15033333333333335,
+    "validation_score_std": 0.127530038356781,
+    "validation_score_distinct": 3997,
+    "coefficient_l2_norm": 1.3857840299606323,
+    "coefficient_dtype": "float32",
+    "largest_coefficients": [
+      {
+        "feature": "normal_01",
+        "coefficient": 0.745746374130249
+      },
+      {
+        "feature": "normal_02",
+        "coefficient": 0.45113566517829895
+      },
+      {
+        "feature": "normal_03",
+        "coefficient": 0.26020610332489014
+      },
+      {
+        "feature": "country_group_group_b",
+        "coefficient": -0.21967105567455292
+      },
+      {
+        "feature": "support_tier_none",
+        "coefficient": -0.19582918286323547
+      },
+      {
+        "feature": "device_type_tablet",
+        "coefficient": -0.19402961432933807
+      },
+      {
+        "feature": "browser_other",
+        "coefficient": -0.1932862251996994
+      },
+      {
+        "feature": "account_segment_small_business",
+        "coefficient": -0.18407639861106873
+      },
+      {
+        "feature": "region_central",
+        "coefficient": -0.18353554606437683
+      },
+      {
+        "feature": "plan_type_plus",
+        "coefficient": -0.17659547924995422
+      }
+    ],
+    "transformed_groups": {
+      "numeric_quantile": {
+        "min": -5.199337482452393,
+        "max": 5.199337482452393,
+        "std": 2.515327215194702,
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 0,
+        "output_columns": 3
+      },
+      "numeric_standard": {
+        "min": -5.3680620193481445,
+        "max": 5.89141321182251,
+        "std": 1.0,
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 0,
+        "output_columns": 26
+      },
+      "boolean": {
+        "min": -0.34342828392982483,
+        "max": 2.911816358566284,
+        "std": 1.0,
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 0,
+        "output_columns": 1
+      },
+      "categorical_low": {
+        "min": 0.0,
+        "max": 1.0,
+        "std": 0.4000000059604645,
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 0,
+        "output_columns": 50
+      },
+      "categorical_high": {
+        "min": -3.088209390640259,
+        "max": 4.947004318237305,
+        "std": 1.0,
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 0,
+        "output_columns": 2
+      },
+      "datetime": {
+        "min": -2.175424814224243,
+        "max": 2.182600975036621,
+        "std": 0.9128709435462952,
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 2,
+        "output_columns": 12
+      },
+      "missing_indicator": {
+        "min": 0.0,
+        "max": 1.0,
+        "std": 0.34612780809402466,
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 0,
+        "output_columns": 35
+      }
+    }
+  }
+}

@@ -1,0 +1,98 @@
+{
+  "ranking": [
+    {
+      "model": "dummy",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.8003731481963265,
+        "confusion_matrix": [
+          [
+            0,
+            53712
+          ],
+          [
+            0,
+            215350
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.0,
+        "log_loss": 1.3341043142490536,
+        "n_iter": null,
+        "precision": 0.0,
+        "recall": 0.0,
+        "roc_auc": 0.5,
+        "threshold": 1.0,
+        "warnings": []
+      },
+      "validation_score": 0.1996268518036735
+    },
+    {
+      "model": "lightgbm",
+      "rank": 2,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {},
+      "validation_score": null
+    },
+    {
+      "model": "logistic",
+      "rank": 3,
+      "reasons": [
+        "Ranked by validation average_precision; ties break by model name"
+      ],
+      "secondary_metrics": {},
+      "validation_score": null
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "7908750685369ce94408c5225ebd437bc8e1742483b2d7126e8138b7b7b5bd7a",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.8003731481963265,
+        "average_precision": 0.1996268518036735,
+        "confusion_matrix": [
+          [
+            0,
+            53712
+          ],
+          [
+            0,
+            215350
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.0,
+        "log_loss": 1.3341043142490536,
+        "n_iter": null,
+        "precision": 0.0,
+        "recall": 0.0,
+        "roc_auc": 0.5,
+        "threshold": 1.0,
+        "warnings": []
+      }
+    },
+    {
+      "config_hash": "f81b833f555d67a3bb4d64f0788b5c4ceef7d7ff8d3bd38bdd1935ef06119b56",
+      "model": "logistic",
+      "status": "failed",
+      "validation_metrics": {}
+    },
+    {
+      "config_hash": "1baf7794d16a91f095ce08449889781662ecb3edf463e24620687cbca4352967",
+      "model": "lightgbm",
+      "status": "failed",
+      "validation_metrics": {}
+    }
+  ],
+  "selected_model": "dummy",
+  "warning": "Best model did not beat the dummy baseline on the validation primary metric"
+}

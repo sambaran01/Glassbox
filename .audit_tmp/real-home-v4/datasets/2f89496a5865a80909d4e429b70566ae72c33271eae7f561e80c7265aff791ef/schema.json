@@ -1,0 +1,759 @@
+{
+  "columns": [
+    {
+      "name": "id",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "member_id",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "loan_amnt",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "funded_amnt",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "funded_amnt_inv",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "term",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "int_rate",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "installment",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "grade",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sub_grade",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "emp_title",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "emp_length",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "home_ownership",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "annual_inc",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "verification_status",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "issue_d",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "loan_status",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "pymnt_plan",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "url",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "desc",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "purpose",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "title",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "zip_code",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "addr_state",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "dti",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "delinq_2yrs",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "earliest_cr_line",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "fico_range_low",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "fico_range_high",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "inq_last_6mths",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_last_delinq",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_last_record",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "open_acc",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "pub_rec",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "revol_bal",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "revol_util",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_acc",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "initial_list_status",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "out_prncp",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "out_prncp_inv",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_pymnt",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_pymnt_inv",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_rec_prncp",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_rec_int",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_rec_late_fee",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "recoveries",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "collection_recovery_fee",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "last_pymnt_d",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "last_pymnt_amnt",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "next_pymnt_d",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "last_credit_pull_d",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "last_fico_range_high",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "last_fico_range_low",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "collections_12_mths_ex_med",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_last_major_derog",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "policy_code",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "application_type",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "annual_inc_joint",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "dti_joint",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "verification_status_joint",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "acc_now_delinq",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "tot_coll_amt",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "tot_cur_bal",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "open_acc_6m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "open_act_il",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "open_il_12m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "open_il_24m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_rcnt_il",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_bal_il",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "il_util",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "open_rv_12m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "open_rv_24m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "max_bal_bc",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "all_util",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_rev_hi_lim",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "inq_fi",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_cu_tl",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "inq_last_12m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "acc_open_past_24mths",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "avg_cur_bal",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "bc_open_to_buy",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "bc_util",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "chargeoff_within_12_mths",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "delinq_amnt",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mo_sin_old_il_acct",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mo_sin_old_rev_tl_op",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mo_sin_rcnt_rev_tl_op",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mo_sin_rcnt_tl",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mort_acc",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_recent_bc",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_recent_bc_dlq",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_recent_inq",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "mths_since_recent_revol_delinq",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_accts_ever_120_pd",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_actv_bc_tl",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_actv_rev_tl",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_bc_sats",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_bc_tl",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_il_tl",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_op_rev_tl",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_rev_accts",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_rev_tl_bal_gt_0",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_sats",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_tl_120dpd_2m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_tl_30dpd",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_tl_90g_dpd_24m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "num_tl_op_past_12m",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "pct_tl_nvr_dlq",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "percent_bc_gt_75",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "pub_rec_bankruptcies",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "tax_liens",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "tot_hi_cred_lim",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_bal_ex_mort",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_bc_limit",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "total_il_high_credit_limit",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "revol_bal_joint",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_fico_range_low",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_fico_range_high",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_earliest_cr_line",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_inq_last_6mths",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_mort_acc",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_open_acc",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_revol_util",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_open_act_il",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_num_rev_accts",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_chargeoff_within_12_mths",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_collections_12_mths_ex_med",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "sec_app_mths_since_last_major_derog",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "hardship_flag",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "hardship_type",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "hardship_reason",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "hardship_status",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "deferral_term",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "hardship_amount",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "hardship_start_date",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "hardship_end_date",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "payment_plan_start_date",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "hardship_length",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "hardship_dpd",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "hardship_loan_status",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "orig_projected_additional_accrued_interest",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "hardship_payoff_balance_amount",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "hardship_last_payment_amount",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "disbursement_method",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "debt_settlement_flag",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "debt_settlement_flag_date",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "settlement_status",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "settlement_date",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "settlement_amount",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "settlement_percentage",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "settlement_term",
+      "logical_type": "double",
+      "nullable": true
+    }
+  ]
+}
