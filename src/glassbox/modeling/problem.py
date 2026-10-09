@@ -81,11 +81,22 @@ def _dtype_kind(dtype: str) -> str:
 
 
 def _target_counts(
-    column: ColumnProfile, supplied: dict[str, int] | None
+    column: ColumnProfile, supplied: dict[str | None, int] | None
 ) -> dict[str, int]:
-    if supplied is not None:
-        return {str(value): int(count) for value, count in supplied.items()}
-    return {str(item.value): item.count for item in column.top_values}
+    raw = (
+        supplied
+        if supplied is not None
+        else {str(item.value): item.count for item in column.top_values}
+    )
+    counts: dict[str, int] = {}
+    for value, count in raw.items():
+        # SQL GROUP BY returns a NULL bucket. Empty and whitespace-only labels
+        # are also missing labels for supervised learning.
+        if value is None or str(value).strip() == "":
+            continue
+        label = str(value).strip()
+        counts[label] = counts.get(label, 0) + int(count)
+    return counts
 
 
 def detect_problem(
@@ -96,7 +107,7 @@ def detect_problem(
     ledger: Ledger | None = None,
     config: ProblemConfig | None = None,
     *,
-    target_counts: dict[str, int] | None = None,
+    target_counts: dict[str | None, int] | None = None,
 ) -> ProblemSpec:
     """Choose task, classes and metric; optionally append decisions to a ledger.
 
@@ -107,18 +118,30 @@ def detect_problem(
     options = overrides or {}
     column = _target_profile(profile, target)
     _target_classification(classification, target)
-    null_share = column.null_pct or 0.0
+    counts = _target_counts(column, target_counts)
+    dropped = (
+        max(0, profile.rows - sum(counts.values()))
+        if target_counts is not None
+        else (column.null_count or 0)
+    )
+    null_share = (
+        dropped / profile.rows
+        if target_counts is not None and profile.rows
+        else (column.null_pct or 0.0)
+    )
     if null_share > selected_config.max_target_null_share:
         raise DataError(
             f"Target {target!r} has {null_share:.1%} nulls; maximum is "
             f"{selected_config.max_target_null_share:.1%}"
         )
-    distinct = column.distinct_count or 0
+    kind = _dtype_kind(column.dtype)
+    # Exact grouped counts are the source of truth for class cardinality. The
+    # profiler's distinct estimate may include whitespace-only labels.
+    distinct = (
+        len(counts) if target_counts is not None else (column.distinct_count or 0)
+    )
     if distinct <= 1:
         raise DataError("Target has one or fewer non-null classes")
-
-    kind = _dtype_kind(column.dtype)
-    counts = _target_counts(column, target_counts)
     classes = sorted(counts)
     if not classes and distinct <= len(column.top_values):
         classes = sorted({str(item.value) for item in column.top_values})
@@ -161,7 +184,6 @@ def detect_problem(
         task = requested_task  # type: ignore[assignment]
         reason = f"User override selected {task}"
 
-    dropped = column.null_count or 0
     positive_class: str | None = None
     minority_share: float | None = None
     if task != "regression":
@@ -169,12 +191,23 @@ def detect_problem(
             raise DataError(
                 "Exact target class counts are unavailable; provide target_counts"
             )
-        if any(
-            count < selected_config.minimum_class_count for count in counts.values()
-        ):
+        rare_classes = {
+            label: count
+            for label, count in counts.items()
+            if count < selected_config.minimum_class_count
+        }
+        if rare_classes:
+            filters = ",".join(
+                "'" + label.replace("'", "''") + "'" for label in rare_classes
+            )
             raise DataError(
-                f"Every target class must have at least "
-                f"{selected_config.minimum_class_count} rows"
+                "Target classes below the minimum count of "
+                f"{selected_config.minimum_class_count}: "
+                + ", ".join(
+                    f"{label!r} ({count})" for label, count in rare_classes.items()
+                )
+                + ". Filter them with: glassbox derive <dataset-prefix> "
+                f'--where "{target} not in {filters}"'
             )
         if task == "binary_classification":
             sorted_counts = sorted(counts.items(), key=lambda item: (item[1], item[0]))

@@ -70,10 +70,10 @@ def _profile(
     )
 
 
-def _target_role() -> list[ColumnClassification]:
+def _target_role(name: str = "target") -> list[ColumnClassification]:
     return [
         ColumnClassification(
-            name="target",
+            name=name,
             role=ColumnRole.TARGET,
             confidence=1,
             reasons=["test target"],
@@ -120,13 +120,74 @@ def test_problem_detection_null_thresholds_and_class_minimum() -> None:
             "target",
             target_counts=balanced,
         )
-    with pytest.raises(DataError, match="at least 10"):
+    with pytest.raises(DataError, match="minimum count of 10"):
         detect_problem(
             _profile("INTEGER", {"0": 9, "1": 100}),
             _target_role(),
             "target",
             target_counts={"0": 9, "1": 100},
         )
+
+
+def test_problem_detection_ignores_null_and_blank_target_buckets() -> None:
+    counts = {"Fully Paid": 80, "Charged Off": 40, "": 33, "   ": 2, None: 33}
+    ledger = Ledger(InMemoryLedgerStore(), "null-labels")
+    profile = _profile(
+        "VARCHAR", {"Fully Paid": 80, "Charged Off": 40}, nulls=68, rows=188
+    )
+    profile = profile.model_copy(
+        update={
+            "column_profiles": [
+                profile.column_profiles[0].model_copy(update={"name": "loan_status"})
+            ]
+        }
+    )
+    spec = detect_problem(
+        profile,
+        _target_role("loan_status"),
+        "loan_status",
+        ledger=ledger,
+        target_counts=counts,
+    )
+    assert spec.classes == ["Charged Off", "Fully Paid"]
+    assert spec.n_target_rows_dropped == 68
+    dropped = next(
+        entry
+        for entry in ledger.query(stage="problem_detection")
+        if entry.subject == "dropped_target_rows"
+    )
+    assert dropped.evidence["rows"] == 68
+
+
+def test_problem_detection_names_every_rare_non_null_class() -> None:
+    with pytest.raises(
+        DataError, match=r"'rare-a' \(4\).*'rare-b' \(8\).*glassbox derive"
+    ):
+        detect_problem(
+            _profile("VARCHAR", {"common": 20, "rare-a": 4, "rare-b": 8}),
+            _target_role(),
+            "target",
+            target_counts={"common": 20, "rare-a": 4, "rare-b": 8},
+        )
+
+
+def test_feature_loader_drops_whitespace_only_target_labels() -> None:
+    import pyarrow as pa
+
+    from glassbox.modeling.preprocessing.portable import frame_from_arrow
+
+    table = pa.table({"feature": [1, 2, 3, 4], "target": ["yes", "  ", None, "no"]})
+    spec = {
+        "numeric_columns": [],
+        "boolean_columns": [],
+        "categorical_low_columns": [],
+        "categorical_high_columns": [],
+        "gbdt_categorical_columns": [],
+        "datetime_columns": [],
+    }
+    _features, labels, rows = frame_from_arrow(table, spec, {"target": "target"})
+    assert labels.tolist() == ["yes", "no"]
+    assert rows.tolist() == [0, 3]
 
 
 def test_problem_detection_imbalance_constant_null_and_many_string_classes() -> None:
