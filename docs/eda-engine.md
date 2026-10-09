@@ -76,12 +76,13 @@ analysis-mode selection guard that work. A future profiler schema can add
 
 The cost model was recalibrated on local synthetic data with 50 columns from
 100K to 2M rows. Numerical work is estimated as 0.7 s fixed overhead plus 0.08
-seconds per million row-columns; categorical work is 0.14 s plus 0.022 seconds
-per million row-columns. Across the captured synthetic points each estimate is
-at least measured and no more than twice measured. Sampled Shannon entropy uses
+seconds per million row-columns; categorical work is 0.14 s plus 0.018 seconds
+per million row-columns. The categorical slope was lowered after measuring a
+2,260,668-row Lending Club dataset (22 categorical columns, 0.6012 s analyzer
+time); the resulting estimate is about 1.72 times measured. Sampled Shannon entropy uses
 the Miller-Madow correction `H + (k - 1)/(2n)` and is marked approximate in
-every sampled result. A separate real-data point remains to be captured before
-treating these coefficients as calibrated for very wide, high-null schemas.
+every sampled result. The real-data measurement is an additional validation
+point, not a claim that all wide/high-null schemas have been calibrated.
 
 ## Leakage tiers
 

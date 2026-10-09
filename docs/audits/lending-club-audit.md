@@ -715,3 +715,83 @@ real-data derived file was changed or staged.
 | 2/3/4 GB run matrix, package verification and leakage comparison | Blocker for real-data sign-off | Host available RAM was 1,952,391,168 bytes after tests; requested budgets are 2, 3 and 4 GB | Repeat on a host with sufficient RAM and swap monitoring; capture every run through the process-tree harness |
 | Fresh full-file ingest schema equality and row count | High | Fresh attempt emitted no result before interruption; fixture covers sparse interior rows | Optimize targeted conflict collection, then ingest separately; verify 2,260,697 rows and compare schema fields |
 | Cold/warm full-data profile and EDA accuracy/cost validation | High | Synthetic analyzer data only; full-data process not run | Run the prescribed 2 GB and 3 GB profile/EDA commands, store stage timing and RSS |
+
+### Round 3 measured addendum
+
+The source-level implementation verification above was followed by measured
+real-data work. These measurements were captured while the worktree was dirty
+(before the sparse-row batching and categorical-cost follow-up commit), so they
+are evidence for behavior and resource use, not clean-tree benchmark results.
+The available-memory constraint prevented the requested model-run matrix.
+
+| Operation | Command / input | Exit | Wall s | Peak process-tree RSS MB | Result |
+|---|---|---:|---:|---:|---|
+| Fresh ingest | `glassbox ingest data\accepted_2007_to_2018Q4.csv` | 0 | 184.351 | 1,911.2 | 2,260,668 rows × 151 columns; Parquet 268,610,372 bytes |
+| Full profile | `glassbox profile 6e48bbff0863 --target loan_status --limit 40` | 0 | 71.350 | 910.7 | 2,260,668 rows; 151 columns; 66.429 s CLI stage |
+| Full EDA | `glassbox eda 6e48bbff0863 --target loan_status --memory-gb 3 --threads 4 --time-minutes 10 --format text` | 0 | 21.107 | 318.9 | Numerical 16.226 s; categorical 0.601 s |
+| Binary derive | `glassbox derive 6e48bbff0863 --where "loan_status in 'Fully Paid','Charged Off'"` | 0 | 22.082 | 1,198.7 | 1,345,310 rows × 151 columns |
+| Binary EDA | `glassbox eda f315632a1220 --target loan_status --memory-gb 3 --threads 4 --time-minutes 10 --format text` | 0 | 60.677 | 743.7 | Numerical 10.323 s; categorical 0.515 s |
+
+The source scan found 33 sparse summary records matching the implemented
+criteria: 32 `Total amount funded in policy code` rows and one `Loans that do
+not meet the credit policy` row. There are 31 interior and two trailing rows.
+All have at most two non-empty fields and fill ratio 1/151. Removing 33 yields
+2,260,668 rows; the requested expectation of four removals / 2,260,697 rows is
+inconsistent with the observed source and detector criteria. The ingestion
+target (<90 s, <1.5 GB) was missed. DuckDB full-file schema-oracle comparison
+was not captured; no schema equality claim is made.
+
+The full profile reported role counts: 105 NUMERICAL, 17 CATEGORICAL, 10
+DATETIME, 5 CONSTANT, 5 NEAR_CONSTANT, 3 BOOLEAN, 2 IDENTIFIER, 2
+HIGH_CARDINALITY, 1 TEXT and 1 TARGET. A forced profile recomputation took
+51.584 s / 913.7 MB at the 2 GB setting and 51.928 s / 847.4 MB at 3 GB.
+The warm cache-hit CLI invocation took 4.214 s / 221.5 MB (CLI-reported
+stage time 0.194 s); its cached profile, classifier and duplicate stages
+issued no data queries. It printed 40 columns and explicitly reported 111
+omitted. Full EDA returned Numerical WARNING
+(105 analyzed, 46 skipped) and Categorical WARNING (22 analyzed, 129 skipped),
+with 216 findings total. Annual income had skew 493.886; `dti` ranged from -1
+to 999 and skew 29.2019. High-cardinality text-like `emp_title` and `title`
+were classified HIGH_CARDINALITY. These are review signals, not automatic
+corrections.
+
+The measured categorical EDA time was 0.6011658 s for 2,260,668 rows and 22
+columns. The follow-up cost slope is 0.018 seconds per million row-columns;
+the estimate is approximately 1.72× this measured time, within the configured
+1–2× validation range. Numerical estimate/actual is approximately 1.21×.
+For sampled entropy on the 2M synthetic dataset, corrected absolute error was
+0.0019093 nats for `email_domain_id` and 0.0008326 nats for `merchant_id`.
+
+| Issue | Round-3 status | Evidence / remaining work |
+|---|---|---|
+| LC-01 null target labels | Fixed in code; real plan not rerun | Generated label/null tests pass; fresh profile target null count is 0 after ingestion token handling |
+| LC-02 string target labels | Fixed in generated code; real trainer run open | Portable binary label encoding tests pass; no real training matrix due RAM headroom |
+| LC-03 summary records | Partly fixed | 33 sparse rows removed; expected 4-row count is contradicted by source scan. Real output is 2,260,668 rows |
+| LC-04 sparse numeric typing | Partly fixed | Strict numeric promotion is covered synthetically; full DuckDB schema oracle was not captured |
+| LC-05 CLI output | Partly fixed | Limited CLI output works; full profile output omitted 111 columns as designed |
+| LC-06 profile cost | Open against target | Profile 71.350 s / 910.7 MB; cache target under 5 s / 250 MB missed |
+| LC-07 fast ingest | Partly fixed | One fresh measured ingest 184.351 s / 1,911.2 MB; fast-path repeat not captured |
+| LC-08 null tokens | Fixed in fixture; real review incomplete | Fresh profile shows zero null target labels; literal-category exhaustive review not done |
+| LC-09 derive | Fixed for this operation | Derived binary dataset has 1,345,310 rows; lineage is registered |
+| LC-10 interruption | Partly fixed | Fixture cleanup test passes; no OS-signal interruption run |
+| LC-11 manifest | Fixed in tests; real package not built | Bytecode/unexpected-file tests pass; no round-3 package exists |
+| M2-P1 EDA | Partly fixed | Full and binary EDA completed, but cold profile/cost targets and full real-data semantic review remain open |
+
+The requested 2/3/4 GB binary training runs, no-exclusion comparison, full
+multiclass attempt, package prediction and round-trip were not run. Physical
+RAM available after the test suite was below the 2 GB budget before reserving
+headroom for Windows and the supervisor; starting these trials would risk
+system swapping or termination. Rerun this matrix on a host with adequate RAM
+and swap monitoring. These limitations are open audit items, not successful
+results.
+
+After the source and report commits, clean-tree cache-hit EDA was also measured
+at commit `dc73ae6` (the measured implementation commit was clean; generated
+data and its cache live under ignored `data/`). The full dataset cache hit was
+4.271 s / 223.1 MB, exit 0; numerical was WARNING/STREAMING with 105 analyzed
+and 46 skipped, categorical WARNING/EXACT with 22 analyzed and 129 skipped.
+The binary dataset cache hit was 4.275 s / 221.1 MB, exit 0; numerical was
+WARNING/STREAMING with 103 analyzed and 48 skipped, categorical WARNING/EXACT
+with 20 analyzed and 131 skipped. Analyzer cache reads took 0.0135 s and
+0.0137 s on the binary run. These are cache-hit readings and do not replace the
+dirty-tree cold analyzer measurements above.
