@@ -37,7 +37,11 @@ class DataEngine(Protocol):
     ) -> pyarrow.Table: ...
 
     def duplicate_row_count(
-        self, ds: DatasetRef, columns: list[str] | None = None
+        self,
+        ds: DatasetRef,
+        columns: list[str] | None = None,
+        *,
+        exact: bool = False,
     ) -> DuplicateCount: ...
 
     def top_values(self, ds: DatasetRef, column: str, k: int) -> pyarrow.Table: ...

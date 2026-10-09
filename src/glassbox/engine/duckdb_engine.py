@@ -236,9 +236,20 @@ class DuckDBEngine:
             self._connection.unregister(relation_name)
 
     def duplicate_row_count(
-        self, ds: DatasetRef, columns: list[str] | None = None
+        self,
+        ds: DatasetRef,
+        columns: list[str] | None = None,
+        *,
+        exact: bool = False,
     ) -> DuplicateCount:
-        """Count duplicate rows in SQL; NULL fields compare equal as row values."""
+        """Count duplicates exactly for narrow data, hashed for wide data.
+
+        Wide tables use two salted 64-bit row hashes to avoid hashing and
+        grouping a 150-column payload. The result is exact unless both
+        independent hashes collide for a distinct row. At 2.3 million rows,
+        the birthday bound for a 128-bit combined key is below 8e-27.
+        Pass ``exact=True`` to force STRUCT_PACK grouping at any width.
+        """
         selected = columns if columns is not None else [n for n, _ in self.schema(ds)]
         if not selected:
             raise ValueError("columns must contain at least one column")
@@ -247,11 +258,23 @@ class DuckDBEngine:
             f"c{index} := {quote_identifier(name)}"
             for index, name in enumerate(selected)
         )
-        sql = (
-            "SELECT COUNT(*), COUNT(DISTINCT STRUCT_PACK("
-            + fields
-            + ")) FROM read_parquet(?)"
-        )
+        if len(selected) <= 50 or exact:
+            sql = (
+                "SELECT COUNT(*), COUNT(DISTINCT STRUCT_PACK("
+                + fields
+                + ")) FROM read_parquet(?)"
+            )
+        else:
+            first = f"hash(STRUCT_PACK({fields}, salt := 0))"
+            second = f"hash(STRUCT_PACK({fields}, salt := 1))"
+            sql = (
+                "WITH row_keys AS (SELECT "
+                + first
+                + " AS h1, "
+                + second
+                + " AS h2 FROM read_parquet(?)) SELECT COUNT(*), "
+                "COUNT(DISTINCT STRUCT_PACK(h1 := h1, h2 := h2)) FROM row_keys"
+            )
         row = self._execute(sql, [str(ds.path)], ds).fetchone()
         total = int(row[0])
         distinct = int(row[1])

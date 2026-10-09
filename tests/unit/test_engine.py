@@ -265,6 +265,23 @@ def test_duplicate_row_count_handles_nulls_subsets_and_hostile_columns(
             engine.duplicate_row_count(ref, columns=["missing"])
 
 
+def test_wide_row_hash_duplicate_count_matches_exact_grouping(tmp_path: Path) -> None:
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    payload = {f"c{index}": [index, index, index + 1] for index in range(51)}
+    path = tmp_path / "wide-duplicates.parquet"
+    pq.write_table(pa.table(payload), path)
+    ref = DatasetRef(path=path)
+    with DuckDBEngine(
+        ResourceBudget(memory_gb=2, threads=1, time_minutes=1), tmp_path / "tmp"
+    ) as engine:
+        hashed = engine.duplicate_row_count(ref)
+        exact = engine.duplicate_row_count(ref, exact=True)
+    assert hashed == exact
+    assert hashed.duplicate_rows == 1
+
+
 def test_out_of_memory_maps_to_memory_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
