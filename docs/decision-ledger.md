@@ -103,3 +103,9 @@ Dataset derivation writes stage `derivation` entries for the typed filter spec,
 rows before/after, dropped columns (first 20 plus total), and expanded glob
 patterns, including no-match warnings. Plan/run glob and exclusion-file choices
 expand into the same user override entries used by explicit `--exclude` flags.
+
+M2 EDA adds `analysis_planning` entries for the chosen mode, estimated seconds
+and peak memory, query count, selected columns, caps and skipped columns.
+`eda_findings` contains one entry per finding, with severity in the decision and
+evidence and an investigation recommendation. Re-running a cached analysis
+still writes planning and finding entries for its new run.

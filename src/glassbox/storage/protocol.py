@@ -28,3 +28,16 @@ class DatasetStorage(Protocol):
     def put_profile_cache(
         self, dataset_hash: str, profiler_hash: str, config_hash: str, content: str
     ) -> None: ...
+
+    def get_analysis_cache(
+        self, dataset_hash: str, analyzer: str, version: str, config_hash: str
+    ) -> str | None: ...
+
+    def put_analysis_cache(
+        self,
+        dataset_hash: str,
+        analyzer: str,
+        version: str,
+        config_hash: str,
+        content: str,
+    ) -> None: ...

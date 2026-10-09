@@ -72,3 +72,9 @@ The profiler cache contains profile statistics only and is content-addressed by
 the dataset hash, profiler version and serialized `ProfilerConfig` hash. Column
 classification and ledger decisions are recalculated for every new run. Cache
 directories and filenames are built only from validated hashes.
+
+EDA `AnalysisResult` JSON files are stored under
+`GLASSBOX_HOME/analyses/<dataset_hash>/` with analyzer name/version and the
+first 20 hex characters of the config hash in the filename. The complete hash
+is validated as the cache identity; directory traversal is rejected. Cache
+hits skip analyzer engine calls, while planner and ledger work runs each time.

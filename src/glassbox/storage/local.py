@@ -57,6 +57,43 @@ class LocalDatasetStorage:
         temporary.write_text(content, encoding="utf-8")
         os.replace(temporary, path)
 
+    def _analysis_cache_path(
+        self, dataset_hash: str, analyzer: str, version: str, config_hash: str
+    ) -> Path:
+        if not all(_HASH.fullmatch(value) for value in (dataset_hash, config_hash)):
+            raise DataError("Invalid analysis cache hash")
+        safe_analyzer = re.sub(r"[^A-Za-z0-9_-]", "_", analyzer)
+        safe_version = re.sub(r"[^A-Za-z0-9_-]", "_", version)
+        root = (self.home / "analyses").resolve()
+        path = (
+            root
+            / dataset_hash
+            / f"{safe_analyzer}_{safe_version}_{config_hash[:20]}.json"
+        ).resolve()
+        if not path.is_relative_to(root):
+            raise DataError("Analysis cache path escaped the storage root")
+        return path
+
+    def get_analysis_cache(
+        self, dataset_hash: str, analyzer: str, version: str, config_hash: str
+    ) -> str | None:
+        path = self._analysis_cache_path(dataset_hash, analyzer, version, config_hash)
+        return path.read_text(encoding="utf-8") if path.is_file() else None
+
+    def put_analysis_cache(
+        self,
+        dataset_hash: str,
+        analyzer: str,
+        version: str,
+        config_hash: str,
+        content: str,
+    ) -> None:
+        path = self._analysis_cache_path(dataset_hash, analyzer, version, config_hash)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix(".tmp")
+        temporary.write_text(content, encoding="utf-8")
+        os.replace(temporary, path)
+
     def dataset_path(self, dataset_hash: str) -> Path:
         if not _HASH.fullmatch(dataset_hash):
             raise DataError("Invalid dataset hash")

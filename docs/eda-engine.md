@@ -30,21 +30,49 @@ float and decimal counts are approximate and marked as such. `top_values` is an
 exact group-by and can be expensive on millions of distinct values, so callers
 must use it only after cardinality screening.
 
-## Planner and cost model
+## Analyzer framework and planner
 
-Each analyzer declares `estimate(profile, budget)` returning expected memory, time and mode. The planner selects the best mode that fits (EXACT, STREAMING, SAMPLED, SKIP) and logs the choice. Large correlation matrices are capped to top-K columns, and the cap is recorded.
+M2 part 1 exposes a typed `Analyzer` protocol, explicit registry and
+failure-isolated scheduler. An analyzer declares upstream requirements and an
+estimate; the planner records each selected mode, estimate, cap and skip in the
+`analysis_planning` ledger stage. Results are stored per dataset, analyzer
+version and config hash. A cache hit reuses only the analysis result: planning
+and ledger decisions are still emitted for the current run. Registry entry
+point loading is deferred to M5.
+
+The planner uses a 10 minute default analysis allowance, at most 60% of the
+configured memory budget for an analyzer peak estimate, a deterministic
+200,000-row sample as the first degradation path, and a 200-column cap per
+analyzer. Columns are ordered by role importance and then missingness. Exact
+or streaming mode is preferred, then sampled mode, then skip. A typed memory
+failure retries once in sampled mode; analyzer exceptions become failed
+results and do not stop other analyzers. Expired deadlines preserve completed
+column results and mark the remainder skipped.
 
 ## Analyzers
 
 | Analyzer | Output |
 |---|---|
-| Numerical | distribution, quantiles, skew, kurtosis, zero/negative share, IQR and robust z-score outliers (reported, never removed) |
-| Categorical | top-K, long-tail stats, rare share, entropy, target relation |
+| Numerical | 50-bin histogram, profile moments/quantiles, zero/negative share, Tukey fences (1.5 and 3 IQR), robust z-score outliers (reported, never removed) |
+| Categorical | exact top 20, distinct count, long-tail and rare-level counts, entropy in nats and normalized entropy |
 | Datetime | range, gaps, frequency, calendar components, seasonality candidates |
 | Correlation | Pearson (streaming), Spearman (sampled), Cramer's V and correlation ratio for mixed types |
 | Target | class balance, minority share, regression skew and range |
 | Quality | constants, duplicates, identifiers, impossible values, mixed-type columns |
 | Leakage | tiered detectors below |
+
+Numerical findings use absolute skew above 2 for a log/power-transform
+candidate, Tukey 1.5-IQR outlier share above 1% for an investigation warning,
+zero share above 50% for zero-inflation, and excess kurtosis above 10 for a
+heavy-tail warning. Categorical findings flag a dominant value above 95%, any
+levels below `max(5, 0.1% of rows)`, and high cardinality above 1,000 levels.
+No finding modifies data; recommendations ask for investigation.
+
+The current profile stores 1% and 99% quantiles, so histogram ranges use those
+available profile cutoffs with underflow and overflow reported. Exact MAD uses
+a full-data `QUANTILE_CONT` scan and may be costly or spill; budgets and
+analysis-mode selection guard that work. A future profiler schema can add
+0.5% and 99.5% cutoffs.
 
 ## Leakage tiers
 
