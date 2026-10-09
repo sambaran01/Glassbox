@@ -37,6 +37,7 @@ from glassbox.modeling.preprocessing.spec import (
 )
 from glassbox.modeling.preprocessing.transformers import (
     BooleanCaster,
+    BoundedQuantileTransformer,
     CategoryCaster,
     DatetimeFeatures,
     FrequencyEncoder,
@@ -206,7 +207,7 @@ def test_pipeline_learns_statistics_only_from_training_rows() -> None:
         numeric.named_steps["impute"].statistics_.copy(),
         numeric.named_steps["scale"].mean_.copy(),
         [values.copy() for values in categorical.categories_],
-        high.frequencies_.copy(),
+        high.named_steps["encode"].frequencies_.copy(),
         dates.training_min_.copy(),
     )
     changed_valid_test = pd.DataFrame(
@@ -226,7 +227,7 @@ def test_pipeline_learns_statistics_only_from_training_rows() -> None:
         np.array_equal(actual, before)
         for actual, before in zip(categorical.categories_, learned[2], strict=True)
     )
-    assert high.frequencies_ == learned[3]
+    assert high.named_steps["encode"].frequencies_ == learned[3]
     assert dates.training_min_ == learned[4]
 
 
@@ -270,6 +271,7 @@ def test_datetime_features_use_train_min_and_emit_names() -> None:
 
 def test_transformer_sources_only_import_supported_dependencies() -> None:
     classes = [
+        BoundedQuantileTransformer,
         BooleanCaster,
         FrequencyEncoder,
         DatetimeFeatures,

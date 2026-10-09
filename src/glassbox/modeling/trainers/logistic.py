@@ -23,7 +23,7 @@ class LogisticTrainer:
     tasks = ("binary_classification", "multiclass_classification", "regression")
     family: TrainerFamily = "linear"
     supports_out_of_core = False
-    notes = "LBFGS, max_iter=1000; sklearn upcasts float32 design matrices to float64."
+    notes = "LBFGS, max_iter=2000; linear inputs receive train-fitted robust scaling."
     convergence_warning = ConvergenceWarning
 
     @staticmethod
@@ -50,13 +50,13 @@ class LogisticTrainer:
         if profile.rows > 500_000:
             return {
                 "C": 1.0,
-                "max_iter": 1000,
+                "max_iter": 2000,
                 "solver": "lbfgs",
                 "threads": budget.threads,
             }
         return {
             "C": 1.0,
-            "max_iter": 1000,
+            "max_iter": 2000,
             "solver": "lbfgs",
             "threads": budget.threads,
         }
@@ -82,7 +82,7 @@ class LogisticTrainer:
                 }
             )
         params.setdefault("solver", "lbfgs")
-        params.setdefault("max_iter", 1000)
+        params.setdefault("max_iter", 2000)
         return LogisticRegression(random_state=model_spec.seed, **params)
 
     def render_code(self, model_spec: ModelSpec) -> CodeFragment:
@@ -102,7 +102,7 @@ class LogisticTrainer:
             imports = ["from sklearn.linear_model import Ridge"]
         else:
             params.setdefault("solver", "lbfgs")
-            params.setdefault("max_iter", 1000)
+            params.setdefault("max_iter", 2000)
             params["random_state"] = model_spec.seed
             imports = ["from sklearn.linear_model import LogisticRegression"]
         return CodeFragment(

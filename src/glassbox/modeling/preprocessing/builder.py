@@ -10,6 +10,7 @@ from sklearn.impute import SimpleImputer  # type: ignore[import-untyped]
 from sklearn.pipeline import Pipeline  # type: ignore[import-untyped]
 from sklearn.preprocessing import (  # type: ignore[import-untyped]
     FunctionTransformer,
+    MaxAbsScaler,
     OneHotEncoder,
     StandardScaler,
 )
@@ -18,6 +19,7 @@ from glassbox.core.errors import DataError
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.modeling.preprocessing.transformers import (
     BooleanCaster,
+    BoundedQuantileTransformer,
     CategoryCaster,
     DatetimeFeatures,
     FrequencyEncoder,
@@ -50,6 +52,17 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
                     FunctionTransformer(np.log1p, feature_names_out="one-to-one"),
                 )
             )
+        if spec["model_family"] == "linear":
+            steps.append(
+                (
+                    "quantile_scale",
+                    BoundedQuantileTransformer(
+                        n_quantiles=1000,
+                        random_state=int(cast(int, spec.get("seed", 42))),
+                        subsample=100_000,
+                    ),
+                )
+            )
         if bool(spec["scale_numeric"]):
             steps.append(("scale", StandardScaler()))
         transforms.append(("numeric", Pipeline(steps), numeric_columns))
@@ -59,15 +72,13 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
         if spec["nan_policy"] == "preserve":
             transformer = "passthrough"
         else:
-            transformer = Pipeline(
-                [
-                    (
-                        "float32",
-                        BooleanCaster(),
-                    ),
-                    ("impute", _imputer("most_frequent")),
-                ]
-            )
+            boolean_steps: list[tuple[str, object]] = [
+                ("float32", BooleanCaster()),
+                ("impute", _imputer("most_frequent")),
+            ]
+            if spec["model_family"] == "linear":
+                boolean_steps.append(("scale", StandardScaler()))
+            transformer = Pipeline(boolean_steps)
         transforms.append(("boolean", transformer, boolean_columns))
 
     if categorical_low_columns:
@@ -85,10 +96,20 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
         )
 
     if categorical_high_columns:
+        frequency_transformer: object = FrequencyEncoder(
+            smoothing=cast(float, spec["frequency_smoothing"])
+        )
+        if spec["model_family"] == "linear":
+            frequency_transformer = Pipeline(
+                [
+                    ("encode", frequency_transformer),
+                    ("scale", MaxAbsScaler()),
+                ]
+            )
         transforms.append(
             (
                 "categorical_high",
-                FrequencyEncoder(smoothing=cast(float, spec["frequency_smoothing"])),
+                frequency_transformer,
                 categorical_high_columns,
             )
         )
@@ -97,6 +118,8 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
         datetime_steps: list[tuple[str, object]] = [("parts", DatetimeFeatures())]
         if spec["nan_policy"] == "impute_and_indicate":
             datetime_steps.append(("impute", _imputer("median")))
+        if spec["model_family"] == "linear":
+            datetime_steps.append(("scale", StandardScaler()))
         transforms.append(("datetime", Pipeline(datetime_steps), datetime_columns))
 
     if gbdt_categorical_columns:
@@ -109,10 +132,15 @@ def build_preprocessor_from_dict(spec: dict[str, object]) -> ColumnTransformer:
         )
 
     if missing_indicator_columns:
+        indicator_transformer: object = MissingIndicator()
+        if spec["model_family"] == "linear":
+            indicator_transformer = Pipeline(
+                [("indicator", indicator_transformer), ("scale", MaxAbsScaler())]
+            )
         transforms.append(
             (
                 "missing_indicator",
-                MissingIndicator(),
+                indicator_transformer,
                 missing_indicator_columns,
             )
         )

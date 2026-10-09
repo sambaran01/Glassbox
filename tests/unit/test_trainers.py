@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
+import inspect
+import warnings
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
+import pyarrow.parquet as pq
+import pytest
+from benchmarks.generate import generate
 from lightgbm import early_stopping
+from sklearn.dummy import DummyClassifier
+from sklearn.metrics import average_precision_score
 
 from glassbox.modeling.experiment import ModelSpec
 from glassbox.modeling.preprocessing.builder import build_preprocessor
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
+from glassbox.modeling.preprocessing.transformers import BoundedQuantileTransformer
+from glassbox.modeling.split import SplitSpec, make_split
 from glassbox.modeling.trainers import default_registry
 from glassbox.modeling.trainers.logistic import LogisticTrainer
 
@@ -94,18 +105,26 @@ def test_lightgbm_is_deterministic_and_early_stopping_uses_validation() -> None:
     )
     first = trainer.build_estimator(spec)
     second = trainer.build_estimator(spec)
-    first.fit(
-        X[:800],
-        y[:800],
-        eval_set=[(X[800:], y[800:])],
-        callbacks=[early_stopping(5, verbose=False)],
+    fit_args = (
+        {"eval_X": X[800:], "eval_y": y[800:]}
+        if "eval_X" in inspect.signature(first.fit).parameters
+        else {"eval_set": [(X[800:], y[800:])]}
     )
-    second.fit(
-        X[:800],
-        y[:800],
-        eval_set=[(X[800:], y[800:])],
-        callbacks=[early_stopping(5, verbose=False)],
-    )
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        first.fit(
+            X[:800],
+            y[:800],
+            **fit_args,
+            callbacks=[early_stopping(5, verbose=False)],
+        )
+        second.fit(
+            X[:800],
+            y[:800],
+            **fit_args,
+            callbacks=[early_stopping(5, verbose=False)],
+        )
+    assert not any("deprecated" in str(item.message).lower() for item in caught)
     assert np.array_equal(first.predict_proba(X[800:]), second.predict_proba(X[800:]))
     assert first.best_iteration_ < 100
 
@@ -134,3 +153,108 @@ def test_logistic_estimator_uses_float64_coefficients_and_warning_is_ledger_data
     draft = trainer.convergence_warning_draft("test convergence warning")
     assert draft["decision"] == "warning=convergence"
     assert draft["evidence"]["warning_category"] == "ConvergenceWarning"
+
+
+@pytest.mark.parametrize("rows", [20_000, 60_000, 200_000])
+def test_logistic_beats_dummy_and_converges_across_split_seeds(
+    tmp_path: Path, rows: int
+) -> None:
+    path = tmp_path / f"synth_{rows}.parquet"
+    generate(rows=rows, cols=50, out=path, seed=42)
+    names = [
+        "normal_01",
+        "normal_02",
+        "normal_03",
+        "lognormal_value",
+        "heavy_outlier_value",
+        "purchase_count",
+        "signup_date",
+    ]
+    table = pq.read_table(path, columns=[*names, "churn"])
+    frame = table.to_pandas()
+    y = frame.pop("churn").astype(int).to_numpy()
+    spec = PreprocessingSpec(
+        model_family="linear",
+        included_columns=names,
+        excluded_columns=[],
+        numeric_columns=names[:-1],
+        boolean_columns=[],
+        categorical_low_columns=[],
+        categorical_high_columns=[],
+        datetime_columns=["signup_date"],
+        gbdt_categorical_columns=[],
+        target="churn",
+        numeric_impute_strategy="median",
+        scale_numeric=True,
+        log_transform_numeric=False,
+        min_frequency=10,
+        frequency_smoothing=1.0,
+        missing_indicator_columns=[],
+        nan_policy="impute_and_indicate",
+        low_cardinality_max=30,
+        gbdt_category_max_levels=5000,
+    )
+    trainer = LogisticTrainer()
+    for seed in (3, 17, 42):
+        split = make_split(y, SplitSpec(seed=seed))
+        train_indices = split.train_indices
+        valid_indices = split.valid_indices
+        preprocessing = build_preprocessor(spec).fit(
+            frame.iloc[train_indices], y[train_indices]
+        )
+        train = preprocessing.transform(frame.iloc[train_indices])
+        valid = preprocessing.transform(frame.iloc[valid_indices])
+        model = trainer.build_estimator(
+            ModelSpec(
+                name="logistic",
+                params={
+                    "task": "binary_classification",
+                    "max_iter": 2000,
+                    "solver": "lbfgs",
+                },
+                seed=seed,
+            )
+        )
+        with warnings.catch_warnings(record=True) as captured:
+            warnings.simplefilter("always")
+            model.fit(train, y[train_indices])
+        scores = model.predict_proba(valid)[:, 1]
+        dummy = DummyClassifier(strategy="prior").fit(
+            np.zeros((len(train_indices), 1), dtype=np.float32), y[train_indices]
+        )
+        baseline = average_precision_score(
+            y[valid_indices],
+            dummy.predict_proba(np.zeros((len(valid_indices), 1)))[:, 1],
+        )
+        score = average_precision_score(y[valid_indices], scores)
+        assert score >= baseline + 0.10, {"rows": rows, "seed": seed, "ap": score}
+        assert int(np.max(model.n_iter_)) < model.max_iter
+        assert not any(isinstance(item.message, Warning) for item in captured)
+
+
+def test_tiny_logistic_iteration_limit_is_reportable_without_exception() -> None:
+    rng = np.random.default_rng(105)
+    X = rng.normal(size=(2000, 12)).astype(np.float32)
+    y = (X[:, 0] + X[:, 1] > 0).astype(int)
+    model = LogisticTrainer().build_estimator(
+        ModelSpec(
+            name="logistic",
+            params={"task": "binary_classification", "solver": "lbfgs", "max_iter": 1},
+        )
+    )
+    with warnings.catch_warnings(record=True) as captured:
+        warnings.simplefilter("always")
+        model.fit(X, y)
+    converged = int(np.max(model.n_iter_)) < model.max_iter
+    warning_messages = [str(item.message) for item in captured]
+    assert not converged
+    assert any("iterations" in message.lower() for message in warning_messages)
+    warning_entry = LogisticTrainer.convergence_warning_draft(warning_messages[0])
+    assert warning_entry["decision"] == "warning=convergence"
+    assert warning_entry["reasons"] == [warning_messages[0]]
+
+
+def test_quantile_transformer_is_part_of_portable_transformers() -> None:
+    assert BoundedQuantileTransformer(n_quantiles=10).fit_transform(
+        pd.DataFrame({"tail": [0.0, 1.0, 2.0, 1_000_000.0]})
+    ).shape == (4, 1)

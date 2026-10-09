@@ -30,16 +30,28 @@ class Trainer(Protocol):
 
 M1 registers `dummy`, `logistic`, and `lightgbm` explicitly in a per-caller
 registry. Entry-point plugin loading is deferred to M5. The logistic trainer uses
-`LogisticRegression(solver="lbfgs", max_iter=1000)` for classification and
-`Ridge` for regression. It reports convergence warnings as ledger warning data.
-On the measured scikit-learn 1.9.1 environment, float32 input produced float32
-coefficients; the estimate conservatively reserves float64 solver workspace as
-well. This is a version-specific measurement, not a promise about internal
-solver allocations.
+`LogisticRegression(solver="lbfgs", C=1.0, max_iter=2000)` for classification
+and `Ridge` for regression. Numeric linear-family columns are median-imputed,
+then transformed to train-fitted normal scores by a deterministic quantile
+transform (up to 1,000 quantiles and 100,000 training rows) before standard
+scaling. This bounds the effect of heavy tails such as lognormal values and
+outliers. Datetime-derived and frequency-encoded features are scaled too;
+one-hot and missing-indicator values remain bounded at 0/1. Every learned step
+fits on train rows only. Generated metrics include `n_iter`, `converged`, and
+captured warnings; a convergence warning is preserved in the run result and
+ledger instead of being suppressed.
+
+The generated dummy baseline reads only the target and split row positions.
+It fits the estimator on a one-column zero matrix because sklearn requires a
+feature dimension; the estimator ignores those values. Package prediction
+checks that the input has at least one row, does not require named features,
+and supplies the same zero matrix. Its config and feature metadata state that
+the input feature list is empty because the dummy model does not use features.
 
 LightGBM sets deterministic row-wise mode, the budget thread count, and all
 supported seed parameters from the model seed. Early stopping uses validation
-callbacks with 50-round patience. No class weighting is applied by default:
+callbacks with 50-round patience, using LightGBM's `eval_X` and `eval_y`
+arguments. No class weighting is applied by default:
 weights distort probability calibration, which matters for threshold and
 probability-based metrics. Native pandas categoricals are retained for GBDT.
 `build_estimator` and `render_code` consume the same frozen `ModelSpec`; parity

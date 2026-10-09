@@ -5,7 +5,57 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, TransformerMixin  # type: ignore[import-untyped]
+from sklearn.preprocessing import QuantileTransformer  # type: ignore[import-untyped]
 from sklearn.utils.validation import check_is_fitted  # type: ignore[import-untyped]
+
+
+class BoundedQuantileTransformer(BaseEstimator, TransformerMixin):  # type: ignore[misc]
+    """Normal-score transform fitted on train rows with bounded tail influence."""
+
+    def __init__(
+        self,
+        n_quantiles: int = 1000,
+        random_state: int = 42,
+        subsample: int = 100_000,
+    ) -> None:
+        self.n_quantiles = n_quantiles
+        self.random_state = random_state
+        self.subsample = subsample
+
+    def fit(self, X: object, y: object = None) -> BoundedQuantileTransformer:
+        del y
+        values = np.asarray(X)
+        if values.ndim != 2:
+            raise ValueError("BoundedQuantileTransformer expects a 2D array")
+        self.transformer_ = QuantileTransformer(
+            n_quantiles=min(self.n_quantiles, max(1, len(values))),
+            output_distribution="normal",
+            random_state=self.random_state,
+            subsample=self.subsample,
+        ).fit(values)
+        self.n_features_in_ = values.shape[1]
+        self.feature_names_in_ = np.asarray(
+            X.columns
+            if isinstance(X, pd.DataFrame)
+            else [f"x{i}" for i in range(values.shape[1])],
+            dtype=object,
+        )
+        return self
+
+    def transform(self, X: object) -> pd.DataFrame | np.ndarray:
+        check_is_fitted(self, "transformer_")
+        values = np.asarray(
+            self.transformer_.transform(np.asarray(X)), dtype=np.float32
+        )
+        if isinstance(X, pd.DataFrame):
+            return pd.DataFrame(values, index=X.index, columns=self.feature_names_in_)
+        return values
+
+    def get_feature_names_out(self, input_features: object = None) -> np.ndarray:
+        check_is_fitted(self, "n_features_in_")
+        if input_features is not None:
+            return np.asarray(input_features, dtype=object)
+        return np.asarray(self.feature_names_in_, dtype=object)
 
 
 class FrequencyEncoder(BaseEstimator, TransformerMixin):  # type: ignore[misc]

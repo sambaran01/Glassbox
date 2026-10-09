@@ -3,7 +3,7 @@
   "train_rows": 3000,
   "linear": {
     "shape": [5000, 18],
-    "hash": "74cdd3c1139cfae9ba70b2cae545c66a355922ba62f99d121bd41752a32eb34d"
+    "hash": "fe8a82505140d59a59d3c5b01a6b28d4bb8bfcde9d1a32de289a0ba650edd9bc"
   },
   "gbdt": {
     "shape": [5000, 13],

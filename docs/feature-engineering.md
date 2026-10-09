@@ -43,13 +43,18 @@ All learned transforms are fitted on train only. Leakage probes rerun after feat
 ### Implemented M1 profiles
 
 The current frozen `PreprocessingSpec` supports `linear` and `gbdt` families.
-Linear numeric features use median imputation and scaling by default, with
-optional log transform disabled by default. Missing indicators are planned for
-columns above 5% nulls. Low-cardinality strings (at most 30 observed levels by
-default) use one-hot encoding with an explicit rare-level minimum and
-`handle_unknown=ignore`; high-cardinality strings use smoothed frequency
-encoding fitted on training data. Date/time columns yield year, month, day,
-weekday, hour, and days since the training minimum.
+Linear numeric features use median imputation, a deterministic train-fitted
+normal-score quantile transform (at most 1,000 quantiles and a 100,000-row
+fit subsample), then standard scaling. This limits heavy-tail and outlier
+influence before LogisticRegression. Boolean and datetime outputs are scaled;
+high-cardinality frequency encodings use max-absolute scaling. One-hot and
+missing-indicator outputs are already bounded 0/1. Missing indicators are
+planned for columns above 5% nulls. Low-cardinality strings (at most 30
+observed levels by default) use one-hot encoding with an explicit rare-level
+minimum and `handle_unknown=ignore`; high-cardinality strings use smoothed
+frequency encoding fitted on training data. Date/time columns yield year,
+month, day, weekday, hour, and days since the training minimum, followed by
+train-fitted scaling for linear models.
 
 The GBDT profile keeps numeric NaNs, stores categoricals as pandas `category`
 with categories learned on train only, and maps unseen categories to missing.

@@ -4,6 +4,12 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Linear preprocessing now bounds heavy numeric tails and scales datetime and frequency-encoded features; generated LogisticRegression uses deterministic LBFGS with a higher iteration limit and records convergence diagnostics
+- Generated dummy training reads only labels and row indices, skips feature preprocessing, and packages explicit no-feature metadata; dummy package prediction ignores feature values
+- Generated LightGBM training uses the supported `eval_X` / `eval_y` validation arguments
+- Updated the linear preprocessing golden fixture for the intentional robust-scaling output change
+
 ### Added
 - M1 generated-then-execute artifact templates and AST/import checks; generated training, preprocessing, evaluation and chunked prediction programs use JSON-only experiment data
 - Process-tree RSS watchdog and timeout runner, validation-only experiment orchestration, one-time final test evaluation, package manifest, and `glassbox run` / `glassbox predict`
