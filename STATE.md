@@ -36,6 +36,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] Real-data hardening follow-up: trailing footer evidence/removal, per-column type fallback, null-token settings, source-hash fast re-ingest, lenient mode, date-string formats, safe bounded CLI output and cancellation handling.
 - [x] Lending Club verification: 2,260,699 rows × 151 columns ingested in 58.360 s at 986.8 MB peak RSS; two terminal rows removed. Profile completed at configured 3 GB in 84.536 s (2,306.8 MB peak); full results are in [docs/benchmarks.md](docs/benchmarks.md).
 - [x] M2 part 1 implementation: exact distribution/category engine methods, cost-model planner, cache-aware scheduler, numerical and categorical analyzers, ledger stages, and `glassbox eda`.
+- [x] M2 part 1 benchmark: 36 clean-tree analyzer runs on commit `012ef500dd64e789abcbf1153a41541a58cd089e`; all 16 size/budget cost checks passed, peak RSS/budget was 0.169, and the 2M `eda_all` median was 5.755 s at 2 GB / 5.710 s at 3 GB. The 2M sampled-vs-exact maximum absolute error was 0.136903 (categorical entropy); median was 0.000147 over 1,536 comparisons.
 
 ## In progress
 

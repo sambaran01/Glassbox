@@ -57,7 +57,9 @@ def test_runner_memory_watchdog_kills_process_tree(
 ) -> None:
     import psutil
 
-    monkeypatch.setattr(ResourceBudget, "watchdog_memory_gb", lambda self: 0.1)
+    # Keep the child process's import-time RSS below the mocked kill boundary;
+    # the allocation then crosses it during sampling and exercises overshoot.
+    monkeypatch.setattr(ResourceBudget, "watchdog_memory_gb", lambda self: 0.15)
     marker = tmp_path / "grandchild.pid"
     inner = (
         f"import os,time; open({str(marker)!r},'w').write(str(os.getpid())); "

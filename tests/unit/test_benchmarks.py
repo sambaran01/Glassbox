@@ -423,16 +423,14 @@ def test_report_replaces_eda_placeholder_when_results_exist() -> None:
                                 "columns_analyzed": 29,
                             }
                         ],
-                        "estimates": [
-                            {"analyzer": "numerical", "est_seconds": 1.2}
-                        ],
+                        "estimates": [{"analyzer": "numerical", "est_seconds": 1.2}],
                     },
                 }
             ],
         }
     )
     assert report.count("## EDA") == 1
-    assert "Not measured yet (milestone M1+)." not in report
+    assert "| Rows | EDA s | Peak RSS MB | Rows/s |" not in report
     assert "| 100000 | 3 | numerical | STREAMING | 1.000 | 250.0 |" in report
 
 

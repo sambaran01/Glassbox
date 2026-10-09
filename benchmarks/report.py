@@ -914,8 +914,7 @@ def render_report(results: dict[str, Any]) -> str:
         ]
     )
     if not any(
-        str(item.get("scenario", "")).startswith("eda_")
-        for item in current_records
+        str(item.get("scenario", "")).startswith("eda_") for item in current_records
     ):
         lines.extend(
             [
@@ -1296,7 +1295,9 @@ def render_report(results: dict[str, Any]) -> str:
                 0,
             )
             status = "/".join(
-                sorted({str(item["record"].get("status", "unknown")) for item in trials})
+                sorted(
+                    {str(item["record"].get("status", "unknown")) for item in trials}
+                )
             )
             wall = statistics.median(walls)
             peak = max(peaks, default=0.0)

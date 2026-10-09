@@ -1,0 +1,1292 @@
+{
+  "timestamp": "2026-10-09T12:48:07.715404+00:00",
+  "environment": {
+    "cpu_model": "Intel64 Family 6 Model 154 Stepping 4, GenuineIntel",
+    "physical_cores": 10,
+    "logical_cores": 12,
+    "total_ram_bytes": 8301043712,
+    "disk_total_bytes": 346480963584,
+    "disk_free_bytes": 170028613632,
+    "os": "Windows-11-10.0.26300-SP0",
+    "python": "3.12.10",
+    "versions": {
+      "duckdb": "1.5.6",
+      "pyarrow": "25.0.1",
+      "numpy": "2.5.3",
+      "scikit_learn": "1.9.1",
+      "lightgbm": "4.7.0",
+      "glassbox": "0.0.1"
+    },
+    "git_commit": "012ef500dd64e789abcbf1153a41541a58cd089e",
+    "working_tree_dirty": false
+  },
+  "sizes": [
+    100000,
+    500000,
+    1000000,
+    2000000
+  ],
+  "memory_budgets_gb": [
+    3.0,
+    2.0
+  ],
+  "threads": 4,
+  "sampled_accuracy": {
+    "comparison": "2M synthetic; exact versus deterministic 200,000-row sample stratified by churn",
+    "numerical": {
+      "compared_values": 1508,
+      "max_absolute_error": 0.002150870894753132,
+      "median_absolute_error": 0.00014864739614735625
+    },
+    "categorical": {
+      "compared_values": 28,
+      "max_absolute_error": 0.13690269809162636,
+      "median_absolute_error": 3.448648388193476e-06
+    },
+    "max_absolute_error": 0.13690269809162636,
+    "median_absolute_error": 0.00014666647211244478,
+    "overall": {
+      "compared_values": 1536,
+      "max_absolute_error": 0.13690269809162636,
+      "median_absolute_error": 0.00014666647211244478
+    }
+  },
+  "runs": [
+    {
+      "rows": 100000,
+      "memory_gb": 3.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 0.9154399999970337,
+      "peak_rss_mb": 233.19140625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 0.9071526999905473,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 0.9973000000000001,
+          "est_peak_bytes": 527499392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 100000,
+      "memory_gb": 3.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.16538649999711197,
+      "peak_rss_mb": 230.9296875,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.1585855999874184,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.173,
+          "est_peak_bytes": 420836096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 100000,
+      "memory_gb": 3.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 1.0863282000063919,
+      "peak_rss_mb": 233.08203125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 0.9093474999972386,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.16293590000714175,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 0.9973000000000001,
+          "est_peak_bytes": 527499392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.173,
+          "est_peak_bytes": 420836096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 100000,
+      "memory_gb": 2.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 0.9058499999955529,
+      "peak_rss_mb": 233.19921875,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 0.898292500001844,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 0.9973000000000001,
+          "est_peak_bytes": 527499392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 100000,
+      "memory_gb": 2.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.1669625999929849,
+      "peak_rss_mb": 230.55859375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.16003050000290386,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.173,
+          "est_peak_bytes": 420836096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 100000,
+      "memory_gb": 2.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 1.0651636999973562,
+      "peak_rss_mb": 238.48828125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 0.8929273999965517,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.15571060001093429,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 0.9973000000000001,
+          "est_peak_bytes": 527499392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.173,
+          "est_peak_bytes": 420836096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 500000,
+      "memory_gb": 3.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 1.8190464999934193,
+      "peak_rss_mb": 249.65234375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 1.8110820000001695,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 2.5865,
+          "est_peak_bytes": 573899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 500000,
+      "memory_gb": 3.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.25683359999675304,
+      "peak_rss_mb": 263.80859375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.24987939999846276,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.425,
+          "est_peak_bytes": 443236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 500000,
+      "memory_gb": 3.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 2.0452092999912566,
+      "peak_rss_mb": 265.58203125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 1.7971220000035828,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.23270510000293143,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 2.5865,
+          "est_peak_bytes": 573899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.425,
+          "est_peak_bytes": 443236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 500000,
+      "memory_gb": 2.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 1.8472113000025274,
+      "peak_rss_mb": 248.6171875,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 1.8389577000052668,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 2.5865,
+          "est_peak_bytes": 573899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 500000,
+      "memory_gb": 2.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.2501098000066122,
+      "peak_rss_mb": 264.70703125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.24336379999294877,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.425,
+          "est_peak_bytes": 443236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 500000,
+      "memory_gb": 2.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 2.0945215999963693,
+      "peak_rss_mb": 272.15625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 1.8351484000013443,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.24323639999784064,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 2.5865,
+          "est_peak_bytes": 573899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.425,
+          "est_peak_bytes": 443236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 3.0143098999978974,
+      "peak_rss_mb": 255.36328125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 3.004845099989325,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 4.573,
+          "est_peak_bytes": 631899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.3234096999949543,
+      "peak_rss_mb": 260.18359375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.31593559999600984,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.74,
+          "est_peak_bytes": 471236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 3.2832140999962576,
+      "peak_rss_mb": 293.515625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 2.9579100999981165,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.31136370000604074,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 4.573,
+          "est_peak_bytes": 631899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.74,
+          "est_peak_bytes": 471236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 3.126496799988672,
+      "peak_rss_mb": 253.8828125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 3.117629799991846,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 4.573,
+          "est_peak_bytes": 631899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.345346599991899,
+      "peak_rss_mb": 263.71484375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.3380309999920428,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.74,
+          "est_peak_bytes": 471236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 1000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 3.2483562999987043,
+      "peak_rss_mb": 295.40234375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 2.928616900011548,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.30521439999574795,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 4.573,
+          "est_peak_bytes": 631899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 0.74,
+          "est_peak_bytes": 471236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 5.291450499993516,
+      "peak_rss_mb": 280.3984375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.283187200009706,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 5.30349719998776,
+      "peak_rss_mb": 277.09375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.29532360000303,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 5.237053400007426,
+      "peak_rss_mb": 273.23828125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.22842880000826,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.49607819999800995,
+      "peak_rss_mb": 321.234375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.4888619999983348,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.4963495999982115,
+      "peak_rss_mb": 298.15625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.48651000000245403,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.4925973000063095,
+      "peak_rss_mb": 320.55078125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.4856565999943996,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 5.69380330000422,
+      "peak_rss_mb": 342.796875,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.203912299999502,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.4754644999920856,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 5.7275998999975855,
+      "peak_rss_mb": 336.66015625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.239905099995667,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.47162259998731315,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 3.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 5.710254099991289,
+      "peak_rss_mb": 313.4453125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.225893399998313,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.4699178999871947,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 5.24583879999409,
+      "peak_rss_mb": 280.78515625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.237927399997716,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 5.225707500008866,
+      "peak_rss_mb": 277.296875,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.216928599998937,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_numerical",
+      "status": "succeeded",
+      "wall_seconds": 5.227973400003975,
+      "peak_rss_mb": 274.5078125,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.219836300006136,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.5080583999952069,
+      "peak_rss_mb": 322.30859375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.5002023999986704,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.534418099996401,
+      "peak_rss_mb": 321.06640625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.5273671000031754,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_categorical",
+      "status": "succeeded",
+      "wall_seconds": 0.4875865999929374,
+      "peak_rss_mb": 299.66015625,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.48003419999440666,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 5.790999400007422,
+      "peak_rss_mb": 346.27734375,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.293778000006569,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.4829195000056643,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 5.754735499998787,
+      "peak_rss_mb": 320.07421875,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.261019900004612,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.479275299992878,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    },
+    {
+      "rows": 2000000,
+      "memory_gb": 2.0,
+      "scenario": "eda_all",
+      "status": "succeeded",
+      "wall_seconds": 5.749629799989634,
+      "peak_rss_mb": 335.76171875,
+      "spill_detected": false,
+      "analyzers": [
+        {
+          "name": "numerical",
+          "mode": "STREAMING",
+          "status": "WARNING",
+          "wall_seconds": 5.253445199996349,
+          "columns_analyzed": 29,
+          "columns_skipped": 21
+        },
+        {
+          "name": "categorical",
+          "mode": "EXACT",
+          "status": "WARNING",
+          "wall_seconds": 0.47973560000536963,
+          "columns_analyzed": 14,
+          "columns_skipped": 36
+        }
+      ],
+      "estimates": [
+        {
+          "analyzer": "numerical",
+          "mode": "STREAMING",
+          "est_seconds": 8.546000000000001,
+          "est_peak_bytes": 747899392,
+          "queries": 8,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        },
+        {
+          "analyzer": "categorical",
+          "mode": "EXACT",
+          "est_seconds": 1.37,
+          "est_peak_bytes": 527236096,
+          "queries": 14,
+          "reason": "most exact estimated mode fits remaining time and memory"
+        }
+      ]
+    }
+  ]
+}

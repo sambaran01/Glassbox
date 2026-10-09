@@ -9,6 +9,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added the M2 analyzer protocol/registry, budget-aware planner, failure-isolated scheduler, hash-keyed result cache, numerical and categorical analyzers, and `glassbox eda`.
 - Added a deterministic 20,000-row AnalysisBundle golden fixture and EDA benchmark scenarios.
 - Calibrated numerical and categorical EDA time estimates with measured per-analysis overhead and row-column scan rates.
+- Recorded clean-tree EDA measurements for 100K–2M rows at 2 GB and 3 GB, with exact-vs-sampled error and cost-estimate validation.
 
 ### Fixed
 - Problem detection now excludes null and whitespace-only labels from observed classes, counts dropped rows, and names every rare class in actionable errors

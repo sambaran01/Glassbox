@@ -1,6 +1,6 @@
 # Benchmarks
 
-Measured on commit `6088b3dd479bcd8bf4aa549e33085b6c04059c86` at 2026-10-09T08:19:24.010833+00:00.
+Measured on commit `012ef500dd64e789abcbf1153a41541a58cd089e` at 2026-10-09T12:48:07.715404+00:00.
 
 ## Method
 
@@ -12,13 +12,13 @@ Synthetic Parquet datasets are generated in chunks. Each engine scenario runs in
 |---|---|
 | CPU / cores | Intel64 Family 6 Model 154 Stepping 4, GenuineIntel / 10 physical / 12 logical |
 | RAM | 7.73 GiB |
-| Disk total / free | 322.69 / 165.88 GiB |
+| Disk total / free | 322.69 / 158.35 GiB |
 | OS | Windows-11-10.0.26300-SP0 |
 | Python | 3.12.10 |
 | DuckDB / PyArrow / LightGBM | 1.5.6 / 25.0.1 / 4.7.0 |
 | NumPy / scikit-learn / Glassbox | 2.5.3 / 1.9.1 / 0.0.1 |
 | Memory budgets | 3.0, 2.0, 1.0, 0.25, 0.1 GB |
-| Git commit | `6088b3dd479bcd8bf4aa549e33085b6c04059c86` |
+| Git commit | `012ef500dd64e789abcbf1153a41541a58cd089e` |
 | Working tree at measurement | working tree: clean |
 
 ## Engine scan scenarios
@@ -362,92 +362,6 @@ Preparation (ingest/profile/classify/plan/split) is outside the operation wall t
 |---:|---:|---:|---:|---:|---:|---:|---:|---|
 | not measured | — | — | — | — | — | — | — | missing |
 
-### Lending Club real-data ingestion and profiling
-
-Measured after code commit `18f4480a6d184b563ca6c6f1703ba65795235487`;
-the documentation-only changes were uncommitted during the run (dirty tree).
-The source file was 1,675,133,810 bytes; 2,260,701 CSV records followed the
-header. The hardened output has 2,260,699 rows because the two terminal summary
-records were removed. Two similarly padded policy-total records remain in the
-middle of the file by design: the footer detector never removes non-trailing
-records.
-
-| Operation | Wall s | Glassbox stage s | Peak RSS MB | OS peak working set MB | Rows / result |
-|---|---:|---:|---:|---:|---|
-| Audit baseline ingest | 64.34 | — | 1,254.9 | — | 2,260,701 rows, 151 columns; 275,897,913-byte Parquet |
-| Hardened first ingest | 58.360 | 53.667 | 986.8 | 992.6 | 2,260,699 rows, 151 columns; 270,878,447-byte Parquet |
-| Source-hash fast re-ingest | 7.844 | 3.228 | 213.6 | 223.1 | existing dataset; source SHA-256 verified |
-| Full-file DuckDB type oracle (`sample_size=-1`, DESCRIBE only) | 17.169 | — | 1,707.2 | 1,709.1 | 151 inferred types |
-| Profile `--limit 40` (`GLASSBOX_MEMORY_GB=3`) | 88.856 | 84.536 | 2,306.8 | 2,312.3 | 2,260,699 rows, 151 columns |
-| Profile `--only-flagged --limit 40` (profile cache hit) | 38.606 | 33.694 | 2,331.6 | 2,331.9 | 13 flagged columns displayed |
-
-Step-0 conversion measurements before implementation changes:
-
-| Route | Wall s | Peak RSS MB | Outcome |
-|---|---:|---:|---|
-| `sample_size=-1` full inference plus conversion | 57.790 | 1,940.8 | succeeded |
-| Default sample plus legacy whole-file `all_varchar` fallback | 56.378 | 1,134.3 | succeeded; all types widened |
-| Default sampled typed conversion attempt | 4.019 | 1,101.8 | failed at line 421,097, column `id`, inferred `BIGINT` |
-
-The last row is the exact pre-change failure. The baseline did not have a
-targeted retry implementation; the sampled route retried the whole file as
-VARCHAR. The error value was `Total amount funded in policy code 1:
-6417608175`. The two terminal footer rows are at lines 2,260,701 and 2,260,702,
-with one populated field each (0.66% fill); median fill across the first 2,000
-data rows was 71.52%. Thus the hypothesis was partly right: padded policy-total
-rows do conflict with sampled `id` typing, but the first conversion failure is
-an earlier pair of similarly formatted records in the middle of the file, not
-the terminal pair.
-
-The hardened path is 5.98 s faster and 268.1 MB lower peak RSS than the audit
-baseline. `sample_size=-1` was rejected as the default because it peaked at
-1,940.8 MB; the bounded sample with per-column fallback preserves ordinary
-numeric types and costs 58.36 s / 986.8 MB on this file. The full-file type
-oracle found twelve sparse secondary-applicant columns for which the 4,096-row
-sample saw only nulls and inferred strings, while full-file inference found
-DOUBLE. They are listed below; the observed reason is that meaningful values
-occur outside the initial inference sample.
-
-| Column | Glassbox type | Full-file DuckDB type | Reason |
-|---|---|---|---|
-| revol_bal_joint | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_fico_range_low | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_fico_range_high | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_inq_last_6mths | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_mort_acc | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_open_acc | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_revol_util | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_open_act_il | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_num_rev_accts | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_chargeoff_within_12_mths | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_collections_12_mths_ex_med | VARCHAR | DOUBLE | sparse; no numeric sample values |
-| sec_app_mths_since_last_major_derog | VARCHAR | DOUBLE | sparse; no numeric sample values |
-
-The remaining 51 VARCHAR columns are: `id` (the individually ledgered
-BIGINT-to-VARCHAR fallback for the mid-file policy totals); the date strings
-`issue_d`, `earliest_cr_line`, `last_pymnt_d`, `next_pymnt_d`,
-`last_credit_pull_d`, `sec_app_earliest_cr_line`, `hardship_start_date`,
-`hardship_end_date`, `payment_plan_start_date`, `debt_settlement_flag_date`,
-and `settlement_date`; the twelve sparse columns in the type-difference table;
-all-null `member_id`; and the remaining native categorical, boolean, target,
-identifier, and text fields `term`, `grade`, `sub_grade`, `emp_title`,
-`emp_length`, `home_ownership`, `verification_status`, `loan_status`,
-`pymnt_plan`, `url`, `desc`, `purpose`, `title`, `zip_code`, `addr_state`,
-`initial_list_status`, `application_type`, `verification_status_joint`,
-`hardship_flag`, `hardship_type`, `hardship_reason`, `hardship_status`,
-`hardship_loan_status`, `disbursement_method`, `debt_settlement_flag`, and
-`settlement_status`.
-
-The profiler classified roles as BOOLEAN=3, CATEGORICAL=27, CONSTANT=5,
-DATETIME=10, HIGH_CARDINALITY=4, IDENTIFIER=2, NEAR_CONSTANT=5, NUMERICAL=93,
-TARGET=1, TEXT=1. Eleven date-like VARCHAR fields parsed at 100% coverage as
-`%b-%Y`: `issue_d`, `earliest_cr_line`, `last_pymnt_d`, `next_pymnt_d`,
-`last_credit_pull_d`, `sec_app_earliest_cr_line`, `hardship_start_date`,
-`hardship_end_date`, `payment_plan_start_date`, `debt_settlement_flag_date`,
-and `settlement_date`. `next_pymnt_d` retains role NEAR_CONSTANT because the
-classifier's near-constant rule precedes its datetime role rule; its format is
-still present in evidence. No sampled date field was ambiguous.
-
 ## Dataset hash step
 
 | Rows | Memory GB | Wall s (median) | Peak RSS MB | Peak temp MB | Rows/s | Parquet size MB | Status |
@@ -459,17 +373,6 @@ still present in evidence. No sampled date field was ambiguous.
 A 5,000-row generated Parquet dataset and its CSV export produced different schema and dataset hashes because CSV type inference widened generator float32 columns to float64. Re-ingesting the same CSV produced identical hashes. The source hashes differ because the Parquet and CSV input bytes differ.
 
 
-## EDA
-
-Not measured yet (milestone M1+).
-
-| Rows | EDA s | Peak RSS MB | Rows/s |
-|---:|---:|---:|---:|
-| 100K | | | |
-| 500K | | | |
-| 1M | | | |
-| 2M | | | |
-
 ## Out-of-core vs in-memory (M4)
 
 Not measured yet (milestone M1+).
@@ -480,7 +383,7 @@ Not measured yet (milestone M1+).
 
 ## End-to-end
 
-Measured on commit `6088b3dd479bcd8bf4aa549e33085b6c04059c86`; working tree dirty flag `False`.
+Measured on commit `012ef500dd64e789abcbf1153a41541a58cd089e`; working tree dirty flag `False`.
 
 Each row is one subprocess trial; total wall time includes worker startup and orchestration. The 2M cases have three trials per budget.
 
@@ -624,3 +527,52 @@ Per-model validation results and generated training stage times:
 | 2000000 | 3 | 3 | 0.150245 | 0.334728 | 28 | true | 0.332606 | 7.183 | 39.479 | 39.301 | logistic | 0.335397 |
 
 2M package-source round trip: logistic, 36.624 s; validation metrics exact=True, prediction sample exact=unknown (0 rows), measured on `6088b3dd479bcd8bf4aa549e33085b6c04059c86` with dirty flag `False`.
+## EDA
+
+Measured on commit `012ef500dd64e789abcbf1153a41541a58cd089e`; working tree dirty flag `False`.
+
+Profile, classification and dataset identity preparation use warm caches outside the reported analyzer operation timer. Process-tree RSS still includes Python imports and cached setup.
+
+| Rows | GB | Analyzer | Mode | Wall s (median) | Peak RSS MB | RSS / budget | Queries | Columns | Rows/s | Status |
+|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---|
+| 100000 | 2 | categorical | EXACT | 0.158 | 238.5 | 0.116 | 14 | 14 | 633430.4 | succeeded |
+| 100000 | 2 | numerical | STREAMING | 0.896 | 238.5 | 0.116 | 8 | 29 | 111655.7 | succeeded |
+| 100000 | 3 | categorical | EXACT | 0.161 | 233.1 | 0.076 | 14 | 14 | 622042.4 | succeeded |
+| 100000 | 3 | numerical | STREAMING | 0.908 | 233.2 | 0.076 | 8 | 29 | 110101.8 | succeeded |
+| 500000 | 2 | categorical | EXACT | 0.243 | 272.2 | 0.133 | 14 | 14 | 2055075.2 | succeeded |
+| 500000 | 2 | numerical | STREAMING | 1.837 | 272.2 | 0.133 | 8 | 29 | 272175.0 | succeeded |
+| 500000 | 3 | categorical | EXACT | 0.241 | 265.6 | 0.086 | 14 | 14 | 2072176.0 | succeeded |
+| 500000 | 3 | numerical | STREAMING | 1.804 | 265.6 | 0.086 | 8 | 29 | 277146.2 | succeeded |
+| 1000000 | 2 | categorical | EXACT | 0.322 | 295.4 | 0.144 | 14 | 14 | 3109233.3 | succeeded |
+| 1000000 | 2 | numerical | STREAMING | 3.023 | 295.4 | 0.144 | 8 | 29 | 330783.7 | succeeded |
+| 1000000 | 3 | categorical | EXACT | 0.314 | 293.5 | 0.096 | 14 | 14 | 3188270.7 | succeeded |
+| 1000000 | 3 | numerical | STREAMING | 2.981 | 293.5 | 0.096 | 8 | 29 | 335415.4 | succeeded |
+| 2000000 | 2 | categorical | EXACT | 0.481 | 346.3 | 0.169 | 14 | 14 | 4153886.1 | succeeded |
+| 2000000 | 2 | numerical | STREAMING | 5.246 | 346.3 | 0.169 | 8 | 29 | 381265.7 | succeeded |
+| 2000000 | 3 | categorical | EXACT | 0.481 | 342.8 | 0.112 | 14 | 14 | 4161806.5 | succeeded |
+| 2000000 | 3 | numerical | STREAMING | 5.234 | 342.8 | 0.112 | 8 | 29 | 382104.7 | succeeded |
+
+### Cost-model time validation
+
+| Rows | GB | Analyzer | Estimated s | Measured s (median) | Estimate / measured | Check |
+|---:|---:|---|---:|---:|---:|---|
+| 100000 | 2 | categorical | 0.173 | 0.158 | 1.096 | PASS |
+| 100000 | 2 | numerical | 0.997 | 0.896 | 1.114 | PASS |
+| 100000 | 3 | categorical | 0.173 | 0.161 | 1.076 | PASS |
+| 100000 | 3 | numerical | 0.997 | 0.908 | 1.098 | PASS |
+| 500000 | 2 | categorical | 0.425 | 0.243 | 1.747 | PASS |
+| 500000 | 2 | numerical | 2.587 | 1.837 | 1.408 | PASS |
+| 500000 | 3 | categorical | 0.425 | 0.241 | 1.761 | PASS |
+| 500000 | 3 | numerical | 2.587 | 1.804 | 1.434 | PASS |
+| 1000000 | 2 | categorical | 0.740 | 0.322 | 2.301 | PASS |
+| 1000000 | 2 | numerical | 4.573 | 3.023 | 1.513 | PASS |
+| 1000000 | 3 | categorical | 0.740 | 0.314 | 2.359 | PASS |
+| 1000000 | 3 | numerical | 4.573 | 2.981 | 1.534 | PASS |
+| 2000000 | 2 | categorical | 1.370 | 0.481 | 2.845 | PASS |
+| 2000000 | 2 | numerical | 8.546 | 5.246 | 1.629 | PASS |
+| 2000000 | 3 | categorical | 1.370 | 0.481 | 2.851 | PASS |
+| 2000000 | 3 | numerical | 8.546 | 5.234 | 1.633 | PASS |
+
+2M sampled-versus-exact summary: maximum absolute error 0.13690269809162636; median absolute error 0.00014666647211244478.
+
+No EDA run exceeded 85% of its memory budget or spilled. The 2M-row `eda_all` median was 5.755 s at 2 GB and 5.710 s at 3 GB, both below the 60 s flag threshold; maximum measured RSS/budget was 0.169.

@@ -13,6 +13,10 @@ htmlcov/
 # Glassbox runtime data (never commit datasets or artifacts)
 .glassbox/
 data/
+.audit_tmp/eda-*
+.audit_tmp/eda_*
+.audit_tmp/pytest-*/
+.audit_tmp/benchmarks-draft-*.md
 *.parquet
 *.csv
 *.joblib

@@ -7,6 +7,7 @@ import json
 import tempfile
 import threading
 import time
+from contextlib import ExitStack
 from pathlib import Path
 
 import psutil
@@ -240,20 +241,24 @@ def _profile_once(
     return result, classifications
 
 
-def _run_profile_scenario(args: argparse.Namespace, temp_path: Path) -> int:
+def _run_profile_scenario(
+    args: argparse.Namespace, temp_path: Path, cache_home: Path
+) -> int:
     dataset = DatasetRef(path=args.dataset)
     process = psutil.Process()
     rss_start_mb = process.memory_info().rss / MIB
     budget = ResourceBudget(
         memory_gb=args.memory_gb, threads=args.threads, time_minutes=24 * 60
     )
-    cache = LocalDatasetStorage(temp_path / "profile-cache")
+    cache = LocalDatasetStorage(cache_home)
     identity = source_sha256(args.dataset)
-    monitor = SpillMonitor(temp_path)
+    duckdb_temp = temp_path / "duckdb-tmp"
+    duckdb_temp.mkdir(parents=True, exist_ok=True)
+    monitor = SpillMonitor(temp_path, temp_directory_name="duckdb-tmp")
     try:
         with DuckDBEngine(
             budget,
-            temp_path,
+            duckdb_temp,
             settings=Settings(duckdb_memory_fraction=args.duckdb_memory_fraction),
         ) as raw_engine:
             engine = _CountingEngine(raw_engine)
@@ -417,13 +422,28 @@ def main() -> int:
             return _run_ingest_scenario(args)
         if args.scenario == "glassbox_run":
             return _run_glassbox_scenario(args)
-        with tempfile.TemporaryDirectory(
-            prefix="glassbox-duckdb-", dir=args.dataset.resolve().parent
-        ) as temp:
+        with ExitStack() as stack:
+            temp = stack.enter_context(
+                tempfile.TemporaryDirectory(
+                    prefix="glassbox-duckdb-", dir=args.dataset.resolve().parent
+                )
+            )
             temp_path = Path(temp)
+            cache_home = args.profile_cache_dir
+            if cache_home is None:
+                cache_home = Path(
+                    stack.enter_context(
+                        tempfile.TemporaryDirectory(
+                            prefix="glassbox-worker-cache-",
+                            dir=temp_path.parent,
+                        )
+                    )
+                )
             if args.scenario == "profile":
-                return _run_profile_scenario(args, temp_path)
-            monitor = SpillMonitor(temp_path)
+                return _run_profile_scenario(args, temp_path, cache_home)
+            duckdb_temp = temp_path / "duckdb-tmp"
+            duckdb_temp.mkdir(parents=True, exist_ok=True)
+            monitor = SpillMonitor(temp_path, temp_directory_name="duckdb-tmp")
             ref = DatasetRef(path=args.dataset)
             budget = ResourceBudget(
                 memory_gb=args.memory_gb,
@@ -432,16 +452,12 @@ def main() -> int:
             )
             with DuckDBEngine(
                 budget,
-                temp_path,
+                duckdb_temp,
                 settings=Settings(duckdb_memory_fraction=args.duckdb_memory_fraction),
             ) as engine:
                 monitor.start()
                 if args.scenario in EDA_SCENARIOS:
-                    cache = LocalDatasetStorage(
-                        args.profile_cache_dir
-                        if args.profile_cache_dir is not None
-                        else temp_path / "profile-cache"
-                    )
+                    cache = LocalDatasetStorage(cache_home)
                     result = run_eda_scenario(
                         args.scenario, engine, ref, budget, cache.home, target=None
                     )
@@ -461,11 +477,7 @@ def main() -> int:
                     "fit_transform",
                     "plan_end_to_end",
                 }:
-                    cache = LocalDatasetStorage(
-                        args.profile_cache_dir
-                        if args.profile_cache_dir is not None
-                        else temp_path / "profile-cache"
-                    )
+                    cache = LocalDatasetStorage(cache_home)
                     result = run_modeling_scenario(
                         args.scenario,
                         engine,
@@ -487,11 +499,7 @@ def main() -> int:
                     return 0
 
                 if args.scenario == "train_model":
-                    cache = LocalDatasetStorage(
-                        args.profile_cache_dir
-                        if args.profile_cache_dir is not None
-                        else temp_path / "profile-cache"
-                    )
+                    cache = LocalDatasetStorage(cache_home)
                     if args.model is None:
                         raise ValueError("train_model requires --model")
                     result = run_train_model(
