@@ -59,7 +59,10 @@ def verify_manifest(package_dir: str | Path) -> list[str]:
     actual = {
         path.relative_to(root).as_posix()
         for path in root.rglob("*")
-        if path.is_file() and path.name != "manifest.json"
+        if path.is_file()
+        and path.name != "manifest.json"
+        and path.suffix != ".pyc"
+        and "__pycache__" not in path.relative_to(root).parts
     }
     failures.extend(sorted(actual - set(expected)))
     return sorted(set(failures))

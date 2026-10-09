@@ -291,6 +291,17 @@ def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
     )
     assert predict.returncode == 0, predict.stderr
     assert pq.read_table(tmp_path / "prediction.parquet").num_rows == 100
+    (package_dir / "source" / "__pycache__").mkdir(exist_ok=True)
+    (package_dir / "source" / "__pycache__" / "artifact.pyc").write_bytes(b"bytecode")
+    assert verify_manifest(package_dir) == []
+    extra_source = package_dir / "unexpected.py"
+    extra_source.write_text("value = 1\n", encoding="utf-8")
+    assert "unexpected.py" in verify_manifest(package_dir)
+    extra_source.unlink()
+    model_file = package_dir / "model" / "model.joblib"
+    original_model = model_file.read_bytes()
+    model_file.write_bytes(original_model + b"tampered")
+    assert "model/model.joblib" in verify_manifest(package_dir)
 
 
 def test_metrics_threshold_batches_and_metric_helpers() -> None:
