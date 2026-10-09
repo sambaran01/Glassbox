@@ -10,7 +10,11 @@ import pytest
 from benchmarks.generate import generate
 from benchmarks.harness import measure_subprocess
 from benchmarks.report import render_report
-from benchmarks.run import collect_environment, run_benchmarks
+from benchmarks.run import (
+    collect_environment,
+    run_benchmarks,
+    validate_memory_estimates,
+)
 from benchmarks.scenarios import SCENARIOS
 from benchmarks.validate import _correlation_violations, validate_dataset
 from benchmarks.worker import SpillMonitor
@@ -71,6 +75,36 @@ def test_environment_has_expected_keys() -> None:
         "lightgbm",
         "glassbox",
     } <= environment["versions"].keys()  # type: ignore[operator]
+
+
+def test_memory_calibration_check_enforces_one_to_one_point_six_range() -> None:
+    checks = validate_memory_estimates(
+        [
+            {
+                "rows": 100_000,
+                "memory_gb": 2,
+                "scenario": "glassbox_run",
+                "worker": {
+                    "runs": [
+                        {
+                            "model": "dummy",
+                            "estimated_peak_bytes": 200 * 1024**2,
+                            "peak_rss_mb": 150,
+                        },
+                        {
+                            "model": "logistic",
+                            "estimated_peak_bytes": 100 * 1024**2,
+                            "peak_rss_mb": 150,
+                        },
+                    ]
+                },
+            }
+        ]
+    )
+    assert [item["status"] for item in checks] == [
+        "within_calibration",
+        "underestimate",
+    ]
 
 
 def test_spill_monitor_uses_peak_temp_directory_size(tmp_path: Path) -> None:
@@ -499,7 +533,8 @@ def test_report_renders_end_to_end_table_with_aligned_cells() -> None:
         }
     )
     assert (
-        "| 2000000 | 2 | 1 | 125.000 | 120.000 | 1200.0 | 0.586 | SAMPLED / 600000 | "
+        "| 2000000 | 2 | 1 | 125.000 | 120.000 | 1200.0 | 0.586 | no | 0.0 | "
+        "0.000 | 0.0 | SAMPLED / 600000 | "
         "lightgbm | 0.42 | 0.4 | 1.00 | succeeded |" in report
     )
     assert "2M package-source round trip: lightgbm, 78.775 s" in report
@@ -521,3 +556,65 @@ def test_report_renders_end_to_end_table_with_aligned_cells() -> None:
                 if not row.startswith("|"):
                     break
                 assert len(row.strip("|").split("|")) == expected
+
+
+@pytest.mark.parametrize("failed_model", ["dummy", "logistic", "lightgbm"])
+def test_end_to_end_report_keeps_failed_model_cell_aligned(
+    failed_model: str,
+) -> None:
+    runs = []
+    for name, score in (("dummy", 0.15), ("logistic", 0.33), ("lightgbm", 0.34)):
+        runs.append(
+            {
+                "model": name,
+                "status": "failed" if name == failed_model else "succeeded",
+                "failure_reason": "MEMORY_LIMIT: exceeded watchdog"
+                if name == failed_model
+                else None,
+                "validation_metrics": {}
+                if name == failed_model
+                else {"average_precision": score},
+                "n_iter": 25 if name == "logistic" else None,
+                "converged": True if name == "logistic" else None,
+            }
+        )
+    report = render_report(
+        {
+            "timestamp": "test",
+            "environment": {"git_commit": "test", "working_tree_dirty": False},
+            "results": [
+                {
+                    "rows": 2_000_000,
+                    "scenario": "glassbox_run",
+                    "memory_gb": 3,
+                    "operation_seconds": 1,
+                    "status": "succeeded",
+                    "worker": {
+                        "training_mode": "SAMPLED",
+                        "rows_used": 500_000,
+                        "winner": "lightgbm",
+                        "primary_metric": "average_precision",
+                        "validation_metrics": {"average_precision": 0.34},
+                        "test_metrics": {"average_precision": 0.33},
+                        "runs": runs,
+                    },
+                    "metrics": {"wall_seconds": 1, "peak_rss_mb": 1000},
+                }
+            ],
+        }
+    )
+    lines = report.splitlines()
+    marker = next(
+        index
+        for index, line in enumerate(lines)
+        if line.startswith("| Rows | GB | Trial | Dummy AP |")
+    )
+    header_cells = len(lines[marker].strip("|").split("|"))
+    row = lines[marker + 2]
+    cells = [cell.strip() for cell in row.strip("|").split("|")]
+    assert len(cells) == header_cells
+    failed_cell = {"dummy": 3, "logistic": 4, "lightgbm": 7}[failed_model]
+    assert cells[failed_cell] == "failed: MEMORY_LIMIT"
+    for model, cell in (("dummy", 3), ("logistic", 4), ("lightgbm", 7)):
+        if model != failed_model:
+            assert cells[cell] != "failed: MEMORY_LIMIT"

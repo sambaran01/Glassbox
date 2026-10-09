@@ -958,8 +958,8 @@ def render_report(results: dict[str, Any]) -> str:
                 "",
                 "Each row is one subprocess trial; total wall time includes worker startup and orchestration. The 2M cases have three trials per budget.",
                 "",
-                "| Rows | GB | Trial | Total wall s | Operation s | Peak RSS MB | RSS / budget | Mode / rows used | Winner | Validation primary | Test primary | Artifact MB | Status |",
-                "|---:|---:|---:|---:|---:|---:|---:|---|---|---:|---:|---:|---|",
+                "| Rows | GB | Trial | Total wall s | Operation s | Whole-run peak MB | RSS / budget | >85%? | Logistic peak MB | Logistic RSS / budget | Watchdog overshoot MB | Mode / rows used | Winner | Validation primary | Test primary | Artifact MB | Status |",
+                "|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---:|---|---|---:|---:|---:|---|",
             ]
         )
         for item in sorted(
@@ -975,12 +975,123 @@ def render_report(results: dict[str, Any]) -> str:
             worker = item.get("worker", {})
             metrics = item.get("metrics", {})
             peak = float(metrics.get("peak_rss_mb", 0))
+            logistic_run = next(
+                (
+                    run
+                    for run in worker.get("runs", [])
+                    if isinstance(run, dict) and run.get("model") == "logistic"
+                ),
+                {},
+            )
+            logistic_peak = float(logistic_run.get("peak_rss_mb", 0))
+            overshoot = float(logistic_run.get("watchdog_overshoot_mb", 0))
             metric = str(worker.get("primary_metric", "average_precision"))
             validation = worker.get("validation_metrics", {}).get(metric, "n/a")
             test = worker.get("test_metrics", {}).get(metric, "n/a")
             lines.append(
-                f"| {rows} | {budget:g} | {int(item.get('repeat_index', 0)) + 1} | {float(metrics.get('wall_seconds', 0)):.3f} | {float(item.get('operation_seconds', 0)):.3f} | {peak:.1f} | {peak / (budget * 1024):.3f} | {worker.get('training_mode', 'n/a')} / {worker.get('rows_used', 'n/a')} | {worker.get('winner', 'n/a')} | {validation} | {test} | {float(worker.get('artifact_size_bytes', 0)) / 1024**2:.2f} | {item.get('status', 'unknown')} |"
+                f"| {rows} | {budget:g} | {int(item.get('repeat_index', 0)) + 1} | {float(metrics.get('wall_seconds', 0)):.3f} | {float(item.get('operation_seconds', 0)):.3f} | {peak:.1f} | {peak / (budget * 1024):.3f} | {'yes' if peak / (budget * 1024) > 0.85 else 'no'} | {logistic_peak:.1f} | {logistic_peak / (budget * 1024):.3f} | {overshoot:.1f} | {worker.get('training_mode', 'n/a')} / {worker.get('rows_used', 'n/a')} | {worker.get('winner', 'n/a')} | {validation} | {test} | {float(worker.get('artifact_size_bytes', 0)) / 1024**2:.2f} | {item.get('status', 'unknown')} |"
             )
+        calibration_rows: list[str] = []
+        for item in sorted(
+            end_to_end,
+            key=lambda value: (
+                int(value.get("rows", 0)),
+                float(value.get("memory_gb", 0)),
+                int(value.get("repeat_index", 0)),
+            ),
+        ):
+            worker = item.get("worker", {})
+            for run in worker.get("runs", []):
+                if not isinstance(run, dict):
+                    continue
+                estimate = run.get("estimated_peak_bytes")
+                actual = run.get("peak_rss_mb")
+                if estimate is None or actual is None:
+                    continue
+                estimate_mb = float(estimate) / 1024**2
+                actual_mb = float(actual)
+                ratio = estimate_mb / actual_mb if actual_mb > 0 else 0.0
+                calibration_status = (
+                    "underestimate"
+                    if ratio < 1.0
+                    else "over 1.6x"
+                    if ratio > 1.6
+                    else "within 1.0-1.6x"
+                )
+                calibration_rows.append(
+                    f"| {int(item.get('rows', 0))} | {float(item.get('memory_gb', 0)):g} | "
+                    f"{run.get('model', 'unknown')} | {estimate_mb:.1f} | {actual_mb:.1f} | "
+                    f"{ratio:.3f} | {calibration_status} |"
+                )
+        lines.extend(
+            [
+                "",
+                "Per-trainer peak-RSS estimate calibration (all values from generated subprocess runs):",
+                "",
+                "| Rows | GB | Trainer | Estimated peak MB | Measured peak MB | Estimate / actual | Status |",
+                "|---:|---:|---|---:|---:|---:|---|",
+                *(
+                    calibration_rows
+                    or ["| not measured | — | — | — | — | — | missing |"]
+                ),
+            ]
+        )
+        calibration_check = results.get("memory_calibration", [])
+        if isinstance(calibration_check, list) and calibration_check:
+            invalid = [
+                row
+                for row in calibration_check
+                if isinstance(row, dict) and row.get("status") != "within_calibration"
+            ]
+            lines.extend(
+                [
+                    "",
+                    "Memory estimate validation: "
+                    + ("FAIL" if invalid else "PASS")
+                    + f" ({len(invalid)} estimate(s) outside the 1.0-1.6x measured peak range).",
+                ]
+            )
+        lines.extend(
+            [
+                "",
+                "2M Logistic per-transformer wall time and process-tree RSS (rows are per successful trial):",
+                "",
+                "| GB | Trial | Transformer group | Fit s | Transform s | Sampled peak RSS MB |",
+                "|---:|---:|---|---:|---:|---:|",
+            ]
+        )
+        for item in sorted(
+            (row for row in end_to_end if int(row.get("rows", 0)) == 2_000_000),
+            key=lambda value: (
+                float(value.get("memory_gb", 0)),
+                int(value.get("repeat_index", 0)),
+            ),
+        ):
+            worker = item.get("worker", {})
+            for run in worker.get("runs", []):
+                if not isinstance(run, dict) or run.get("model") != "logistic":
+                    continue
+                info = run.get("run_info", {})
+                fit_groups = info.get("transformer_fit_seconds", {})
+                transform_groups = info.get("transformer_transform_seconds", {})
+                stage_peaks = run.get("peak_rss_by_stage_mb", {})
+                group_names = sorted(set(fit_groups) | set(transform_groups))
+                for group in group_names:
+                    peak_value = max(
+                        (
+                            float(value)
+                            for stage, value in stage_peaks.items()
+                            if stage
+                            in {
+                                f"transformer_fit:{group}",
+                                f"transformer_transform:{group}",
+                            }
+                        ),
+                        default=0.0,
+                    )
+                    lines.append(
+                        f"| {float(item.get('memory_gb', 0)):g} | {int(item.get('repeat_index', 0)) + 1} | {group} | {float(fit_groups.get(group, 0)):.3f} | {float(transform_groups.get(group, 0)):.3f} | {peak_value:.1f} |"
+                    )
         if any(item.get("rows") == 2_000_000 for item in end_to_end):
             lines.extend(
                 [
@@ -1069,7 +1180,13 @@ def render_report(results: dict[str, Any]) -> str:
             def model_ap(model_runs: dict[str, Any], name: str) -> str:
                 run = model_runs.get(name, {})
                 value = run.get("validation_metrics", {}).get("average_precision")
-                return "failed" if value is None else f"{float(value):.6f}"
+                if value is not None:
+                    return f"{float(value):.6f}"
+                reason = str(run.get("failure_reason", ""))
+                if "MEMORY_LIMIT" in reason:
+                    return "failed: MEMORY_LIMIT"
+                status = str(run.get("status", "failed")).upper()
+                return f"failed: {status}"
 
             logistic = by_model.get("logistic", {})
             logistic_iter = logistic.get("n_iter")
