@@ -4,6 +4,7 @@ from pathlib import Path
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import MemoryLimitError
 from glassbox.eda.analyzer import AnalysisContext, Estimate
+from glassbox.eda.cost_model import CostModel
 from glassbox.eda.models import (
     AnalysisMode,
     AnalysisResult,
@@ -210,3 +211,80 @@ def test_planner_skips_when_sampled_cost_cannot_fit(tmp_path: Path) -> None:
     assert plan.items[0].mode == AnalysisMode.SKIP
     entry = context.ledger.query(stage="analysis_planning")[0]
     assert "est_seconds" in entry.evidence
+
+
+def test_measured_cost_model_stays_between_one_and_two_times_actual() -> None:
+    model = CostModel()
+    measured = {
+        "numerical": [
+            (100_000, 29, 0.91544),
+            (500_000, 29, 1.819),
+            (1_000_000, 29, 3.014),
+            (2_000_000, 29, 5.291),
+        ],
+        "categorical": [
+            (100_000, 14, 0.165),
+            (500_000, 14, 0.257),
+            (1_000_000, 14, 0.323),
+            (2_000_000, 14, 0.496),
+        ],
+    }
+    for rows in (100_000, 500_000, 1_000_000, 2_000_000):
+        numerical = next(item for item in measured["numerical"] if item[0] == rows)
+        categorical = next(item for item in measured["categorical"] if item[0] == rows)
+        numeric_estimate = (
+            model.numerical_exact_fixed_seconds
+            + (numerical[0] * numerical[1] / 1_000_000)
+            * model.numerical_exact_seconds_per_million_cells
+        )
+        categorical_estimate = (
+            model.categorical_exact_fixed_seconds
+            + (categorical[0] * categorical[1] / 1_000_000)
+            * model.categorical_exact_seconds_per_million_cells
+        )
+        assert 1 <= numeric_estimate / numerical[2] <= 2
+        assert 1 <= categorical_estimate / categorical[2] <= 2
+
+
+def test_planner_caps_150_columns_in_role_priority_order(tmp_path: Path) -> None:
+    context = _context(tmp_path)
+    names = [f"numeric_{index:03d}" for index in range(120)] + [
+        f"category_{index:03d}" for index in range(30)
+    ]
+    context.profile = context.profile.model_copy(
+        update={
+            "columns": len(names),
+            "column_profiles": [
+                ColumnProfile(
+                    name=name,
+                    dtype="DOUBLE" if name.startswith("numeric") else "VARCHAR",
+                    null_count=0,
+                    null_pct=0,
+                    distinct_count=10,
+                )
+                for name in names
+            ],
+        }
+    )
+    context.classification = [
+        ColumnClassification(
+            name=name,
+            role=(
+                ColumnRole.NUMERICAL
+                if name.startswith("numeric")
+                else ColumnRole.CATEGORICAL
+            ),
+            confidence=1,
+            reasons=["fixture"],
+            evidence={},
+        )
+        for name in names
+    ]
+    analyzer = _Analyzer("numeric")
+    plan = plan_analyses([analyzer], context, column_cap=100)
+    chosen = plan.items[0].columns
+    assert len(chosen) == 100
+    assert all(name.startswith("numeric") for name in chosen)
+    decision = context.ledger.query(stage="analysis_planning")[0]
+    assert decision.evidence["columns"] == 100
+    assert len(decision.evidence["columns_skipped"]) == 50

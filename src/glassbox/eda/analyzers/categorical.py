@@ -96,6 +96,10 @@ class CategoricalAnalyzer:
             top_rows = int(row.get("top_k_rows") or 0)
             distinct = int(row.get("distinct_levels") or 0)
             entropy = float(row.get("entropy") or 0.0)
+            if plan.mode == AnalysisMode.SAMPLED and non_null:
+                # Miller-Madow correction reduces finite-sample bias in the
+                # plug-in Shannon entropy estimate: (k - 1) / (2n).
+                entropy += max(distinct - 1, 0) / (2.0 * non_null)
             covered_share = top_rows / non_null if non_null else 0.0
             rare_levels = int(row.get("rare_levels") or 0)
             rare_rows = int(row.get("rare_rows") or 0)
@@ -111,6 +115,7 @@ class CategoricalAnalyzer:
                 "rare_rows": rare_rows,
                 "rare_row_share": rare_rows / non_null if non_null else 0.0,
                 "entropy_nats": entropy,
+                "entropy_is_approximate": plan.mode == AnalysisMode.SAMPLED,
                 "normalized_entropy": normalized_entropy,
                 "sample_rows": non_null if plan.mode == AnalysisMode.SAMPLED else None,
             }
