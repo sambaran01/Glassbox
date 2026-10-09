@@ -60,8 +60,8 @@ def test_runner_memory_watchdog_kills_process_tree(
     monkeypatch.setattr(ResourceBudget, "watchdog_memory_gb", lambda self: 0.1)
     marker = tmp_path / "grandchild.pid"
     inner = (
-        "import os,time; x=bytearray(160*1024*1024); "
-        f"open({str(marker)!r},'w').write(str(os.getpid())); time.sleep(30)"
+        f"import os,time; open({str(marker)!r},'w').write(str(os.getpid())); "
+        "x=bytearray(160*1024*1024); time.sleep(30)"
     )
     script = (
         "import subprocess,sys,time; "
