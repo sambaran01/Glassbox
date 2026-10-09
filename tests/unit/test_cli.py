@@ -4,7 +4,7 @@ from pathlib import Path
 from benchmarks.generate import generate
 from typer.testing import CliRunner
 
-from glassbox.cli.main import app
+from glassbox.cli.main import _format_null_share, app
 
 
 def test_version_command() -> None:
@@ -24,6 +24,19 @@ def test_profile_command_ingests_and_profiles_file(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.stdout + str(result.exception)
     assert '"rows": 300' in result.stdout
     assert "column_classification" not in result.stdout
+
+
+def test_profile_text_reports_target_nulls_and_tiny_null_share(tmp_path: Path) -> None:
+    dataset = tmp_path / "tiny.parquet"
+    generate(rows=300, cols=10, out=dataset, chunk_rows=100)
+    result = CliRunner().invoke(
+        app,
+        ["profile", str(dataset), "--target", "churn", "--limit", "1"],
+        env={"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"},
+    )
+    assert result.exit_code == 0, result.stdout + str(result.exception)
+    assert "Target churn: null_count=0, null_pct=0.0%" in result.stdout
+    assert _format_null_share(0.0004) == "<0.1%"
 
 
 def test_plan_command_prints_json_for_both_families(tmp_path: Path) -> None:

@@ -54,6 +54,14 @@ app.add_typer(models_app, name="models")
 app.add_typer(experiments_app, name="experiments")
 
 
+def _format_null_share(value: float | None) -> str:
+    """Display tiny but nonzero missingness without rounding it to zero."""
+    share = value or 0.0
+    if 0 < share < 0.0005:
+        return "<0.1%"
+    return f"{share:.1%}"
+
+
 @app.callback()
 def main() -> None:
     """Glassbox command line tools."""
@@ -434,6 +442,7 @@ def predict_command(
         run_subprocess(
             [
                 sys.executable,
+                "-B",
                 str(script),
                 "--input",
                 str(input_file),
@@ -443,7 +452,7 @@ def predict_command(
                 str(output_file),
             ],
             cwd=package_dir,
-            env={},
+            env={"PYTHONDONTWRITEBYTECODE": "1"},
             timeout=settings.time_minutes * 60,
             budget=ResourceBudget(
                 memory_gb=settings.memory_gb,
@@ -466,8 +475,8 @@ def ingest(
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Validate and register a CSV or Parquet dataset."""
-    if footer not in {"auto", "off"}:
-        raise typer.BadParameter("footer must be auto or off")
+    if footer not in {"auto", "trailing", "off"}:
+        raise typer.BadParameter("footer must be auto, trailing, or off")
     settings = Settings()
     budget = ResourceBudget(memory_gb=3.0, threads=4, time_minutes=60.0)
     if not quiet:
@@ -668,16 +677,22 @@ def profile(
     omitted_by_filter = len(classifications) - len(display_items)
     shown_items = display_items if limit == 0 else display_items[:limit]
     omitted = len(display_items) - len(shown_items)
+    profiles = {item.name: item for item in result.column_profiles}
     if not quiet:
         safe_echo(
             f"Dataset {identity[:12]}: {result.rows} rows, {result.columns} columns"
         )
+        target_profile = profiles.get(target) if target is not None else None
+        if target_profile is not None:
+            safe_echo(
+                f"Target {target}: null_count={target_profile.null_count or 0}, "
+                f"null_pct={_format_null_share(target_profile.null_pct)}"
+            )
         safe_echo(
             "Roles: "
             + ", ".join(f"{role}={count}" for role, count in sorted(roles.items()))
         )
         safe_echo("Name | Dtype | Role | Confidence | Null % | Distinct | Flags")
-    profiles = {item.name: item for item in result.column_profiles}
     for item in shown_items:
         column = profiles[item.name]
         distinct = str(column.distinct_count or 0) + (
@@ -694,7 +709,7 @@ def profile(
         if not quiet:
             safe_echo(
                 f"{item.name} | {column.dtype} | {item.role.value} | "
-                f"{item.confidence:.2f} | {column.null_pct or 0:.1%} | "
+                f"{item.confidence:.2f} | {_format_null_share(column.null_pct)} | "
                 f"{distinct} | {flags}"
             )
     if not quiet:

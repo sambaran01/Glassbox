@@ -11,7 +11,7 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from glassbox.ingest import hashing
-from glassbox.modeling import evaluation
+from glassbox.modeling import evaluation, labels
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.preprocessing import builder, portable, transformers
 from glassbox.modeling.split import nested_training_sample, split_indices
@@ -121,7 +121,7 @@ def generate_sources(
             inspect.getsource(function)
             for function in (builder._imputer, builder.build_preprocessor_from_dict)
         ),
-        "loader_source": _portable_source(portable),
+        "loader_source": _portable_source(portable) + "\n\n" + _portable_source(labels),
         "split_source": (
             "import numpy as np\n"
             "from sklearn.model_selection import train_test_split\n\n"

@@ -12,7 +12,11 @@ import pyarrow as pa
 import pyarrow.csv as csv
 import pyarrow.parquet as pq
 
-from preprocessing import cast_feature_frame
+from preprocessing import (
+    cast_feature_frame,
+    decode_class_labels,
+    positive_class_code,
+)
 
 
 def main() -> int:
@@ -72,13 +76,17 @@ def main() -> int:
             dummy_X = np.zeros((batch.num_rows, 1), dtype=np.float32)
             prediction = model.predict(dummy_X)
             result: dict[str, object] = {"prediction": np.asarray(prediction)}
-            if config["problem"]["task"] == "binary_classification" and hasattr(model, "predict_proba"):
+            if config["problem"]["task"] != "regression":
+                result["prediction"] = decode_class_labels(
+                    result["prediction"], config["problem"]["classes"]
+                )
+            if config["problem"]["task"] in {"binary_classification", "multiclass_classification"} and hasattr(model, "predict_proba"):
                 probabilities = model.predict_proba(dummy_X)
-                classes = np.asarray(model.classes_)
-                pos = config["problem"]["positive_class"]
-                index = int(np.flatnonzero(classes.astype(str) == str(pos))[0])
-                score = probabilities[:, index]
-                result["score"] = score
+                for class_index, label in enumerate(config["problem"]["classes"]):
+                    result["probability_" + str(label)] = probabilities[:, class_index]
+                if config["problem"]["task"] == "binary_classification":
+                    index = positive_class_code(config["problem"])
+                    result["score"] = probabilities[:, index]
             table = pa.Table.from_pydict(result)
             if output.suffix.lower() == ".parquet":
                 if writer is None:
@@ -95,18 +103,28 @@ def main() -> int:
         rows_written += len(frame)
         prediction = model.predict(frame)
         result: dict[str, object] = {"prediction": np.asarray(prediction)}
-        if config["problem"]["task"] == "binary_classification" and hasattr(model, "predict_proba"):
+        if config["problem"]["task"] != "regression":
+            result["prediction"] = decode_class_labels(
+                result["prediction"], config["problem"]["classes"]
+            )
+        if config["problem"]["task"] in {"binary_classification", "multiclass_classification"} and hasattr(model, "predict_proba"):
             probabilities = model.predict_proba(frame)
-            classes = np.asarray(model.classes_)
-            pos = config["problem"]["positive_class"]
-            index = int(np.flatnonzero(classes.astype(str) == str(pos))[0])
-            positive_label = classes[index]
-            score = probabilities[:, index]
-            threshold = config.get("validation_threshold")
-            if threshold is not None:
-                negative = next(value for value in classes if str(value) != str(pos))
-                result["prediction"] = np.where(score >= float(threshold), positive_label, negative)
-            result["score"] = score
+            for class_index, label in enumerate(config["problem"]["classes"]):
+                result["probability_" + str(label)] = probabilities[:, class_index]
+            if config["problem"]["task"] == "binary_classification":
+                index = positive_class_code(config["problem"])
+                score = probabilities[:, index]
+                threshold = config.get("validation_threshold")
+                if threshold is not None:
+                    positive_label = config["problem"]["classes"][index]
+                    negative = next(
+                        value for position, value in enumerate(config["problem"]["classes"])
+                        if position != index
+                    )
+                    result["prediction"] = np.where(
+                        score >= float(threshold), positive_label, negative
+                    )
+                result["score"] = score
         table = pa.Table.from_pydict(result)
         if output.suffix.lower() == ".parquet":
             if writer is None:

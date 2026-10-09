@@ -29,6 +29,9 @@ from preprocessing import (
     split_indices,
     nested_training_sample,
     transform_in_batches,
+    encode_class_labels,
+    decode_class_labels,
+    positive_class_code,
 )
 from evaluation import compute_metrics, predict_in_batches, tune_threshold
 
@@ -38,7 +41,7 @@ MODEL_CLASS = {{estimator_class}}
 
 
 def _progress(stage: str, **details: object) -> None:
-    print(json.dumps({"stage": stage, **details}, ensure_ascii=False), flush=True)
+    print(json.dumps({"stage": stage, **details}, ensure_ascii=True), flush=True)
 
 
 def _peak_rss_bytes() -> int | None:
@@ -90,6 +93,7 @@ def main() -> int:
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--threads", type=int)
     parser.add_argument("--skip-hash-check", action="store_true")
+    parser.add_argument("--runner-hash-verified", action="store_true")
     args = parser.parse_args()
     started = time.perf_counter()
     source_dir = Path(__file__).resolve().parent
@@ -97,6 +101,7 @@ def main() -> int:
     if not config_path.is_file():
         config_path = source_dir.parent / "config" / "config.json"
     config = json.loads(config_path.read_text(encoding="utf-8"))
+    hash_started = time.perf_counter()
     if not args.skip_hash_check:
         actual_schema = schema_hash(parquet_schema(args.data))
         actual_dataset = dataset_hash(args.data)
@@ -109,17 +114,31 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 3
-    _progress(
-        "hash_verification", status="skipped" if args.skip_hash_check else "verified"
+    hash_seconds = time.perf_counter() - hash_started
+    hash_check = (
+        "verified"
+        if not args.skip_hash_check or args.runner_hash_verified
+        else "skipped_by_runner"
     )
+    _progress("hash_verification", status=hash_check, seconds=hash_seconds)
     problem = config["problem"]
     preprocessing = config["preprocessing"]
     target_name = problem["target"]
+    split_started = time.perf_counter()
     all_labels = pq.read_table(args.data, columns=[target_name])[
         target_name
     ].to_pandas()
-    non_null_rows = np.flatnonzero(all_labels.notna().to_numpy()).astype(np.int64)
-    labels = all_labels.dropna().to_numpy()
+    label_mask = all_labels.notna()
+    if problem_task := config["problem"]["task"]:
+        if problem_task != "regression" and (
+            pd.api.types.is_string_dtype(all_labels.dtype)
+            or all_labels.dtype == object
+        ):
+            label_mask &= all_labels.astype("string").str.strip().ne("")
+    non_null_rows = np.flatnonzero(label_mask.to_numpy()).astype(np.int64)
+    labels = all_labels.loc[label_mask].to_numpy()
+    if problem_task != "regression":
+        labels = encode_class_labels(labels, list(problem["classes"]))
     train_indices, valid_indices, _test_indices, fallback = split_indices(
         labels,
         len(labels),
@@ -143,6 +162,8 @@ def main() -> int:
     )
     train_rows = non_null_rows[train_selection]
     valid_rows = non_null_rows[valid_indices]
+    split_seconds = time.perf_counter() - split_started
+    _progress("split_sample", seconds=split_seconds, rows=len(train_selection))
     out_dir = args.out.resolve()
     (out_dir / "model").mkdir(parents=True, exist_ok=True)
     timer = time.perf_counter()
@@ -354,12 +375,12 @@ def main() -> int:
             method="predict_proba",
         )
         classes = np.asarray(pipeline.classes_)
-        pos = problem.get("positive_class")
-        pos_idx = int(np.flatnonzero(classes.astype(str) == str(pos))[0])
+        pos = positive_class_code(problem)
+        pos_idx = int(np.flatnonzero(classes == pos)[0])
         positive_label = classes[pos_idx]
         y_score = probabilities[:, pos_idx]
         threshold = tune_threshold(y_valid, y_score)
-        negative = next(value for value in classes if str(value) != str(pos))
+        negative = next(value for value in classes if value != pos)
         y_pred = np.where(y_score >= threshold, positive_label, negative)
     elif problem["task"] == "multiclass_classification" and hasattr(
         pipeline, "predict_proba"
@@ -384,18 +405,23 @@ def main() -> int:
         y_valid,
         y_pred,
         y_score,
-        problem.get("positive_class"),
+        positive_class_code(problem),
         threshold,
     )
     metrics.update(
         {"n_iter": n_iter, "converged": converged, "warnings": warning_messages}
     )
+    if problem["task"] != "regression":
+        metrics["class_mapping"] = {
+            str(index): str(label) for index, label in enumerate(problem["classes"])
+        }
     metrics["date_parse_failures"] = date_parse_failures
     if not converged:
         warning_messages.append(
             "Estimator reached max_iter; convergence is not confirmed"
         )
         metrics["warnings"] = warning_messages
+    write_started = time.perf_counter()
     joblib.dump(pipeline, out_dir / "model" / "model.joblib")
     (out_dir / "metrics.json").write_text(
         json.dumps({"validation": metrics}, allow_nan=False, indent=2), encoding="utf-8"
@@ -424,10 +450,7 @@ def main() -> int:
                 n_iter is not None and n_iter >= int(estimator.max_iter)
             ),
             "positive_rate_train": float(
-                np.mean(
-                    np.asarray(y_train).astype(str)
-                    == str(problem.get("positive_class"))
-                )
+                np.mean(np.asarray(y_train) == positive_class_code(problem))
             ),
             "validation_score_std": float(np.std(y_score))
             if y_score is not None
@@ -446,9 +469,14 @@ def main() -> int:
             ],
             "transformed_groups": group_stats,
         }
+    preview_actual = np.asarray(y_valid)
+    preview_predicted = np.asarray(y_pred)
+    if problem["task"] != "regression":
+        preview_actual = decode_class_labels(preview_actual, problem["classes"])
+        preview_predicted = decode_class_labels(preview_predicted, problem["classes"])
     preview = {
-        "actual": np.asarray(y_valid)[:1000].tolist(),
-        "predicted": np.asarray(y_pred)[:1000].tolist(),
+        "actual": preview_actual[:1000].tolist(),
+        "predicted": preview_predicted[:1000].tolist(),
     }
     if y_score is not None:
         preview["score"] = np.asarray(y_score)[:1000].tolist()
@@ -496,6 +524,28 @@ def main() -> int:
     }
     if logistic_diagnostics is not None:
         run_info["logistic_diagnostics"] = logistic_diagnostics
+    run_info["hash_check"] = hash_check
+    run_info["seconds"].update(
+        {
+            "hash_verification": hash_seconds,
+            "split_sample": split_seconds,
+        }
+    )
+    run_info["stage_seconds"] = {
+        "hash_verification": hash_seconds,
+        "target_load_and_split": split_seconds,
+        "feature_load": load_seconds,
+        "preprocessor_fit": fit_preprocessor_seconds,
+        "transform": transform_seconds,
+        "model_fit": fit_model_seconds,
+        "validation_prediction": predict_seconds,
+    }
+    (out_dir / "run_info.json").write_text(
+        json.dumps(run_info, indent=2), encoding="utf-8"
+    )
+    write_seconds = time.perf_counter() - write_started
+    run_info["stage_seconds"]["write_outputs"] = write_seconds
+    run_info["seconds"]["write_outputs"] = write_seconds
     (out_dir / "run_info.json").write_text(
         json.dumps(run_info, indent=2), encoding="utf-8"
     )

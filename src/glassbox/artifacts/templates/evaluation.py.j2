@@ -10,7 +10,12 @@ import numpy as np
 import pandas as pd
 import pyarrow.parquet as pq
 import joblib
-from preprocessing import load_features_from_parquet, split_indices
+from preprocessing import (
+    encode_class_labels,
+    load_features_from_parquet,
+    positive_class_code,
+    split_indices,
+)
 
 {{ evaluation_source }}
 
@@ -43,8 +48,17 @@ def main() -> int:
     problem = config["problem"]
     target = problem["target"]
     all_labels = pq.read_table(args.data, columns=[target])[target].to_pandas()
-    non_null_rows = np.flatnonzero(all_labels.notna().to_numpy()).astype(np.int64)
-    labels = all_labels.dropna().to_numpy()
+    label_mask = all_labels.notna()
+    if problem_task := config["problem"]["task"]:
+        if problem_task != "regression" and (
+            pd.api.types.is_string_dtype(all_labels.dtype)
+            or all_labels.dtype == object
+        ):
+            label_mask &= all_labels.astype("string").str.strip().ne("")
+    non_null_rows = np.flatnonzero(label_mask.to_numpy()).astype(np.int64)
+    labels = all_labels.loc[label_mask].to_numpy()
+    if problem_task != "regression":
+        labels = encode_class_labels(labels, list(problem["classes"]))
     _train, _valid, test, _reason = split_indices(labels, len(labels), int(config["split"]["seed"]), config["split"]["strategy"], (config["split"]["train_fraction"], config["split"]["valid_fraction"], config["split"]["test_fraction"]), int(config["split"]["min_stratum_size"]))
     test_rows = non_null_rows[test]
     model = joblib.load(args.model / "model.joblib")
@@ -59,14 +73,18 @@ def main() -> int:
     if problem["task"] == "binary_classification" and hasattr(model, "predict_proba"):
         probabilities = predict_in_batches(model, X_test, 50_000, method="predict_proba")
         classes = np.asarray(model.classes_)
-        index = int(np.flatnonzero(classes.astype(str) == str(problem["positive_class"]))[0])
+        index = int(np.flatnonzero(classes == positive_class_code(problem))[0])
         score = probabilities[:, index]
         positive_label = classes[index]
-        negative = next(value for value in classes if str(value) != str(problem["positive_class"]))
+        negative = next(value for value in classes if value != positive_class_code(problem))
         prediction = np.where(score >= float(threshold), positive_label, negative) if threshold is not None else prediction
     elif problem["task"] == "multiclass_classification" and hasattr(model, "predict_proba"):
         score = predict_in_batches(model, X_test, 50_000, method="predict_proba")
-    result = compute_metrics(problem["task"], y_test, prediction, score, problem.get("positive_class"), threshold)
+    result = compute_metrics(problem["task"], y_test, prediction, score, positive_class_code(problem), threshold)
+    if problem["task"] != "regression":
+        result["class_mapping"] = {
+            str(index): str(label) for index, label in enumerate(problem["classes"])
+        }
     result["date_parse_failures"] = date_parse_failures
     marker.write_text(json.dumps({"evaluated": True, "rows": len(y_test)}, indent=2), encoding="utf-8")
     validation_metrics["test"] = result

@@ -1,0 +1,130 @@
+"""Class labels stay in JSON data and share one portable encoding path."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from tests.unit.test_experiment_core import _config
+
+from glassbox.artifacts.generator import generate_sources
+from glassbox.artifacts.package import build_package
+from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
+from glassbox.modeling.experiment import ModelSpec
+from glassbox.modeling.labels import decode_class_labels, encode_class_labels
+from glassbox.modeling.trainers import default_registry
+
+
+def test_label_encoding_handles_varied_labels_and_hostile_data() -> None:
+    classes = ["1", "3", "5", "'; DROP TABLE x; --\n雪", "🧪"]
+    values = ["1", "3", "5", classes[3], classes[4]]
+    codes = encode_class_labels(values, classes)
+    assert codes.tolist() == list(range(5))
+    assert decode_class_labels(codes, classes).tolist() == values
+    assert encode_class_labels([True, False], ["False", "True"]).tolist() == [1, 0]
+
+
+@pytest.mark.parametrize(
+    ("labels", "task"),
+    [
+        (["Charged Off", '"quoted"\n\'; DROP TABLE x; --雪'], "binary_classification"),
+        (
+            ["Alpha", "Beta", '"quoted"\n\'; DROP TABLE x; --雪'],
+            "multiclass_classification",
+        ),
+    ],
+)
+def test_generated_string_target_keeps_hostile_labels_in_json_and_predicts_them(
+    tmp_path: Path, labels: list[str], task: str
+) -> None:
+    hostile = next(value for value in labels if "DROP TABLE" in value)
+    config = _config()
+    problem = config.problem.model_copy(
+        update={
+            "classes": sorted(labels),
+            "task": task,
+            "positive_class": hostile if task == "binary_classification" else None,
+            "primary_metric": "average_precision"
+            if task == "binary_classification"
+            else "f1_macro",
+        }
+    )
+    config = config.model_copy(update={"problem": problem})
+    trainer = default_registry().get("dummy")
+    model = ModelSpec(name="dummy", params={"task": task})
+    config = config.model_copy(update={"model": model})
+    sources, config_json = generate_sources(config, model, trainer)
+    assert all(hostile not in source for source in sources.values())
+
+    values = np.resize(np.asarray(labels, dtype=object), 2000)
+    # Both labels are well represented, and every test/training row is labeled.
+    data = tmp_path / "hostile-labels.parquet"
+    pq.write_table(pa.table({"x": np.arange(len(values)), "y": values}), data)
+    document = json.loads(config_json)
+    document["dataset_hash"] = dataset_hash(data)
+    document["schema_hash"] = schema_hash(parquet_schema(data))
+    config_json = json.dumps(document, ensure_ascii=False)
+
+    output = tmp_path / "run"
+    source_dir = tmp_path / "work" / "source"
+    source_dir.mkdir(parents=True)
+    for name, source in sources.items():
+        (source_dir / name).write_text(source, encoding="utf-8")
+    (source_dir / "config.json").write_text(config_json, encoding="utf-8")
+    training = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "training.py"),
+            "--data",
+            str(data),
+            "--out",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert training.returncode == 0, training.stderr
+    metrics = json.loads((output / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["validation"]["class_mapping"] == {
+        str(index): value for index, value in enumerate(sorted(labels))
+    }
+
+    package = tmp_path / "package"
+    build_package(
+        package,
+        source_files=sources,
+        config_json=config_json,
+        model_dir=output / "model",
+        metadata_files={"dataset.json": {}},
+        comparison={},
+        metrics=metrics,
+        environment={"seed": 42, "threads": 1},
+        model_name="dummy",
+    )
+    predictions = tmp_path / "predictions.parquet"
+    predict = subprocess.run(
+        [
+            sys.executable,
+            str(package / "source" / "predict.py"),
+            "--input",
+            str(data),
+            "--model",
+            str(package / "model" / "model.joblib"),
+            "--output",
+            str(predictions),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert predict.returncode == 0, predict.stderr
+    table = pq.read_table(predictions)
+    assert set(table["prediction"].to_pylist()) <= set(labels)
+    assert {"probability_" + label for label in labels} <= set(table.column_names)
