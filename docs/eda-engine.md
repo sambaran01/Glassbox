@@ -74,13 +74,14 @@ a full-data `QUANTILE_CONT` scan and may be costly or spill; budgets and
 analysis-mode selection guard that work. A future profiler schema can add
 0.5% and 99.5% cutoffs.
 
-The initial cost model was calibrated on local synthetic data with 50 columns
-from 100K to 2M rows. It estimates numerical work as a 0.6 s per-analysis
-overhead plus 0.137 s per million row-columns, and categorical work as 0.11 s
-plus 0.045 s per million row-columns. These estimates target a conservative
-envelope; the benchmark matrix checks each measured size remains between the
-measured time and three times that time. Recalibrate on materially different
-hardware or query plans.
+The cost model was recalibrated on local synthetic data with 50 columns from
+100K to 2M rows. Numerical work is estimated as 0.7 s fixed overhead plus 0.08
+seconds per million row-columns; categorical work is 0.14 s plus 0.022 seconds
+per million row-columns. Across the captured synthetic points each estimate is
+at least measured and no more than twice measured. Sampled Shannon entropy uses
+the Miller-Madow correction `H + (k - 1)/(2n)` and is marked approximate in
+every sampled result. A separate real-data point remains to be captured before
+treating these coefficients as calibrated for very wide, high-null schemas.
 
 ## Leakage tiers
 

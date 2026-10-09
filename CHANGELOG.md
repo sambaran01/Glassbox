@@ -127,3 +127,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - M0 foundations: dependency files, package metadata, version CLI, core budget/settings/errors/JSON logging, and unit tests
 - Project design documentation (vision, requirements, architecture, ADRs)
 - Repository skeleton, AGENTS.md, STATE.md, ROADMAP.md, DEMO.md
+# Unreleased
+
+- Encode classification labels as stable integer indices in generated training
+  and map predictions/probabilities back to original class labels.
+- Remove sparse typed-rejection summary records and promote fully numeric
+  VARCHAR columns with strict, leading-zero-safe evidence.
+- Use dual salted row hashes for duplicate detection on wide tables, avoid
+  repeated dataset hashing across model runs, and exclude Python bytecode from
+  package manifests.
+- Apply Miller-Madow correction to sampled entropy and recalibrate analyzer
+  time estimates.
+- Improve profile summaries for tiny nonzero null rates and target null counts.

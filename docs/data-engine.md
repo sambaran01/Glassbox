@@ -146,3 +146,20 @@ coverage and Shannon entropy results). `category_stats_sample` applies those
 grouped statistics to the engine's deterministic sample and is explicitly
 marked sampled by its caller. Every caller-controlled column is quoted through
 `quote_identifier`; query values are bound parameters.
+
+For wide tables (>50 columns), full-row duplicate counting uses two independently
+salted 64-bit hashes over a packed row and counts distinct hash pairs. At 2.3M
+rows, the birthday-bound collision probability for a 128-bit key is below
+8e-27. This is exact up to that negligible collision probability. Tables with
+at most 50 columns, or calls with `exact=True`, retain exact packed-row
+grouping.
+
+CSV ingestion removes sparse interior summary records only when DuckDB's
+typed-read rejection identifies a conflicting row and its fill ratio is below
+5% (with sampled median fill at least 30%). Each removed record is recorded in
+the ledger and metadata; unmatched removals are a typed data error. After
+conversion, VARCHAR candidates are scanned for strict numeric coverage.
+Promotion requires every non-null value to match a decimal/exponent pattern
+that disallows leading-zero identifiers; each promoted column records coverage
+evidence. The extra scan and rewrite trade time and I/O for correct types on
+columns null in DuckDB's initial sample.

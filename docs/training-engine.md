@@ -156,6 +156,13 @@ each partition, the split falls back to random and records the reason. Temporal
 and group splits are deferred until M2. The test indices are held by a run-scoped
 `TestSet`; its accessor exposes them once, preventing repeated test evaluation.
 
+For classification, `ProblemSpec.classes` is the sorted string form of the
+observed non-null labels. Generated and in-process trainer paths encode these
+classes as integer indices before splitting and fitting, and decode model
+predictions to original class values for user-facing output. This keeps
+LightGBM compatible with string, Unicode, boolean and non-contiguous integer
+labels without embedding labels in generated Python source.
+
 ## Metrics
 
 Classification: accuracy, precision, recall, F1, ROC-AUC, PR-AUC, confusion matrix. Regression: MAE, MSE, RMSE, R2, MAPE where appropriate. Inappropriate metrics are not reported.

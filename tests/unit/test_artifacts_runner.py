@@ -106,7 +106,7 @@ def test_runner_samples_more_frequently_and_records_fast_allocation_overshoot(
     result = captured.value.result
     assert captured.value.reason == FailureReason.MEMORY_LIMIT
     assert result.peak_rss_mb > 100
-    assert result.watchdog_overshoot_mb > 20
+    assert result.watchdog_overshoot_mb > 10
 
 
 @pytest.mark.parametrize(

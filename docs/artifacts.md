@@ -41,6 +41,19 @@ typed Glassbox errors.
 and writes CSV or Parquet predictions. `glassbox predict PACKAGE --input F
 --output O` executes that package script.
 
+For classification, the canonical sorted `ProblemSpec.classes` list is data in
+`config.json`. Generated training encodes labels to stable integer indices
+before any trainer sees them; metrics and predictions map indices back to the
+original labels. Prediction output includes one `probability_<label>` column
+per configured class. Class names are never interpolated into generated source.
+
+The experiment runner verifies the input dataset and schema hashes once before
+the model runs. It records whether each generated script was runner-verified or
+used its standalone check. Standalone `training.py` verifies by default.
+Generated scripts run with Python `-B` and `PYTHONDONTWRITEBYTECODE=1`.
+Manifest verification ignores only `__pycache__` directories and `*.pyc`;
+every other added, missing, or modified file is still checked.
+
 The package README warns that joblib uses pickle and can execute code when
 loaded. Only load packages from trusted sources. Cross-machine reproducibility
 tier verification is deferred to M5.

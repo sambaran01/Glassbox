@@ -671,3 +671,47 @@ The original `glassbox run` call without exclusions also exposed a generated loa
 | LC-02b | high | After exclusions Logistic AP is 0.395149 versus Dummy 0.199627. | Remaining post-outcome predictors or target-correlated fields; current exclusion list is not a complete leakage model. | M2 leakage detection |
 | LC-06a | medium | Cold 2 GB profile previously fails in exact duplicate aggregation; warm cache succeeds under 5 s. | Exact duplicate scan working set exceeds DuckDB's 0.7 memory fraction. | M2 analyzer cost planner |
 | LC-11 | medium | Package prediction adds `source/__pycache__/preprocessing.cpython-312.pyc`; subsequent `verify_manifest` reports it as unmanifested. | Generated scripts import adjacent portable modules and Python writes bytecode beside package source. | M1 artifact hardening follow-up |
+
+## Round 3: implementation verification status
+
+This section records changes and checks made in the round-3 source pass. It does
+not claim a fresh real-data run. Available RAM was measured at 1,952,391,168
+bytes after tests and 2,047,008,768 bytes at the final check, below the 2 GB
+budget before leaving memory for Windows or the supervising process. A fresh
+ingest attempt used the process-tree harness but was interrupted before it
+returned a result: its staging directory showed successive full-size filtered
+CSVs as typed-read retries found sparse conflicts one at a time. No ingest
+timing, RSS, final row count, or schema result is claimed from that attempt. The
+requested 2/3/4 GB training matrix and 3 GB full-data EDA were not launched;
+prior H2 figures below remain historical and are not round-3 results.
+
+| Issue | Status | Evidence in this pass | Remaining evidence needed |
+|---|---|---|---|
+| LC-01 null labels in target counts | Fixed in code; real-data recheck open | Generated class encoding and target null summary tests pass; null/blank labels are mapped as missing before encoding | Run `glassbox plan --target loan_status` on the newly ingested file and record observed counts |
+| LC-02 string class labels rejected by LightGBM | Fixed in generated path; real-data recheck open | Binary and multiclass hostile-label generated training/predict tests pass | Execute real binary/full-data LightGBM runs |
+| LC-03 footer/interior summary handling | Fixed in fixture; real-data status open | Fixture test removes two typed-rejected sparse interior rows; normal/trailing mode regression passes. Fresh full-file retries repeatedly copied the input after successive sparse conflicts. | Batch sparse rows implicated by a typed column rejection and verify exactly four removals and the expected row count |
+| LC-04 sparse numeric typing | Partly fixed | Fixture verifies sparse numeric promotion and leading-zero text preservation | Compare every column with DuckDB full-file inferred types on source |
+| LC-05 CLI output and progress | Partly fixed | Tiny null rendering test passes | Capture full 151-column profile CLI output on source |
+| LC-06 duplicate/profile performance | Partly fixed | Wide hash matches exact duplicate count on test tables; historical synthetic duplicate checks remain unchanged | Cold/warm full-data stage measurements and 2 GB threshold check |
+| LC-07 fast ingest and type fallback | Partly fixed | Fixture verifies fast-path hit/miss and column-local fallback | Fresh source ingest timing, RSS, schema and metadata audit |
+| LC-08 null token behavior | Fixed in code; real-data recheck open | Null tokens and literal `NAME` behavior covered by fixture tests | Confirm on fresh real ingestion |
+| LC-09 dataset derivation | Existing implementation retained | Historical H2 derivation produced 1,345,310 rows from 2,260,699 parent rows | Re-run derivation against the new 2,260,697-row source-derived dataset |
+| LC-10 interrupt and cleanup behavior | Partly fixed | In-process interruption fixture checks staging cleanup | Full CLI signal behavior remains platform-specific |
+| LC-11 manifest bytecode | Fixed in code | Test verifies prediction then manifest check, unexpected `.py` detection and tampered model detection | Repeat on the final real-data package |
+| M2-P1 EDA/analyzer | Partly fixed | Sampled entropy correction and synthetic cost-model validation added | Real 150-column plan, findings, estimates and runtime/RSS validation |
+
+Additional source-level fixes in this pass: `ProblemSpec.classes` now defines
+integer label encoding for all generated trainers; package prediction maps
+scores and labels back to original classes; dataset hashes are verified once
+per experiment; wide duplicate counting uses two salted 64-bit row hashes; and
+positive null shares below 0.05% render as `<0.1%`. The new synthetic/fixture
+tests and lint/type checks are recorded with the implementation commit. No
+real-data derived file was changed or staged.
+
+### Round-3 open verification items
+
+| Item | Severity | Evidence | Next action |
+|---|---|---|---|
+| 2/3/4 GB run matrix, package verification and leakage comparison | Blocker for real-data sign-off | Host available RAM was 1,952,391,168 bytes after tests; requested budgets are 2, 3 and 4 GB | Repeat on a host with sufficient RAM and swap monitoring; capture every run through the process-tree harness |
+| Fresh full-file ingest schema equality and row count | High | Fresh attempt emitted no result before interruption; fixture covers sparse interior rows | Optimize targeted conflict collection, then ingest separately; verify 2,260,697 rows and compare schema fields |
+| Cold/warm full-data profile and EDA accuracy/cost validation | High | Synthetic analyzer data only; full-data process not run | Run the prescribed 2 GB and 3 GB profile/EDA commands, store stage timing and RSS |
