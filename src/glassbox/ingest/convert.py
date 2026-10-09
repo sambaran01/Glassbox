@@ -42,12 +42,21 @@ def _write_filtered_csv(
     footer_count: int,
     *,
     lenient: bool,
-) -> tuple[int, list[dict[str, object]], list[TrailingSummaryRow], int]:
+    sample_types: dict[str, str],
+    null_tokens: list[str],
+) -> tuple[
+    int,
+    list[dict[str, object]],
+    list[TrailingSummaryRow],
+    int,
+    list[dict[str, object]],
+]:
     """Stream records through csv.reader, omitting footer and malformed rows."""
     malformed = 0
     examples: list[dict[str, object]] = []
     removed: list[TrailingSummaryRow] = []
     accepted_count = 0
+    fallback_columns: dict[str, dict[str, object]] = {}
     with source.open("r", encoding="utf-8-sig", newline="") as input_stream:
         reader = csv.reader(input_stream, strict=not lenient)
         try:
@@ -99,7 +108,30 @@ def _write_filtered_csv(
                 # Keep only the last footer_count rows pending. The writer is
                 # streamed and its memory use is bounded by the footer size.
                 if len(records) > footer_count:
-                    _, accepted, _ = records.pop(0)
+                    line_number, accepted, _ = records.pop(0)
+                    for index, (column, value) in enumerate(
+                        zip(header, accepted, strict=False)
+                    ):
+                        inferred_type = sample_types.get(column, "").upper()
+                        if (
+                            column in fallback_columns
+                            or not value.strip()
+                            or value in null_tokens
+                            or not _is_numeric_type(inferred_type)
+                            or _matches_sampled_numeric_type(value, inferred_type)
+                        ):
+                            continue
+                        fallback_columns[column] = {
+                            "column": column,
+                            "value": _escaped(value, 100),
+                            "inferred_type": inferred_type,
+                            "line_number": line_number,
+                            "reason": (
+                                "A streamed value conflicts with the sampled "
+                                f"{inferred_type} type in column {index}"
+                            ),
+                            "raw_error": None,
+                        }
                     writer.writerow(accepted)
                     accepted_count += 1
             if footer_count:
@@ -117,7 +149,49 @@ def _write_filtered_csv(
                             / width,
                         )
                     )
-            return malformed, examples, removed, accepted_count
+            return (
+                malformed,
+                examples,
+                removed,
+                accepted_count,
+                list(fallback_columns.values()),
+            )
+
+
+def _is_numeric_type(dtype: str) -> bool:
+    return any(
+        token in dtype
+        for token in ("INT", "FLOAT", "DOUBLE", "REAL", "DECIMAL", "HUGEINT")
+    )
+
+
+def _matches_sampled_numeric_type(value: str, dtype: str) -> bool:
+    try:
+        if "INT" in dtype and "POINT" not in dtype and "DECIMAL" not in dtype:
+            int(value)
+        else:
+            float(value)
+        return True
+    except ValueError:
+        return False
+
+
+def _sample_types(
+    engine: DuckDBEngine, source: Path, null_tokens: list[str]
+) -> dict[str, str]:
+    sql = (
+        "DESCRIBE SELECT * FROM read_csv(?, auto_detect=true, header=true, "
+        "delim=',', sample_size=4096, nullstr=?)"
+    )
+    try:
+        rows = engine.connection.execute(
+            sql, [str(source.absolute()), list(dict.fromkeys(null_tokens))]
+        ).fetchall()
+    except duckdb.Error:
+        # The bounded CSV pass remains authoritative for malformed records;
+        # let lenient cleanup or COPY provide the typed conversion diagnostic.
+        return {}
+    return {str(row[0]): str(row[1]) for row in rows}
 
 
 def _copy(
@@ -174,6 +248,7 @@ def convert_csv_to_parquet(
     result = ConversionResult(footer_rows=list(footer_rows or []))
     input_path = source
     prepared: Path | None = None
+    overrides: dict[str, str] = {}
     if result.footer_rows or lenient:
         if staging_dir is None:
             raise DataError("CSV filtering requires a staging directory")
@@ -183,15 +258,19 @@ def convert_csv_to_parquet(
             result.malformed_examples,
             result.footer_rows,
             result.expected_rows,
+            detected_fallbacks,
         ) = _write_filtered_csv(
             source,
             prepared,
             len(result.footer_rows),
             lenient=lenient,
+            sample_types=_sample_types(engine, source, null_tokens),
+            null_tokens=null_tokens,
         )
+        result.fallback_columns.extend(detected_fallbacks)
+        overrides = {str(item["column"]): "VARCHAR" for item in detected_fallbacks}
         input_path = prepared
 
-    overrides: dict[str, str] = {}
     for _ in range(10):
         destination.unlink(missing_ok=True)
         try:
