@@ -1,6 +1,11 @@
 """Input format detection and boundary validation."""
 
 import codecs
+import csv
+import io
+import json
+import statistics
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
@@ -11,7 +16,86 @@ _PARQUET_MAGIC = b"PAR1"
 _HEADER_BYTES = 64 * 1024
 
 
-def detect_format(path: str | Path, max_input_gb: float = 20.0) -> InputFormat:
+@dataclass(frozen=True)
+class TrailingSummaryRow:
+    """Evidence for one low-fill row at the physical end of a CSV."""
+
+    line_number: int | None
+    escaped_text: str
+    non_empty_fields: int
+    fill_ratio: float
+
+
+def detect_trailing_summary_rows(
+    path: str | Path,
+    *,
+    maximum_non_empty_fields: int = 2,
+    minimum_data_fill_ratio: float = 0.3,
+) -> list[TrailingSummaryRow]:
+    """Inspect a bounded tail and flag only contiguous low-fill CSV records.
+
+    The 64 KB tail is parsed conservatively. If it begins inside a quoted or
+    otherwise incomplete record, that first fragment is discarded. A 2,000
+    record head sample supplies the data fill-rate guard; no middle record is
+    ever removed by this detector.
+    """
+    source = Path(path)
+    try:
+        with source.open("r", encoding="utf-8-sig", newline="") as stream:
+            reader = csv.reader(stream, strict=True)
+            header = next(reader)
+            width = max(len(header), 1)
+            fills: list[float] = []
+            for _, row in zip(range(2_000), reader, strict=False):
+                fills.append(sum(bool(value.strip()) for value in row) / width)
+        median_fill = statistics.median(fills) if fills else 0.0
+        if median_fill < minimum_data_fill_ratio:
+            return []
+        with source.open("rb") as stream:
+            stream.seek(max(0, source.stat().st_size - _HEADER_BYTES))
+            tail = stream.read(_HEADER_BYTES)
+        # A partial physical line at the beginning can invalidate CSV quoting.
+        if source.stat().st_size > _HEADER_BYTES and b"\n" in tail:
+            tail = tail[tail.index(b"\n") + 1 :]
+        text = tail.decode("utf-8")
+        physical_lines = text.splitlines(keepends=True)
+        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+        candidates: list[TrailingSummaryRow] = []
+        previous_end = 0
+        for row in reader:
+            physical_end = reader.line_num
+            raw_line = "".join(physical_lines[previous_end:physical_end]).rstrip("\r\n")
+            previous_end = physical_end
+            non_empty = sum(bool(value.strip()) for value in row)
+            ratio = non_empty / width
+            candidates.append(
+                TrailingSummaryRow(
+                    # The streaming filter replaces this with the exact line.
+                    line_number=None,
+                    escaped_text=json.dumps(raw_line[:120], ensure_ascii=True)[1:-1],
+                    non_empty_fields=non_empty,
+                    fill_ratio=ratio,
+                )
+            )
+        selected: list[TrailingSummaryRow] = []
+        for item in reversed(candidates):
+            if (
+                item.non_empty_fields > maximum_non_empty_fields
+                or item.fill_ratio >= median_fill
+            ):
+                break
+            selected.append(item)
+        return list(reversed(selected))
+    except (OSError, UnicodeDecodeError, csv.Error, StopIteration):
+        return []
+
+
+def detect_format(
+    path: str | Path,
+    max_input_gb: float = 20.0,
+    *,
+    validate_utf8: bool = True,
+) -> InputFormat:
     """Validate a local input file and detect CSV or Parquet by its contents."""
     source = Path(path)
     if not source.exists():
@@ -44,14 +128,15 @@ def detect_format(path: str | Path, max_input_gb: float = 20.0) -> InputFormat:
         raise DataError(f"Could not read input file: {exc}") from exc
     if b"\x00" in head:
         raise DataError("Input appears to be a binary file (NUL byte in first 64 KB)")
-    decoder = codecs.getincrementaldecoder("utf-8")()
-    try:
-        with resolved.open("rb") as stream:
-            while block := stream.read(_HEADER_BYTES):
-                decoder.decode(block)
-            decoder.decode(b"", final=True)
-    except UnicodeDecodeError as exc:
-        raise DataError("CSV input is not valid UTF-8") from exc
-    except OSError as exc:
-        raise DataError(f"Could not read input file: {exc}") from exc
+    if validate_utf8:
+        decoder = codecs.getincrementaldecoder("utf-8")()
+        try:
+            with resolved.open("rb") as stream:
+                while block := stream.read(_HEADER_BYTES):
+                    decoder.decode(block)
+                decoder.decode(b"", final=True)
+        except UnicodeDecodeError as exc:
+            raise DataError("CSV input is not valid UTF-8") from exc
+        except OSError as exc:
+            raise DataError(f"Could not read input file: {exc}") from exc
     return "csv"

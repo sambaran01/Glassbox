@@ -54,6 +54,11 @@ class DuckDBEngine:
         """Close the owned DuckDB connection."""
         self._connection.close()
 
+    @property
+    def connection(self) -> duckdb.DuckDBPyConnection:
+        """Expose the owned connection for ingestion-only COPY operations."""
+        return self._connection
+
     def convert_csv_to_parquet(
         self,
         src: Path,

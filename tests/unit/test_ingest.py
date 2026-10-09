@@ -156,7 +156,12 @@ def test_late_type_conflict_falls_back_and_is_reported(tmp_path: Path) -> None:
         )[0].type
         == pa.string()
     )
-    assert any(d.decision == "all_varchar_fallback" for d in report.decisions)
+    fallback = [d for d in report.decisions if d.decision == "type_fallback_varchar"]
+    assert len(fallback) == 1
+    assert fallback[0].subject == "value"
+    assert not any(
+        d.decision == "warning=all_varchar_fallback" for d in report.decisions
+    )
 
 
 def test_malformed_csv_is_typed_and_lenient_mode_succeeds(tmp_path: Path) -> None:

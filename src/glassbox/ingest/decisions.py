@@ -1,6 +1,6 @@
 """Typed records returned by ingestion."""
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class IngestDecision(BaseModel):
@@ -12,6 +12,9 @@ class IngestDecision(BaseModel):
     decision: str
     reasons: list[str]
     evidence: dict[str, object]
+    confidence: float = Field(default=1.0, ge=0, le=1)
+    alternatives: list[str] = Field(default_factory=list)
+    overridable: bool = False
 
 
 class IngestReport(BaseModel):
@@ -29,5 +32,10 @@ class IngestReport(BaseModel):
     dataset_hash: str
     format: str
     source_filename: str
+    null_tokens: list[str] = Field(default_factory=list)
+    footer_rows: int = 0
+    footer_examples: list[dict[str, object]] = Field(default_factory=list)
+    malformed_rows: int = 0
+    malformed_examples: list[dict[str, object]] = Field(default_factory=list)
     decisions: list[IngestDecision]
     seconds: float
