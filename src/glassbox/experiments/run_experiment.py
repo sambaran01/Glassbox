@@ -30,6 +30,7 @@ from glassbox.modeling.preprocessing.planner import (
     plan_preprocessing,
 )
 from glassbox.modeling.preprocessing.spec import (
+    ExcludedColumn,
     ModelFamily,
     PreprocessingConfig,
     TrainingMode,
@@ -371,6 +372,32 @@ def run_experiment(
                 )
                 family_plan[family] = preprocessing
             model = _model_spec(name, trainer, profile, problem, budget, seed)
+            if name == "dummy":
+                preprocessing = preprocessing.model_copy(
+                    update={
+                        "included_columns": [],
+                        "excluded_columns": [
+                            *preprocessing.excluded_columns,
+                            *[
+                                ExcludedColumn(
+                                    name=column,
+                                    reason="Dummy baseline ignores predictor features",
+                                )
+                                for column in preprocessing.included_columns
+                            ],
+                        ],
+                        "numeric_columns": [],
+                        "boolean_columns": [],
+                        "categorical_low_columns": [],
+                        "categorical_high_columns": [],
+                        "datetime_columns": [],
+                        "gbdt_categorical_columns": [],
+                        "missing_indicator_columns": [],
+                        "feature_use_reason": (
+                            "Dummy estimator ignores predictor feature values"
+                        ),
+                    }
+                )
             candidates.append(
                 {
                     "trainer": trainer,

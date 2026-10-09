@@ -47,8 +47,12 @@ def main() -> int:
     labels = all_labels.dropna().to_numpy()
     _train, _valid, test, _reason = split_indices(labels, len(labels), int(config["split"]["seed"]), config["split"]["strategy"], (config["split"]["train_fraction"], config["split"]["valid_fraction"], config["split"]["test_fraction"]), int(config["split"]["min_stratum_size"]))
     test_rows = non_null_rows[test]
-    X_test, y_test, _ = load_features_from_parquet(args.data, config["preprocessing"], problem, test_rows)
     model = joblib.load(args.model / "model.joblib")
+    if config["model"]["name"] == "dummy":
+        y_test = pd.Series(labels[test]).reset_index(drop=True)
+        X_test = np.zeros((len(y_test), 1), dtype=np.float32)
+    else:
+        X_test, y_test, _ = load_features_from_parquet(args.data, config["preprocessing"], problem, test_rows)
     prediction = predict_in_batches(model, X_test, 50_000)
     score = None
     if problem["task"] == "binary_classification" and hasattr(model, "predict_proba"):

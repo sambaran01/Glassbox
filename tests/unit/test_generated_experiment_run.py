@@ -7,16 +7,19 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
 import pyarrow.csv as arrow_csv
 import pyarrow.parquet as pq
 import pytest
 from benchmarks.generate import generate
+from sklearn.metrics import average_precision_score
 
 from glassbox.artifacts.package import verify_manifest
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import FailureReason
 from glassbox.core.settings import Settings
 from glassbox.experiments.run_experiment import run_experiment
+from glassbox.modeling.split import split_indices
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
 from glassbox.orchestration.runner import RunnerFailure, RunnerResult, run_subprocess
@@ -48,6 +51,63 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
         assert result["test_metrics"]
         assert len(metadata.list_experiments()) == 1
         assert len(metadata.list_runs(result["experiment_id"])) == 3
+        lightgbm_script = (
+            settings.home
+            / "experiments"
+            / result["experiment_id"]
+            / "runs"
+            / "lightgbm"
+            / "training.py"
+        ).read_text(encoding="utf-8")
+        assert "eval_X=valid_matrix" in lightgbm_script
+        assert "eval_y=y_valid" in lightgbm_script
+        assert "eval_set=" not in lightgbm_script
+        lightgbm_result = next(
+            row for row in result["runs"] if row["model"] == "lightgbm"
+        )
+        assert not any(
+            "deprecated" in warning.lower() for warning in lightgbm_result["warnings"]
+        )
+        dummy_result = next(row for row in result["runs"] if row["model"] == "dummy")
+        dummy_run = (
+            settings.home / "experiments" / result["experiment_id"] / "runs" / "dummy"
+        )
+        dummy_features = json.loads(
+            (dummy_run / "output" / "features.json").read_text(encoding="utf-8")
+        )
+        assert dummy_features == {
+            "input": [],
+            "output": [],
+            "reason": "Dummy estimator ignores predictor feature values",
+        }
+        dummy_config = json.loads(
+            (dummy_run / "config.json").read_text(encoding="utf-8")
+        )
+        assert dummy_config["preprocessing"]["included_columns"] == []
+        assert dummy_config["preprocessing"]["feature_use_reason"] == (
+            "Dummy estimator ignores predictor feature values"
+        )
+        dummy_seconds = json.loads(
+            (dummy_run / "output" / "run_info.json").read_text(encoding="utf-8")
+        )["seconds"]
+        assert dummy_seconds["load"] < 15
+        assert dummy_seconds["fit_preprocessor"] < 0.01
+        labels = pq.read_table(source, columns=["churn"])["churn"].to_numpy()
+        _train, valid, _test, _fallback = split_indices(
+            labels,
+            len(labels),
+            42,
+            "stratified",
+            (0.6, 0.2, 0.2),
+            10,
+        )
+        in_package_ap = average_precision_score(
+            labels[valid],
+            np.full(len(valid), float(np.mean(labels[valid]))),
+        )
+        assert dummy_result["validation_metrics"]["average_precision"] == pytest.approx(
+            in_package_ap
+        )
 
         def fail_logistic(command: list[str], **kwargs: object) -> RunnerResult:
             if Path(command[1]).parent.name == "logistic":
@@ -72,7 +132,8 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
             seed=42,
         )
         assert failed_model_result["winner"] == "dummy"
-        assert (Path(failed_model_result["package_path"]) / "manifest.json").is_file()
+        dummy_package = Path(failed_model_result["package_path"])
+        assert (dummy_package / "manifest.json").is_file()
         assert (
             next(
                 row for row in failed_model_result["runs"] if row["model"] == "logistic"
@@ -107,3 +168,49 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
         json.loads((package / "manifest.json").read_text())["manifest_schema_version"]
         == 1
     )
+    dummy_prediction = subprocess.run(
+        [
+            sys.executable,
+            str(dummy_package / "source" / "predict.py"),
+            "--input",
+            str(csv_input),
+            "--model",
+            str(dummy_package / "model" / "model.joblib"),
+            "--output",
+            str(tmp_path / "dummy_predictions.parquet"),
+            "--chunk-rows",
+            "2000",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert dummy_prediction.returncode == 0, dummy_prediction.stderr
+    assert "requires no input features" in dummy_prediction.stdout
+    assert pq.read_table(tmp_path / "dummy_predictions.parquet").num_rows == 20_000
+
+
+@pytest.mark.slow
+def test_generated_dummy_training_stage_is_cheap_on_two_million_rows(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "two_million.parquet"
+    generate(rows=2_000_000, cols=50, out=source, chunk_rows=100_000)
+    settings = Settings(home=tmp_path / "home")
+    budget = ResourceBudget(memory_gb=2, threads=2, time_minutes=30)
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        result = run_experiment(
+            source,
+            target="churn",
+            metadata=metadata,
+            settings=settings,
+            budget=budget,
+            runner=run_subprocess,
+            register=lambda store, report, uri: register_ingested_dataset(
+                store, report, storage_uri=uri
+            ),
+            models=["dummy"],
+            excludes=["refund_status", "post_event_date"],
+            seed=42,
+        )
+    assert result["timings"]["training_dummy"] < 15

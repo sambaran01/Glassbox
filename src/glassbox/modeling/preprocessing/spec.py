@@ -59,3 +59,4 @@ class PreprocessingSpec(BaseModel):
     gbdt_category_max_levels: int
     seed: int = 42
     training_mode: TrainingMode = "IN_MEMORY"
+    feature_use_reason: str | None = None
