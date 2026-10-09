@@ -32,7 +32,13 @@ from glassbox.profiling.models import (
 from glassbox.storage.local import LocalDatasetStorage
 
 
-def lending_like_csv(path: Path, rows: int = 5_000) -> Path:
+def lending_like_csv(
+    path: Path,
+    rows: int = 5_000,
+    *,
+    interior_summaries: bool = False,
+    sparse_numeric: bool = False,
+) -> Path:
     """Build a bounded synthetic loan file with dates and padded summaries."""
     names = [
         "id",
@@ -47,6 +53,8 @@ def lending_like_csv(path: Path, rows: int = 5_000) -> Path:
         "borrower_note",
         "loan_status",
         "ambiguous_date",
+        "sparse_numeric",
+        "leading_code",
         *[f"extra_{index}" for index in range(28)],
     ]
     with path.open("w", encoding="utf-8", newline="") as stream:
@@ -67,11 +75,26 @@ def lending_like_csv(path: Path, rows: int = 5_000) -> Path:
                 note,
                 "Fully Paid" if index % 2 else "Charged Off",
                 "01/02/2020",
+                str(index + 0.5) if sparse_numeric and index >= 4_096 else "",
+                "00123" if index % 2 else "00456",
                 *[index % 5 for _ in range(28)],
             ]
             if index < 3:
                 row[10] = ""
             writer.writerow(row)
+            if interior_summaries and index == 4_700:
+                writer.writerow(
+                    [
+                        "Total amount funded in policy code 1",
+                        *("" for _ in range(len(names) - 1)),
+                    ]
+                )
+                writer.writerow(
+                    [
+                        "Total amount funded in policy code 2",
+                        *("" for _ in range(len(names) - 1)),
+                    ]
+                )
         writer.writerow(
             ["Total amount funded in policy code 1", *([""] * (len(names) - 1))]
         )
@@ -99,7 +122,7 @@ def test_footer_detector_flags_only_low_fill_trailing_records(tmp_path: Path) ->
     assert footer[-1].line_number is None
     assert "Total amount funded in policy code 2" in footer[-1].escaped_text
     assert footer[-1].non_empty_fields == 1
-    assert footer[-1].fill_ratio == pytest.approx(1 / 40)
+    assert footer[-1].fill_ratio == pytest.approx(1 / 42)
 
 
 def test_footer_and_column_fallback_are_reported_and_nulls_preserved(
@@ -168,6 +191,49 @@ def test_footer_off_keeps_summary_records_and_falls_back_per_column(
     )
     schema = pq.read_schema(storage.dataset_path(report.dataset_hash) / "data.parquet")
     assert schema.field("amount").type != __import__("pyarrow").string()
+
+
+def test_auto_removes_typed_rejected_interior_rows_and_promotes_sparse_numeric(
+    tmp_path: Path,
+) -> None:
+    source = lending_like_csv(
+        tmp_path / "interior.csv",
+        rows=5_000,
+        interior_summaries=True,
+        sparse_numeric=True,
+    )
+    settings, storage, budget = _run_settings(tmp_path)
+    report = ingest_dataset(source, storage, settings, budget, footer="auto")
+    assert report.rows == 5_000
+    assert report.footer_rows == 4
+    assert len(report.footer_examples) == 4
+    assert [item.subject for item in report.decisions].count("sparse_numeric") == 1
+    assert any(
+        item.subject == "sparse_numeric" and item.decision == "type_promoted_double"
+        for item in report.decisions
+    )
+    parquet_path = storage.dataset_path(report.dataset_hash) / "data.parquet"
+    schema = pq.read_schema(parquet_path)
+    assert str(schema.field("sparse_numeric").type) == "double"
+    assert str(schema.field("leading_code").type) == "string"
+    table = pq.read_table(parquet_path, columns=["id"])
+    assert all(isinstance(value, int) for value in table["id"].to_pylist())
+
+
+def test_trailing_mode_keeps_interior_typed_conflicts_as_column_fallback(
+    tmp_path: Path,
+) -> None:
+    source = lending_like_csv(
+        tmp_path / "interior-kept.csv", rows=5_000, interior_summaries=True
+    )
+    settings, storage, budget = _run_settings(tmp_path)
+    report = ingest_dataset(source, storage, settings, budget, footer="trailing")
+    assert report.rows == 5_002
+    assert report.footer_rows == 2
+    assert any(
+        item.subject == "id" and item.decision == "type_fallback_varchar"
+        for item in report.decisions
+    )
 
 
 def test_null_token_options_and_fast_reingest_hit_and_miss(tmp_path: Path) -> None:

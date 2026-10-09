@@ -16,7 +16,11 @@ from glassbox.core.errors import DataError, GlassboxError
 from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
-from glassbox.ingest.convert import ConversionResult, convert_csv_to_parquet
+from glassbox.ingest.convert import (
+    ConversionResult,
+    convert_csv_to_parquet,
+    promote_numeric_varchars,
+)
 from glassbox.ingest.decisions import IngestDecision, IngestReport
 from glassbox.ingest.formats import detect_format, detect_trailing_summary_rows
 from glassbox.ingest.hashing import (
@@ -41,8 +45,8 @@ DEFAULT_NULL_TOKENS = [
     "nan",
     "#N/A",
 ]
-IngestFooterMode = Literal["auto", "off"]
-INGEST_VERSION = "m1-real-data-hardening-1"
+IngestFooterMode = Literal["auto", "trailing", "off"]
+INGEST_VERSION = "m1-real-data-hardening-2"
 
 
 class IngestSourceIndex(Protocol):
@@ -131,7 +135,8 @@ def _conversion_decisions(
                 subject="trailing_summary_rows",
                 decision="excluded",
                 reasons=[
-                    "Trailing low-fill summary record excluded in footer=auto mode"
+                    "Typed-read rejected sparse summary record was excluded "
+                    "by the footer policy"
                 ],
                 confidence=0.9,
                 alternatives=["keep as data"],
@@ -154,6 +159,20 @@ def _conversion_decisions(
                     "offending_value": fallback["value"],
                     "inferred_type": fallback["inferred_type"],
                     "line_number": fallback["line_number"],
+                },
+            )
+        )
+    for promotion in result.promoted_columns:
+        decisions.append(
+            IngestDecision(
+                subject=str(promotion["column"]),
+                decision="type_promoted_double",
+                reasons=[str(promotion["reason"])],
+                evidence={
+                    "non_null_values": promotion["non_null_values"],
+                    "numeric_values": promotion["numeric_values"],
+                    "coverage": promotion["coverage"],
+                    "inferred_type": promotion["inferred_type"],
                 },
             )
         )
@@ -256,7 +275,7 @@ def ingest_dataset(
                     detect_trailing_summary_rows(
                         source, physical_line_count=physical_line_count
                     )
-                    if footer == "auto"
+                    if footer in {"auto", "trailing"}
                     else []
                 )
                 conversion = convert_csv_to_parquet(
@@ -267,10 +286,17 @@ def ingest_dataset(
                     lenient=lenient,
                     footer_rows=detected_footer,
                     staging_dir=staging,
+                    detect_interior=footer == "auto",
+                )
+                conversion.promoted_columns.extend(
+                    promote_numeric_varchars(engine, parquet_path, temp_path)
                 )
                 if conversion.footer_rows:
                     actual_removed = len(conversion.footer_rows)
-                    if actual_removed != len(detected_footer):
+                    expected_removed = len(detected_footer) + len(
+                        conversion.interior_rows
+                    )
+                    if actual_removed != expected_removed:
                         raise DataError(
                             "Removed footer record count does not match detection"
                         )

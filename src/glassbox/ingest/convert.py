@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import json
 import re
+import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -12,6 +13,8 @@ import duckdb
 
 from glassbox.core.errors import DataError
 from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.identifiers import quote_identifier
+from glassbox.engine.types import DatasetRef
 from glassbox.ingest.formats import TrailingSummaryRow
 
 _COLUMN_ERROR = re.compile(r'Error when converting column "([^"]+)"')
@@ -30,6 +33,8 @@ class ConversionResult:
     footer_rows: list[TrailingSummaryRow] = field(default_factory=list)
     expected_rows: int = 0
     last_error: str | None = None
+    interior_rows: list[TrailingSummaryRow] = field(default_factory=list)
+    promoted_columns: list[dict[str, object]] = field(default_factory=list)
 
 
 def _escaped(value: str, limit: int) -> str:
@@ -202,6 +207,21 @@ def _sample_types(
     return {str(row[0]): str(row[1]) for row in rows}
 
 
+def _median_fill_ratio(source: Path, sample_rows: int = 2_000) -> tuple[int, float]:
+    """Measure median fill over a bounded head sample for sparse-row checks."""
+    import statistics
+
+    with source.open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        header = next(reader)
+        width = max(1, len(header))
+        ratios = [
+            sum(bool(value.strip()) for value in row) / width
+            for _, row in zip(range(sample_rows), reader, strict=False)
+        ]
+    return width, statistics.median(ratios) if ratios else 0.0
+
+
 def _copy_prefix(source: Path, destination: Path, byte_count: int) -> None:
     """Copy the unchanged CSV prefix, omitting a parsed contiguous tail."""
     copied = 0
@@ -214,6 +234,183 @@ def _copy_prefix(source: Path, destination: Path, byte_count: int) -> None:
             copied += len(block)
     if copied != byte_count:
         raise DataError("CSV footer boundary was not copied exactly")
+
+
+def _sparse_rejected_records(
+    source: Path,
+    line_number: int,
+    column: str,
+    inferred_type: str,
+    *,
+    width: int,
+    median_fill: float,
+) -> list[TrailingSummaryRow]:
+    """Resolve a DuckDB typed-read rejection and adjacent sparse records.
+
+    The read is bounded to the rejected record and its immediate neighbors.
+    A sparse record is removed only when DuckDB first identified it as a typed
+    conversion rejection and its non-empty field also conflicts with the
+    inferred type.
+    """
+    if median_fill < 0.3:
+        return []
+    with source.open("r", encoding="utf-8-sig", newline="") as stream:
+        reader = csv.reader(stream, strict=True)
+        header = next(reader)
+        try:
+            column_index = header.index(column)
+        except ValueError:
+            return []
+        records: dict[int, tuple[list[str], str, int]] = {}
+        while reader.line_num < line_number + 4:
+            start = reader.line_num + 1
+            try:
+                row = next(reader)
+            except StopIteration:
+                break
+            end = reader.line_num
+            if start <= line_number + 4 and end >= line_number - 4:
+                raw = ",".join(row)
+                records[start] = (row, raw, end)
+        if not records:
+            return []
+        sparse: dict[int, TrailingSummaryRow] = {}
+        for start, (row, raw, _end) in records.items():
+            count = sum(bool(value.strip()) for value in row)
+            ratio = count / max(width, 1)
+            conflicting = (
+                column_index < len(row)
+                and bool(row[column_index].strip())
+                and row[column_index] not in {"NA", "N/A", ""}
+                and not _matches_sampled_numeric_type(row[column_index], inferred_type)
+            )
+            if count <= 2 and ratio < 0.05 and conflicting:
+                sparse[start] = TrailingSummaryRow(
+                    line_number=start,
+                    escaped_text=_escaped(raw, 120),
+                    non_empty_fields=count,
+                    fill_ratio=ratio,
+                )
+        selected: list[TrailingSummaryRow] = []
+        cursor = line_number
+        possible = sorted(sparse)
+        # DuckDB's CSV diagnostic line can be the preceding physical line for
+        # a rejected record. Accept the nearest sparse record within two lines,
+        # then remove only its contiguous sparse siblings.
+        anchor = min(possible, key=lambda start: abs(start - line_number), default=None)
+        if anchor is not None and abs(anchor - line_number) > 2:
+            anchor = None
+        if anchor is None:
+            return []
+        selected.append(sparse[anchor])
+        cursor = anchor - 1
+        while cursor in sparse:
+            selected.insert(0, sparse[cursor])
+            cursor -= 1
+        cursor = anchor + 1
+        while cursor in sparse:
+            selected.append(sparse[cursor])
+            cursor += 1
+        return selected
+
+
+def _filter_line_numbers(
+    source: Path,
+    destination: Path,
+    line_numbers: set[int],
+) -> int:
+    """Stream-copy a CSV while omitting the exact rejected logical records."""
+    removed = 0
+    with source.open("r", encoding="utf-8-sig", newline="") as input_stream:
+        reader = csv.reader(input_stream, strict=True)
+        with destination.open("w", encoding="utf-8", newline="") as output_stream:
+            writer = csv.writer(output_stream, lineterminator="\n")
+            header = next(reader)
+            writer.writerow(header)
+            while True:
+                start = reader.line_num + 1
+                try:
+                    row = next(reader)
+                except StopIteration:
+                    break
+                if start not in line_numbers:
+                    writer.writerow(row)
+                else:
+                    removed += 1
+    return removed
+
+
+def promote_numeric_varchars(
+    engine: DuckDBEngine, parquet_path: Path, temp_dir: Path
+) -> list[dict[str, object]]:
+    """Promote only fully numeric VARCHAR columns, preserving leading-zero codes."""
+    schema = engine.schema(DatasetRef(path=parquet_path))
+    candidates = [(name, dtype) for name, dtype in schema if dtype.upper() == "VARCHAR"]
+    if not candidates:
+        return []
+    pattern = (
+        r"^(?:[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
+        r"|[+-]?\.[0-9]+(?:[eE][+-]?[0-9]+)?)$"
+    )
+    expressions = []
+    parameters: list[object] = []
+    for index, (name, _dtype) in enumerate(candidates):
+        quoted = quote_identifier(name)
+        expressions.extend(
+            [
+                f"COUNT({quoted}) AS c{index}",
+                f"COUNT(*) FILTER (WHERE {quoted} IS NOT NULL AND NOT "
+                f"regexp_full_match(trim(CAST({quoted} AS VARCHAR)), ?)) AS x{index}",
+            ]
+        )
+        parameters.append(pattern)
+    sql = "SELECT " + ", ".join(expressions) + " FROM read_parquet(?)"
+    # The path is a bound value; aliases are generated constants.
+    parameters.append(str(parquet_path))
+    try:
+        row = engine.connection.execute(sql, parameters).fetchone()
+    except duckdb.Error as error:
+        raise DataError(f"Could not inspect sparse numeric columns: {error}") from error
+    if row is None:
+        raise DataError("Sparse numeric promotion query returned no coverage row")
+    eligible: list[dict[str, object]] = []
+    for index, (name, _dtype) in enumerate(candidates):
+        non_null = int(row[index * 2] or 0)
+        failures = int(row[index * 2 + 1] or 0)
+        if non_null and failures == 0:
+            eligible.append(
+                {
+                    "column": name,
+                    "inferred_type": "DOUBLE",
+                    "non_null_values": non_null,
+                    "numeric_values": non_null,
+                    "coverage": 1.0,
+                    "reason": "Every non-null value matched the strict numeric pattern",
+                }
+            )
+    if not eligible:
+        return []
+    promoted = {str(item["column"]) for item in eligible}
+    projections = []
+    for name, _dtype in schema:
+        quoted = quote_identifier(name)
+        projections.append(
+            f"TRY_CAST({quoted} AS DOUBLE) AS {quoted}" if name in promoted else quoted
+        )
+    rewritten = temp_dir / "promoted.parquet"
+    destination_sql = "'" + str(rewritten.absolute()).replace("'", "''") + "'"
+    try:
+        engine.connection.execute(
+            "COPY (SELECT " + ", ".join(projections) + " FROM read_parquet(?)) "
+            "TO "
+            + destination_sql
+            + " (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 131072)",
+            [str(parquet_path)],
+        )
+    except duckdb.Error as error:
+        raise DataError(f"Could not promote sparse numeric columns: {error}") from error
+    shutil.move(rewritten, parquet_path)
+    return eligible
 
 
 def _copy(
@@ -265,6 +462,7 @@ def convert_csv_to_parquet(
     lenient: bool = False,
     footer_rows: list[TrailingSummaryRow] | None = None,
     staging_dir: Path | None = None,
+    detect_interior: bool = False,
 ) -> ConversionResult:
     """Convert CSV with one streamed preparation pass and at most ten retries."""
     result = ConversionResult(footer_rows=list(footer_rows or []))
@@ -302,7 +500,11 @@ def convert_csv_to_parquet(
         overrides = {str(item["column"]): "VARCHAR" for item in detected_fallbacks}
         input_path = prepared
 
-    for _ in range(10):
+    median_fill = 0.0
+    width = 0
+    if detect_interior and staging_dir is not None:
+        width, median_fill = _median_fill_ratio(input_path)
+    for attempt in range(10):
         destination.unlink(missing_ok=True)
         try:
             _copy(
@@ -324,6 +526,39 @@ def convert_csv_to_parquet(
                 break
             value_match = _VALUE_ERROR.search(message)
             line_match = _LINE_ERROR.search(message)
+            if detect_interior and staging_dir is not None and line_match:
+                rejected_line = int(line_match.group(1))
+                inferred_type = _type_from_error(message, column) or ""
+                sparse = _sparse_rejected_records(
+                    input_path,
+                    rejected_line,
+                    column,
+                    inferred_type,
+                    width=width,
+                    median_fill=median_fill,
+                )
+                if sparse:
+                    if len(sparse) > 1000:
+                        raise DataError(
+                            "More than 1,000 rejected sparse records indicate a "
+                            "type problem, not summary rows"
+                        ) from exc
+                    target_lines = {
+                        int(item.line_number)
+                        for item in sparse
+                        if item.line_number is not None
+                    }
+                    filtered = staging_dir / f"interior-filtered-{attempt}.csv"
+                    removed = _filter_line_numbers(input_path, filtered, target_lines)
+                    if removed <= 0 or removed != len(target_lines):
+                        raise DataError(
+                            "Sparse summary-row removal count did not match "
+                            "typed-read rejections"
+                        ) from exc
+                    result.footer_rows.extend(sparse)
+                    result.interior_rows.extend(sparse)
+                    input_path = filtered
+                    continue
             overrides[column] = "VARCHAR"
             result.fallback_columns.append(
                 {
