@@ -20,6 +20,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Generated feature loading now normalizes common string booleans (`Y/N`, `yes/no`, `true/false`, `1/0`) without losing nulls
 
 ### Audit
+- Added a clean-tree H3 Lending Club matrix runner and report. All 24 per-operation RAM preflights reached 20 checks and skipped before Glassbox launch; no model metrics or artifacts were produced. Recorded RAM/swap, exact full-data class counts, and the expanded 35-column exclusion list. Results are in `docs/audits/lending-club-model-runs.md`; JSON stays git-ignored.
 - Measured a fresh Lending Club ingestion (2,260,668 rows; 184.35 s; 1,911.2 MB peak RSS), profile (71.35 s; 910.7 MB), and full/binary EDA runs; the source contains 33 sparse summary records meeting the configured rule, not the four assumed in the task
 - Batched sparse rejected-row discovery into one streaming scan and added the full-data categorical analyzer timing as a cost-model validation point
 - Real-data training/package matrix remains unrun because available physical memory was below the requested budgets plus safe Windows headroom; ingestion and profile targets remain unmet

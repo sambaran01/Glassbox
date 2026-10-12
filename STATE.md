@@ -2,7 +2,7 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-09
+**Last updated:** 2026-10-12
 **Current milestone:** M2 Intelligence
 **Overall status:** M0 and M1 are complete. M2 part 1 implements the analyzer framework, numerical/categorical analyses and EDA CLI; the measured EDA matrix is complete.
 
@@ -44,9 +44,10 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## Next up (ordered)
 
-1. Add datetime, target, quality and correlation analyzers, then leakage detection and target-aware split strategies.
-2. Add successive halving, additional models and bootstrap confidence intervals.
-3. Add static HTML reporting, reviewed plan.yaml gate/presets and M2 fault-injection benchmarks.
+1. Repeat the clean-tree Lending Club H3 model matrix when available RAM meets each recorded preflight threshold; this attempt skipped all plan and training commands before launch.
+2. Add datetime, target, quality and correlation analyzers, then leakage detection and target-aware split strategies.
+3. Add successive halving, additional models and bootstrap confidence intervals.
+4. Add static HTML reporting, reviewed plan.yaml gate/presets and M2 fault-injection benchmarks.
 
 ## Decisions made
 
@@ -114,11 +115,12 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## Known risks
 
-- Real-data hardening part 2: LC-01 is fixed (null and whitespace-only target values are dropped and counted before class checks); LC-06 is fixed for warmed profile/classification cache hits (4.17 s and 219.5 MB observed versus the earlier 40.63 s and 1,694.5 MB); LC-09 is fixed with the safe, lineage-preserving `glassbox derive` command. LC-02 is partly fixed: correctly typed Lending Club plans now succeed, but run-time trainer compatibility issues remain (see below).
-- On the derived 1,345,310-row Lending Club binary dataset, a no-exclusion 2 GB run completed Dummy and Logistic but LightGBM failed because it rejects string target labels (`loan_status: str`). Logistic validation AP was 0.999485 without exclusions, demonstrating severe leakage. A separate end-to-end 2 GB run using the 35 audit exclusions plus `hardship_*` and `settlement_*` completed with Dummy and Logistic: 218,034 shared sampled rows, whole-run 135.807 s / 1,537.82 MB, Logistic validation/test AP 0.395149 / 0.400200. This remains a strong post-exclusion signal and exclusions are not a substitute for leakage analysis. The full 2/3 GB repeated three-model matrix remains incomplete because LightGBM has no string-label encoding for Lending Club targets.
+- H3 clean-tree Lending Club matrix: commit `2ceb32e1958e6fddb36eea0db22b1ef5fc6975e` remained clean across 24 independently gated plan/run operations. Every operation reached 20 RAM checks and skipped before launching Glassbox; available RAM at skip ranged from 1.726 to 2.105 GiB, below the 2 GB operation requirement of 3.363 GiB. No model metrics, leakage artifacts, packages, or learning-curve evidence were produced. See [docs/audits/lending-club-model-runs.md](docs/audits/lending-club-model-runs.md) and ignored `benchmarks/results/audit/lending_club_matrix.json`. Repeat H3 before drawing model or M4 scale conclusions.
+- Historical real-data hardening findings: LC-01 was fixed for null/whitespace target handling; LC-06 improved warmed profile/classification cache hits; LC-09 added safe, lineage-preserving derive. Round-3 generated classification now encodes string labels for LightGBM, but the H3 clean-tree matrix did not launch, so fresh real-data trainer compatibility remains unverified.
+- Historical H2 Lending Club metrics remain useful context only: the no-exclusion 2 GB attempt reported Logistic validation AP 0.999485, while an excluded 2 GB Dummy/Logistic run used 218,034 rows and reported validation/test AP 0.395149 / 0.400200. H2 LightGBM string-label failures predate Round-3 label encoding. These values are not H3 results; the fresh H3 matrix skipped every command at RAM preflight, so no H3 leakage effect or model comparison exists.
 - The corrected real-data loader normalizes string boolean values such as `Y/N`; before this fix the generated linear/GDBT loaders failed on `debt_settlement_flag` (`ValueError: could not convert string to float: 'N'` / `TypeError: Need to pass bool-like values`). Regression coverage exists in the portable preprocessing tests.
 - `glassbox derive` is streaming and filters/projections are safely bound, but its current user filter grammar intentionally supports only comparisons, membership and null checks; arbitrary expressions and row-wise transformations remain unsupported.
-- Package prediction on a real-data 10,000-row test-split sample succeeded, but importing package source created `source/__pycache__/preprocessing.cpython-312.pyc`; a subsequent manifest check reports this extra file. Keep this artifact mutability/manifest behavior visible until generated code avoids adjacent bytecode or the manifest policy handles it safely.
+- Historical H2 package prediction created adjacent Python bytecode; Round-3 manifest verification now ignores only `__pycache__` and `*.pyc`. Fresh H3 package prediction and manifest verification did not run because the matrix produced no package.
 - Real-data audit follow-up: LC-03 per-column fallback, LC-05 terminal encoding, LC-07 trailing footer handling, LC-10 bounded output, and the date-string portion of LC-04 are implemented. LC-08 is improved versus the audit measurement (58.360 s / 986.8 MB versus 64.34 s / 1,254.9 MB), but CSV conversion remains a substantial cost. Numeric-looking semantic strings such as `term` and `emp_length` are intentionally not cast in this task.
 - The classifier still assigns `next_pymnt_d` to NEAR_CONSTANT before DATETIME even though `%b-%Y` parses at 100%; evidence retains the detected date format.
 - The default 2 GB profile budget fails with typed `MEMORY_LIMIT` on the 2,260,699-row/151-column Lending Club dataset during the duplicate scan. Setting `GLASSBOX_MEMORY_GB=3` succeeds at about 2.31 GB RSS, within the 3 GB watchdog threshold.
@@ -146,8 +148,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - The binary Lending Club runs at 2 GB and 3 GB could not find an eligible trainer for even the 50,000-row minimum after excluding identified payment, servicing, hardship and settlement fields; no model metrics/artifact were produced. This dataset remains unsupported by the current all-in-memory plan path.
 - Manual 200K association screen found strong post-outcome signals (`next_pymnt_d` NMI 0.7826, `out_prncp` stump accuracy lift 0.3880) and a 38.4% shared missingness pattern in later-vintage bureau fields. The numeric stump screen is in-sample and is evidence for leakage review, not an unbiased predictive metric.
 - The real-data audit’s projected leakage scan took 102.96 s and peaked at 3,725.0 MB RSS even though it projected one column at a time; the process-level memory cost of repeated DuckDB scans / Windows runtime remains high and should be measured before scaling this audit method further.
-- Real-data round-3 verification remains incomplete in the current host session: available physical memory was 1,952,391,168 bytes (psutil, after tests), below the requested 2–4 GB model-budget runs plus OS headroom. Do not treat prior H2 results as round-3 measurements.
-- The full-width Lending Club cold profile, EDA, fresh label-encoded 3-model runs, and real-file analyzer cost-model validation require a fresh measured run on a host with adequate RAM. Existing source-level fixes have synthetic regression coverage but are not evidence that those real-data thresholds are met.
+- H3 clean-tree model verification is incomplete: the matrix recorded 24 independent preflights, each waited 20 checks, and all skipped before launch because available RAM ranged from 1.726 to 2.105 GiB. Do not treat historical H2 metrics as H3 measurements.
+- Fresh label-encoded 3-model Lending Club runs, leakage artifacts, package verification, and real-file analyzer cost-model validation still require an adequately resourced measurement. Existing source-level fixes and historical audits do not establish those fresh results.
 
 ## Round-3 implementation notes
 
