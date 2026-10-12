@@ -62,6 +62,15 @@ def _format_null_share(value: float | None) -> str:
     return f"{share:.1%}"
 
 
+def _ingest_budget(settings: Settings) -> ResourceBudget:
+    """Use the configured operation limits for ingestion."""
+    return ResourceBudget(
+        memory_gb=settings.memory_gb,
+        threads=settings.threads,
+        time_minutes=settings.time_minutes,
+    )
+
+
 @app.callback()
 def main() -> None:
     """Glassbox command line tools."""
@@ -109,11 +118,7 @@ def derive(
         raise typer.BadParameter("format must be text or json")
     settings = Settings()
     storage = LocalDatasetStorage(settings.home)
-    budget = ResourceBudget(
-        memory_gb=settings.memory_gb,
-        threads=settings.threads,
-        time_minutes=settings.time_minutes,
-    )
+    budget = _ingest_budget(settings)
     filters: list[FilterSpec] = [parse_filter(item) for item in (where or [])]
     canonical = json.dumps(
         {
@@ -478,7 +483,11 @@ def ingest(
     if footer not in {"auto", "trailing", "off"}:
         raise typer.BadParameter("footer must be auto, trailing, or off")
     settings = Settings()
-    budget = ResourceBudget(memory_gb=3.0, threads=4, time_minutes=60.0)
+    budget = ResourceBudget(
+        memory_gb=settings.memory_gb,
+        threads=settings.threads,
+        time_minutes=settings.time_minutes,
+    )
     if not quiet:
         safe_echo("stage start: ingest", err=True)
     try:

@@ -288,9 +288,13 @@ def ingest_dataset(
                     staging_dir=staging,
                     detect_interior=footer == "auto",
                 )
-                conversion.promoted_columns.extend(
-                    promote_numeric_varchars(engine, parquet_path, temp_path)
-                )
+                if (
+                    not conversion.promotion_scan_complete
+                    or conversion.fallback_columns
+                ):
+                    conversion.promoted_columns.extend(
+                        promote_numeric_varchars(engine, parquet_path, temp_path)
+                    )
                 if conversion.footer_rows:
                     actual_removed = len(conversion.footer_rows)
                     expected_removed = len(detected_footer) + len(

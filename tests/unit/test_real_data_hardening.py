@@ -13,6 +13,7 @@ from glassbox.cli.output import configure_streams, safe_echo, safe_text
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DataError
 from glassbox.core.settings import Settings
+from glassbox.ingest import convert
 from glassbox.ingest.formats import detect_trailing_summary_rows
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.modeling.preprocessing.portable import frame_from_arrow
@@ -194,8 +195,13 @@ def test_footer_off_keeps_summary_records_and_falls_back_per_column(
 
 
 def test_auto_removes_typed_rejected_interior_rows_and_promotes_sparse_numeric(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    def unexpected_second_pass(*_args: object, **_kwargs: object) -> object:
+        raise AssertionError("interior summary handling must use one CSV pass")
+
+    monkeypatch.setattr(convert, "_sparse_rejected_records", unexpected_second_pass)
+    monkeypatch.setattr(convert, "_filter_line_numbers", unexpected_second_pass)
     source = lending_like_csv(
         tmp_path / "interior.csv",
         rows=5_000,

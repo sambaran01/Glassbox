@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import io
 import json
 import re
 import shutil
@@ -20,6 +21,11 @@ from glassbox.ingest.formats import TrailingSummaryRow
 _COLUMN_ERROR = re.compile(r'Error when converting column "([^"]+)"')
 _VALUE_ERROR = re.compile(r'Could not convert string "((?:[^"]|"")*)"')
 _LINE_ERROR = re.compile(r"CSV Error on Line: (\d+)")
+_STRICT_NUMERIC_PATTERN = (
+    r"^(?:[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
+    r"|[+-]?\.[0-9]+(?:[eE][+-]?[0-9]+)?)$"
+)
+_STRICT_NUMERIC = re.compile(_STRICT_NUMERIC_PATTERN)
 
 
 @dataclass
@@ -35,6 +41,7 @@ class ConversionResult:
     last_error: str | None = None
     interior_rows: list[TrailingSummaryRow] = field(default_factory=list)
     promoted_columns: list[dict[str, object]] = field(default_factory=list)
+    promotion_scan_complete: bool = False
 
 
 def _escaped(value: str, limit: int) -> str:
@@ -325,6 +332,134 @@ def _filter_line_numbers(
     return removed
 
 
+def _filter_sparse_rejected_records(
+    source: Path,
+    destination: Path,
+    line_number: int,
+    column: str,
+    inferred_type: str,
+    *,
+    width: int,
+    median_fill: float,
+    null_tokens: list[str],
+    sample_types: dict[str, str],
+) -> tuple[list[TrailingSummaryRow], int, list[dict[str, object]]]:
+    """Filter sparse typed conflicts and inspect sampled VARCHARs in one pass."""
+    if median_fill < 0.3:
+        return [], 0, []
+    removed: list[TrailingSummaryRow] = []
+    removed_count = 0
+    rejection_matches = False
+    too_many = False
+    null_values = set(null_tokens)
+    with source.open("r", encoding="utf-8-sig", newline="") as input_stream:
+        reader = csv.reader(input_stream, strict=True)
+        header = next(reader)
+        try:
+            column_index = header.index(column)
+        except ValueError:
+            return [], 0, []
+        promotion_indices = {
+            index: name
+            for index, name in enumerate(header)
+            if sample_types.get(name, "").upper() == "VARCHAR"
+        }
+        typed_columns = {
+            index: (name, dtype)
+            for index, name in enumerate(header)
+            if _is_numeric_type(dtype := sample_types.get(name, ""))
+        }
+        non_null_values = dict.fromkeys(promotion_indices.values(), 0)
+        non_numeric_values = dict.fromkeys(promotion_indices.values(), False)
+        with destination.open("w", encoding="utf-8", newline="") as output_stream:
+            writer = csv.writer(output_stream, lineterminator="\n")
+            writer.writerow(header)
+            while True:
+                start = reader.line_num + 1
+                try:
+                    row = next(reader)
+                except StopIteration:
+                    break
+                end = reader.line_num
+                count = 0
+                non_empty: list[tuple[int, str]] = []
+                promotion_values: list[tuple[str, str]] = []
+                for index, value in enumerate(row):
+                    if not value.strip():
+                        continue
+                    count += 1
+                    if count <= 2:
+                        non_empty.append((index, value))
+                    candidate = promotion_indices.get(index)
+                    if candidate is not None and value not in null_values:
+                        promotion_values.append((candidate, value))
+                ratio = count / max(width, 1)
+                sparse_shape = len(row) == width and count <= 2 and ratio < 0.05
+                conflicts: set[str] = set()
+                if sparse_shape:
+                    for index, value in non_empty:
+                        typed_column = typed_columns.get(index)
+                        if (
+                            typed_column is not None
+                            and value.strip() not in null_values
+                            and not _matches_sampled_numeric_type(
+                                value, typed_column[1]
+                            )
+                        ):
+                            conflicts.add(typed_column[0])
+                rejected_value = row[column_index] if column_index < len(row) else ""
+                rejection_conflict = (
+                    bool(rejected_value.strip())
+                    and rejected_value.strip() not in null_values
+                    and not _matches_sampled_numeric_type(rejected_value, inferred_type)
+                )
+                sparse = bool(conflicts)
+                if sparse:
+                    if (
+                        start - 2 <= line_number <= end + 2
+                        and column in conflicts
+                        and rejection_conflict
+                    ):
+                        rejection_matches = True
+                    removed.append(
+                        TrailingSummaryRow(
+                            line_number=start,
+                            escaped_text=_escaped(",".join(row), 120),
+                            non_empty_fields=count,
+                            fill_ratio=ratio,
+                        )
+                    )
+                    removed_count += 1
+                    if len(removed) > 1000:
+                        too_many = True
+                        break
+                else:
+                    writer.writerow(row)
+                    for name, value in promotion_values:
+                        non_null_values[name] += 1
+                        if not _STRICT_NUMERIC.fullmatch(value.strip()):
+                            non_numeric_values[name] = True
+    if too_many:
+        destination.unlink(missing_ok=True)
+        return removed, removed_count, []
+    if not rejection_matches:
+        destination.unlink(missing_ok=True)
+        return [], 0, []
+    promotions = [
+        {
+            "column": name,
+            "inferred_type": "DOUBLE",
+            "non_null_values": count,
+            "numeric_values": count,
+            "coverage": 1.0,
+            "reason": "Every non-null value matched the strict numeric pattern",
+        }
+        for name, count in non_null_values.items()
+        if count and not non_numeric_values[name]
+    ]
+    return removed, removed_count, promotions
+
+
 def promote_numeric_varchars(
     engine: DuckDBEngine, parquet_path: Path, temp_dir: Path
 ) -> list[dict[str, object]]:
@@ -333,10 +468,6 @@ def promote_numeric_varchars(
     candidates = [(name, dtype) for name, dtype in schema if dtype.upper() == "VARCHAR"]
     if not candidates:
         return []
-    pattern = (
-        r"^(?:[+-]?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?"
-        r"|[+-]?\.[0-9]+(?:[eE][+-]?[0-9]+)?)$"
-    )
     expressions = []
     parameters: list[object] = []
     for index, (name, _dtype) in enumerate(candidates):
@@ -348,7 +479,7 @@ def promote_numeric_varchars(
                 f"regexp_full_match(trim(CAST({quoted} AS VARCHAR)), ?)) AS x{index}",
             ]
         )
-        parameters.append(pattern)
+        parameters.append(_STRICT_NUMERIC_PATTERN)
     sql = "SELECT " + ", ".join(expressions) + " FROM read_parquet(?)"
     # The path is a bound value; aliases are generated constants.
     parameters.append(str(parquet_path))
@@ -438,6 +569,71 @@ def _copy(
         raise DataError(str(exc)) from exc
 
 
+def _copy_collecting_rejections(
+    engine: DuckDBEngine,
+    source: Path,
+    destination: Path,
+    *,
+    null_tokens: list[str],
+    width: int,
+    median_fill: float,
+) -> list[TrailingSummaryRow] | None:
+    """Convert once while collecting typed rejects for sparse-row validation."""
+    scan_table = "glassbox_ingest_reject_scans"
+    errors_table = "glassbox_ingest_reject_errors"
+    engine.connection.execute(f"DROP TABLE IF EXISTS {scan_table}")
+    engine.connection.execute(f"DROP TABLE IF EXISTS {errors_table}")
+    destination_literal = "'" + str(destination.absolute()).replace("'", "''") + "'"
+    sql = (
+        "COPY (SELECT * FROM read_csv(?, auto_detect=true, header=true, "
+        "delim=',', sample_size=4096, strict_mode=true, nullstr=?, "
+        f"store_rejects=true, rejects_scan='{scan_table}', "
+        f"rejects_table='{errors_table}', rejects_limit=0)) TO "
+        + destination_literal
+        + " (FORMAT PARQUET, COMPRESSION ZSTD, ROW_GROUP_SIZE 131072)"
+    )
+    try:
+        engine.connection.execute(sql, [str(source.absolute()), null_tokens])
+        errors = engine.connection.execute(
+            f"SELECT line, column_name, error_type, csv_line FROM {errors_table} "
+            "ORDER BY line, column_name"
+        ).fetchall()
+    except duckdb.Error:
+        destination.unlink(missing_ok=True)
+        return None
+    if not errors:
+        return []
+    if median_fill < 0.3:
+        destination.unlink(missing_ok=True)
+        return None
+    rows: dict[int, TrailingSummaryRow] = {}
+    for line, column, error_type, csv_line in errors:
+        if error_type != "CAST" or not column or not csv_line:
+            destination.unlink(missing_ok=True)
+            return None
+        try:
+            parsed = next(csv.reader(io.StringIO(csv_line.lstrip("\r\n")), strict=True))
+        except (StopIteration, csv.Error):
+            destination.unlink(missing_ok=True)
+            return None
+        count = sum(bool(value.strip()) for value in parsed)
+        ratio = count / max(width, 1)
+        if len(parsed) != width or count > 2 or ratio >= 0.05:
+            destination.unlink(missing_ok=True)
+            return None
+        line_number = int(line)
+        rows[line_number] = TrailingSummaryRow(
+            line_number=line_number,
+            escaped_text=_escaped(",".join(parsed), 120),
+            non_empty_fields=count,
+            fill_ratio=ratio,
+        )
+        if len(rows) > 1000:
+            destination.unlink(missing_ok=True)
+            return None
+    return list(rows.values())
+
+
 def convert_csv_to_parquet(
     source: Path,
     destination: Path,
@@ -454,6 +650,7 @@ def convert_csv_to_parquet(
     input_path = source
     prepared: Path | None = None
     overrides: dict[str, str] = {}
+    promotion_overrides: dict[str, str] = {}
     if result.footer_rows and not lenient:
         if staging_dir is None:
             raise DataError("CSV footer removal requires a staging directory")
@@ -489,6 +686,19 @@ def convert_csv_to_parquet(
     width = 0
     if detect_interior and staging_dir is not None:
         width, median_fill = _median_fill_ratio(input_path)
+        destination.unlink(missing_ok=True)
+        captured = _copy_collecting_rejections(
+            engine,
+            input_path,
+            destination,
+            null_tokens=null_tokens,
+            width=width,
+            median_fill=median_fill,
+        )
+        if captured is not None:
+            result.footer_rows.extend(captured)
+            result.interior_rows.extend(captured)
+            return result
     for attempt in range(10):
         destination.unlink(missing_ok=True)
         try:
@@ -497,7 +707,7 @@ def convert_csv_to_parquet(
                 input_path,
                 destination,
                 null_tokens=null_tokens,
-                types=overrides,
+                types={**promotion_overrides, **overrides},
             )
             return result
         except DataError as exc:
@@ -514,14 +724,18 @@ def convert_csv_to_parquet(
             if detect_interior and staging_dir is not None and line_match:
                 rejected_line = int(line_match.group(1))
                 inferred_type = _type_from_error(message, column) or ""
-                sparse = _sparse_rejected_records(
+                filtered = staging_dir / f"interior-filtered-{attempt}.csv"
+                sample_types = _sample_types(engine, input_path, null_tokens)
+                sparse, removed, promotions = _filter_sparse_rejected_records(
                     input_path,
+                    filtered,
                     rejected_line,
                     column,
                     inferred_type,
                     width=width,
                     median_fill=median_fill,
                     null_tokens=null_tokens,
+                    sample_types=sample_types,
                 )
                 if sparse:
                     if len(sparse) > 1000:
@@ -529,20 +743,18 @@ def convert_csv_to_parquet(
                             "More than 1,000 rejected sparse records indicate a "
                             "type problem, not summary rows"
                         ) from exc
-                    target_lines = {
-                        int(item.line_number)
-                        for item in sparse
-                        if item.line_number is not None
-                    }
-                    filtered = staging_dir / f"interior-filtered-{attempt}.csv"
-                    removed = _filter_line_numbers(input_path, filtered, target_lines)
-                    if removed <= 0 or removed != len(target_lines):
+                    if removed <= 0 or removed != len(sparse):
                         raise DataError(
                             "Sparse summary-row removal count did not match "
                             "typed-read rejections"
                         ) from exc
                     result.footer_rows.extend(sparse)
                     result.interior_rows.extend(sparse)
+                    result.promoted_columns.extend(promotions)
+                    promotion_overrides.update(
+                        {str(item["column"]): "DOUBLE" for item in promotions}
+                    )
+                    result.promotion_scan_complete = True
                     input_path = filtered
                     continue
             overrides[column] = "VARCHAR"

@@ -4,7 +4,15 @@ from pathlib import Path
 from benchmarks.generate import generate
 from typer.testing import CliRunner
 
-from glassbox.cli.main import _format_null_share, app
+from glassbox.cli.main import _format_null_share, _ingest_budget, app
+from glassbox.core.settings import Settings
+
+
+def test_ingest_budget_uses_configured_limits() -> None:
+    budget = _ingest_budget(Settings(memory_gb=2.5, threads=2, time_minutes=12))
+    assert budget.memory_gb == 2.5
+    assert budget.threads == 2
+    assert budget.time_minutes == 12
 
 
 def test_version_command() -> None:
