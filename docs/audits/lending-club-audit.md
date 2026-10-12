@@ -795,3 +795,73 @@ WARNING/STREAMING with 103 analyzed and 48 skipped, categorical WARNING/EXACT
 with 20 analyzed and 131 skipped. Analyzer cache reads took 0.0135 s and
 0.0137 s on the binary run. These are cache-hit readings and do not replace the
 dirty-tree cold analyzer measurements above.
+
+## Round 3 ingest regression and schema follow-up
+
+This follow-up measured four revisions in separate clean Git worktrees, with
+`PYTHONPATH` set to each checkout's `src` and a new empty `GLASSBOX_HOME` for
+each run. The source size measured 1,675,133,810 bytes. Each command exited 0.
+
+| Commit | Dirty | Wall s | Peak process-tree RSS MiB | Rows |
+|---|---:|---:|---:|---:|
+| `f3981b8fb3b18f7b151cef841d526945c32b1f82` | false | 68.399 | 970.386 | 2,260,699 |
+| `fc42773403816f742a4b0be351239c5229bcf3cd` | false | 891.068 | 1,920.636 | 2,260,679 |
+| `acdb3caababe7bac3b2538c4d41015f4dd013e80` | false | 180.037 | 2,014.058 | 2,260,668 |
+| `05f6e793992612b6b53de8d916ba1dbc8389e8e0` (pre-fix HEAD) | false | 185.934 | 2,059.977 | 2,260,668 |
+
+The worst revision was `fc42773`: its interior sparse-row handling repeatedly
+created filtered CSV copies. The measured pre-fix HEAD stage trace follows.
+Pass counts are full-file logical reads/writes; bounded footer and sample reads
+are identified separately. RSS is each stage's observed process-tree peak.
+
+| Stage | Seconds | Peak RSS MiB | Full-file passes |
+|---|---:|---:|---:|
+| Source SHA-256 | 3.223 | 102.5 | 1 read |
+| Trailing summary detection | 0.043 | 0.0 (0 RSS samples) | 0 (bounded head/tail) |
+| Median fill sample | 0.050 | 105.8 | 0 (2,000-row sample) |
+| Type detection + first conversion attempt | 6.832 | 599.7 | 1 conversion attempt |
+| Sparse rejected-row retrieval | 45.929 | 150.9 | 1 read |
+| Summary-row removal | 51.300 | 150.9 | 1 read + write |
+| Typed conversion retry | 35.161 | 902.6 | 1 read + write |
+| Promotion aggregate query | 2.549 | 367.9 | 1 Parquet scan |
+| Promotion rewrite | 19.034 | 1,997.7 | 1 Parquet read + write |
+| Dataset hash | 7.267 | 658.4 | 1 Parquet scan |
+| Storage / metadata writes | 0.161 | 495.9 | 1 Parquet copy; no logical scan |
+
+The three separate rejected-row/rewrite stages consumed 132.390 s combined.
+The promotion rewrite had the largest stage RSS peak. The fix uses DuckDB's
+reject table during the typed conversion so sparse rejects are collected and
+excluded in one source pass. It preserves the full sparse-row evidence in the
+ledger. The CLI also now applies `GLASSBOX_MEMORY_GB` and
+`GLASSBOX_DUCKDB_MEMORY_FRACTION` to the ingest budget.
+
+Fresh ingest on clean commit `e511569` (dirty=false), with memory budget 2 GB,
+DuckDB fraction 0.6 and 4 threads, took 79.073 s and peaked at 1,440.191 MiB;
+it produced 2,260,668 rows and 151 columns. This met the 90 s and 1.5 GB
+targets. The repeat against the registered source hash on clean commit
+`f694d6d` (dirty=false) took 6.632 s and peaked at 211.102 MiB. The harness
+real-file scenario on `f694d6d` took 79.329 s / 1,420.539 MiB; it observed
+808.522 MiB peak DuckDB temp storage. The clean 2M synthetic CSV scenario took
+18.996 s / 592.395 MiB end-to-end and processed 2,000,000 rows without spill.
+
+### Schema oracle
+
+`scripts/schema_oracle.py` ran DuckDB `read_csv_auto(sample_size=-1)` in a
+measured subprocess and compared its 151 columns with the fresh Glassbox
+Parquet schema. The wrapper took 18.184 s / 1,744.7 MiB; the DuckDB worker
+itself took 16.885 s / 1,705.2 MiB. It found one difference and zero
+unexplained differences:
+
+| Column | DuckDB full-file type | Glassbox type | Reason |
+|---|---|---|---|
+| `id` | VARCHAR | BIGINT | DuckDB sees text in the 33 source sparse summary rows; Glassbox removes those ledgered rejects before conversion. |
+
+JSON details are in ignored `benchmarks/results/audit/schema_oracle.json`.
+The final direct-ingest output and the harness run agree on row count and
+Parquet size. The earlier revision row counts differ because each historical
+revision classified a different number of sparse source rows; the post-fix
+behavior preserves the 33 measured ledger entries and 2,260,668-row result.
+
+### Implementation and verification
+
+Commits: `e511569` (`perf(ingest): remove redundant passes from interior summary detection and numeric promotion`) and `f694d6d` (`feat(benchmarks): add real-file ingest scenario and schema oracle`). The real-file harness case is skipped automatically when its source is absent. It is not part of model training. Remaining M2 work includes deciding how the schema oracle should inform sparse-column inference and completing the separately scoped model matrix.

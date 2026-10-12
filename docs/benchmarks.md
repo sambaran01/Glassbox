@@ -1,5 +1,34 @@
 # Benchmarks
 
+## Lending Club CSV ingest regression follow-up
+
+Measured with the 1,675,133,810-byte Lending Club CSV. The pre-fix revision
+comparison used fresh empty `GLASSBOX_HOME` directories and separate clean
+worktrees, each with that worktree's `src` on `PYTHONPATH`. Details, stage
+measurements and type-by-type oracle differences are in the
+[audit follow-up](audits/lending-club-audit.md#round-3-ingest-regression-and-schema-follow-up).
+
+| Revision | Dirty | Wall s | Peak process-tree RSS MiB | Rows | Exit |
+|---|---:|---:|---:|---:|---:|
+| `f3981b8` | false | 68.399 | 970.4 | 2,260,699 | 0 |
+| `fc42773` | false | 891.068 | 1,920.6 | 2,260,679 | 0 |
+| `acdb3ca` | false | 180.037 | 2,014.1 | 2,260,668 | 0 |
+| `05f6e79` (pre-fix HEAD) | false | 185.934 | 2,060.0 | 2,260,668 | 0 |
+
+The final code ingest was measured on clean commit `e511569` (dirty=false),
+with `GLASSBOX_MEMORY_GB=2`, DuckDB memory fraction `0.6`, and 4 threads. It
+completed in 79.073 s at 1,440.2 MiB RSS and emitted 2,260,668 rows. The
+source-hash fast path measured on clean commit `f694d6d` in 6.632 s at
+211.1 MiB. The direct fresh ingest met the 90 s / 1.5 GB targets. The
+standalone harness real-file case on `f694d6d` measured 79.329 s / 1,420.5
+MiB and reported 808.5 MiB peak temp storage from DuckDB spill.
+
+The same clean commit measured a 2M-row synthetic CSV ingest at 18.996 s
+end-to-end, 592.4 MiB RSS, no spill, and 2,000,000 rows; the worker's ingest
+operation time was 14.503 s. The generated CSV was 820,100,680 bytes and
+Parquet was 369,983,194 bytes. The harness `ingest_csv_real` case is skipped
+with `skipped_missing_input` when the Lending Club source does not exist.
+
 Measured on commit `012ef500dd64e789abcbf1153a41541a58cd089e` at 2026-10-09T12:48:07.715404+00:00.
 
 ## Method

@@ -4,6 +4,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Folded sparse CSV reject discovery into the typed conversion pass, preserving the sparse-row ledger and final row count while removing redundant full-file reads; ingest now honors configured memory settings.
+
+### Added
+- Added the `ingest_csv_real` harness scenario, a 2M-row synthetic CSV ingest measurement, and `scripts/schema_oracle.py` for measured full-file DuckDB schema comparisons.
+
+### Audit
+- Recorded clean-tree Lending Club ingest regression measurements and the schema oracle; the optimized ingest measured 79.073 s / 1,440.2 MiB, and the only type difference was `id` (`VARCHAR` in DuckDB, `BIGINT` in Glassbox) explained by removed sparse summary rows.
+
 ### Added
 - Added exact DuckDB histogram, multi-fence outlier, MAD and exact/sampled category statistics for EDA.
 - Added the M2 analyzer protocol/registry, budget-aware planner, failure-isolated scheduler, hash-keyed result cache, numerical and categorical analyzers, and `glassbox eda`.

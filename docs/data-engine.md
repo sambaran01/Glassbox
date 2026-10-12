@@ -6,6 +6,22 @@ DuckDB runs SQL aggregates out-of-core with spill-to-disk, pushes down projectio
 
 ## Ingestion
 
+CSV ingestion uses DuckDB's reject table during the typed `COPY` attempt to
+collect malformed records as that same pass reads the source. Sparse rejects
+that satisfy the existing fill and count rules are removed from the conversion
+output and recorded in the decision ledger. If a rejected record is not sparse,
+the typed conversion is discarded and the strict fallback path retains its
+existing behavior. This avoids a separate full-file rejected-row scan and a
+second CSV read/write to remove accepted summary rows. Ingest's memory budget
+and DuckDB fraction come from `GLASSBOX_MEMORY_GB` and
+`GLASSBOX_DUCKDB_MEMORY_FRACTION`.
+
+On the Lending Club CSV, the clean committed path measured 79.073 s and
+1,440.2 MiB process-tree RSS for 2,260,668 rows at a 2 GB configured budget
+and 0.6 DuckDB memory fraction. The source-hash repeat measured 6.632 s and
+211.1 MiB. See [the ingest audit follow-up](audits/lending-club-audit.md#round-3-ingest-regression-and-schema-follow-up)
+for commit comparisons, stage timings and schema-oracle results.
+
 - CSV is streamed into Parquet (ZSTD, ~128k-row row groups) with DuckDB `COPY`. The file is never fully loaded.
 - Types are inferred with DuckDB's 4,096-row sample, then validated. A conversion error naming a column retries only that column as `VARCHAR` (at most ten named retries); whole-file `all_varchar` is a last-resort warning. The smaller inference sample deliberately exposes later conflicts such as a stray value at row 4,500.
 - Default null tokens are `""`, `NA`, `N/A`, `n/a`, `NULL`, `null`, `None`, `NaN`, `nan`, and `#N/A`. `-` and `?` remain ordinary values. CLI options add tokens or disable defaults; the effective list is ledgered.

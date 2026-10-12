@@ -44,7 +44,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## Next up (ordered)
 
-1. Repeat the clean-tree Lending Club H3 model matrix when available RAM meets each recorded preflight threshold; this attempt skipped all plan and training commands before launch.
+1. Repeat the clean-tree Lending Club H3 model matrix when each requested RAM preflight fits; the model matrix remains unrun.
 2. Add datetime, target, quality and correlation analyzers, then leakage detection and target-aware split strategies.
 3. Add successive halving, additional models and bootstrap confidence intervals.
 4. Add static HTML reporting, reviewed plan.yaml gate/presets and M2 fault-injection benchmarks.
@@ -115,6 +115,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## Known risks
 
+- Lending Club ingest now meets the measured 90 s / 1.5 GB target at 2 GB configured memory on this host, but the real-file harness records DuckDB spilling 808.5 MiB to temporary storage. The full-file schema oracle reports one explained type difference: `id` is `VARCHAR` in DuckDB's `sample_size=-1` inference because it sees sparse summary rows and `BIGINT` in Glassbox after their removal. See `docs/audits/lending-club-audit.md`.
+
 - H3 clean-tree Lending Club matrix: commit `2ceb32e1958e6fddb36eea0db22b1ef5fc6975e` remained clean across 24 independently gated plan/run operations. Every operation reached 20 RAM checks and skipped before launching Glassbox; available RAM at skip ranged from 1.726 to 2.105 GiB, below the 2 GB operation requirement of 3.363 GiB. No model metrics, leakage artifacts, packages, or learning-curve evidence were produced. See [docs/audits/lending-club-model-runs.md](docs/audits/lending-club-model-runs.md) and ignored `benchmarks/results/audit/lending_club_matrix.json`. Repeat H3 before drawing model or M4 scale conclusions.
 - Historical real-data hardening findings: LC-01 was fixed for null/whitespace target handling; LC-06 improved warmed profile/classification cache hits; LC-09 added safe, lineage-preserving derive. Round-3 generated classification now encodes string labels for LightGBM, but the H3 clean-tree matrix did not launch, so fresh real-data trainer compatibility remains unverified.
 - Historical H2 Lending Club metrics remain useful context only: the no-exclusion 2 GB attempt reported Logistic validation AP 0.999485, while an excluded 2 GB Dummy/Logistic run used 218,034 rows and reported validation/test AP 0.395149 / 0.400200. H2 LightGBM string-label failures predate Round-3 label encoding. These values are not H3 results; the fresh H3 matrix skipped every command at RAM preflight, so no H3 leakage effect or model comparison exists.
@@ -124,7 +126,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - Real-data audit follow-up: LC-03 per-column fallback, LC-05 terminal encoding, LC-07 trailing footer handling, LC-10 bounded output, and the date-string portion of LC-04 are implemented. LC-08 is improved versus the audit measurement (58.360 s / 986.8 MB versus 64.34 s / 1,254.9 MB), but CSV conversion remains a substantial cost. Numeric-looking semantic strings such as `term` and `emp_length` are intentionally not cast in this task.
 - The classifier still assigns `next_pymnt_d` to NEAR_CONSTANT before DATETIME even though `%b-%Y` parses at 100%; evidence retains the detected date format.
 - The default 2 GB profile budget fails with typed `MEMORY_LIMIT` on the 2,260,699-row/151-column Lending Club dataset during the duplicate scan. Setting `GLASSBOX_MEMORY_GB=3` succeeds at about 2.31 GB RSS, within the 3 GB watchdog threshold.
-- Full-file DuckDB inference detects twelve sparse secondary-applicant numeric columns as DOUBLE, while the 4,096-row default inference sample contains only nulls and leaves those columns VARCHAR. These exact differences are listed in `docs/benchmarks.md` and should inform a later sparse-column inference design.
+- The Lending Club full-file schema oracle now agrees on 150 of 151 columns. The remaining `id` difference is explained by the source's sparse summary records; Glassbox removes these before typing. The exact measured comparison is in `docs/audits/lending-club-audit.md`.
 - The input includes two additional padded policy-total rows around lines 421,097-421,098. They are outside the trailing block and remain in the ingested file by design; the end-only footer detector must not remove middle records.
 
 - The generated-code runner enforces timeout and sampled process-tree RSS but does not enforce network isolation or OS-specific resource limits.
