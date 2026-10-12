@@ -22,7 +22,7 @@ from benchmarks.harness import measure_subprocess
 from benchmarks.scenarios import SCENARIOS
 from glassbox.modeling.preprocessing.planner import memory_estimate_status
 
-INGEST_SCENARIOS = {"ingest_csv", "dataset_hash"}
+INGEST_SCENARIOS = {"ingest_csv", "ingest_csv_real", "dataset_hash"}
 EDA_SCENARIOS = {"eda_numerical", "eda_categorical", "eda_all"}
 
 PACKAGE_VERSIONS = {
@@ -224,6 +224,9 @@ def run_benchmarks(
     )
     datasets_dir.mkdir(parents=True, exist_ok=True)
     selected_scenarios = _scenario_names(scenarios)
+    needs_synthetic_dataset = any(
+        scenario != "ingest_csv_real" for scenario in selected_scenarios
+    )
     model_scenarios = {"plan", "load_features", "fit_transform", "plan_end_to_end"}
     selected_families = families or ["linear", "gbdt"]
     scenario_jobs: list[tuple[str, str | None, str | None]] = []
@@ -245,7 +248,7 @@ def run_benchmarks(
             )
     memory_fractions = duckdb_memory_fractions or [0.7]
     datasets: dict[int, Path] = {}
-    for rows in sizes:
+    for rows in sizes if needs_synthetic_dataset else []:
         dataset_path = datasets_dir / f"synth_{rows}.parquet"
         if rows == 2_000_000:
             existing_two_million = datasets_dir / "synth_2m.parquet"
@@ -292,14 +295,43 @@ def run_benchmarks(
 
     environment = collect_environment(project_root)
     records: list[dict[str, object]] = []
-    for rows in sizes:
-        dataset = datasets[rows]
+    real_csv = project_root / "data" / "accepted_2007_to_2018Q4.csv"
+    benchmark_rows = sizes if needs_synthetic_dataset else [0]
+    for rows in benchmark_rows:
+        dataset = datasets.get(rows)
         for budget_gb in memory_gb:
             for memory_fraction in memory_fractions:
                 for scenario, family, model_name in scenario_jobs:
-                    input_dataset = (
-                        csv_datasets[rows] if scenario == "ingest_csv" else dataset
-                    )
+                    if scenario == "ingest_csv_real":
+                        if not real_csv.is_file():
+                            records.append(
+                                {
+                                    "rows": 0,
+                                    "scenario": scenario,
+                                    "model": model_name,
+                                    "family": family,
+                                    "memory_gb": budget_gb,
+                                    "duckdb_memory_fraction": memory_fraction,
+                                    "threads": threads,
+                                    "repeat_index": 0,
+                                    "dataset": str(real_csv),
+                                    "dataset_file_bytes": None,
+                                    "rows_processed": 0,
+                                    "operation_seconds": 0.0,
+                                    "status": "skipped_missing_input",
+                                    "error": "Real Lending Club CSV is absent",
+                                }
+                            )
+                            continue
+                        input_dataset = real_csv
+                    else:
+                        if dataset is None:
+                            raise RuntimeError(
+                                f"Scenario {scenario} requires a synthetic dataset"
+                            )
+                        input_dataset = (
+                            csv_datasets[rows] if scenario == "ingest_csv" else dataset
+                        )
                     dataset_bytes = input_dataset.stat().st_size
                     command = [
                         sys.executable,
@@ -404,7 +436,9 @@ def run_benchmarks(
                                 "dataset_file_bytes": dataset_bytes,
                                 "csv_size_bytes": worker_result.get(
                                     "csv_size_bytes",
-                                    dataset_bytes if scenario == "ingest_csv" else None,
+                                    dataset_bytes
+                                    if scenario in {"ingest_csv", "ingest_csv_real"}
+                                    else None,
                                 ),
                                 "parquet_size_bytes": worker_result.get(
                                     "parquet_size_bytes",

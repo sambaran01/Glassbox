@@ -6,6 +6,7 @@ import sys
 import time
 from pathlib import Path
 
+import duckdb
 import pytest
 from benchmarks.generate import generate
 from benchmarks.harness import measure_subprocess
@@ -18,6 +19,7 @@ from benchmarks.run import (
 from benchmarks.scenarios import SCENARIOS
 from benchmarks.validate import _correlation_violations, validate_dataset
 from benchmarks.worker import SpillMonitor
+from scripts.schema_oracle import _reason, run_oracle
 
 
 def test_harness_measures_sleep_and_failure() -> None:
@@ -251,6 +253,63 @@ def test_ingest_and_hash_benchmark_scenarios(tmp_path: Path) -> None:
     assert records[0]["worker"]["parquet_size_bytes"] > 0
     assert records[1]["worker"]["dataset_hash"]
     assert not list(data_dir.glob("glassbox-csv-*"))
+
+
+def test_real_ingest_scenario_skips_when_source_is_absent(tmp_path: Path) -> None:
+    output = tmp_path / "results"
+    data_dir = tmp_path / "data"
+    result_path = run_benchmarks(
+        [2_000_000],
+        [2.0],
+        1,
+        ["ingest_csv_real"],
+        output,
+        root=tmp_path,
+        dataset_dir=data_dir,
+    )
+    payload = json.loads(result_path.read_text(encoding="utf-8"))
+    assert payload["results"][0]["status"] == "skipped_missing_input"
+    assert not list(data_dir.glob("synth_*.parquet"))
+
+
+def test_schema_oracle_measures_subprocess_and_records_differences(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "source.csv"
+    source.write_text("id,value\n1,2.5\n2,3.5\n", encoding="utf-8")
+    dataset_dir = tmp_path / "dataset"
+    dataset_dir.mkdir()
+    parquet = dataset_dir / "data.parquet"
+    with duckdb.connect() as connection:
+        destination = "'" + str(parquet).replace("'", "''") + "'"
+        connection.execute(
+            'COPY (SELECT CAST(id AS BIGINT) AS "id", '
+            'CAST(value AS DOUBLE) AS "value" '
+            "FROM read_csv_auto(?)) TO " + destination + " (FORMAT PARQUET)",
+            [str(source)],
+        )
+    (dataset_dir / "metadata.json").write_text(
+        json.dumps({"ingest_report": {"rows": 2, "decisions": []}}),
+        encoding="utf-8",
+    )
+    result = run_oracle(source, parquet, tmp_path / "schema.json")
+    assert result["oracle_exit_code"] == 0
+    assert result["oracle_column_count"] == 2
+    assert result["differences"] == []
+    assert (tmp_path / "schema.json").is_file()
+    assert "strict numeric rule" in _reason(
+        "value",
+        "VARCHAR",
+        "DOUBLE",
+        [
+            {
+                "subject": "value",
+                "decision": "type_promoted_double",
+                "reasons": ["numeric"],
+            }
+        ],
+        [],
+    )
 
 
 def test_validator_runs_on_small_dataset(tmp_path: Path) -> None:

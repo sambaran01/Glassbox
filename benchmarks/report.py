@@ -20,6 +20,7 @@ def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
         and record.get("scenario")
         not in {
             "ingest_csv",
+            "ingest_csv_real",
             "dataset_hash",
             "profile",
             "plan",
@@ -88,7 +89,12 @@ def _ingestion_rows(records: list[dict[str, Any]], scenario: str) -> list[str]:
         status = next(
             (
                 value
-                for value in ("failed_typed", "failed", "spilled")
+                for value in (
+                    "failed_typed",
+                    "failed",
+                    "spilled",
+                    "skipped_missing_input",
+                )
                 if value in statuses
             ),
             "succeeded",
@@ -141,8 +147,13 @@ def _ingestion_rows(records: list[dict[str, Any]], scenario: str) -> list[str]:
         parquet_mb = (
             f"{parquet_bytes / (1024**2):.2f}" if parquet_bytes is not None else "n/a"
         )
+        display_rows = (
+            int(repeated[0].get("rows_processed", rows))
+            if scenario == "ingest_csv_real"
+            else rows
+        )
         lines.append(
-            f"| {rows} | {budget:g} | {wall:.3f} | {rss:.1f} | {temp:.2f} | {rate:.1f} | "
+            f"| {display_rows} | {budget:g} | {wall:.3f} | {rss:.1f} | {temp:.2f} | {rate:.1f} | "
             f"{csv_mb} | {parquet_mb} | {status} |"
         )
     return lines
@@ -157,7 +168,8 @@ def render_report(results: dict[str, Any]) -> str:
         record
         for record in current_records
         if record.get("duckdb_memory_fraction") is None
-        and record.get("scenario") not in {"ingest_csv", "dataset_hash"}
+        and record.get("scenario")
+        not in {"ingest_csv", "ingest_csv_real", "dataset_hash"}
     ]
     records = [*prior_records, *current_engine_records]
     budgets = sorted(
@@ -726,7 +738,8 @@ def render_report(results: dict[str, Any]) -> str:
         record
         for record in records
         if float(record.get("memory_gb", 10)) < 1
-        and record.get("scenario") not in {"ingest_csv", "dataset_hash"}
+        and record.get("scenario")
+        not in {"ingest_csv", "ingest_csv_real", "dataset_hash"}
     ]
     if stress_records:
         lines.extend(
@@ -880,13 +893,23 @@ def render_report(results: dict[str, Any]) -> str:
         ingestion_records = [
             record
             for record in current_records
-            if record.get("scenario") == "ingest_csv"
+            if record.get("scenario") in {"ingest_csv", "ingest_csv_real"}
             and record.get("duckdb_memory_fraction") is None
         ]
     ingest_rows = _ingestion_rows(ingestion_records, "ingest_csv")
     lines.extend(
         ingest_rows or ["| not measured | — | — | — | — | — | — | — | missing |"]
     )
+    real_ingest_rows = _ingestion_rows(ingestion_records, "ingest_csv_real")
+    if real_ingest_rows:
+        lines.extend(
+            [
+                "",
+                "### Lending Club real-file regression scenario",
+                "",
+                *real_ingest_rows,
+            ]
+        )
     lines.extend(
         [
             "",

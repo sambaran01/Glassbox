@@ -43,7 +43,7 @@ from glassbox.storage.local import LocalDatasetStorage
 
 MIB = 1024 * 1024
 SPILL_THRESHOLD_BYTES = MIB
-INGEST_SCENARIOS = {"ingest_csv", "dataset_hash"}
+INGEST_SCENARIOS = {"ingest_csv", "ingest_csv_real", "dataset_hash"}
 EDA_SCENARIOS = {"eda_numerical", "eda_categorical", "eda_all"}
 META_ROLE_TO_CLASSIFIER = {
     "identifier": "IDENTIFIER",
@@ -667,9 +667,7 @@ def _run_ingest_scenario(args: argparse.Namespace) -> int:
 
     monitor: SpillMonitor | None = None
     try:
-        with tempfile.TemporaryDirectory(
-            prefix="glassbox-ingest-", dir=args.dataset.absolute().parent
-        ) as home:
+        with tempfile.TemporaryDirectory(prefix="glassbox-ingest-") as home:
             settings = Settings(
                 home=Path(home),
                 duckdb_memory_fraction=args.duckdb_memory_fraction,
