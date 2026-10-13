@@ -4,6 +4,18 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- Added deterministic datetime, target, data-quality, and bounded cross-type association analyzers on the existing EDA scheduler and DataEngine, with Decision Ledger planning evidence and CLI analyzer selection.
+- Added CLI sentinel-value configuration (`--sentinels-json`) and projected deterministic `DataEngine.sample_columns` for bounded analyzer samples.
+- Added independent and combined advanced EDA benchmark scenarios with cold/cache-hit measurements at 100K, 1M, and 2M rows and 2 GB / 3 GB budgets.
+
+### Fixed
+- Corrected bounded correlation evaluated-pair accounting and bumped advanced analyzer versions so stale cached results are invalidated.
+
+### Audit
+- Recorded the clean-tree M2 Part 2 synthetic benchmark grid and bounded Lending Club EDA findings; H3 remains partially verified and resource-blocked.
+- Final verification passed: 301 tests passed and 2 were skipped; Ruff check/format and strict mypy passed.
+
 ### Audit
 - Added a measured H3 host-memory gate and completed all 16 Lending Club binary plans. Eight original multi-model runs were resource-skipped with exact preflight requirements. Two independently safe dummy runs, their held-out predictions, manifests, and exact generated-source replays were measured.
 

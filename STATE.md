@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-13
 **Current milestone:** M2 Intelligence
-**Overall status:** M0 and M1 are complete. M2 part 1 implements the analyzer framework, numerical/categorical analyses and EDA CLI; the measured EDA matrix is complete.
+**Overall status:** M0 and M1 are complete. M2 part 1 and the M2 part 2 analyzer implementation are delivered; M2 remains incomplete while parts 3–7 remain.
 
 ## Summary
 
@@ -38,17 +38,22 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M2 part 1 implementation: exact distribution/category engine methods, cost-model planner, cache-aware scheduler, numerical and categorical analyzers, ledger stages, and `glassbox eda`.
 - [x] M2 part 1 benchmark: 36 clean-tree analyzer runs on commit `012ef500dd64e789abcbf1153a41541a58cd089e`; all 16 size/budget cost checks passed, peak RSS/budget was 0.169, and the 2M `eda_all` median was 5.755 s at 2 GB / 5.710 s at 3 GB. The 2M sampled-vs-exact maximum absolute error was 0.136903 (categorical entropy); median was 0.000147 over 1,536 comparisons.
 - [x] H3 partial real-data verification: all 16 binary plans completed; eight original multi-model configurations were resource-skipped with measured host requirements; excluded 2 GB and no-exclusion 3 GB dummy-only runs completed with generated package prediction and exact source replay checks. See [the H3 audit](docs/audits/lending-club-model-runs.md).
+- [x] M2 part 2 advanced analyzers: datetime, target, data quality, and bounded mixed-type association integrated with the existing planner, scheduler, cache, Ledger, DataEngine, and EDA CLI; synthetic reference, CLI, cache, resource, and regression coverage added.
+- [x] M2 part 2 clean-tree benchmark: 60 cold/cache-hit analyzer invocations across 100K/1M/2M rows, 50 columns, and 2 GB/3 GB budgets succeeded on clean commit `208d47b`; max process-tree RSS was 362.6 MiB. Full matrix and estimates are in [docs/benchmarks.md](docs/benchmarks.md).
+- [x] Lending Club bounded EDA follow-up: binary subset measured at 1,345,310 × 151 with exact `loan_status` counts and sampled `%b-%Y`, missingness, and association evidence. H3 model training was not run. The audit-home full Parquet has 2,260,701 rows versus the prior H4 fresh-ingest record of 2,260,668; this 33-row discrepancy remains unresolved.
+- [x] Correlation pair accounting fix: a pair-cap regression exposed a negative reported evaluated-pair count; fixed and versioned advanced analyzer caches before the final benchmark run.
+- [x] Final M2 Part 2 verification: 301 passed, 2 skipped in 350.40 s; Ruff check and format verification passed; strict mypy passed on 30 checked source files.
 
 ## In progress
 
-- M2 Intelligence is active. Part 1 implementation and clean-tree benchmark matrix are complete.
+- M2 Intelligence is active. Parts 1 and 2 analyzer implementation are delivered; M2 parts 3–7 remain. H3 Lending Club model verification remains partial and resource-blocked.
 
 ## Next up (ordered)
 
-1. Retry the original Lending Club H3 training matrix when stable available RAM meets the measured requirements (2 GB excluded trio: at least 2,439.6 MiB). Plans and dummy-only baselines are verified; real-data Logistic and LightGBM remain unrun.
-2. Add datetime, target, quality and correlation analyzers, then leakage detection and target-aware split strategies.
-3. Add successive halving, additional models and bootstrap confidence intervals.
-4. Add static HTML reporting, reviewed plan.yaml gate/presets and M2 fault-injection benchmarks.
+1. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
+2. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; plans and dummy-only baselines are verified, while real-data Logistic and LightGBM remain unrun.
+3. Begin M2 part 3 leakage detection and target-aware split strategies as a separate task; do not infer temporal performance from the random split.
+4. Continue remaining M2 work: successive halving, additional models, bootstrap confidence intervals, static HTML reporting, reviewed plan.yaml gate/presets, and fault-injection benchmarks.
 
 ## Decisions made
 

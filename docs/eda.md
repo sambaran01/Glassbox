@@ -1,0 +1,136 @@
+# Exploratory Data Analysis
+
+Glassbox EDA is an analyzer layer on top of the existing `DataEngine`, profile,
+classifier, planner, scheduler, result cache, and Decision Ledger. An analyzer
+receives the immutable dataset reference, profile/classifier evidence, target,
+explicit configuration, and resource budget. It returns a typed
+`AnalysisResult`; it does not transform or rewrite source data. Analyzer
+exceptions are isolated so other selected analyzers can finish.
+
+## Running analyzers
+
+The default remains the numerical and categorical M2 Part 1 pair. Choose all
+registered analyzers, only one analyzer, or a comma-separated selection:
+
+```text
+glassbox eda <dataset-hash-prefix> --target churn --analyzers all --format json
+glassbox eda <dataset-hash-prefix> --analyzers datetime
+glassbox eda <dataset-hash-prefix> --target loan_status --analyzers target
+glassbox eda <dataset-hash-prefix> --analyzers quality --sentinels-json '{"dti":["999"]}'
+glassbox eda <dataset-hash-prefix> --analyzers correlation
+```
+
+`--sentinels-json` accepts an object mapping column names to lists of scalar
+values. Sentinel values are counted separately from SQL nulls and ordinary
+values; they are never replaced. Their JSON-typed value must match the stored
+value type. For example, a numeric-looking column ingested as `VARCHAR` needs
+the string sentinel `"999"`. The CLI includes this configuration in the
+analysis cache key.
+
+`--analyzers all` selects numerical, categorical, datetime, target, quality,
+and correlation analyzers. If target detection fails, the target analyzer
+returns a target-specific skip while unrelated analyzers continue. Target
+problem type comes from the existing `detect_problem` implementation.
+
+## Modes, determinism, and resource limits
+
+The planner supports `EXACT`, `STREAMING`, `SAMPLED`, and `SKIP` modes. Every
+mode decision records the estimate, remaining time, memory limit, selected
+columns, and reason in the Decision Ledger. The scheduler executes compatible
+planned work and caches results by dataset identity, analyzer/version, relevant
+configuration, planning mode, profile version, and columns. Analyzer revisions
+increment their version so cached outputs from a previous implementation are
+not reused.
+
+Sampling uses DuckDB's deterministic row hash over Parquet row positions and a
+fixed seed. It projects only requested analyzer columns (and the target when
+stratifying), not the entire table. Samples are tied to stored Parquet row
+order. Approximate values are explicitly named or carry an approximation
+field; exact aggregates retain their exact label. Cost coefficients and
+measured behavior are recorded in [benchmarks.md](benchmarks.md).
+
+## Datetime
+
+Datetime analysis uses classifier-recorded format evidence for string columns.
+It does not guess an ambiguous string format; such a column is reported as
+ambiguous/unsupported until resolved. Native date/timestamp min, max, span,
+valid count, and null statistics use profile evidence where available. String
+validity and invalid counts are computed over a deterministic bounded sample
+when necessary. Results include year/month/weekday distributions, coarsened
+month or year buckets, and duplicate frequency on the sample. Buckets are
+bounded; excess bucket mass is represented as `OTHER`.
+
+Aware timestamp values are normalized to UTC before comparison and bucketing.
+Naive values remain timezone-naive: Glassbox does not assign them a timezone.
+Future/old-date warnings are emitted only when explicit ISO reference
+boundaries are configured. Mixed aware/naive boundaries are not compared.
+
+## Target
+
+The target analyzer is descriptive only: it trains no model and computes no
+validation/test metric. Classification counts are exact and preserve original
+label scalar types in the distribution. Null and whitespace-only labels are
+not classes. Results include prevalence, majority/minority ratio, natural-log
+entropy, imbalance warning bands, and whether each class meets the configured
+minimum for stratification. Class maps over the supported cardinality cap are
+reported unsupported instead of materializing unbounded output.
+
+For regression, DuckDB aggregates provide valid count, extrema, mean, standard
+deviation, quantiles, skew, and zero prevalence. Outlier prevalence uses the
+Tukey `1.5 × IQR` fences. Constant/near-constant warnings use profile evidence.
+These summaries describe the target distribution; they do not imply cause or
+predictive value.
+
+## Data quality
+
+Quality output joins exact profile null counts, percentages, distinct counts,
+duplicate summaries, and classifier roles with bounded sample evidence for
+empty and whitespace-only strings, configured sentinels, numeric-looking
+strings, and structural missingness. Structural associations use Jaccard
+overlap of paired missingness masks from the deterministic sample; no dense
+full-dataset missingness matrix is built. Outputs identify sample size and
+mode.
+
+Findings have stable codes, severity, affected columns, evidence, confidence,
+explanation, and a suggested action. Evidence includes
+`requires_user_approval`; it is review guidance, not permission to delete,
+impute, or rewrite a column. High-cardinality and identifier-like signals reuse
+classifier/profile evidence. Findings are bounded by analyzer column/pair
+caps.
+
+## Correlation and association
+
+Numerical pairs use pairwise non-null Pearson correlation and Spearman
+correlation with average ranks for ties. Constant or under-sized pairs return
+an undefined value with a reason and pair count. Categorical pairs use
+bias-corrected Cramér's V from a bounded contingency table. Mixed numerical /
+categorical pairs use correlation ratio (eta) from group means and total
+variance. Categories beyond the cardinality cap are excluded; numeric codes
+are never substituted for categorical labels.
+
+The analyzer caps eligible/selected columns, evaluated pairs, category levels,
+sample rows, and group size. Candidate pairs are sorted deterministically and
+only a bounded prefix is evaluated. The planner estimates cost and can skip
+the analyzer if its estimate exceeds the remaining time or memory allowance.
+Returned associations are sorted by absolute strength then column names.
+Association is not causation, and sample-derived values are marked `SAMPLED`.
+
+## Validation and limitations
+
+Reference tests cover date-format evidence, ambiguous/empty/mixed dates,
+timezone normalization, class labels and regression targets, null/sentinel /
+structural missingness, constants, tied ranks, perfect and independent
+associations, cardinality and pair bounds, cache behavior, Ledger decisions,
+failure isolation, and CLI selection. The measured 100K/1M/2M synthetic
+matrix and Lending Club bounded analysis are documented in
+[benchmarks.md](benchmarks.md) and the [Lending Club audit](audits/lending-club-audit.md).
+
+The current classifier can mark Lending Club `issue_d` as a datetime and the
+recorded date evidence includes `%b-%Y`; datetime analysis honors that
+evidence. The classifier's candidate format evidence can contain several
+formats for a string column, so ambiguous evidence remains an explicit
+limitation. Structural missingness is sampled, and large correlation searches
+are intentionally incomplete under configured caps. Temporal splitting,
+leakage detection, HTML reporting, and later M2 parts are outside this
+implementation; the random split is not a defensible temporal credit-risk
+evaluation.

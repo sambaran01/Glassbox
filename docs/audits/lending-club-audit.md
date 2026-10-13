@@ -865,3 +865,29 @@ behavior preserves the 33 measured ledger entries and 2,260,668-row result.
 ### Implementation and verification
 
 Commits: `e511569` (`perf(ingest): remove redundant passes from interior summary detection and numeric promotion`) and `f694d6d` (`feat(benchmarks): add real-file ingest scenario and schema oracle`). The real-file harness case is skipped automatically when its source is absent. It is not part of model training. Remaining M2 work includes deciding how the schema oracle should inform sparse-column inference and completing the separately scoped model matrix.
+
+### M2 Part 2 follow-up: bounded EDA
+
+Read-only EDA was run on the existing binary dataset (identity
+`477e1eca3bee5552c9a4c9dfac8af4c81ffe2e9bc0b8acdba78d31543d051b01`). DuckDB
+measured 1,345,310 rows and 151 columns. The exact target analyzer result was
+1,076,751 `Fully Paid` and 268,559 `Charged Off`, with zero null target rows.
+The deterministic datetime sample parsed all 198,969 sampled `issue_d` values;
+the recorded formats included `%b-%Y`. These EDA measurements used the existing
+profile/classifier cache and did not train a model.
+
+The quality analyzer was explicitly configured with `dti` sentinel string
+`"999"`, because this ingested column is `VARCHAR`. The sample measured zero
+occurrences in 19,512 rows, and a separate exact projected DuckDB count found
+zero in all 1,345,310 rows. Structural missingness produced sampled findings
+for `desc`, `member_id`, and `mths_since_last_record`; correlation evaluated
+100 pairs over 19,512 rows after selecting 30 of 122 eligible columns. The
+classifier marked `id` and `url` identifier-like; their high cardinalities
+were not forced into categorical association tables.
+
+The preserved full-data Parquet in the audit home measured 2,260,701 rows ×
+151 columns, while the H4 fresh-ingest record above measured 2,260,668 rows ×
+151. The 33-row discrepancy is retained as a lineage discrepancy; this
+follow-up did not re-ingest, change, or reconcile the data. H3 remains partially
+verified and resource-blocked. The current bounded analysis report and clean
+synthetic matrix are in [the advanced model-free EDA benchmark section](../benchmarks.md#m2-part-2-advanced-eda-matrix-2026-10-13).

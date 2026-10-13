@@ -634,3 +634,56 @@ Profile, classification and dataset identity preparation use warm caches outside
 2M sampled-versus-exact summary: maximum absolute error 0.13690269809162636; median absolute error 0.00014666647211244478.
 
 No EDA run exceeded 85% of its memory budget or spilled. The 2M-row `eda_all` median was 5.755 s at 2 GB and 5.710 s at 3 GB, both below the 60 s flag threshold; maximum measured RSS/budget was 0.169.
+
+## M2 Part 2 advanced EDA matrix (2026-10-13)
+
+Measured on commit `208d47bb27c7a76be179e5e9a8acab7d25860684` with `working_tree_dirty=false`. Host: Windows-11-10.0.26300-SP0; 3.12.10; total RAM 7.731 GiB. The deterministic Parquet generator produced 50-column datasets with 100,000, 1,000,000, and 2,000,000 rows. Each of five scenarios ran at 2 GB and 3 GB, with two invocations per point; repeat zero is a cold analyzer result and repeat one is a cache hit. All 60 invocations succeeded.
+
+Cold measurements are process-tree wall time and peak RSS; `analysis s` is the reported analyzer operation time (profile/classifier setup is outside this timer). Estimates are the sum of planned analyzer seconds and the maximum per-analyzer estimated peak, because the scheduler executes analyzers sequentially. `temp MB` is measured peak DuckDB temporary-directory usage. Warm wall and RSS are recorded independently.
+
+| Rows | Columns | Budget GB | Scenario | Mode(s) | Sample rows / pairs | Est s / peak MB | Analysis s | Cold wall s | Cold peak RSS MB | Temp MB | Findings | Warm wall s / RSS MB | Status |
+|---:|---:|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 100,000 | 50 | 2 | eda_datetime | EXACT | 100000 | 0.65 / 397.7 | 2.628 | 5.961 | 236.5 | 0.00 | 0 | 3.333 / 217.1 | succeeded / warm cache hit |
+| 100,000 | 50 | 2 | eda_target | STREAMING | — | 0.55 / 384.0 | 0.004 | 3.364 | 220.0 | 0.00 | 0 | 3.321 / 220.1 | succeeded / warm cache hit |
+| 100,000 | 50 | 2 | eda_quality | SAMPLED | 20065 | 1.30 / 408.4 | 0.417 | 3.768 | 264.3 | 0.00 | 5 | 3.552 / 217.4 | succeeded / warm cache hit |
+| 100,000 | 50 | 2 | eda_correlation | SAMPLED | 20065 / 100 | 4.50 / 402.3 | 1.106 | 4.459 | 252.0 | 0.00 | 1 | 3.303 / 217.1 | succeeded / warm cache hit |
+| 100,000 | 50 | 2 | eda_advanced | EXACT+STREAMING+SAMPLED | 20065,100000 / 100 | 7.00 / 408.4 | 4.212 | 7.517 | 265.3 | 0.00 | 6 | 3.417 / 220.0 | succeeded / warm cache hit |
+| 100,000 | 50 | 3 | eda_datetime | EXACT | 100000 | 0.65 / 397.7 | 2.629 | 6.017 | 237.1 | 0.00 | 0 | 3.360 / 217.0 | succeeded / warm cache hit |
+| 100,000 | 50 | 3 | eda_target | STREAMING | — | 0.55 / 384.0 | 0.004 | 3.343 | 218.9 | 0.00 | 0 | 3.405 / 219.6 | succeeded / warm cache hit |
+| 100,000 | 50 | 3 | eda_quality | SAMPLED | 20065 | 1.30 / 408.4 | 0.443 | 3.783 | 264.0 | 0.00 | 5 | 3.340 / 216.7 | succeeded / warm cache hit |
+| 100,000 | 50 | 3 | eda_correlation | SAMPLED | 20065 / 100 | 4.50 / 402.3 | 1.238 | 4.552 | 250.5 | 0.00 | 1 | 3.322 / 216.7 | succeeded / warm cache hit |
+| 100,000 | 50 | 3 | eda_advanced | EXACT+STREAMING+SAMPLED | 20065,100000 / 100 | 7.00 / 408.4 | 4.234 | 7.603 | 265.0 | 0.00 | 6 | 3.368 / 220.1 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 2 | eda_datetime | SAMPLED | 199998 | 0.80 / 411.5 | 5.313 | 8.846 | 254.1 | 0.00 | 0 | 3.443 / 217.2 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 2 | eda_target | STREAMING | — | 1.00 / 384.0 | 0.009 | 3.584 | 220.8 | 0.00 | 0 | 3.915 / 217.4 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 2 | eda_quality | SAMPLED | 20058 | 1.30 / 408.4 | 0.846 | 4.448 | 322.6 | 0.00 | 5 | 3.543 / 217.0 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 2 | eda_correlation | SAMPLED | 20058 / 100 | 4.50 / 402.3 | 1.469 | 5.058 | 301.2 | 0.00 | 1 | 4.523 / 217.2 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 2 | eda_advanced | SAMPLED+STREAMING | 20058,199998 / 100 | 7.60 / 411.5 | 7.931 | 11.610 | 322.1 | 0.00 | 6 | 3.720 / 220.9 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 3 | eda_datetime | SAMPLED | 199998 | 0.80 / 411.5 | 5.333 | 8.940 | 255.8 | 0.00 | 0 | 3.653 / 217.7 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 3 | eda_target | STREAMING | — | 1.00 / 384.0 | 0.008 | 3.686 | 219.3 | 0.00 | 0 | 3.661 / 216.1 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 3 | eda_quality | SAMPLED | 20058 | 1.30 / 408.4 | 0.853 | 4.490 | 322.3 | 0.00 | 5 | 3.658 / 217.6 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 3 | eda_correlation | SAMPLED | 20058 / 100 | 4.50 / 402.3 | 1.482 | 5.073 | 304.1 | 0.00 | 1 | 3.644 / 217.5 | succeeded / warm cache hit |
+| 1,000,000 | 50 | 3 | eda_advanced | SAMPLED+STREAMING | 20058,199998 / 100 | 7.60 / 411.5 | 7.772 | 11.405 | 324.9 | 0.00 | 6 | 3.726 / 220.7 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 2 | eda_datetime | SAMPLED | 199922 | 0.80 / 411.5 | 5.301 | 9.183 | 258.3 | 0.00 | 0 | 3.862 / 216.9 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 2 | eda_target | STREAMING | — | 1.50 / 384.0 | 0.013 | 3.890 | 222.1 | 0.00 | 0 | 3.878 / 222.0 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 2 | eda_quality | SAMPLED | 19810 | 1.30 / 408.4 | 1.261 | 5.087 | 347.6 | 0.00 | 5 | 4.253 / 217.0 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 2 | eda_correlation | SAMPLED | 19810 / 100 | 4.50 / 402.3 | 1.623 | 5.444 | 336.7 | 0.00 | 1 | 3.889 / 216.4 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 2 | eda_advanced | SAMPLED+STREAMING | 19810,199922 / 100 | 8.10 / 411.5 | 8.465 | 12.390 | 359.4 | 0.00 | 6 | 3.952 / 221.8 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 3 | eda_datetime | SAMPLED | 199922 | 0.80 / 411.5 | 5.478 | 9.333 | 255.7 | 0.00 | 0 | 3.891 / 217.3 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 3 | eda_target | STREAMING | — | 1.50 / 384.0 | 0.013 | 3.911 | 217.7 | 0.00 | 0 | 3.869 / 222.5 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 3 | eda_quality | SAMPLED | 19810 | 1.30 / 408.4 | 1.283 | 5.101 | 342.6 | 0.00 | 5 | 3.839 / 217.3 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 3 | eda_correlation | SAMPLED | 19810 / 100 | 4.50 / 402.3 | 1.702 | 5.616 | 327.1 | 0.00 | 1 | 3.932 / 217.7 | succeeded / warm cache hit |
+| 2,000,000 | 50 | 3 | eda_advanced | SAMPLED+STREAMING | 19810,199922 / 100 | 8.10 / 411.5 | 8.312 | 12.120 | 362.6 | 0.00 | 6 | 4.105 / 222.0 | succeeded / warm cache hit |
+
+The 2 GB and 3 GB configurations chose the same modes and samples at every size. Datetime was exact on 100K and sampled at 1M/2M (199,998 and 199,922 rows). Target counts used streaming aggregation. Quality sampled about 20K rows and 40 columns. Correlation sampled about 20K rows, selected 30 columns, and evaluated 100 pairs. The combined scenario executed datetime, target, quality, and correlation in that order. No model training was run.
+
+The deterministic 2M generator has an effective width of 50 columns (including target and designated special columns). Correlation’s measured cost estimate was conservative: independent 2M measurements estimated 4.50 s and 402.3 MiB, while analyzer wall time was 1.62–1.70 s. Datetime estimated 0.80 s / 411.5 MiB for the 2M sample; observed operation time was about 5.3–5.5 s, so its time coefficient needs calibration. Quality estimated 1.30 s / 408.4 MiB and observed 1.26–1.30 s at 2M. The 2 GB vs 3 GB difference did not change planner modes or samples; the measured cold 2M combined run took 12.390 s / 359.4 MiB at 2 GB and 12.120 s / 362.6 MiB at 3 GB. The repeated combined cache hit took 3.952 s / 221.8 MiB at 2 GB and 4.105 s / 222.0 MiB at 3 GB.
+
+The harness initially surfaced a negative pair count from cached results produced before the counter fix. The bounded-pair regression test reproduced the arithmetic error; the analyzer now reports the number actually processed, increments its version to invalidate old cached outputs, and the corrected clean-commit matrix reports exactly 100 evaluated pairs for each correlation scenario. The first diagnostic matrix is not used as final evidence.
+
+### Lending Club bounded validation
+
+Read-only analysis used the already-derived binary dataset in `data/lending-club-audit-home`, dataset identity `477e1eca…`, with 1,345,310 rows and 151 columns. The full-data profile and classifier sampling caches were reused; analyzers then produced version-2 outputs. The measured warm replay at a 2 GB budget completed in 3.679 s at 218.4 MiB process-tree peak RSS (OS peak working set 222.8 MiB). It returned cache hits for datetime, target, quality, and correlation; quality with a different sentinel configuration was separately recomputed in 4.445 s at 306.5 MiB peak RSS. No training or model inference occurred.
+
+Target counts were 1,076,751 `Fully Paid` (80.0374%) and 268,559 `Charged Off` (19.9626%), with zero missing targets in the 1,345,310-row binary subset. `issue_d` recorded `%b-%Y` evidence and the bounded result parsed 198,969 sampled values successfully. Quality analyzed 40 columns; the configured string sentinel `dti="999"` had zero occurrences in its 19,512-row sample. An independent exact projected DuckDB query (512 MB DuckDB memory limit, one thread) measured zero `dti="999"` occurrences among 1,345,310 rows in 0.917 s at 100.9 MiB process-tree RSS. Structural missingness reported sampled associations among `desc`, `member_id`, and `mths_since_last_record`; correlation selected 30 of 122 eligible columns and evaluated 100 pairs over 19,512 rows. Identifier evidence marked `id` and `url` as identifier-like. These are random row-order samples, not temporal validation.
+
+The complete rows, planner estimates, stage timings, sample sizes, analyzer outputs, and host metadata are retained in the ignored machine-readable artifact `benchmarks/results/audit/m2_part2/latest.json`; the Lending Club result payload is in `benchmarks/results/audit/m2_part2/lending-club-binary-eda.json`. No data or results JSON are committed.

@@ -170,6 +170,13 @@ rows, the birthday-bound collision probability for a 128-bit key is below
 at most 50 columns, or calls with `exact=True`, retain exact packed-row
 grouping.
 
+`DataEngine.sample_columns` is the projected counterpart to `sample`: it uses
+the same deterministic row-hash predicate and seed while selecting only the
+requested columns (plus an optional stratification column). Advanced EDA uses
+it to keep sampled memory proportional to selected columns rather than table
+width. The result remains tied to the input Parquet row order; rewriting rows
+can change the selected sample.
+
 CSV ingestion removes sparse interior summary records only when DuckDB's
 typed-read rejection identifies a conflicting row and its fill ratio is below
 5% (with sampled median fill at least 30%). Each removed record is recorded in
