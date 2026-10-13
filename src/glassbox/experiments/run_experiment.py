@@ -49,6 +49,7 @@ from glassbox.modeling.split import (
 )
 from glassbox.modeling.trainers import default_registry
 from glassbox.orchestration.columns import expand_exclusions
+from glassbox.orchestration.coordinator import require_estimated_headroom
 from glassbox.orchestration.runner import RunnerFailure
 from glassbox.plans import PlanDocument, validate_approved_plan
 from glassbox.profiling import (
@@ -805,6 +806,19 @@ def run_experiment(
                     "status": "rejected",
                     "reason": "shared_sample_minimum_exceeds_budget",
                 }
+        estimated_peaks = [
+            _combined_memory(
+                item["preprocessing"],
+                item["trainer"],
+                item["model"],
+                rows_used,
+                profile,
+            )
+            for item in candidates
+        ]
+        require_estimated_headroom(
+            max(estimated_peaks), "experiment training", home=settings.home
+        )
         training_mode = cast(TrainingMode, selected_mode)
         timings["planning"] = time.perf_counter() - planning_started
         configurations: dict[str, ExperimentConfig] = {}

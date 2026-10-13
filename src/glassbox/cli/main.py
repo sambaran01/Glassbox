@@ -1,13 +1,15 @@
 """Glassbox command line interface."""
 
 import fnmatch
+import functools
 import hashlib
 import json
 import re
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal, cast
+from typing import Any, Literal, ParamSpec, TypeVar, cast
 
 import typer
 
@@ -31,6 +33,12 @@ from glassbox.modeling.preprocessing.spec import ModelFamily, PreprocessingConfi
 from glassbox.modeling.problem import ProblemConfig, detect_problem
 from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
 from glassbox.orchestration.columns import expand_exclusions
+from glassbox.orchestration.coordinator import (
+    CoordinationError,
+    coordinated_operation,
+    recover_staging,
+    require_estimated_headroom,
+)
 from glassbox.orchestration.derive import FilterSpec, compile_filters, parse_filter
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
@@ -80,6 +88,82 @@ def _ingest_budget(settings: Settings) -> ResourceBudget:
         threads=settings.threads,
         time_minutes=settings.time_minutes,
     )
+
+
+_CommandParams = ParamSpec("_CommandParams")
+_CommandResult = TypeVar("_CommandResult")
+
+
+def _coordinate_cli(
+    operation_type: str,
+) -> Callable[
+    [Callable[_CommandParams, _CommandResult]],
+    Callable[_CommandParams, _CommandResult],
+]:
+    """Serialize one top-level resource and shared-state CLI operation."""
+
+    def decorate(
+        command: Callable[_CommandParams, _CommandResult],
+    ) -> Callable[_CommandParams, _CommandResult]:
+        @functools.wraps(command)
+        def wrapped(
+            *args: _CommandParams.args, **kwargs: _CommandParams.kwargs
+        ) -> _CommandResult:
+            command_kwargs = cast(dict[str, Any], kwargs)
+            settings = Settings()
+            try:
+                budget = ResourceBudget(
+                    memory_gb=(
+                        settings.memory_gb
+                        if command_kwargs.get("memory_gb") is None
+                        else command_kwargs["memory_gb"]
+                    ),
+                    threads=(
+                        settings.threads
+                        if command_kwargs.get("threads") is None
+                        else command_kwargs["threads"]
+                    ),
+                    time_minutes=(
+                        settings.time_minutes
+                        if command_kwargs.get("time_minutes") is None
+                        else command_kwargs["time_minutes"]
+                    ),
+                )
+            except Exception as exc:
+                safe_echo(f"Invalid resource budget: {exc}", err=True)
+                raise typer.Exit(code=2) from exc
+            if operation_type == "run" and command_kwargs.get("plan_file") is not None:
+                try:
+                    approved = load_plan(command_kwargs["plan_file"])
+                    frozen = next(iter(approved.configurations.values())).budget
+                    budget = ResourceBudget.model_validate(frozen.model_dump())
+                except Exception:
+                    # The command reports plan parse/validation errors before
+                    # it can launch any generated training subprocess.
+                    pass
+            try:
+                with coordinated_operation(
+                    settings.home, operation_type, budget
+                ) as owner:
+                    for action in recover_staging(
+                        settings.home, str(owner["operation_id"])
+                    ):
+                        if action["action"] in {"removed", "ambiguous", "error"}:
+                            safe_echo(
+                                "staging recovery "
+                                f"{action['action']}: {action['path']}: "
+                                f"{action['detail']}",
+                                err=True,
+                                quiet=bool(command_kwargs.get("quiet", False)),
+                            )
+                    return command(*args, **kwargs)
+            except CoordinationError as exc:
+                safe_echo(f"Glassbox admission failed: {exc}", err=True)
+                raise typer.Exit(code=1) from exc
+
+        return wrapped
+
+    return decorate
 
 
 @app.callback()
@@ -181,6 +265,7 @@ def version(quiet: bool = typer.Option(False, "--quiet")) -> None:
 
 
 @app.command("plan-validate")
+@_coordinate_cli("plan-validate")
 def plan_validate_command(
     plan_file: Path,
     quiet: bool = typer.Option(False, "--quiet"),
@@ -219,6 +304,7 @@ def plan_validate_command(
 
 
 @app.command("plan-approve")
+@_coordinate_cli("plan-approve")
 def plan_approve_command(
     plan_file: Path,
     actor: Literal["user"] = typer.Option("user", "--actor"),
@@ -273,6 +359,7 @@ def plan_approve_command(
 
 
 @app.command("plan-override")
+@_coordinate_cli("plan-override")
 def plan_override_command(
     plan_file: Path,
     field: str = typer.Option(..., "--field"),
@@ -488,6 +575,7 @@ def report_command(
 
 
 @app.command()
+@_coordinate_cli("derive")
 def derive(
     dataset_prefix: str,
     where: list[str] | None = typer.Option(None, "--where"),  # noqa: B008
@@ -724,6 +812,7 @@ def derive(
 
 
 @app.command("run")
+@_coordinate_cli("run")
 def run_command(
     path_or_prefix: str | None = typer.Argument(None),
     target: str | None = typer.Option(None, "--target"),
@@ -978,6 +1067,7 @@ def predict_command(
 
 
 @app.command()
+@_coordinate_cli("ingest")
 def ingest(
     path: Path,
     footer: str = typer.Option("auto", "--footer"),
@@ -1050,6 +1140,7 @@ def ingest(
 
 
 @app.command()
+@_coordinate_cli("profile")
 def profile(
     target_or_prefix: str,
     target: str | None = typer.Option(None, "--target"),
@@ -1260,6 +1351,7 @@ def profile(
 
 
 @app.command()
+@_coordinate_cli("plan")
 def plan(
     dataset_prefix: str,
     target: str = typer.Option(..., "--target"),
@@ -1832,6 +1924,7 @@ def _runs_for_version(metadata: SQLiteMetadataStore, version_id: str) -> list[st
 
 
 @app.command()
+@_coordinate_cli("eda")
 def eda(
     dataset_prefix: str,
     target: str | None = typer.Option(None, "--target"),
@@ -2187,6 +2280,18 @@ def eda(
                     context,
                     time_budget_seconds=min(600.0, budget.time_minutes * 60.0),
                 )
+                active_estimates = [
+                    item.estimate.est_peak_bytes
+                    for item in plan.items
+                    if item.mode.value != "SKIP"
+                ]
+                if active_estimates:
+                    require_estimated_headroom(
+                        max(active_estimates),
+                        "EDA analyzer plan",
+                        home=settings.home,
+                        same_process=True,
+                    )
                 bundle = run_analyses(plan, context)
                 if preset_name is not None:
                     ledger.record(

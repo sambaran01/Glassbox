@@ -624,4 +624,34 @@ def test_interrupted_package_build_does_not_publish_partial_directory(
         )
 
     assert not destination.exists()
-    assert list(tmp_path.glob(".published-package.stage-*")) == []
+    assert list(tmp_path.glob(".glassbox-stage-*")) == []
+
+
+def test_package_manifest_is_verified_before_atomic_publication(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import glassbox.artifacts.package as package_module
+
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "model.joblib").write_bytes(b"trusted test model bytes")
+    destination = tmp_path / "published-package"
+    monkeypatch.setattr(
+        package_module,
+        "verify_manifest",
+        lambda _path: ["metrics.json"],
+    )
+    with pytest.raises(package_module.DataError, match="before publication"):
+        package_module.build_package(
+            destination,
+            source_files={},
+            config_json="{}",
+            model_dir=model_dir,
+            metadata_files={},
+            comparison={},
+            metrics={},
+            environment={"seed": 1, "threads": 1},
+            model_name="dummy",
+        )
+    assert not destination.exists()
+    assert list(tmp_path.glob(".glassbox-stage-*")) == []

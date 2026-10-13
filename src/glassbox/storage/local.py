@@ -6,12 +6,12 @@ import json
 import os
 import re
 import shutil
-import tempfile
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 from glassbox.core.errors import DataError
+from glassbox.core.staging import create_staging_directory, remove_staging_metadata
 
 _HASH = re.compile(r"^[0-9a-f]{64}$")
 
@@ -128,7 +128,9 @@ class LocalDatasetStorage:
         destination = self.dataset_path(dataset_hash)
         if destination.exists():
             return destination
-        staging = Path(tempfile.mkdtemp(prefix=".stage-", dir=self.root))
+        staging = create_staging_directory(
+            self.root, kind="dataset", destination=destination
+        )
         try:
             shutil.copyfile(parquet_path, staging / "data.parquet")
             content = {**metadata, "created_at": datetime.now(UTC).isoformat()}
@@ -153,4 +155,5 @@ class LocalDatasetStorage:
         finally:
             if staging.exists():
                 shutil.rmtree(staging, ignore_errors=True)
+            remove_staging_metadata(staging)
         return destination

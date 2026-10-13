@@ -7,13 +7,13 @@ import json
 import os
 import platform
 import shutil
-import tempfile
 from importlib import metadata
 from pathlib import Path, PurePosixPath
 from typing import Any
 
 from glassbox.artifacts.generator import _template
 from glassbox.core.errors import DataError
+from glassbox.core.staging import create_staging_directory, remove_staging_metadata
 
 _BASE_REQUIREMENTS = {
     "numpy": "numpy",
@@ -88,8 +88,8 @@ def build_package(
     if destination.exists():
         raise DataError(f"Package destination already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
-    root = Path(
-        tempfile.mkdtemp(prefix=f".{destination.name}.stage-", dir=destination.parent)
+    root = create_staging_directory(
+        destination.parent, kind="package", destination=destination
     )
     try:
         (root / "model").mkdir(parents=True)
@@ -201,8 +201,16 @@ def build_package(
             )
             + "\n",
         )
+        manifest_failures = verify_manifest(root)
+        if manifest_failures:
+            raise DataError(
+                "Package manifest verification failed before publication: "
+                + ", ".join(manifest_failures)
+            )
         os.rename(root, destination)
+        remove_staging_metadata(root)
         return destination
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
+        remove_staging_metadata(root)
         raise

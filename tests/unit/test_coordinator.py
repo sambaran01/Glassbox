@@ -1,0 +1,323 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import types
+from pathlib import Path
+
+import pytest
+
+import glassbox.orchestration.coordinator as coordinator_module
+from glassbox.core.budget import ResourceBudget
+from glassbox.core.staging import create_staging_directory
+from glassbox.orchestration.coordinator import (
+    CoordinationError,
+    _published_destination_valid,
+    coordinated_operation,
+    recover_staging,
+)
+
+_BUDGET = ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
+
+
+def _child_env() -> dict[str, str]:
+    env = os.environ.copy()
+    source = str(Path(__file__).parents[2] / "src")
+    env["PYTHONPATH"] = source + os.pathsep + env.get("PYTHONPATH", "")
+    return env
+
+
+def _python(code: str, home: Path) -> subprocess.Popen[str]:
+    env = _child_env()
+    env["GLASSBOX_HOME"] = str(home)
+    return subprocess.Popen(
+        [sys.executable, "-c", code],
+        cwd=Path(__file__).parents[2],
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+
+
+def test_os_lock_serializes_processes_and_releases_on_termination(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    holder_code = """
+from pathlib import Path
+import os, time
+from glassbox.core.budget import ResourceBudget
+from glassbox.orchestration.coordinator import coordinated_operation
+budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
+with coordinated_operation(
+    Path(os.environ['GLASSBOX_HOME']), 'holder', budget
+) as owner:
+    print(owner['operation_id'], flush=True)
+    time.sleep(30)
+"""
+    holder = _python(holder_code, home)
+    assert holder.stdout is not None
+    assert holder.stdout.readline().strip()
+    competitor = _python(
+        """
+from pathlib import Path
+import os
+from glassbox.core.budget import ResourceBudget
+from glassbox.orchestration.coordinator import coordinated_operation, CoordinationError
+budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
+try:
+    with coordinated_operation(
+        Path(os.environ['GLASSBOX_HOME']), 'competitor', budget
+    ):
+        pass
+except CoordinationError:
+    print('BUSY')
+""",
+        home,
+    )
+    out, _ = competitor.communicate(timeout=10)
+    assert out.strip() == "BUSY"
+    holder.terminate()
+    holder.wait(timeout=10)
+    retry = _python(
+        """
+from pathlib import Path
+import os
+from glassbox.core.budget import ResourceBudget
+from glassbox.orchestration.coordinator import coordinated_operation
+budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
+with coordinated_operation(
+    Path(os.environ['GLASSBOX_HOME']), 'retry', budget
+):
+    print('ACQUIRED')
+""",
+        home,
+    )
+    out, err = retry.communicate(timeout=10)
+    assert retry.returncode == 0, err
+    assert out.strip() == "ACQUIRED"
+
+
+def test_simultaneous_process_starts_admit_exactly_one(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    go = tmp_path / "go"
+    code = f"""
+from pathlib import Path
+import os, time
+from glassbox.core.budget import ResourceBudget
+from glassbox.orchestration.coordinator import coordinated_operation, CoordinationError
+while not Path({str(go)!r}).exists():
+    time.sleep(0.01)
+budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=1)
+try:
+    with coordinated_operation(Path(os.environ['GLASSBOX_HOME']), 'race', budget):
+        print('ACQUIRED', flush=True)
+        time.sleep(0.5)
+except CoordinationError:
+    print('BUSY', flush=True)
+"""
+    first = _python(code, home)
+    second = _python(code, home)
+    go.write_text("go", encoding="utf-8")
+    outputs = [
+        first.communicate(timeout=10)[0].strip(),
+        second.communicate(timeout=10)[0].strip(),
+    ]
+    assert sorted(outputs) == ["ACQUIRED", "BUSY"]
+
+
+def test_forced_termination_leaves_recoverable_owned_staging(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    code = """
+from pathlib import Path
+import os, time
+from glassbox.core.staging import create_staging_directory
+stage = create_staging_directory(
+    Path(os.environ['GLASSBOX_HOME']) / 'tmp',
+    kind='ingest',
+    destination=Path(os.environ['GLASSBOX_HOME']) / 'datasets',
+    operation_id='terminated-operation',
+)
+(stage / 'partial.parquet').write_bytes(b'partial')
+print(stage, flush=True)
+time.sleep(30)
+"""
+    crashed = _python(code, home)
+    assert crashed.stdout is not None
+    stage = Path(crashed.stdout.readline().strip())
+    crashed.terminate()
+    crashed.wait(timeout=10)
+    assert stage.exists()
+    with coordinated_operation(home, "recovery", _BUDGET) as owner:
+        actions = recover_staging(home, str(owner["operation_id"]))
+    assert any(
+        item["action"] == "removed" and item["path"] == str(stage) for item in actions
+    )
+    assert not stage.exists()
+
+
+def test_lock_metadata_corruption_does_not_allow_second_owner(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    with coordinated_operation(home, "first", _BUDGET):
+        (home / ".coordination" / "operation.json").write_text("{", encoding="utf-8")
+        with pytest.raises(CoordinationError, match="metadata unavailable or corrupt"):
+            with coordinated_operation(home, "second", _BUDGET):
+                pytest.fail("second process context acquired the lock")
+
+
+def test_stale_diagnostic_pid_does_not_block_and_homes_are_independent(
+    tmp_path: Path,
+) -> None:
+    home_a = tmp_path / "a"
+    home_b = tmp_path / "b"
+    owner = home_a / ".coordination" / "operation.json"
+    owner.parent.mkdir(parents=True)
+    owner.write_text(json.dumps({"pid": 99999999}), encoding="utf-8")
+    with coordinated_operation(home_a, "one", _BUDGET):
+        with coordinated_operation(home_b, "two", _BUDGET):
+            assert (
+                json.loads(owner.read_text(encoding="utf-8"))["operation_type"] == "one"
+            )
+
+
+def test_normal_and_exception_release_lock(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    with pytest.raises(RuntimeError):
+        with coordinated_operation(home, "raises", _BUDGET):
+            raise RuntimeError("injected")
+    with coordinated_operation(home, "after-error", _BUDGET):
+        pass
+    events = [
+        json.loads(line)
+        for line in (home / ".coordination" / "events.jsonl")
+        .read_text(encoding="utf-8")
+        .splitlines()
+    ]
+    assert [item["event"] for item in events] == [
+        "operation_admitted",
+        "operation_failed",
+        "operation_admitted",
+        "operation_completed",
+    ]
+
+
+def test_resource_admission_rejects_low_headroom_and_releases_lock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        coordinator_module.psutil,
+        "virtual_memory",
+        lambda: types.SimpleNamespace(total=8 * 1024**3, available=128 * 1024**2),
+    )
+    home = tmp_path / "home"
+    with pytest.raises(CoordinationError, match="requires at least 0.50 GiB"):
+        with coordinated_operation(home, "blocked", _BUDGET):
+            pytest.fail("work began after a failed host admission")
+    monkeypatch.undo()
+    with coordinated_operation(home, "retry", _BUDGET):
+        pass
+
+
+def test_staging_recovery_removes_owned_abandoned_stages_idempotently(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    parent = home / "datasets"
+    destination = parent / ("a" * 64)
+    stage = create_staging_directory(
+        parent, kind="dataset", destination=destination, operation_id="old-op"
+    )
+    (stage / "partial").write_text("partial", encoding="utf-8")
+    first = recover_staging(home, "new-op")
+    second = recover_staging(home, "newer-op")
+    assert first == [
+        {"action": "removed", "path": str(stage), "detail": "abandoned owned staging"}
+    ]
+    assert second == []
+    assert not stage.exists()
+
+
+def test_staging_recovery_preserves_missing_corrupt_active_and_published(
+    tmp_path: Path,
+) -> None:
+    home = tmp_path / "home"
+    parent = home / "experiments" / "exp"
+    parent.mkdir(parents=True)
+    missing = parent / ".glassbox-stage-missing-package-random"
+    missing.mkdir()
+    malformed = create_staging_directory(
+        parent, kind="package", destination=parent / "bad", operation_id="bad-op"
+    )
+    malformed.with_name(malformed.name + ".owner.json").write_text(
+        "{", encoding="utf-8"
+    )
+    active = create_staging_directory(
+        parent, kind="package", destination=parent / "active", operation_id="current"
+    )
+    published = create_staging_directory(
+        parent, kind="package", destination=parent / "done", operation_id="old"
+    )
+    (parent / "done").mkdir()
+    result = recover_staging(home, "current")
+    assert {item["action"] for item in result} == {"ambiguous"}
+    assert (
+        missing.exists()
+        and malformed.exists()
+        and active.exists()
+        and published.exists()
+    )
+
+
+def test_recovery_rejects_reparse_stage_without_following_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    home = tmp_path / "home"
+    parent = home / "datasets"
+    parent.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    stage = create_staging_directory(
+        parent, kind="dataset", destination=parent / ("b" * 64), operation_id="linked"
+    )
+    original = coordinator_module._is_reparse_point
+    monkeypatch.setattr(
+        coordinator_module,
+        "_is_reparse_point",
+        lambda path: path == stage or original(path),
+    )
+    result = recover_staging(home, "new")
+    assert result[0]["action"] == "ambiguous"
+    assert outside.exists()
+    assert stage.exists()
+
+
+def test_published_package_is_verified_and_never_scavenged(tmp_path: Path) -> None:
+    home = tmp_path / "home"
+    parent = home / "experiments" / "exp"
+    destination = parent / "package"
+    stage = create_staging_directory(
+        parent, kind="package", destination=destination, operation_id="old"
+    )
+    payload = stage / "README.md"
+    payload.write_text("complete", encoding="utf-8")
+    digest = hashlib.sha256(payload.read_bytes()).hexdigest()
+    (stage / "manifest.json").write_text(
+        json.dumps(
+            {
+                "manifest_schema_version": 1,
+                "files": {"README.md": {"size_bytes": 8, "sha256": digest}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    stage.rename(destination)
+    marker = stage.with_name(stage.name + ".owner.json")
+    assert _published_destination_valid("package", destination)
+    recovered = recover_staging(home, "next")
+    assert recovered[0]["action"] == "completed"
+    assert destination.is_dir()
+    assert not marker.exists()

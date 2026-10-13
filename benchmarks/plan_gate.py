@@ -34,6 +34,11 @@ def _worker() -> dict[str, Any]:
     from glassbox.artifacts.package import verify_manifest
     from glassbox.cli.main import app
     from glassbox.core.budget import ResourceBudget
+    from glassbox.core.staging import create_staging_directory
+    from glassbox.orchestration.coordinator import (
+        coordinated_operation,
+        recover_staging,
+    )
     from glassbox.orchestration.runner import run_subprocess
     from glassbox.plans import load_plan, plan_identity
 
@@ -54,6 +59,7 @@ def _worker() -> dict[str, Any]:
             source,
         )
         home = root / "home"
+        budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=15)
         os.environ.update(
             {
                 "GLASSBOX_HOME": str(home),
@@ -62,6 +68,21 @@ def _worker() -> dict[str, Any]:
                 "GLASSBOX_TIME_MINUTES": "15",
             }
         )
+        abandoned = create_staging_directory(
+            home / "tmp",
+            kind="ingest",
+            destination=home / "datasets",
+            operation_id="benchmark-abandoned",
+        )
+        (abandoned / "partial.parquet").write_bytes(b"partial")
+        with coordinated_operation(home, "benchmark-admission", budget) as owner:
+            recovery_started = time.perf_counter()
+            recovery_actions = recover_staging(home, str(owner["operation_id"]))
+            recovery_seconds = time.perf_counter() - recovery_started
+            lock_acquisition_seconds = float(owner["lock_wait_seconds"])
+            resource_admission_seconds = float(owner["resource_admission_seconds"])
+        if not any(action["action"] == "removed" for action in recovery_actions):
+            raise RuntimeError(f"staging recovery failed: {recovery_actions}")
         temp_peak_bytes = [0]
         stop_sampling = threading.Event()
 
@@ -288,6 +309,10 @@ def _worker() -> dict[str, Any]:
             ),
             "successive_halving_completed": True,
             "peak_temp_disk_bytes": temp_peak_bytes[0],
+            "lock_acquisition_seconds": lock_acquisition_seconds,
+            "resource_admission_seconds": resource_admission_seconds,
+            "staging_recovery_seconds": recovery_seconds,
+            "staging_recovery_actions": recovery_actions,
             "plan_identity": identity,
             "executed_plan_identity": plan_metadata["plan_identity"],
             "plan_identity_matches": identity == plan_metadata["plan_identity"],
@@ -316,6 +341,8 @@ def main() -> None:
     if args.worker:
         print(json.dumps(_worker(), sort_keys=True))
         return
+    memory_before = psutil.virtual_memory()
+    swap_before = psutil.swap_memory()
     measured = measure_subprocess(
         [sys.executable, "-m", "benchmarks.plan_gate", "--worker"],
         cwd=Path(__file__).resolve().parents[1],
@@ -325,6 +352,8 @@ def main() -> None:
             f"benchmark worker failed ({measured.exit_code}): "
             f"{measured.stderr_tail}\n{measured.stdout_tail}"
         )
+    memory_after = psutil.virtual_memory()
+    swap_after = psutil.swap_memory()
     worker = json.loads(measured.stdout_tail.strip().splitlines()[-1])
     output = {
         "commit": _git_value("rev-parse", "HEAD"),
@@ -335,6 +364,10 @@ def main() -> None:
             "processor": platform.processor(),
             "logical_cpus": os.cpu_count(),
             "physical_memory_total_bytes": psutil.virtual_memory().total,
+            "available_memory_before_bytes": memory_before.available,
+            "available_memory_after_bytes": memory_after.available,
+            "swap_used_before_bytes": swap_before.used,
+            "swap_used_after_bytes": swap_after.used,
         },
         "wall_seconds": measured.wall_seconds,
         "peak_process_tree_rss_mb": measured.peak_rss_mb,

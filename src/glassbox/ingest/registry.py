@@ -6,7 +6,6 @@ import hashlib
 import html
 import json
 import shutil
-import tempfile
 import time
 from pathlib import Path
 from typing import Literal, Protocol
@@ -14,6 +13,7 @@ from typing import Literal, Protocol
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DataError, GlassboxError
 from glassbox.core.settings import Settings
+from glassbox.core.staging import create_staging_directory, remove_staging_metadata
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
 from glassbox.ingest.convert import (
@@ -254,7 +254,11 @@ def ingest_dataset(
 
         work_root = settings.home / "tmp"
         work_root.mkdir(parents=True, exist_ok=True)
-        staging = Path(tempfile.mkdtemp(prefix="ingest-", dir=work_root))
+        staging = create_staging_directory(
+            work_root,
+            kind="ingest",
+            destination=settings.home / "datasets",
+        )
         decisions = [
             IngestDecision(
                 subject="source_format",
@@ -389,3 +393,4 @@ def ingest_dataset(
     finally:
         if staging is not None:
             shutil.rmtree(staging, ignore_errors=True)
+            remove_staging_metadata(staging)
