@@ -523,6 +523,7 @@ class LeakageAnalyzer:
                 **tier_seconds,
                 "features_screened": float(len(output)),
                 "probes_executed": float(probed),
+                "sample_rows": float(len(sample)),
             },
             columns_analyzed=len(output),
             columns_skipped={
@@ -539,7 +540,7 @@ def _encode_feature(
     if pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_bool_dtype(
         series.dtype
     ):
-        values = pd.to_numeric(series, errors="coerce").to_numpy(dtype=float)
+        values = pd.to_numeric(series, errors="coerce").to_numpy(dtype=float, copy=True)
         finite = values[train][np.isfinite(values[train])]
         fill = float(np.median(finite)) if len(finite) else 0.0
         values[~np.isfinite(values)] = fill

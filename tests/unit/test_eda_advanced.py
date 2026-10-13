@@ -2,6 +2,8 @@ import time
 from datetime import UTC, datetime
 from pathlib import Path
 
+import numpy as np
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -10,7 +12,7 @@ from glassbox.core.budget import ResourceBudget
 from glassbox.eda.analyzer import AnalysisContext, Estimate
 from glassbox.eda.analyzers.correlation import CorrelationAnalyzer, _associate
 from glassbox.eda.analyzers.datetime import DatetimeAnalyzer
-from glassbox.eda.analyzers.leakage import LeakageAnalyzer
+from glassbox.eda.analyzers.leakage import LeakageAnalyzer, _encode_feature
 from glassbox.eda.analyzers.quality import QualityAnalyzer
 from glassbox.eda.analyzers.target import TargetAnalyzer
 from glassbox.eda.models import AnalysisMode, AnalysisStatus
@@ -174,6 +176,14 @@ def test_leakage_screen_is_bounded_review_only_and_ledgered(tmp_path: Path) -> N
     assert len(decisions) == 3
     assert all("final_feature_eligibility" in item.evidence for item in decisions)
     engine.close()
+
+
+def test_leakage_numeric_encoding_copies_read_only_arrow_backed_values() -> None:
+    values = np.asarray([1.0, np.nan, 3.0, 4.0])
+    values.setflags(write=False)
+    encoded = _encode_feature(pd.Series(values), np.asarray([0, 1, 2]))
+    assert encoded is not None
+    assert np.isfinite(encoded[0]).all()
 
 
 def test_datetime_uses_recorded_format_and_counts_invalid_and_null(
