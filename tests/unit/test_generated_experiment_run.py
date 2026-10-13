@@ -393,3 +393,58 @@ def test_generated_run_executes_target_aware_split_and_lockbox(
     predicted = pq.read_table(predictions)
     assert predicted.num_rows == 20
     assert set(predicted["prediction"].to_pylist()) <= {"paid", "charged"}
+
+    replay_settings = Settings(home=tmp_path / f"{strategy}-replay-home")
+    with SQLiteMetadataStore(replay_settings.home / "glassbox.db") as metadata:
+        replay = run_experiment(
+            source,
+            target="target",
+            metadata=metadata,
+            settings=replay_settings,
+            budget=budget,
+            runner=run_subprocess,
+            register=lambda store, report, uri: register_ingested_dataset(
+                store, report, storage_uri=uri
+            ),
+            models=["dummy"],
+            split_spec=spec,
+        )
+    replay_package = Path(replay["package_path"])
+    assert verify_manifest(replay_package) == []
+    assert replay["winner"] == result["winner"]
+    assert (
+        replay["runs"][0]["validation_metrics"]
+        == result["runs"][0]["validation_metrics"]
+    )
+    replay_run_info = json.loads(
+        (
+            replay_settings.home
+            / "experiments"
+            / replay["experiment_id"]
+            / "runs"
+            / "dummy"
+            / "output"
+            / "run_info.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert replay_run_info["partition_identity"] == run_info["partition_identity"]
+    replay_predictions = tmp_path / f"{strategy}-replay-predictions.parquet"
+    replay_completed = subprocess.run(
+        [
+            sys.executable,
+            str(replay_package / "source" / "predict.py"),
+            "--input",
+            str(test_input),
+            "--model",
+            str(replay_package / "model" / "model.joblib"),
+            "--output",
+            str(replay_predictions),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert replay_completed.returncode == 0, (
+        replay_completed.stdout + replay_completed.stderr
+    )
+    assert pq.read_table(replay_predictions).equals(predicted)
