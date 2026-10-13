@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import re
 import subprocess
 import sys
@@ -17,6 +18,7 @@ from typing import Any
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+import psutil
 from typer.testing import CliRunner
 
 from benchmarks.harness import measure_subprocess
@@ -100,6 +102,12 @@ def _worker() -> dict[str, Any]:
                     "churn",
                     "--preset",
                     "thorough",
+                    "--memory-gb",
+                    "2",
+                    "--threads",
+                    "1",
+                    "--time-minutes",
+                    "15",
                     "--analyzers",
                     "target,quality,leakage",
                     "--save-evidence",
@@ -267,6 +275,11 @@ def _worker() -> dict[str, Any]:
             "rows": 5_000,
             "columns": 3,
             "dataset_seed": 407,
+            "eda_resource_budget": {
+                "memory_gb": 2,
+                "threads": 1,
+                "time_minutes": 15,
+            },
             "eda_analyzers": [item["analyzer"] for item in evidence["results"]],
             "eda_preset_identity": evidence["metadata"]["preset_identity"],
             "eda_report_bytes": eda_report_path.stat().st_size,
@@ -316,6 +329,13 @@ def main() -> None:
     output = {
         "commit": _git_value("rev-parse", "HEAD"),
         "dirty": bool(_git_value("status", "--porcelain")),
+        "environment": {
+            "platform": platform.platform(),
+            "python": platform.python_version(),
+            "processor": platform.processor(),
+            "logical_cpus": os.cpu_count(),
+            "physical_memory_total_bytes": psutil.virtual_memory().total,
+        },
         "wall_seconds": measured.wall_seconds,
         "peak_process_tree_rss_mb": measured.peak_rss_mb,
         **worker,
