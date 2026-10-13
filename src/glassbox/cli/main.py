@@ -4,6 +4,7 @@ import fnmatch
 import functools
 import hashlib
 import json
+import os
 import re
 import tempfile
 import time
@@ -67,10 +68,12 @@ datasets_app = typer.Typer(no_args_is_help=True)
 ledger_app = typer.Typer(no_args_is_help=True)
 models_app = typer.Typer(no_args_is_help=True)
 experiments_app = typer.Typer(no_args_is_help=True)
+features_app = typer.Typer(no_args_is_help=True)
 app.add_typer(datasets_app, name="datasets")
 app.add_typer(ledger_app, name="ledger")
 app.add_typer(models_app, name="models")
 app.add_typer(experiments_app, name="experiments")
+app.add_typer(features_app, name="features")
 
 
 def _format_null_share(value: float | None) -> str:
@@ -2313,6 +2316,10 @@ def eda(
                         "rows": profile_result.rows,
                         "columns": profile_result.columns,
                     }
+                    evidence_payload["schema_fingerprint"] = str(
+                        version_row["schema_hash"]
+                    )
+                    evidence_payload["target"] = target
                     evidence_payload["classifications"] = {
                         item.name: item.model_dump(mode="json")
                         for item in classification
@@ -2363,3 +2370,135 @@ def eda(
     for finding in findings[:10]:
         safe_echo(f"{finding.severity.value} {finding.code}: {finding.message}")
     safe_echo(f"Elapsed: {elapsed:.3f}s")
+
+
+@features_app.command("discover")
+@_coordinate_cli("feature_discovery")
+def discover_feature_recommendations(
+    dataset_prefix: str,
+    evidence_file: Path = typer.Option(..., "--evidence"),  # noqa: B008
+    output: Path = typer.Option(..., "--output"),  # noqa: B008
+    memory_gb: float | None = typer.Option(None, "--memory-gb"),
+    threads: int | None = typer.Option(None, "--threads"),
+    time_minutes: float | None = typer.Option(None, "--time-minutes"),
+    max_recommendations: int = typer.Option(
+        100, "--max-recommendations", min=1, max=1000
+    ),
+    max_interactions: int = typer.Option(10, "--max-interactions", min=0, max=100),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Recommend bounded feature transformations from saved EDA evidence."""
+    import time as clock
+
+    from glassbox.features import DiscoveryConfig, discover_features
+
+    settings = Settings()
+    budget = ResourceBudget(
+        memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
+        threads=threads if threads is not None else settings.threads,
+        time_minutes=time_minutes
+        if time_minutes is not None
+        else settings.time_minutes,
+    )
+    source = evidence_file.expanduser().resolve()
+    if not source.is_file() or source.stat().st_size > 20 * 1024**2:
+        raise typer.BadParameter(
+            "evidence must be a readable JSON file no larger than 20 MiB"
+        )
+    destination = output.expanduser().resolve()
+    if destination.exists():
+        raise typer.BadParameter("output already exists; choose another path")
+    try:
+        payload = json.loads(source.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise typer.BadParameter(f"cannot read EDA evidence: {exc}") from exc
+    if not isinstance(payload, dict):
+        raise typer.BadParameter("EDA evidence must be a JSON object")
+
+    started = clock.perf_counter()
+    storage = LocalDatasetStorage(settings.home)
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
+        if len(matches) != 1:
+            raise typer.BadParameter("dataset prefix is unknown or ambiguous")
+        version = matches[0]
+        dataset_hash = str(version["dataset_hash"])
+        schema_hash_value = str(version["schema_hash"])
+        schema_path = storage.dataset_path(dataset_hash) / "schema.json"
+        schema_document = json.loads(schema_path.read_text(encoding="utf-8"))
+        schema = (
+            schema_document.get("columns")
+            if isinstance(schema_document, dict)
+            else None
+        )
+        if not isinstance(schema, list):
+            raise typer.BadParameter("registered dataset schema is invalid")
+        schema_names = {
+            str(item["name"])
+            for item in schema
+            if isinstance(item, dict) and isinstance(item.get("name"), str)
+        }
+        raw_classifications = payload.get("classifications")
+        if not isinstance(raw_classifications, dict):
+            raise typer.BadParameter(
+                "EDA evidence does not include column classifications"
+            )
+        if set(raw_classifications) != schema_names:
+            raise typer.BadParameter(
+                "EDA evidence columns do not match the registered dataset schema"
+            )
+        run_id = metadata.create_run(
+            kind="feature_discovery",
+            dataset_version_id=str(version["id"]),
+            code_version=__version__,
+        )
+        try:
+            ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+            artifact = discover_features(
+                payload,
+                dataset_fingerprint=dataset_hash,
+                schema_fingerprint=schema_hash_value,
+                budget=budget,
+                config=DiscoveryConfig(
+                    max_recommendations=max_recommendations,
+                    max_interactions=max_interactions,
+                ),
+                ledger=ledger,
+            )
+            rendered = (
+                json.dumps(
+                    artifact.model_dump(mode="json"),
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    indent=2,
+                    allow_nan=False,
+                )
+                + "\n"
+            )
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            fd, temporary_name = tempfile.mkstemp(
+                prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+            )
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as stream:
+                    stream.write(rendered)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                # Hard-link publication is atomic and refuses to replace a file.
+                os.link(temporary_name, destination)
+            finally:
+                try:
+                    os.unlink(temporary_name)
+                except FileNotFoundError:
+                    pass
+            metadata.finish_run(run_id, "succeeded")
+        except Exception:
+            metadata.finish_run(run_id, "failed")
+            raise
+    elapsed = clock.perf_counter() - started
+    if not quiet:
+        safe_echo(
+            f"Recommendations: {len(artifact.recommendations)}; rejected: "
+            f"{len(artifact.rejected_candidates)}; artifact: {destination}; "
+            f"identity: {artifact.artifact_identity}; elapsed: {elapsed:.3f}s"
+        )
