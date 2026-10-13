@@ -20,9 +20,7 @@ import psutil
 from benchmarks.generate import generate
 from benchmarks.harness import measure_subprocess
 from benchmarks.scenarios import SCENARIOS
-from glassbox.modeling.preprocessing.planner import (  # type: ignore[import-untyped]
-    memory_estimate_status,
-)
+from glassbox.modeling.preprocessing.planner import memory_estimate_status
 
 INGEST_SCENARIOS = {"ingest_csv", "ingest_csv_real", "dataset_hash"}
 EDA_SCENARIOS = {
@@ -184,6 +182,13 @@ def validate_memory_estimates(
                     peak = metrics.get("peak_rss_mb")
             if estimate is None or peak is None:
                 continue
+            run_info = run.get("run_info", {})
+            hash_check = (
+                run_info.get("hash_check") if isinstance(run_info, dict) else None
+            )
+            shared_hash_phase = (
+                run.get("model") == "dummy" and hash_check == "skipped_by_runner"
+            )
             checks.append(
                 {
                     "rows": record.get("rows"),
@@ -191,7 +196,21 @@ def validate_memory_estimates(
                     "model": run.get("model", record.get("model", "unknown")),
                     "estimated_peak_bytes": int(estimate),
                     "measured_peak_rss_mb": float(peak),
-                    "status": memory_estimate_status(int(estimate), float(peak)),
+                    "status": (
+                        "phase_mismatch_shared_hash"
+                        if shared_hash_phase
+                        else memory_estimate_status(int(estimate), float(peak))
+                    ),
+                    "measurement_boundary": "generated_candidate_process_tree",
+                    "hash_check": hash_check,
+                    "comparable_phase": not shared_hash_phase,
+                    "phase_note": (
+                        "The Dummy estimate includes standalone hash-verification "
+                        "work, while this candidate reused the runner's verified "
+                        "hash"
+                        if shared_hash_phase
+                        else None
+                    ),
                 }
             )
     return checks
@@ -644,7 +663,8 @@ def run_benchmarks(
         "families": selected_families,
         "results": records,
         "memory_calibration": memory_calibration,
-        "memory_calibration_passed": all(
+        "memory_calibration_passed": bool(memory_calibration)
+        and all(
             check["status"] == "within_calibration" for check in memory_calibration
         ),
     }

@@ -182,6 +182,31 @@ def test_memory_calibration_check_enforces_one_to_one_point_six_range() -> None:
     ]
 
 
+def test_dummy_hash_reuse_is_reported_as_a_calibration_phase_mismatch() -> None:
+    checks = validate_memory_estimates(
+        [
+            {
+                "rows": 100_000,
+                "memory_gb": 2,
+                "scenario": "successive_halving",
+                "worker": {
+                    "runs": [
+                        {
+                            "model": "dummy",
+                            "estimated_peak_bytes": 360 * 1024**2,
+                            "peak_rss_mb": 175,
+                            "run_info": {"hash_check": "skipped_by_runner"},
+                        }
+                    ]
+                },
+            }
+        ]
+    )
+    assert checks[0]["status"] == "phase_mismatch_shared_hash"
+    assert checks[0]["comparable_phase"] is False
+    assert checks[0]["measurement_boundary"] == "generated_candidate_process_tree"
+
+
 def test_spill_monitor_uses_peak_temp_directory_size(tmp_path: Path) -> None:
     monitor = SpillMonitor(tmp_path, interval=0.01)
     monitor.start()

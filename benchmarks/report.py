@@ -1033,35 +1033,48 @@ def render_report(results: dict[str, Any]) -> str:
             for run in worker.get("runs", []):
                 if not isinstance(run, dict):
                     continue
-                estimate = run.get("estimated_peak_bytes")
-                actual = run.get("peak_rss_mb")
-                if estimate is None or actual is None:
+                candidate_estimate = run.get("estimated_peak_bytes")
+                candidate_peak_mb = run.get("peak_rss_mb")
+                if candidate_estimate is None or candidate_peak_mb is None:
                     continue
-                estimate_mb = float(estimate) / 1024**2
-                actual_mb = float(actual)
+                estimate_mb = float(candidate_estimate) / 1024**2
+                actual_mb = float(candidate_peak_mb)
                 ratio = estimate_mb / actual_mb if actual_mb > 0 else 0.0
-                calibration_status = (
-                    "underestimate"
-                    if ratio < 1.0
-                    else "over 1.6x"
-                    if ratio > 1.6
-                    else "within 1.0-1.6x"
+                candidate_run_info = run.get("run_info", {})
+                candidate_hash_check = (
+                    candidate_run_info.get("hash_check")
+                    if isinstance(candidate_run_info, dict)
+                    else None
                 )
+                shared_hash_phase = (
+                    run.get("model") == "dummy"
+                    and candidate_hash_check == "skipped_by_runner"
+                )
+                if shared_hash_phase:
+                    calibration_status = "phase mismatch: runner-shared hash"
+                elif ratio < 1.0:
+                    calibration_status = "underestimate"
+                elif ratio > 1.6:
+                    calibration_status = "over 1.6x"
+                else:
+                    calibration_status = "within 1.0-1.6x"
                 calibration_rows.append(
                     f"| {int(item.get('rows', 0))} | {float(item.get('memory_gb', 0)):g} | "
                     f"{run.get('model', 'unknown')} | {estimate_mb:.1f} | {actual_mb:.1f} | "
-                    f"{ratio:.3f} | {calibration_status} |"
+                    f"{ratio:.3f} | {candidate_hash_check or 'n/a'} | {calibration_status} |"
                 )
         lines.extend(
             [
                 "",
-                "Per-trainer peak-RSS estimate calibration (all values from generated subprocess runs):",
+                "Per-trainer peak-RSS estimate calibration (candidate subprocess tree; "
+                "the hash-check column identifies whether the candidate re-ran or "
+                "reused the experiment-level source verification):",
                 "",
-                "| Rows | GB | Trainer | Estimated peak MB | Measured peak MB | Estimate / actual | Status |",
-                "|---:|---:|---|---:|---:|---:|---|",
+                "| Rows | GB | Trainer | Estimated peak MB | Measured peak MB | Estimate / actual | Hash check | Status |",
+                "|---:|---:|---|---:|---:|---:|---|---|",
                 *(
                     calibration_rows
-                    or ["| not measured | — | — | — | — | — | missing |"]
+                    or ["| not measured | — | — | — | — | — | — | missing |"]
                 ),
             ]
         )
@@ -1072,12 +1085,19 @@ def render_report(results: dict[str, Any]) -> str:
                 for row in calibration_check
                 if isinstance(row, dict) and row.get("status") != "within_calibration"
             ]
+            phase_mismatch = [
+                row
+                for row in invalid
+                if row.get("status") == "phase_mismatch_shared_hash"
+            ]
+            outside = len(invalid) - len(phase_mismatch)
             lines.extend(
                 [
                     "",
                     "Memory estimate validation: "
                     + ("FAIL" if invalid else "PASS")
-                    + f" ({len(invalid)} estimate(s) outside the 1.0-1.6x measured peak range).",
+                    + f" ({outside} comparable estimate(s) outside the 1.0-1.6x range; "
+                    + f"{len(phase_mismatch)} phase-mismatched comparison(s)).",
                 ]
             )
         lines.extend(
