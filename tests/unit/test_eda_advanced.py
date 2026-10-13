@@ -10,6 +10,7 @@ from glassbox.core.budget import ResourceBudget
 from glassbox.eda.analyzer import AnalysisContext, Estimate
 from glassbox.eda.analyzers.correlation import CorrelationAnalyzer, _associate
 from glassbox.eda.analyzers.datetime import DatetimeAnalyzer
+from glassbox.eda.analyzers.leakage import LeakageAnalyzer
 from glassbox.eda.analyzers.quality import QualityAnalyzer
 from glassbox.eda.analyzers.target import TargetAnalyzer
 from glassbox.eda.models import AnalysisMode, AnalysisStatus
@@ -122,6 +123,56 @@ def test_datetime_cost_estimate_tracks_recorded_100k_and_2m_measurements(
     assert small.est_seconds >= 2.628
     assert large.est_seconds >= 5.301
     assert large.est_seconds == 5.4
+    engine.close()
+
+
+def test_leakage_screen_is_bounded_review_only_and_ledgered(tmp_path: Path) -> None:
+    target = ["yes", "no"] * 100
+    table = pa.table(
+        {
+            "post_outcome_status": target,
+            "ordinary": [index % 3 for index in range(len(target))],
+            "missing_signal": [
+                None if label == "yes" else "observed" for label in target
+            ],
+            "target": target,
+        }
+    )
+    context, engine = _context(
+        tmp_path,
+        table,
+        {
+            "post_outcome_status": ColumnRole.CATEGORICAL,
+            "ordinary": ColumnRole.NUMERICAL,
+            "missing_signal": ColumnRole.CATEGORICAL,
+            "target": ColumnRole.TARGET,
+        },
+    )
+    context.target = "target"
+    context.config["target_problem"] = {"task": "binary_classification"}
+    context.config["leakage_patterns"] = ["post_outcome_*"]
+    context.config["approved_exclusions"] = ["ordinary"]
+    plan = AnalyzerPlan(
+        analyzer="leakage",
+        mode=AnalysisMode.SAMPLED,
+        estimate=Estimate("SAMPLED", 1, 1, 2),
+        columns=("post_outcome_status", "ordinary", "missing_signal", "target"),
+        skipped={},
+        reason="bounded fixture",
+    )
+    result = LeakageAnalyzer().run(context, plan)
+    assert result.columns_analyzed == 3
+    assert result.columns["post_outcome_status"]["eligible"] is True
+    assert result.columns["post_outcome_status"]["suspicious"] is True
+    assert result.columns["post_outcome_status"]["probe"]["validation_rows"] > 0
+    assert result.columns["ordinary"]["eligible"] is False
+    assert any(
+        signal["method"] == "predictive_missingness_pattern"
+        for signal in result.columns["missing_signal"]["evidence"]
+    )
+    decisions = context.ledger.query(stage="leakage")
+    assert len(decisions) == 3
+    assert all("final_feature_eligibility" in item.evidence for item in decisions)
     engine.close()
 
 
