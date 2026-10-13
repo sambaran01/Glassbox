@@ -99,7 +99,8 @@ class FeaturePipeline:
         resource_budget: ResourceBudget,
         input_dtypes: Mapping[str, str] | None = None,
     ) -> None:
-        self.spec = spec
+        self._spec_json = _canonical(spec.model_dump(mode="json")).decode()
+        self._spec = TransformSpec.model_validate(json.loads(self._spec_json))
         self.budget = resource_budget
         self.input_dtypes = dict(input_dtypes or {})
         self._state_json: str | None = None
@@ -107,6 +108,11 @@ class FeaturePipeline:
         self._output_names: tuple[str, ...] = ()
         self._sparse = False
         self.estimated_peak_bytes = 0
+
+    @property
+    def spec(self) -> TransformSpec:
+        """Return a fresh view so mutable nested Pydantic fields cannot alter fit."""
+        return TransformSpec.model_validate(json.loads(self._spec_json))
 
     @property
     def fitted(self) -> bool:
@@ -119,7 +125,7 @@ class FeaturePipeline:
         return hashlib.sha256(
             _canonical(
                 {
-                    "spec": self.spec.model_dump(mode="json"),
+                    "spec": self._spec.model_dump(mode="json"),
                     "fitted_state": json.loads(self._state_json),
                 }
             )
@@ -143,13 +149,13 @@ class FeaturePipeline:
     def _validate_frame(self, frame: pd.DataFrame, *, fitting: bool) -> None:
         if not isinstance(frame, pd.DataFrame):
             raise TypeError("FeaturePipeline expects a pandas DataFrame partition")
-        required = {source for op in self.spec.operations for source in op.sources}
+        required = {source for op in self._spec.operations for source in op.sources}
         missing = sorted(required - set(frame.columns))
         if missing:
             raise ValueError(f"partition is missing required source columns: {missing}")
-        if self.spec.target in required:
+        if self._spec.target in required:
             raise ValueError("target column cannot be a transformation source")
-        excluded = sorted(required & set(self.spec.excluded_columns))
+        excluded = sorted(required & set(self._spec.excluded_columns))
         if excluded:
             raise ValueError(f"excluded columns cannot be transformed: {excluded}")
         if fitting and frame.empty:
@@ -161,22 +167,24 @@ class FeaturePipeline:
         if sparse_output:
             dense_width = sum(
                 len(op.params.get("parts", [])) if op.type == "datetime_parts" else 1
-                for op in self.spec.operations
+                for op in self._spec.operations
                 if op.type not in {"one_hot", "hashing"}
             )
             output_bytes = rows * dense_width * 4 + rows * 32 + width * 16
         else:
             output_bytes = rows * width * 4
         input_bytes = (
-            rows * max(1, len(self.input_dtypes) or len(self.spec.operations)) * 32
+            rows * max(1, len(self.input_dtypes) or len(self._spec.operations)) * 32
         )
-        return input_bytes + output_bytes + rows * max(1, len(self.spec.operations)) * 8
+        return (
+            input_bytes + output_bytes + rows * max(1, len(self._spec.operations)) * 8
+        )
 
     def _guard(self, rows: int, width: int, *, sparse_output: bool = False) -> int:
-        if width > self.spec.max_output_features:
+        if width > self._spec.max_output_features:
             raise ValueError(
                 f"estimated output width {width} exceeds cap "
-                f"{self.spec.max_output_features}"
+                f"{self._spec.max_output_features}"
             )
         estimate = self._estimate(rows, width, sparse_output)
         self.estimated_peak_bytes = max(self.estimated_peak_bytes, estimate)
@@ -201,7 +209,7 @@ class FeaturePipeline:
         lineage: list[dict[str, Any]] = []
         names: list[str] = []
         sparse_output = False
-        for op in self.spec.operations:
+        for op in self._spec.operations:
             self._check_time(started)
             source = op.sources[0]
             series = X_train[source]
@@ -247,7 +255,7 @@ class FeaturePipeline:
                             "parameters": p,
                             "fitted_state_identity": None,
                             "recommendation_id": op.recommendation_id,
-                            "source_leakage_warnings": self.spec.known_leakage.get(
+                            "source_leakage_warnings": self._spec.known_leakage.get(
                                 source, []
                             ),
                             "source_excluded": False,
@@ -314,11 +322,11 @@ class FeaturePipeline:
                 missing_token = _missing_token(series)
                 cats = _categories(
                     series,
-                    min(self.spec.max_categories, self.spec.max_output_features),
+                    min(self._spec.max_categories, self._spec.max_output_features),
                     missing_token,
                 )
                 if len(cats) > min(
-                    self.spec.max_categories, self.spec.max_output_features
+                    self._spec.max_categories, self._spec.max_output_features
                 ):
                     raise ValueError(
                         f"operation {op.operation_id}: training vocabulary has "
@@ -406,24 +414,24 @@ class FeaturePipeline:
                         "parameters": p,
                         "fitted_state_identity": None,
                         "recommendation_id": op.recommendation_id,
-                        "source_leakage_warnings": self.spec.known_leakage.get(
+                        "source_leakage_warnings": self._spec.known_leakage.get(
                             source, []
                         ),
-                        "source_excluded": source in self.spec.excluded_columns,
+                        "source_excluded": source in self._spec.excluded_columns,
                         "output_dtype": "float32",
                     }
                 )
             self._check_time(started)
         self._guard(len(X_train), len(names), sparse_output=sparse_output)
         state_json = _canonical(state).decode()
-        if len(state_json.encode()) > self.spec.max_state_bytes:
+        if len(state_json.encode()) > self._spec.max_state_bytes:
             raise ValueError(
-                f"fitted state exceeds configured {self.spec.max_state_bytes}-byte cap"
+                f"fitted state exceeds configured {self._spec.max_state_bytes}-byte cap"
             )
         identity = hashlib.sha256(
             _canonical(
                 {
-                    "spec": self.spec.model_dump(mode="json"),
+                    "spec": self._spec.model_dump(mode="json"),
                     "fitted_state": state,
                 }
             )
@@ -433,11 +441,11 @@ class FeaturePipeline:
         lineage_json = _canonical(lineage).decode()
         if (
             len(state_json.encode()) + len(lineage_json.encode())
-            > self.spec.max_state_bytes
+            > self._spec.max_state_bytes
         ):
             raise ValueError(
                 f"fitted state and lineage exceed configured "
-                f"{self.spec.max_state_bytes}-byte cap"
+                f"{self._spec.max_state_bytes}-byte cap"
             )
         self._state_json = state_json
         self._lineage_json = lineage_json
@@ -456,7 +464,7 @@ class FeaturePipeline:
         started = time.perf_counter()
         components: list[np.ndarray[Any, Any] | sparse.spmatrix] = []
         names: list[str] = []
-        for op in self.spec.operations:
+        for op in self._spec.operations:
             self._check_time(started)
             source = op.sources[0]
             series = X[source]
@@ -538,7 +546,10 @@ class FeaturePipeline:
                     ),
                     shape=(len(X), len(cats)),
                 )
-                components.append(mat)
+                if p.get("sparse", True):
+                    components.append(mat)
+                else:
+                    components.append(mat.toarray())
                 names.extend(f"{_output_name(op)}__{_safe_token(cat)}" for cat in cats)
             elif op.type == "frequency":
                 mapping = fitted["frequencies"]
@@ -703,7 +714,7 @@ class FeaturePipeline:
         assert self._state_json is not None
         payload = {
             "schema_version": 1,
-            "spec": self.spec.model_dump(mode="json"),
+            "spec": self._spec.model_dump(mode="json"),
             "fitted_state": json.loads(self._state_json),
             "output_names": list(self._output_names),
             "sparse_output": self._sparse,

@@ -129,6 +129,19 @@ def test_specs_reject_unknown_parameters_and_duplicate_ids() -> None:
         TransformSpec(operations=[op, op])
 
 
+def test_pipeline_isolates_mutable_nested_spec_parameters() -> None:
+    spec = TransformSpec(
+        operations=[operation("one_hot", "kind", max_categories=3, sparse=False)]
+    )
+    pipeline = FeaturePipeline(spec, resource_budget=budget())
+    spec.operations[0].params["max_categories"] = 1
+    pipeline.spec.operations[0].params["max_categories"] = 1
+    pipeline.fit(pd.DataFrame({"kind": ["a", "b"]}))
+    result = pipeline.transform(pd.DataFrame({"kind": ["b"]}))
+    assert isinstance(result, pd.DataFrame)
+    assert result.shape == (1, 2)
+
+
 def test_quantile_transforms_learn_thresholds_from_train_only() -> None:
     spec = TransformSpec(
         operations=[
