@@ -362,7 +362,18 @@ glassbox plan-approve plan.yaml
 glassbox run --plan plan.yaml
 ```
 
-The measured 5,000-row integration/replay run and its process-tree RSS are in
-`benchmarks/results/audit/plan-gate.json` and summarized in
+The measured 5,000-row integration/replay workflow, its process-tree RSS and
+the separate search run are recorded in the ignored
+`benchmarks/results/audit/m2-reliability.json` and summarized in
 `docs/benchmarks.md`. This small fixture is not a large-data resource
 calibration.
+
+## Reusable EDA presets
+
+`glassbox eda --preset quick|thorough|PATH.yaml` resolves analyzer settings only;
+it does not train, edit an experiment plan, or approve a plan. Presets are
+versioned, safely parsed configurations with strict field validation. Explicit
+EDA CLI options take precedence and the resolved values and stable preset
+identity are stored with analyzer evidence and a Ledger entry. Preset budgets
+flow through the existing `ResourceBudget`, planner and watchdog behavior.
+See [EDA presets](eda.md#running-analyzers) for supported bounds and examples.

@@ -183,6 +183,18 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         == (plan_metadata["resolved_configuration_hashes"][plan_metadata["winner"]])
     )
     winner = plan_metadata["winner"]
+    executed_config = json.loads(
+        (package / "config" / "config.json").read_text(encoding="utf-8")
+    )
+    approved_config = plan.configurations[winner]
+    assert executed_config["split"] == approved_config.split.model_dump(mode="json")
+    assert executed_config["preprocessing"]["included_columns"] == (
+        approved_config.preprocessing.included_columns
+    )
+    assert executed_config["preprocessing"]["excluded_columns"] == [
+        item.model_dump(mode="json")
+        for item in approved_config.preprocessing.excluded_columns
+    ]
     replay_dir = tmp_path / "isolated-replay"
     replay = run_subprocess(
         [

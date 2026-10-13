@@ -59,7 +59,6 @@ and ledgered model selection. The generated scripts remain the only production
 training path; use `run --plan` when execution must be approval-gated.
 
 ```text
-glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB
 glassbox profile data.csv
 glassbox plan <dataset-prefix> --target churn --family linear --memory-gb 3 --threads 4 --time-minutes 60
 glassbox clean data.csv --out cleaned.parquet
@@ -79,9 +78,18 @@ plan; omitting it preserves the preview-only behavior. Existing
 `glassbox run PATH --target TARGET` calls without `--plan` remain a legacy
 ungated workflow and are not protected by human approval.
 
-## Presets
+`glassbox eda DATASET_PREFIX --preset quick|thorough|PATH.yaml` resolves a
+version-1 reusable analyzer configuration. Explicit `--analyzers`, resource,
+sentinel, and leakage options take precedence and are included in the resolved
+configuration metadata. Example:
 
-`quick` (small samples, 2-3 models), `balanced` (halving, all eligible models), `thorough` (full-data finalists, tuning).
+```text
+glassbox eda DATASET_PREFIX --preset thorough --target loan_status --memory-gb 2
+glassbox eda DATASET_PREFIX --preset custom-eda.yaml --analyzers quality,leakage
+```
+
+Preset YAML is size-bounded, safely parsed, rejects duplicate keys and unknown
+fields, and never changes training-plan approval state. See [EDA presets](eda.md#running-analyzers).
 
 ## plan.yaml (human approval gate)
 

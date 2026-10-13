@@ -979,8 +979,8 @@ It exported and validated a plan, approved it, ran Dummy and Logistic through
 packaged winner's generated `training.py` in a separate output directory. The
 measurement was taken on commit `7abcbaeed1cbea66aa50d2bbd411a122db667ec5` with
 `dirty=true`; the only tracked modifications at measurement time were pending
-documentation updates. The ignored detailed result is
-`benchmarks/results/audit/plan-gate.json`.
+documentation updates. These historical values are preserved here; the newer
+Part 7 runner writes to a separate JSON path.
 
 | Measurement | Result |
 |---|---:|
@@ -1002,3 +1002,39 @@ prediction sample, and partition identity were identical to the original
 winner's recorded output. The experiment report rendered the recorded approval
 and override evidence. This is a small functional check, not a memory-estimator
 calibration or a large-data performance guarantee.
+
+### M2 Part 7 reliability workflow and presets
+
+The updated `benchmarks/plan_gate.py` run used a clean tree at commit
+`ce87425b2b2bc52e8d67f9d020847164da52e102` (`dirty=false`), Python 3.12.10 on
+Windows, the deterministic 5,000-row × 3-column fixture (seed 407), and 2 GB,
+1-thread, 15-minute settings. The sequential workflow ran preset EDA with
+target/quality/leakage, saved and rendered EDA evidence, exported/validated/
+approved a plan, executed standard generated training, checked the manifest,
+replayed the winning `training.py` in isolation, and ran a separate two-model,
+two-round successive-halving experiment. The full raw JSON is ignored at
+`benchmarks/results/audit/m2-reliability.json`.
+
+| Stage / measurement | Result |
+|---|---:|
+| Ingest | 0.1794599 s |
+| EDA: target, quality, leakage | 0.4647224 s |
+| EDA report | 0.0548135 s; 39,143 bytes |
+| Plan generation | 0.3443433 s |
+| Validation / approval | 0.1078082 / 0.1198137 s |
+| Canonicalization | 0.0001765 s |
+| Approval-gated standard run | 8.7459933 s |
+| Isolated generated-script replay | 2.8105585 s; 173.44140625 MiB peak process-tree RSS |
+| Separate successive-halving run | 16.6015656 s; completed |
+| Whole workflow wall time | 33.2438146 s |
+| Whole workflow peak process-tree RSS | 446.26953125 MiB |
+| Sampled peak Glassbox temporary-directory use | 0 bytes |
+| Standard package size | 145,798 bytes |
+
+The approved/executed plan identities matched. Manifest verification passed;
+replay validation metrics, the stored validation prediction sample, and
+partition identity were identical. Temp-directory use was sampled every 50 ms;
+the zero observation is not a claim that no shorter-lived file can occur. This
+5K fixture does not calibrate scale resource use. See the [M2 reliability
+audit](audits/m2-reliability-audit.md) for coverage, failure boundaries and the
+deferred cloud checklist.

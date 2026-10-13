@@ -25,6 +25,7 @@ CSV/Parquet
   -> Profile (batched DuckDB aggregates)
   -> Classify columns (role + confidence + reasons)
   -> Plan analyses (EXACT / STREAMING / SAMPLED / SKIP)
+  -> Resolve optional versioned EDA preset
   -> Run analyzers (isolated, DAG-scheduled) + leakage probes
   -> Clean (optional) -> cleaned dataset
   -> Feature engineering (opt-in) -> model-ready dataset
@@ -38,6 +39,11 @@ CSV/Parquet
 ```
 
 Every arrow writes to the Decision Ledger.
+
+EDA presets are configuration inputs to the existing planner/scheduler, not a
+parallel analysis pipeline. The resolved preset identity and explicit CLI
+overrides are attached to the AnalysisBundle and Ledger; the resource planner
+continues to select execution modes or skip work under the active budget.
 
 ## Module layering (import rules)
 

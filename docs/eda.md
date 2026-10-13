@@ -24,6 +24,48 @@ glassbox plan <dataset-hash-prefix> --target churn --split-strategy temporal --t
 glassbox run <dataset-hash-prefix> --target churn --split-strategy group --group-column customer_id
 ```
 
+Reusable version-1 analysis presets resolve analyzer selection, applicable
+sample limits, association caps, leakage patterns/thresholds, quality
+sentinels/thresholds, deterministic seed, and resource budget:
+
+```text
+glassbox eda <dataset-hash-prefix> --preset quick
+glassbox eda <dataset-hash-prefix> --preset thorough --target churn
+glassbox eda <dataset-hash-prefix> --preset custom-eda.yaml --memory-gb 2
+```
+
+`quick` selects numerical, categorical, and quality analysis with smaller
+sampling and association caps. `thorough` selects all seven analyzers, larger
+bounded samples/caps, and configured payment/settlement/recovery review
+patterns; it still uses the selected resource budget and planner skip rules.
+Custom YAML uses `schema_version: 1` and strict fields. Safe loading rejects
+unknown keys, duplicate keys, aliases, Python tags, non-finite values, and
+files over 64 KiB. `--analyzers`, resource flags, `--sentinels-json`, leakage
+patterns and thresholds explicitly supplied on the command line override the
+preset value. The resolved configuration, preset identity and schema version
+are recorded in AnalysisBundle metadata and Ledger evidence; the preset never
+approves a training plan. Exact streaming numerical/categorical summaries
+remain exact; `sample_rows` controls the analyzers that already use bounded
+samples and does not turn exact work into sampled work.
+
+A custom preset can use the same typed settings:
+
+```yaml
+schema_version: 1
+analyzers: [target, quality, correlation, leakage]
+memory_gb: 2
+threads: 1
+time_minutes: 10
+seed: 42
+sample_rows: 10000
+correlation_max_columns: 20
+correlation_max_pairs: 80
+sentinel_values:
+  dti: [999]
+leakage_patterns: ["last_*", "settlement_*"]
+quality_high_missingness_pct: 0.6
+```
+
 `--sentinels-json` accepts an object mapping column names to lists of scalar
 values. Sentinel values are counted separately from SQL nulls and ordinary
 values; they are never replaced. Their JSON-typed value must match the stored

@@ -88,6 +88,21 @@ An existing output file is protected; use `--force` to replace it. See
 [docs/eda.md](docs/eda.md#offline-html-reports) for report contents, evidence
 limits and the no-dataset/no-training boundary.
 
+## Reusable EDA presets
+
+Glassbox provides bounded `quick` and `thorough` analyzer presets and accepts
+strict versioned YAML configurations:
+
+```text
+glassbox eda DATASET_PREFIX --preset quick
+glassbox eda DATASET_PREFIX --preset thorough --target churn
+glassbox eda DATASET_PREFIX --preset custom-eda.yaml --memory-gb 2
+```
+
+Explicit CLI options override preset defaults and are retained in the resolved
+AnalysisBundle metadata and Decision Ledger. Presets use the existing resource
+planner and never approve or launch training. See [docs/eda.md](docs/eda.md).
+
 ## Review and approve a training plan
 
 Export the planner's frozen candidate configurations to a pending YAML file,

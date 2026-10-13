@@ -179,6 +179,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Repository skeleton, AGENTS.md, STATE.md, ROADMAP.md, DEMO.md
 # Unreleased
 
+- Add strict, safe version-1 `quick`, `thorough`, and custom YAML EDA presets;
+  preserve explicit CLI overrides and record resolved preset identity in
+  AnalysisBundle metadata and the Decision Ledger.
+- Recover corrupt analyzer cache entries by recording the invalidation and
+  recomputing, and publish completed experiment packages atomically from a
+  sibling staging directory.
+- Extend the approved-plan lifecycle tests through EDA evidence/report and
+  record a clean-tree M2 reliability workflow benchmark. M2 remains in progress
+  while hard-kill recovery, concurrent-run policy, and cloud-scale checks remain.
+
 - Encode classification labels as stable integer indices in generated training
   and map predictions/probabilities back to original class labels.
 - Remove sparse typed-rejection summary records and promote fully numeric
