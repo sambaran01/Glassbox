@@ -173,3 +173,21 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     )
     assert replay_info["partition_identity"] == original_info["partition_identity"]
     assert verify_manifest(package) == []
+
+    report_path = tmp_path / "approved-experiment.html"
+    report = runner.invoke(
+        app,
+        [
+            "report",
+            "--experiment",
+            package.parent.name,
+            "--output",
+            str(report_path),
+        ],
+        env=env,
+    )
+    assert report.exit_code == 0, report.output + str(report.exception)
+    rendered = report_path.read_text(encoding="utf-8")
+    assert "Review plan and approval" in rendered
+    assert approved_identity in rendered
+    assert "Reviewed random split for this synthetic fixture." in rendered
