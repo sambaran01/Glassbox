@@ -938,6 +938,7 @@ def discover_features(
     else:
         candidates.sort(key=_rank_key)
     candidates.sort(key=_rank_key)
+    rejected = [_rank_with_budget(candidate, memory_limit) for candidate in rejected]
     rejected.sort(key=lambda item: item.recommendation_id)
     for recommendation in [*candidates, *rejected]:
         if ledger is not None:

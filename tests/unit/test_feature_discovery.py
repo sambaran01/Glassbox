@@ -175,6 +175,10 @@ def test_recommendations_are_deterministic_bounded_and_advisory() -> None:
     assert first.source_partition == "dataset_wide_exploratory"
     assert len(first.recommendations) <= 100
     assert all(item.approval_required for item in first.recommendations)
+    assert all(
+        "ranking_score" in item.ranking_factors
+        for item in [*first.recommendations, *first.rejected_candidates]
+    )
     assert any(item.transformation == "signed_log1p" for item in first.recommendations)
     assert any(
         item.transformation == "one_hot_encoding" for item in first.recommendations
