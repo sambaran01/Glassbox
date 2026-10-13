@@ -10,7 +10,10 @@ from glassbox.modeling.search import (
 
 def test_search_fractions_are_monotone_and_reach_full_data() -> None:
     spec = SearchSpec(
-        strategy="successive_halving", initial_fraction=0.125, max_rounds=4
+        strategy="successive_halving",
+        initial_fraction=0.125,
+        reduction_factor=2,
+        max_rounds=4,
     )
     assert training_fractions(spec) == [0.125, 0.25, 0.5, 1.0]
 

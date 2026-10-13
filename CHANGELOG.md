@@ -5,6 +5,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added deterministic resource-aware successive-halving experiments, bounded Random Forest and HistGradientBoosting trainers, percentile bootstrap confidence intervals for supported validation and final test metrics, CLI controls, and a 10K/50K/100K benchmark scenario.
 - Added M2 Part 3 review-only leakage screening with configured name patterns, train-partition statistical checks, validation-only single-feature probes, and explicit user exclusions.
 - Added deterministic temporal and group-aware split strategies to the shared split core and generated training/evaluation artifacts, including partition identities and package prediction coverage.
 - Added clean-tree lightweight leakage, temporal split, and group split benchmarks at 10K/50K/100K rows and 2 GB/3 GB budgets.

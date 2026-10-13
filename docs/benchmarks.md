@@ -1,5 +1,71 @@
 # Benchmarks
 
+## M2 Part 4 successive-halving search (2026-10-13)
+
+Measured on clean commit `ef5c75f24325357177fd738c750884e51661c2ae`
+(`working_tree_dirty=false`) with Python 3.12.10, Windows 11, 8,301,043,712
+bytes total RAM, one thread, and the deterministic synthetic classification
+dataset. Each size ran at both 2 GB and 3 GB configured budgets. Search used
+five candidates (dummy, logistic, LightGBM, Random Forest, HistGradientBoosting),
+10% initial fraction, reduction factor 2, 3 rounds, and 100 bootstrap draws.
+All six subprocess operations succeeded, with no spill and no watchdog kill.
+Available RAM and swap were sampled by the harness immediately before and
+after each operation:
+
+| Rows | Budget GB | Available RAM before → after MiB | Swap before → after MiB | Operation s | Harness wall s | Peak tree RSS MiB | RSS/budget | Train rows | Winner | Validation AP | Test AP | Status |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---:|---:|---|
+| 10,000 | 2 | 1,789.0 → 1,847.7 | 550.3 → 549.1 | 70.091 | 74.161 | 504.648 | 0.2464 | 6,000 | Random Forest | 0.295661 | 0.297080 | succeeded |
+| 10,000 | 3 | 1,847.7 → 1,833.4 | 549.1 → 549.1 | 68.889 | 72.575 | 508.715 | 0.1656 | 6,000 | Random Forest | 0.295661 | 0.297080 | succeeded |
+| 50,000 | 2 | 1,833.4 → 1,836.5 | 549.1 → 549.1 | 82.819 | 86.604 | 612.254 | 0.2990 | 30,000 | Logistic | 0.326378 | 0.303556 | succeeded |
+| 50,000 | 3 | 1,836.5 → 1,857.0 | 549.1 → 549.6 | 83.956 | 87.552 | 612.402 | 0.1993 | 30,000 | Logistic | 0.326378 | 0.303556 | succeeded |
+| 100,000 | 2 | 1,857.0 → 1,834.8 | 549.6 → 549.6 | 98.795 | 102.643 | 739.668 | 0.3612 | 60,000 | Logistic | 0.333407 | 0.337980 | succeeded |
+| 100,000 | 3 | 1,834.8 → 1,872.0 | 549.6 → 549.6 | 99.832 | 103.593 | 739.422 | 0.2407 | 60,000 | Logistic | 0.333407 | 0.337980 | succeeded |
+
+Rows used are 100% of the 60% train partition available to these generated
+datasets. Search used nested train prefixes of 10%, 20% and 100% (600/1,200/
+6,000; 3,000/6,000/30,000; 6,000/12,000/60,000 by dataset size). The validation
+partition was held constant at each size; test metrics are from the selected
+model's single final lockbox evaluation. Validation AP by round is the local
+learning curve:
+
+| Rows | Train rows | Dummy AP | Logistic AP | LightGBM AP | Random Forest AP | HistGradientBoosting AP |
+|---:|---:|---:|---:|---:|---:|---:|
+| 10,000 | 600 | 0.151500 | 0.211669 | 0.261861 | 0.258558 | 0.232340 |
+| 10,000 | 1,200 | 0.151500 | eliminated | 0.260731 | 0.268369 | 0.245924 |
+| 10,000 | 6,000 | 0.151500 | eliminated | 0.287863 | 0.295661 | eliminated |
+| 50,000 | 3,000 | 0.148800 | 0.285815 | 0.293619 | 0.287842 | 0.280580 |
+| 50,000 | 6,000 | 0.148800 | 0.309268 | 0.307670 | 0.295233 | eliminated |
+| 50,000 | 30,000 | 0.148800 | 0.326378 | 0.322729 | eliminated | eliminated |
+| 100,000 | 6,000 | 0.150500 | 0.308941 | 0.305675 | 0.298824 | 0.314919 |
+| 100,000 | 12,000 | 0.150500 | 0.324591 | 0.314907 | eliminated | 0.314938 |
+| 100,000 | 60,000 | 0.150500 | 0.333407 | eliminated | eliminated | 0.331575 |
+
+Increasing the generated dataset from 10K to 50K to 100K increased terminal
+training rows from 6K to 30K to 60K and selected-model validation AP from
+0.295661 to 0.326378 to 0.333407. The 2 GB and 3 GB results were identical at
+each size: these synthetic data sizes did not require additional sampling at
+3 GB. The 100K selected model's validation AP rose from 0.308941 at 6K rows to
+0.333407 at 60K rows; the corresponding 50K Logistic curve rose from 0.285815
+at 3K to 0.326378 at 30K. The measurements do not establish behavior above
+100K.
+
+The search operation includes setup, repeated candidate/rung generated-script
+execution, selection and final package work; overall operation time was
+68.889–99.832 s and harness wall time 72.575–103.593 s. Within final candidate
+training stages, measured Dummy/selected-model times were 3.6/6.85 s at 10K,
+3.98/6.06 s at 50K, and 4.57/8.11 s at 100K; setup/profile plus repeated
+search orchestration therefore dominate total operation time. Peak process
+tree RSS was 504.648–739.668 MiB (0.1656–0.3612 of configured budget).
+
+The benchmark's memory calibration summary is not an overall pass: all new
+trainer estimate checks were within the recorded calibration range, but the
+dummy estimate was 376,947,260–380,779,660 bytes while its measured worker RSS
+was 170.797–178.027 MiB. It was flagged `overestimate` because the estimate
+includes a source-hash scan already shared and verified once by the runner.
+This is a conservative overestimate, not a safety under-estimate. Results JSON
+is ignored at `benchmarks/results/audit/m2p4_searchmatrix/latest.json`.
+No Lending Club model training or 1M+ scale claim is included.
+
 ## H3 Lending Club model verification (2026-10-13)
 
 The clean-tree H3 verifier measured 16 binary plans on commit `f97abf2`

@@ -48,17 +48,19 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] Bounded Lending Club leakage follow-up on clean `2795084e68a6a42bea1ab41a6ebd0a93e2ceb38d` used the existing 1,345,310-row binary subset and completed a 20,220-row sample screen in 0.997 s at 2 GB. Configured payment, hardship, settlement, identifier, and `issue_d` fields were prioritized; the profiler evidence records `%b-%Y` coverage 1.0 on a 10,000-value sample. No model training or test evaluation was run.
 - [x] M2 part 3 leakage probe split-identity follow-up: cache-versioned analyzer v2 passed 12 clean-tree synthetic leakage runs on `57195ac4e13d515f45541fb38262bea784986ebc`; all succeeded, max process-tree RSS 245.0 MiB. The same version-2 Lending Club screen took 1.188 analyzer seconds at 20,220 sampled rows and recorded its deterministic split digest.
 - [x] M2 part 3 final verification: 314 passed, 2 skipped in 391.92 s; Ruff check/format passed; strict mypy passed on 53 checked source files and the benchmark runner passed its strict targeted check. Generated temporal/group reruns retained identical validation metrics, partition digests, and package predictions on test-only fixture rows.
+- [x] M2 part 4 local implementation: deterministic nested successive-halving search, resource eligibility, Random Forest and HistGradientBoosting trainers, validation/final one-use test bootstrap intervals, CLI controls and ledger/metadata evidence. Candidate fitting remains generated-script-only; orchestration controls the multi-process rung loop.
+- [x] M2 part 4 clean-tree 10K/50K/100K benchmark on `ef5c75f24325357177fd738c750884e51661c2ae`: all six successive-halving runs (2 GB/3 GB at each size) succeeded. Peak RSS was 504.648–739.668 MiB; highest RSS/budget was 0.3612. Selected-model validation AP by size was 0.295661, 0.326378 and 0.333407. Full measurements and calibration caveat are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## In progress
 
-- M2 Intelligence is active. The advanced analyzer, leakage, and target-aware split work is delivered; successive halving, uncertainty reporting, HTML output, plan gates, and reliability exit criteria remain. H3 Lending Club model verification remains partial and resource-blocked.
+- M2 Intelligence is active. Advanced analyzers, leakage screening, target-aware splits, local successive halving, new in-memory trainers and bootstrap uncertainty are delivered. HTML output, plan gates and reliability exit criteria remain. H3 Lending Club model verification remains partial and resource-blocked.
 
 ## Next up (ordered)
 
 1. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
 2. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; plans and dummy-only baselines are verified, while real-data Logistic and LightGBM remain unrun.
-3. Begin M2 part 4 successive halving and its budgeted benchmark matrix; keep temporal/group model-scale validation deferred to cloud infrastructure.
-4. Continue remaining M2 work: additional models, bootstrap confidence intervals, static HTML reporting, reviewed plan.yaml gate/presets, and fault-injection benchmarks.
+3. Add fault-injection coverage for successive-halving candidate failures, timeout and budget exhaustion, then complete remaining M2 work: static HTML reporting, reviewed plan.yaml gate/presets, and reliability benchmarks.
+4. Defer 1M+ search scaling, calibrated RF/HistGradientBoosting memory, full generated search-coordinator replay and temporal/group model-scale validation to cloud infrastructure.
 
 ## Decisions made
 
@@ -168,6 +170,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - Manual 200K association screen found strong post-outcome signals (`next_pymnt_d` NMI 0.7826, `out_prncp` stump accuracy lift 0.3880) and a 38.4% shared missingness pattern in later-vintage bureau fields. The numeric stump screen is in-sample and is evidence for leakage review, not an unbiased predictive metric.
 - The real-data audit’s projected leakage scan took 102.96 s and peaked at 3,725.0 MB RSS even though it projected one column at a time; the process-level memory cost of repeated DuckDB scans / Windows runtime remains high and should be measured before scaling this audit method further.
 - H3 clean-tree model verification is incomplete: the matrix recorded 24 independent preflights, each waited 20 checks, and all skipped before launch because available RAM ranged from 1.726 to 2.105 GiB. Do not treat historical H2 metrics as H3 measurements.
+- The local M2 Part 4 synthetic search benchmark succeeded at 10K–100K, but it is not large-data or real Lending Club verification. Search orchestration currently coordinates separate generated candidate/rung scripts; a single portable artifact replay of the full coordinator remains outstanding. The dummy memory estimate exceeded measured worker RSS beyond benchmark calibration tolerance because it includes hash-scan costs already avoided by shared runner hash verification.
 - Fresh label-encoded 3-model Lending Club runs, leakage artifacts, package verification, and real-file analyzer cost-model validation still require an adequately resourced measurement. Existing source-level fixes and historical audits do not establish those fresh results.
 
 ## Round-3 implementation notes

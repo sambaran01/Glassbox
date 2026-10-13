@@ -7,8 +7,12 @@
 | Classification | Dummy, Logistic Regression (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Logistic (SGD), LightGBM, XGBoost |
 | Regression | Dummy, Linear/Ridge (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Linear (SGD), LightGBM, XGBoost |
 
-M1 currently implements Dummy, `LogisticRegression`/Ridge and LightGBM in
-memory. The other table entries are design targets and are not selectable yet.
+The in-memory trainers are Dummy, `LogisticRegression`/Ridge, LightGBM,
+Random Forest and HistGradientBoosting. Random Forest and HistGradientBoosting
+use bounded defaults and resource estimates; those estimates are initial
+conservative estimates, not scale guarantees. XGBoost remains deferred because
+portable generated-artifact dependency management and bounded estimates need
+their own integration work.
 
 Kernel SVM and KNN are rejected for large data, with the reason logged. New trainers register through Python entry points.
 
@@ -72,7 +76,12 @@ can be processed in bounded batches. Model comparison reads validation metrics
 only, ranks by the primary metric, breaks ties by model name, and includes the
 dummy baseline. It writes a warning if the selected model does not beat dummy.
 `TestSet` indices are exposed once per run through the lockbox accessor.
-Bootstrap intervals remain deferred to M2.
+Bootstrap percentile intervals are available for supported classification
+and regression metrics. Undefined bootstrap draws are counted and reported;
+the interval is null when the metric cannot be computed. Validation intervals
+can inform search decisions. Test intervals are computed only inside the
+one-use final evaluation, and describe row-sampling uncertainty rather than
+temporal or domain generalization.
 
 ## Training modes
 
@@ -126,7 +135,33 @@ cleaned Parquet
 
 ## Successive halving
 
-Rung 1: all eligible models on ~5% of train. Rung 2: top half on ~20%. Rung 3: top two on 100% (or the largest fraction the budget allows). Early stopping, thread caps and per-run timeouts apply. Optuna tuning of the finalist is a later add-on.
+`SearchSpec` freezes the strategy and its controls in the experiment
+configuration. Successive halving derives nested deterministic training
+subsets from the same train partition, holds validation fixed, fits new
+preprocessing independently at every candidate and rung, ranks by the
+repository's task selection metric, and uses model name as the deterministic
+tie-break. Search decisions, estimates, observed metrics and failures are
+recorded in experiment metadata and the Decision Ledger. The dummy baseline is
+retained as a reference candidate. Candidates that fail or exceed the
+remaining time/resource envelope do not prevent eligible candidates from
+continuing. The winner is selected on validation; only that winner's final test
+evaluation claims the one-use lockbox.
+
+The measured local benchmark used 10% initial fraction, reduction factor 2 and
+3 rounds, producing nested 10%, 20% and 100% training fractions. The search
+coordinator currently lives in the experiment orchestrator and launches each
+candidate/rung through its generated `training.py`; the generated script is
+the only code that fits and evaluates a candidate, but does not itself
+coordinate all candidate processes. Full multi-candidate coordinator replay
+as one standalone artifact remains an integration limitation. Search round
+estimates are checked against the 70%-of-budget planner cap; process-tree
+monitoring and the existing 85% watchdog remain enabled.
+
+Random Forest and HistGradientBoosting candidates are resource bounded by
+their trainer parameters and conservative memory estimates. Search does not
+claim calibrated memory guarantees for these new families until larger
+measurements exist. See [benchmarks](benchmarks.md) for local results and the
+observed dummy-estimator overestimate.
 
 ## Split and evaluation hygiene
 
