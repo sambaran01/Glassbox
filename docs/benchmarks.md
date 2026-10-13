@@ -676,6 +676,15 @@ Cold measurements are process-tree wall time and peak RSS; `analysis s` is the r
 
 The 2 GB and 3 GB configurations chose the same modes and samples at every size. Datetime was exact on 100K and sampled at 1M/2M (199,998 and 199,922 rows). Target counts used streaming aggregation. Quality sampled about 20K rows and 40 columns. Correlation sampled about 20K rows, selected 30 columns, and evaluated 100 pairs. The combined scenario executed datetime, target, quality, and correlation in that order. No model training was run.
 
+Datetime planner calibration follow-up: the recorded datetime analyzer wall times
+were 2.628s at 100K rows, 5.313s at 1M, and 5.301s at 2M, while the 2M
+estimate was only 0.80s. The old formula priced sampled row-column work but
+omitted the nearly fixed sample-read and Python aggregation overhead. The
+calibrated conservative estimate is `2.5 + 2.9 * min(rows, 1M) / 1M` seconds
+(with the old per-cell estimate as a lower bound), yielding 2.79s at 100K and
+5.40s at 1M/2M. This changes only planner time estimates; no 2M benchmark was
+rerun.
+
 The deterministic 2M generator has an effective width of 50 columns (including target and designated special columns). Correlation’s measured cost estimate was conservative: independent 2M measurements estimated 4.50 s and 402.3 MiB, while analyzer wall time was 1.62–1.70 s. Datetime estimated 0.80 s / 411.5 MiB for the 2M sample; observed operation time was about 5.3–5.5 s, so its time coefficient needs calibration. Quality estimated 1.30 s / 408.4 MiB and observed 1.26–1.30 s at 2M. The 2 GB vs 3 GB difference did not change planner modes or samples; the measured cold 2M combined run took 12.390 s / 359.4 MiB at 2 GB and 12.120 s / 362.6 MiB at 3 GB. The repeated combined cache hit took 3.952 s / 221.8 MiB at 2 GB and 4.105 s / 222.0 MiB at 3 GB.
 
 The harness initially surfaced a negative pair count from cached results produced before the counter fix. The bounded-pair regression test reproduced the arithmetic error; the analyzer now reports the number actually processed, increments its version to invalidate old cached outputs, and the corrected clean-commit matrix reports exactly 100 evaluated pairs for each correlation scenario. The first diagnostic matrix is not used as final evidence.

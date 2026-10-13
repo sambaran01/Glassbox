@@ -28,9 +28,16 @@ class DatetimeAnalyzer:
         sample_rows = min(context.profile.rows, 200_000)
         sampled = sample_rows * max(columns, 1)
         mode = "EXACT" if context.profile.rows <= 200_000 else "SAMPLED"
+        # The 2026-10-13 advanced EDA matrix measured 2.628s at 100K rows
+        # and 5.301s at 2M rows (1-3 datetime columns). The old 0.5s fixed
+        # overhead plus 0.5s/M sampled cells materially under-estimated the
+        # DuckDB sample read and Python timestamp aggregation. Saturate after
+        # 1M rows because the sample itself is capped at 200K rows.
+        rows_millions = min(context.profile.rows, 1_000_000) / 1_000_000
+        calibrated_seconds = 2.5 + 2.9 * rows_millions
         return Estimate(
             mode,
-            0.5 + sampled / 2_000_000,
+            max(calibrated_seconds, 0.5 + sampled / 2_000_000),
             384 * 1024**2 + sampled * 48,
             columns,
             "deterministic sample; full row set when it fits the sample ceiling",

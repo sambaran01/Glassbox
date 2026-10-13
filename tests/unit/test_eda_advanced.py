@@ -107,6 +107,24 @@ def _context(
     return context, engine
 
 
+def test_datetime_cost_estimate_tracks_recorded_100k_and_2m_measurements(
+    tmp_path: Path,
+) -> None:
+    context, engine = _context(
+        tmp_path, pa.table({"issued": ["Jan-2020"]}), {"issued": ColumnRole.DATETIME}
+    )
+    context.profile = context.profile.model_copy(update={"rows": 100_000})
+    analyzer = DatetimeAnalyzer()
+    small = analyzer.estimate(context)
+    large_context = context
+    large_context.profile = context.profile.model_copy(update={"rows": 2_000_000})
+    large = analyzer.estimate(large_context)
+    assert small.est_seconds >= 2.628
+    assert large.est_seconds >= 5.301
+    assert large.est_seconds == 5.4
+    engine.close()
+
+
 def test_datetime_uses_recorded_format_and_counts_invalid_and_null(
     tmp_path: Path,
 ) -> None:
