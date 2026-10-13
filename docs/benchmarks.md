@@ -786,6 +786,38 @@ requires domain review of which predictors would be available at loan issue.
 | M2P3-02 | Medium | Statistical coverage | The real-data analyzer screened the configured 27 matching names plus three metadata-priority columns within the 30-feature cap; statistical results are still sampled and advisory. | Deliberate fixed feature/sample/probe caps trade exhaustive coverage for bounded work. | Use narrower, explicitly reviewed patterns or raise caps only with planner and cloud measurements. | M2 Part 3 follow-up |
 | M2P3-03 | Low | Benchmark calibration | Direct split helper scenarios report measured operation/RSS but no planner estimate. | The split helper is a deterministic function, not a separately scheduled analyzer. | If split construction becomes planner-managed, add a measured row-scale cost estimate then. | M2 Part 4 integration |
 
+#### Leakage probe split-identity follow-up
+
+The analyzer output change that added explicit deterministic screening-partition
+digests was measured on clean commit
+`57195ac4e13d515f45541fb38262bea784986ebc` (`working_tree_dirty=false`). The
+version-2 analyzer was re-run twice at each 10K/50K/100K size and 2 GB/3 GB
+budget (12 successful operations). At 2 GB, cold/warm analyzer operation times
+were 0.810/0.016 s, 1.464/0.022 s, and 1.479/0.026 s. At 3 GB they were
+0.785/0.024 s, 1.637/0.024 s, and 1.501/0.022 s. Peak process-tree RSS ranged
+from 239.1 to 245.0 MiB. Every completed probe contains a 64-character
+`split_identity` digest covering dataset identity, target, seed, sample size,
+and sampled train/validation positions. First runs were cache misses and second
+runs cache hits; the estimate remained 2.2 s / 390.9 MiB at 10K and 3.4 s /
+397.7 MiB at 50K/100K.
+
+The version-2 Lending Club result was captured on the same clean commit with
+the existing binary dataset. At a 2 GB budget, host available RAM was
+2,383,581,184 bytes before and 2,557,022,208 after; swap usage was
+788,254,719 bytes at both checks. Analyzer wall time was 1.188 s over 20,220
+sampled rows; 30 features were screened, 14 probes ran, and 30 advisory
+findings were returned. Ten high-cardinality columns were skipped by the
+bounded statistical/probe encoder: `settlement_amount`,
+`collection_recovery_fee`, `last_pymnt_amnt`, `recoveries`, `total_pymnt`,
+`total_pymnt_inv`, `last_pymnt_d`, `id`, `issue_d`, and
+`sec_app_earliest_cr_line`. Their Tier 1 name/identifier/timestamp evidence is
+still advisory. No feature was automatically excluded. The probe
+partition digest was
+`b17f5335145a5652175cce196dd40c4ae6380f0064a7a4e7d9498eb087539c68`.
+The ignored version-2 payload is
+`benchmarks/results/audit/lending_club_leakage_v2.json`. Lending Club model
+training and test evaluation remain unrun.
+
 ### Deferred cloud verification
 
 Do not extrapolate these workloads beyond 100K rows. Cloud measurements remain

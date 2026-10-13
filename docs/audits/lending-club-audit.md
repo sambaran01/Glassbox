@@ -915,3 +915,18 @@ Lending Club model matrix, temporal model evaluation, or test-set comparison
 was run. The raw measurement is the ignored
 `benchmarks/results/audit/lending_club_leakage_prioritized.json`; benchmark
 context and limitations are documented in [docs/benchmarks.md](../benchmarks.md#m2-part-3-leakage-and-split-measurements-2026-10-13).
+
+The version-2 analyzer adds a deterministic `split_identity` to completed
+probes and versions its cache key. It was measured on clean commit
+`57195ac4e13d515f45541fb38262bea784986ebc`: a second 2 GB read-only scan
+completed in 1.188 analyzer seconds, screened the same 30 configured-priority
+features over 20,220 rows, and ran 14 validation probes. No feature was
+automatically removed. Available RAM was 2,383,581,184 bytes before and
+2,557,022,208 after; swap stayed at 788,254,719 bytes. The recorded probe
+partition identity is
+`b17f5335145a5652175cce196dd40c4ae6380f0064a7a4e7d9498eb087539c68`; the
+version-2 JSON is ignored at
+`benchmarks/results/audit/lending_club_leakage_v2.json`.
+The cardinality cap skipped statistical encoding/probing for ten selected
+fields, including `issue_d`, `id`, `total_pymnt`, `recoveries`, and settlement
+amounts; their Tier 1 evidence remains review-only and does not prove leakage.

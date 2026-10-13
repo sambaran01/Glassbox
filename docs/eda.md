@@ -57,6 +57,8 @@ columns. If more configured matches exist than the cap permits, run focused
 selections with narrower patterns; a name match remains review evidence, not
 proof. Approved exclusions are applied only through the experiment's explicit
 exclusion configuration and are recorded in its frozen preprocessing spec.
+Every completed probe also records a deterministic split-identity digest for
+the sample, train/validation positions, target, and seed.
 
 ## Target-aware split strategies
 
