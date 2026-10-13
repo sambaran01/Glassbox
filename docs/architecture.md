@@ -102,3 +102,12 @@ Separation of concerns, dependency inversion, explicit configuration, no global 
 `experiments.run_experiment` builds frozen specs and orchestrates generated code
 through `orchestration.runner`; generated Python is the only production training
 path. `cli` remains a thin adapter over those APIs.
+
+The optional approval path exports those same canonical experiment
+configurations to a strict versioned YAML plan. Its deterministic identity binds
+the registered dataset/schema fingerprints and all executable candidate
+settings. Approval and user edits are review metadata with Ledger references.
+`run --plan` resolves only approved configurations and rejects changed data,
+configuration, or resource eligibility before training. The older
+`run DATASET --target ...` interface remains a legacy ungated path; the gate is
+not claimed for workflows that bypass `--plan`.

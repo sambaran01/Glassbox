@@ -969,3 +969,36 @@ canonical source-evidence SHA-256 was
 `525cb15e742c4ddfd8bf00e6518b0f0cd4f995588bf17274c3246c82e3e3f363`. The HTML
 contained no external URL assets. The package's recorded 2M dataset row count is
 metadata only; report generation did not open that dataset.
+
+### M2 Part 6 reviewable plan and approval gate
+
+The reproducible `benchmarks/plan_gate.py` run used a temporary isolated
+`GLASSBOX_HOME` and a deterministic 5,000-row, 3-column synthetic Parquet file.
+It exported and validated a plan, approved it, ran Dummy and Logistic through
+`run --plan`, verified the generated package manifest, then replayed the
+packaged winner's generated `training.py` in a separate output directory. The
+measurement was taken on commit `7abcbaeed1cbea66aa50d2bbd411a122db667ec5` with
+`dirty=true`; the only tracked modifications at measurement time were pending
+documentation updates. The ignored detailed result is
+`benchmarks/results/audit/plan-gate.json`.
+
+| Measurement | Result |
+|---|---:|
+| Rows × columns | 5,000 × 3 |
+| Plan generation | 0.484793 s |
+| Plan validation | 0.103037 s |
+| Approval and Ledger write | 0.124890 s |
+| Canonicalization | 0.000383 s |
+| Approved training run | 9.178773 s |
+| Isolated generated-script replay | 2.695668 s |
+| Whole benchmark wall time | 16.660677 s |
+| Peak process-tree RSS, whole workflow | 413.695 MiB |
+| Peak process-tree RSS, replay subprocess | 172.992 MiB |
+
+The executed and approved plan identities matched at
+`87389bd159fdcedbffc3aaf9e7818104ba91d59c311bc10eb822c865724a7def`. Manifest
+verification passed. Replay validation metrics, the saved validation
+prediction sample, and partition identity were identical to the original
+winner's recorded output. The experiment report rendered the recorded approval
+and override evidence. This is a small functional check, not a memory-estimator
+calibration or a large-data performance guarantee.

@@ -230,3 +230,8 @@ generated code. Package manifest verification is reported separately and does
 not change or re-sign the package. Reports use recorded profile/analyzer output
 only: if an analyzer was not run, its column statistics and visualizations
 remain unavailable.
+
+For model execution, `glassbox plan ... --output-yaml plan.yaml` exports the
+existing planner's choices for review. The training-engine documentation
+describes the explicit validate/override/approve/run workflow and its legacy
+ungated path.

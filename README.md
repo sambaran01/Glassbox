@@ -4,7 +4,7 @@
 
 Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models (in memory or out-of-core), and ships a portable package whose `training.py` is the exact script that produced the model.
 
-> **Status:** design complete, implementation starting at milestone M0. See [STATE.md](STATE.md) for the live status and [ROADMAP.md](ROADMAP.md) for the plan. Commands below describe the planned interface and become valid as milestones land.
+> **Status:** M2 is in progress. The reviewable plan gate is available alongside documented legacy ungated runs; see [STATE.md](STATE.md) for current verification status.
 
 ## Why Glassbox
 
@@ -87,6 +87,25 @@ glassbox report --experiment EXP-2026-00001 --output experiment-report.html
 An existing output file is protected; use `--force` to replace it. See
 [docs/eda.md](docs/eda.md#offline-html-reports) for report contents, evidence
 limits and the no-dataset/no-training boundary.
+
+## Review and approve a training plan
+
+Export the planner's frozen candidate configurations to a pending YAML file,
+validate and review it, then explicitly approve and execute that file:
+
+```text
+glassbox plan DATASET_PREFIX --target churn --family linear --output-yaml plan.yaml
+glassbox plan-validate plan.yaml
+glassbox plan-approve plan.yaml
+glassbox run --plan plan.yaml
+```
+
+`plan-override` accepts explicit JSON-valued edits and invalidates any previous
+approval. The approval hash binds the executable configuration and dataset
+fingerprints; it is an integrity check, not a digital signature. Existing
+`glassbox run DATASET --target ...` remains a legacy ungated workflow. See
+[docs/cli.md](docs/cli.md#planyaml-human-approval-gate) for the supported fields
+and trust boundary.
 
 ## License
 

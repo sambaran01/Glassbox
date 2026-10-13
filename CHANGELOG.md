@@ -5,6 +5,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added a strict, versioned YAML plan export from canonical experiment configs; safe duplicate-key/alias/tag rejection; typed override validation; Decision Ledger lineage; and deterministic hash-bound approval/invalidation.
+- Added `glassbox plan-validate`, `plan-approve`, `plan-override`, and `run --plan`; approved execution checks dataset/schema identity and resource feasibility before generated training and records resolved config hashes in the package manifest and offline report.
+- Added 5K-row approval-gate, manifest, and isolated generated-training replay coverage plus `benchmarks/plan_gate.py` for reproducible wall-time/process-tree RSS measurements.
 - Added self-contained offline HTML reports for EDA and experiment evidence, with searchable Decision Ledger, quality/leakage, association, model/search, evaluation, resource, and reproducibility sections.
 - Added `glassbox eda --save-evidence` and `glassbox report --evidence/--experiment`, schema-checked evidence loading, validated Ledger records, safe HTML/JSON escaping, canonical report identity, and explicit 20 MiB input / 40 MiB output bounds.
 - Added deterministic renderer/security/partial-package tests, generated-package manifest smoke coverage, and measured 50/150/500-column evidence rendering.
@@ -27,6 +30,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Corrected bounded correlation evaluated-pair accounting and bumped advanced analyzer versions so stale cached results are invalidated.
 
 ### Audit
+- M2 Part 6 plan-gate measurement on code commit `7abcbaeed1cbea66aa50d2bbd411a122db667ec5` (documentation-only working-tree changes): plan generation 0.484793 s, validation 0.103037 s, approval 0.124890 s, approved 5K-row execution 9.178773 s, isolated generated replay 2.695668 s, total 16.660677 s, peak process-tree RSS 413.695 MiB. Plan identity, replay validation metrics/predictions/partition identity, and manifest verification matched.
+- M2 Part 6 final verification: 368 passed, 2 skipped in 477.32 s; Ruff check and format plus strict mypy for affected source passed. The single-label confusion-matrix warning is existing sklearn behavior.
 - Recorded M2 Part 3 synthetic measurements on clean commit `cef661c71fc24435e503a2b51af74fd49483284`: all 36 lightweight operations succeeded; peak process-tree RSS was 245.5 MiB. Bounded Lending Club leakage screening completed at 2 GB without training, and `%b-%Y`/identifier metadata evidence is recorded. H3 training remains partially verified and resource-blocked.
 - Final M2 Part 3 verification: 314 passed, 2 skipped in 391.92 s; Ruff check/format and strict mypy passed. Generated temporal/group training replays preserved validation metrics and partition identities; package predictions matched exactly on 20 test-only rows per strategy.
 - Recorded the clean-tree M2 Part 2 synthetic benchmark grid and bounded Lending Club EDA findings; H3 remains partially verified and resource-blocked.
