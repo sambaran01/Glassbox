@@ -9,6 +9,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import Any
@@ -59,6 +60,26 @@ def _worker() -> dict[str, Any]:
                 "GLASSBOX_TIME_MINUTES": "15",
             }
         )
+        temp_peak_bytes = [0]
+        stop_sampling = threading.Event()
+
+        def sample_temp_usage() -> None:
+            temp_root = home / "tmp"
+            while not stop_sampling.is_set():
+                current = (
+                    sum(
+                        path.stat().st_size
+                        for path in temp_root.rglob("*")
+                        if path.is_file()
+                    )
+                    if temp_root.exists()
+                    else 0
+                )
+                temp_peak_bytes[0] = max(temp_peak_bytes[0], current)
+                stop_sampling.wait(0.05)
+
+        temp_sampler = threading.Thread(target=sample_temp_usage, daemon=True)
+        temp_sampler.start()
         runner = CliRunner()
         elapsed: dict[str, float] = {}
 
@@ -68,6 +89,44 @@ def _worker() -> dict[str, Any]:
         if ingested.exit_code:
             raise RuntimeError(f"ingest failed: {ingested.output}")
         dataset_hash = json.loads(ingested.stdout)["dataset_hash"]
+        evidence_path = root / "eda-evidence.json"
+        eda_result, elapsed["eda_seconds"] = _elapsed(
+            lambda: runner.invoke(
+                app,
+                [
+                    "eda",
+                    dataset_hash[:12],
+                    "--target",
+                    "churn",
+                    "--preset",
+                    "thorough",
+                    "--analyzers",
+                    "target,quality,leakage",
+                    "--save-evidence",
+                    str(evidence_path),
+                    "--format",
+                    "json",
+                ],
+            )
+        )
+        if eda_result.exit_code:
+            raise RuntimeError(f"EDA failed: {eda_result.output}")
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        eda_report_path = root / "eda-report.html"
+        eda_report, elapsed["eda_report_seconds"] = _elapsed(
+            lambda: runner.invoke(
+                app,
+                [
+                    "report",
+                    "--evidence",
+                    str(evidence_path),
+                    "--output",
+                    str(eda_report_path),
+                ],
+            )
+        )
+        if eda_report.exit_code:
+            raise RuntimeError(f"EDA report failed: {eda_report.output}")
         plan_path = root / "plan.yaml"
         planned, elapsed["plan_generation_seconds"] = _elapsed(
             lambda: runner.invoke(
@@ -149,6 +208,40 @@ def _worker() -> dict[str, Any]:
                 "generated training replay failed: "
                 f"{replay.stdout_tail}\n{replay.stderr_tail}"
             )
+        search, elapsed["successive_halving_seconds"] = _elapsed(
+            lambda: runner.invoke(
+                app,
+                [
+                    "run",
+                    dataset_hash[:12],
+                    "--target",
+                    "churn",
+                    "--models",
+                    "dummy,logistic",
+                    "--search-strategy",
+                    "successive_halving",
+                    "--initial-fraction",
+                    "0.25",
+                    "--reduction-factor",
+                    "2",
+                    "--max-search-rounds",
+                    "2",
+                    "--max-candidates",
+                    "2",
+                    "--bootstrap-repetitions",
+                    "20",
+                    "--memory-gb",
+                    "2",
+                    "--threads",
+                    "1",
+                    "--time-minutes",
+                    "15",
+                    "--yes",
+                ],
+            )
+        )
+        if search.exit_code:
+            raise RuntimeError(f"successive-halving run failed: {search.output}")
         original_dir = package.parent / "runs" / winner / "output"
         replay_metrics = json.loads(
             (replay_dir / "metrics.json").read_text(encoding="utf-8")
@@ -168,9 +261,20 @@ def _worker() -> dict[str, Any]:
         replay_info = json.loads(
             (replay_dir / "run_info.json").read_text(encoding="utf-8")
         )
+        stop_sampling.set()
+        temp_sampler.join(timeout=1)
         return {
             "rows": 5_000,
             "columns": 3,
+            "dataset_seed": 407,
+            "eda_analyzers": [item["analyzer"] for item in evidence["results"]],
+            "eda_preset_identity": evidence["metadata"]["preset_identity"],
+            "eda_report_bytes": eda_report_path.stat().st_size,
+            "standard_package_bytes": sum(
+                path.stat().st_size for path in package.rglob("*") if path.is_file()
+            ),
+            "successive_halving_completed": True,
+            "peak_temp_disk_bytes": temp_peak_bytes[0],
             "plan_identity": identity,
             "executed_plan_identity": plan_metadata["plan_identity"],
             "plan_identity_matches": identity == plan_metadata["plan_identity"],
