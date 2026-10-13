@@ -177,6 +177,8 @@ def test_eda_can_select_all_advanced_and_individual_analyzers(tmp_path: Path) ->
             "churn",
             "--analyzers",
             "datetime,target,quality,correlation",
+            "--sentinels-json",
+            '{"normal_01":[0.0]}',
             "--format",
             "json",
         ],
@@ -189,6 +191,10 @@ def test_eda_can_select_all_advanced_and_individual_analyzers(tmp_path: Path) ->
         "target",
         "quality",
         "correlation",
+    ]
+    quality = next(item for item in bundle["results"] if item["analyzer"] == "quality")
+    assert quality["columns"]["normal_01"]["sentinel_counts_sample"] == [
+        {"value": 0.0, "count": 0}
     ]
     target = next(item for item in bundle["results"] if item["analyzer"] == "target")
     assert target["columns"]["churn"]["task"] == "binary_classification"

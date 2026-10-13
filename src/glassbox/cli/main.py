@@ -1246,6 +1246,7 @@ def eda(
     dataset_prefix: str,
     target: str | None = typer.Option(None, "--target"),
     analyzers: str = typer.Option("numerical,categorical", "--analyzers"),
+    sentinels_json: str | None = typer.Option(None, "--sentinels-json"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
@@ -1287,6 +1288,25 @@ def eda(
             "analyzers must be all or a comma-separated subset of: "
             + ", ".join(available)
         )
+    sentinel_values: dict[str, list[object]] = {}
+    if sentinels_json is not None:
+        try:
+            parsed_sentinels = json.loads(sentinels_json)
+        except json.JSONDecodeError as exc:
+            raise typer.BadParameter("sentinels must be a JSON object") from exc
+        if not isinstance(parsed_sentinels, dict) or any(
+            not isinstance(name, str)
+            or not isinstance(values, list)
+            or any(
+                value is not None and not isinstance(value, (str, int, float, bool))
+                for value in values
+            )
+            for name, values in parsed_sentinels.items()
+        ):
+            raise typer.BadParameter(
+                "sentinels must map column names to lists of scalar values"
+            )
+        sentinel_values = parsed_sentinels
     settings = Settings()
     budget = ResourceBudget(
         memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
@@ -1381,7 +1401,12 @@ def eda(
                         target_problem_error = f"{type(exc).__name__}: {exc}"
                 config_hash = hashlib.sha256(
                     json.dumps(
-                        {"analyzers": selected, "target": target}, sort_keys=True
+                        {
+                            "analyzers": selected,
+                            "target": target,
+                            "sentinel_values": sentinel_values,
+                        },
+                        sort_keys=True,
                     ).encode()
                 ).hexdigest()
                 context = AnalysisContext(
@@ -1397,6 +1422,7 @@ def eda(
                         "force": force,
                         "target_problem": target_problem,
                         "target_problem_error": target_problem_error,
+                        "sentinel_values": sentinel_values,
                     },
                     deadline=clock.monotonic() + min(600.0, budget.time_minutes * 60.0),
                     ledger=ledger,
