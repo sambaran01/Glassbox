@@ -163,14 +163,65 @@ def _model_spec(
 
 
 def _combined_memory(
-    spec: Any, trainer: Any, model: ModelSpec, rows: int, profile: Any
+    spec: Any,
+    trainer: Any,
+    model: ModelSpec,
+    rows: int,
+    profile: Any,
+    feature_engineering: Any | None = None,
 ) -> int:
-    return int(
+    if feature_engineering is None:
+        return int(
+            max(
+                estimate_memory_bytes(spec, rows, profile),
+                trainer.estimate_memory_bytes(model, rows),
+            )
+        )
+    if isinstance(feature_engineering, dict):
+        from glassbox.features.execution import FeatureEngineeringConfig
+
+        feature_engineering = FeatureEngineeringConfig.model_validate(
+            feature_engineering
+        )
+    transform_spec = feature_engineering.transformations
+    output_width = 0
+    sparse_ops = 0
+    source_columns: set[str] = set()
+    for operation in transform_spec.operations:
+        source_columns.update(operation.sources)
+        if operation.type == "one_hot":
+            output_width += int(operation.params.get("max_categories", 100))
+            if operation.params.get("sparse", True):
+                sparse_ops += 1
+        elif operation.type == "hashing":
+            output_width += int(operation.params.get("n_features", 8))
+            sparse_ops += 1
+        elif operation.type == "datetime_parts":
+            output_width += len(operation.params.get("parts", []))
+        else:
+            output_width += 1
+    output_width = min(output_width, transform_spec.max_output_features)
+    model_params = dict(model.params)
+    model_params["input_features"] = int(model_params.get("input_features", 0)) + (
+        output_width
+    )
+    projected_model = model.model_copy(update={"params": model_params})
+    estimate = int(
         max(
             estimate_memory_bytes(spec, rows, profile),
-            trainer.estimate_memory_bytes(model, rows),
+            trainer.estimate_memory_bytes(projected_model, rows),
         )
     )
+    raw_frame_bytes = rows * max(1, len(source_columns)) * 16
+    if sparse_ops:
+        estimated_nonzero_per_row = min(output_width, len(transform_spec.operations))
+        matrix_bytes = rows * estimated_nonzero_per_row * 12 + (rows + 1) * 4
+    else:
+        matrix_bytes = rows * output_width * 4
+    # Include temporary conversion and state overhead; this is conservative,
+    # while the existing process watchdog remains the enforcement boundary.
+    feature_peak = raw_frame_bytes + matrix_bytes + matrix_bytes // 2
+    return estimate + feature_peak
 
 
 def _planned_feature_count(spec: Any, profile: Any) -> int:
@@ -204,7 +255,12 @@ def _select_shared_rows(
     def fits(rows: int) -> bool:
         return all(
             _combined_memory(
-                item["preprocessing"], item["trainer"], item["model"], rows, profile
+                item["preprocessing"],
+                item["trainer"],
+                item["model"],
+                rows,
+                profile,
+                item.get("feature_engineering"),
             )
             <= allowed
             for item in candidates
@@ -212,14 +268,24 @@ def _select_shared_rows(
 
     for item in candidates:
         estimates[item["model"].name] = _combined_memory(
-            item["preprocessing"], item["trainer"], item["model"], minimum, profile
+            item["preprocessing"],
+            item["trainer"],
+            item["model"],
+            minimum,
+            profile,
+            item.get("feature_engineering"),
         )
     if not fits(minimum):
         rejected = [
             item
             for item in candidates
             if _combined_memory(
-                item["preprocessing"], item["trainer"], item["model"], minimum, profile
+                item["preprocessing"],
+                item["trainer"],
+                item["model"],
+                minimum,
+                profile,
+                item.get("feature_engineering"),
             )
             > allowed
         ]
@@ -246,7 +312,12 @@ def _select_shared_rows(
             )
         estimates = {
             item["model"].name: _combined_memory(
-                item["preprocessing"], item["trainer"], item["model"], minimum, profile
+                item["preprocessing"],
+                item["trainer"],
+                item["model"],
+                minimum,
+                profile,
+                item.get("feature_engineering"),
             )
             for item in candidates
         }
@@ -264,7 +335,12 @@ def _select_shared_rows(
     mode = "IN_MEMORY" if low == requested_rows else "SAMPLED"
     chosen_estimates = {
         item["model"].name: _combined_memory(
-            item["preprocessing"], item["trainer"], item["model"], low, profile
+            item["preprocessing"],
+            item["trainer"],
+            item["model"],
+            low,
+            profile,
+            item.get("feature_engineering"),
         )
         for item in candidates
     }
@@ -661,6 +737,7 @@ def run_experiment(
                     "model": model,
                     "preprocessing": preprocessing,
                     "family": family,
+                    "feature_engineering": None,
                 }
             )
             candidate_eligibility[name] = {
@@ -694,6 +771,7 @@ def run_experiment(
                         "model": config.model,
                         "preprocessing": config.preprocessing,
                         "family": config.preprocessing.model_family,
+                        "feature_engineering": config.feature_engineering,
                     }
                 )
                 candidate_eligibility[name] = {
@@ -775,6 +853,7 @@ def run_experiment(
                     item["model"],
                     rows_used,
                     profile,
+                    item.get("feature_engineering"),
                 )
                 if estimate > allowed:
                     raise ResourceEstimateError(
@@ -813,6 +892,7 @@ def run_experiment(
                 item["model"],
                 rows_used,
                 profile,
+                item.get("feature_engineering"),
             )
             for item in candidates
         ]
@@ -1002,9 +1082,20 @@ def run_experiment(
                         config, item["model"], item["trainer"]
                     )
                     for filename, source in generated_sources.items():
+                        if filename.startswith("glassbox/"):
+                            search_bundle_source_files.setdefault(filename, source)
+                            (search_bundle_dir / filename).parent.mkdir(
+                                parents=True, exist_ok=True
+                            )
+                            (search_bundle_dir / filename).write_text(
+                                source, encoding="utf-8", newline="\n"
+                            )
+                            continue
                         package_name = (relative_dir / filename).as_posix()
                         search_bundle_source_files[package_name] = source
-                        (source_dir / filename).write_text(
+                        generated_path = source_dir / filename
+                        generated_path.parent.mkdir(parents=True, exist_ok=True)
+                        generated_path.write_text(
                             source, encoding="utf-8", newline="\n"
                         )
                     package_config_name = (relative_dir / "config.json").as_posix()
@@ -1025,6 +1116,7 @@ def run_experiment(
                                 item["model"],
                                 round_rows,
                                 profile,
+                                item.get("feature_engineering"),
                             ),
                             "config_hash": config.config_hash,
                         }
@@ -1151,6 +1243,58 @@ def run_experiment(
                         "config_hash": config.config_hash,
                         "controller_peak_rss_mb": search_process.peak_rss_mb,
                     }
+                    if succeeded and config.feature_engineering is not None:
+                        run_info = outcome.get("run_info")
+                        feature_execution = (
+                            run_info.get("feature_engineering")
+                            if isinstance(run_info, dict)
+                            else None
+                        )
+                        from glassbox.features.execution import (
+                            FeatureEngineeringConfig,
+                        )
+
+                        approved_feature = FeatureEngineeringConfig.model_validate(
+                            config.feature_engineering
+                        )
+                        if (
+                            not isinstance(feature_execution, dict)
+                            or feature_execution.get("approved_config_identity")
+                            != approved_feature.identity
+                        ):
+                            raise DataError(
+                                "generated search candidate did not execute the "
+                                "approved feature configuration"
+                            )
+                        ledger.record(
+                            stage="feature_engineering",
+                            subject=f"{name}:round_{rung + 1}",
+                            decision="executed=approved_feature_configuration",
+                            reasons=[
+                                "Generated candidate fitted transforms on its exact "
+                                "successive-halving training subset"
+                            ],
+                            evidence={
+                                "approved_config_identity": approved_feature.identity,
+                                "transformation_state_identity": feature_execution.get(
+                                    "transformation_state_identity"
+                                ),
+                                "operation_order": feature_execution.get(
+                                    "operation_order", []
+                                ),
+                                "selected_feature_names": feature_execution.get(
+                                    "selected_feature_names", []
+                                ),
+                                "partition_identity": run_info.get(
+                                    "partition_identity"
+                                ),
+                                "training_subset_identity": run_info.get(
+                                    "training_subset_identity"
+                                ),
+                            },
+                            confidence=1.0,
+                            overridable=False,
+                        )
                     failure_reason = (
                         str(outcome.get("error")) if not succeeded else None
                     )
@@ -1258,9 +1402,9 @@ def run_experiment(
                 config, item["model"], item["trainer"]
             )
             for filename, source in source_files.items():
-                (source_dir / filename).write_text(
-                    source, encoding="utf-8", newline="\n"
-                )
+                generated_path = source_dir / filename
+                generated_path.parent.mkdir(parents=True, exist_ok=True)
+                generated_path.write_text(source, encoding="utf-8", newline="\n")
             (source_dir / "config.json").write_text(
                 config_json, encoding="utf-8", newline="\n"
             )
@@ -1312,6 +1456,7 @@ def run_experiment(
                         item["model"],
                         rows_used,
                         profile,
+                        item.get("feature_engineering"),
                     ),
                     "watchdog_overshoot_mb": result.watchdog_overshoot_mb,
                     "peak_rss_by_stage_mb": result.peak_rss_by_stage_mb,
@@ -1368,6 +1513,62 @@ def run_experiment(
                             confidence=1.0,
                             overridable=False,
                         )
+                feature_execution = run_info.get("feature_engineering")
+                if config.feature_engineering is not None:
+                    from glassbox.features.execution import FeatureEngineeringConfig
+
+                    approved_feature = FeatureEngineeringConfig.model_validate(
+                        config.feature_engineering
+                    )
+                    if not isinstance(feature_execution, dict):
+                        raise DataError(
+                            "generated training did not record approved "
+                            "feature execution"
+                        )
+                    if (
+                        feature_execution.get("approved_config_identity")
+                        != approved_feature.identity
+                    ):
+                        raise DataError(
+                            "generated feature configuration differs from approved plan"
+                        )
+                    ledger.record(
+                        stage="feature_engineering",
+                        subject=name,
+                        decision="executed=approved_feature_configuration",
+                        reasons=[
+                            "Generated training fitted the approved transform "
+                            "on its exact training subset and froze the "
+                            "selected output schema"
+                        ],
+                        evidence={
+                            "approved_config_identity": approved_feature.identity,
+                            "operation_order": feature_execution.get(
+                                "operation_order", []
+                            ),
+                            "transformation_state_identity": feature_execution.get(
+                                "transformation_state_identity"
+                            ),
+                            "generated_feature_names": feature_execution.get(
+                                "generated_feature_names", []
+                            ),
+                            "selected_feature_names": feature_execution.get(
+                                "selected_feature_names", []
+                            ),
+                            "feature_lineage": feature_execution.get(
+                                "feature_lineage", []
+                            ),
+                            "partition_identity": run_info.get("partition_identity"),
+                            "training_subset_identity": run_info.get(
+                                "training_subset_identity"
+                            ),
+                            "provenance": approved_feature.provenance.model_dump(
+                                mode="json"
+                            ),
+                        },
+                        confidence=1.0,
+                        overridable=False,
+                    )
                 if validation_metrics.get("converged") is False:
                     ledger.record(
                         stage="training",
@@ -1395,6 +1596,7 @@ def run_experiment(
                     item["model"],
                     rows_used,
                     profile,
+                    item.get("feature_engineering"),
                 )
                 metadata.add_experiment_run(
                     experiment_id=experiment_id,
@@ -1599,6 +1801,15 @@ def run_experiment(
                 for entry in ledger.query(include_superseded=True)
             ],
         }
+        feature_state_path = winner_output / "feature_engineering_state.json"
+        if winner_config.feature_engineering is not None:
+            if not feature_state_path.is_file():
+                raise DataError(
+                    "generated winner omitted approved feature-engineering state"
+                )
+            metadata_files["feature-engineering.json"] = json.loads(
+                feature_state_path.read_text(encoding="utf-8")
+            )
         if approved_plan is not None:
             metadata_files["plan.json"] = {
                 "schema_version": approved_plan.schema_version,
@@ -1633,20 +1844,25 @@ def run_experiment(
             "glassbox_version": __version__,
         }
         package_started = time.perf_counter()
+        package_sources = {
+            **search_bundle_source_files,
+            **{
+                name: (winner_source / name).read_text(encoding="utf-8")
+                for name in (
+                    "training.py",
+                    "preprocessing.py",
+                    "evaluation.py",
+                    "predict.py",
+                )
+            },
+        }
+        for source_path in winner_source.rglob("*.py"):
+            relative = source_path.relative_to(winner_source).as_posix()
+            if relative.startswith("glassbox/"):
+                package_sources[relative] = source_path.read_text(encoding="utf-8")
         build_package(
             package_dir,
-            source_files={
-                **search_bundle_source_files,
-                **{
-                    name: (winner_source / name).read_text(encoding="utf-8")
-                    for name in (
-                        "training.py",
-                        "preprocessing.py",
-                        "evaluation.py",
-                        "predict.py",
-                    )
-                },
-            },
+            source_files=package_sources,
             config_json=winner_config_json,
             model_dir=winner_output / "model",
             metadata_files=metadata_files,

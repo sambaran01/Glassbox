@@ -199,6 +199,7 @@ def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
         check=False,
     )
     assert result.returncode == 0, result.stderr
+
     assert (out / "model" / "model.joblib").is_file()
     assert json.loads((out / "metrics.json").read_text())["validation"]["accuracy"] >= 0
     rerun_out = tmp_path / "rerun"
@@ -305,6 +306,124 @@ def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
     original_model = model_file.read_bytes()
     model_file.write_bytes(original_model + b"tampered")
     assert "model/model.joblib" in verify_manifest(package_dir)
+
+
+def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
+    tmp_path: Path,
+) -> None:
+    import json
+    import subprocess
+    import sys
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from glassbox.artifacts.generator import generate_sources
+    from glassbox.artifacts.package import build_package, verify_manifest
+    from glassbox.features.execution import (
+        ExplicitFeatureSelection,
+        FeatureEngineeringConfig,
+    )
+    from glassbox.features.specs import TransformOperation, TransformSpec
+    from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
+
+    config = _config()
+    operation = TransformOperation(
+        operation_id="scale_x",
+        type="standard_scale",
+        sources=["x"],
+    )
+    feature_config = FeatureEngineeringConfig(
+        transformations=TransformSpec(operations=[operation], target="y"),
+        selection=ExplicitFeatureSelection(
+            mode="explicit", retained_features=["x__standard_scale"]
+        ),
+    )
+    config = config.model_copy(
+        update={"feature_engineering": feature_config.model_dump(mode="json")}
+    )
+    trainer = default_registry().get("logistic")
+    sources, config_json = generate_sources(config, config.model, trainer)
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    for filename, source in sources.items():
+        target = source_dir / filename
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(source, encoding="utf-8")
+    rows = 240
+    dataset = tmp_path / "feature_engineered.parquet"
+    pq.write_table(
+        pa.table(
+            {
+                "x": np.arange(rows, dtype=np.float32),
+                "y": ["1" if i % 2 else "0" for i in range(rows)],
+            }
+        ),
+        dataset,
+    )
+    updated = json.loads(config_json)
+    updated["dataset_hash"] = dataset_hash(dataset)
+    updated["schema_hash"] = schema_hash(parquet_schema(dataset))
+    (source_dir / "config.json").write_text(json.dumps(updated), encoding="utf-8")
+    output = tmp_path / "output"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "training.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    run_info = json.loads((output / "run_info.json").read_text(encoding="utf-8"))
+    executed = run_info["feature_engineering"]
+    assert executed["operation_order"] == ["scale_x"]
+    assert executed["selected_feature_names"] == ["x__standard_scale"]
+    state = json.loads((output / "feature_engineering_state.json").read_text())
+    assert state["training_subset_identity"] == run_info["training_subset_identity"]
+
+    package = tmp_path / "package"
+    build_package(
+        package,
+        source_files=sources,
+        config_json=json.dumps(updated),
+        model_dir=output / "model",
+        metadata_files={
+            "feature-engineering.json": state,
+            "dataset.json": {"hash": updated["dataset_hash"]},
+        },
+        comparison={"selected_model": "logistic"},
+        metrics=json.loads((output / "metrics.json").read_text()),
+        environment={"threads": 2},
+        model_name="logistic",
+    )
+    assert verify_manifest(package) == []
+    predictions = tmp_path / "predictions.parquet"
+    prediction = subprocess.run(
+        [
+            sys.executable,
+            str(package / "source" / "predict.py"),
+            "--input",
+            str(dataset),
+            "--model",
+            str(package / "model" / "model.joblib"),
+            "--output",
+            str(predictions),
+            "--chunk-rows",
+            "60",
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert prediction.returncode == 0, prediction.stdout + prediction.stderr
+    assert pq.read_table(predictions).num_rows == rows
+    assert verify_manifest(package) == []
 
 
 @pytest.mark.parametrize("name", ["random_forest", "hist_gradient_boosting"])

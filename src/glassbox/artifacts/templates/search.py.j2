@@ -62,6 +62,13 @@ def _run_monitored(
     for name in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
         environment[name] = threads
     environment["LIGHTGBM_NUM_THREADS"] = threads
+    package_path = str(Path(__file__).resolve().parent)
+    current_python_path = environment.get("PYTHONPATH")
+    environment["PYTHONPATH"] = (
+        package_path
+        if not current_python_path
+        else package_path + os.pathsep + current_python_path
+    )
     started = time.monotonic()
     with stdout_path.open("wb") as stdout, stderr_path.open("wb") as stderr:
         process = subprocess.Popen(

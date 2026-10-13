@@ -7,7 +7,10 @@ import json
 import pytest
 
 from glassbox.core.budget import ResourceBudget
-from glassbox.features.execution import FeatureEngineeringConfig
+from glassbox.features.execution import (
+    FeatureEngineeringConfig,
+    validate_feature_engineering_config,
+)
 from glassbox.features.specs import TransformOperation, TransformSpec
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.preprocessing.spec import ExcludedColumn, PreprocessingSpec
@@ -203,6 +206,28 @@ def test_plan_rejects_invalid_feature_engineering(feature_config, message) -> No
             field="configurations.logistic.feature_engineering",
             new_value=feature_config,
             reason="Test invalid feature configuration",
+        )
+
+
+def test_feature_engineering_rejects_sparse_hist_gradient_boosting_input() -> None:
+    feature_config = {
+        "schema_version": 1,
+        "transformations": {
+            "schema_version": 1,
+            "operations": [
+                {"operation_id": "region", "type": "one_hot", "sources": ["x"]}
+            ],
+        },
+    }
+    with pytest.raises(ValueError, match="HistGradientBoosting does not accept sparse"):
+        validate_feature_engineering_config(
+            feature_config,
+            target="y",
+            included_columns=["x"],
+            excluded_columns=[],
+            dataset_fingerprint="a" * 64,
+            schema_fingerprint="b" * 64,
+            model_name="hist_gradient_boosting",
         )
 
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -16,12 +17,18 @@ from typer.testing import CliRunner
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.core.budget import ResourceBudget
+from glassbox.features.execution import (
+    ExplicitFeatureSelection,
+    FeatureEngineeringConfig,
+)
+from glassbox.features.specs import TransformOperation, TransformSpec
 from glassbox.orchestration.runner import run_subprocess
 from glassbox.plans import load_plan, plan_identity
 
 
 @pytest.mark.slow
 def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) -> None:
+    workflow_started = time.perf_counter()
     source = tmp_path / "plan-fixture.parquet"
     rng = np.random.default_rng(407)
     feature = rng.normal(size=5_000).astype(np.float32)
@@ -151,6 +158,58 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         "configurations.logistic.split.strategy",
     }
 
+    feature_config = FeatureEngineeringConfig(
+        transformations=TransformSpec(
+            operations=[
+                TransformOperation(
+                    operation_id="feature_signed_log",
+                    type="standard_scale",
+                    sources=["feature"],
+                )
+            ],
+            target="churn",
+        ),
+        selection=ExplicitFeatureSelection(
+            mode="explicit", retained_features=["feature__standard_scale"]
+        ),
+    )
+    feature_override = runner.invoke(
+        app,
+        [
+            "plan-override",
+            str(plan_path),
+            "--field",
+            "configurations.logistic.feature_engineering",
+            "--value",
+            json.dumps(feature_config.model_dump(mode="json")),
+            "--reason",
+            "Approve the explicit training-only feature transform for this fixture.",
+        ],
+        env=env,
+    )
+    assert feature_override.exit_code == 0, feature_override.output
+    for field, value in (
+        ("search.strategy", '"successive_halving"'),
+        ("search.initial_fraction", "0.5"),
+        ("search.reduction_factor", "2"),
+        ("search.max_rounds", "2"),
+    ):
+        search_override = runner.invoke(
+            app,
+            [
+                "plan-override",
+                str(plan_path),
+                "--field",
+                field,
+                "--value",
+                value,
+                "--reason",
+                "Use a bounded two-round feature-engineering search in this fixture.",
+            ],
+            env=env,
+        )
+        assert search_override.exit_code == 0, search_override.output
+
     approved_result = runner.invoke(app, ["plan-approve", str(plan_path)], env=env)
     assert approved_result.exit_code == 0, approved_result.output
     plan = load_plan(plan_path)
@@ -177,6 +236,15 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     assert {override["field"] for override in plan_metadata["overrides"]} == {
         "configurations.dummy.split.strategy",
         "configurations.logistic.split.strategy",
+        "configurations.logistic.feature_engineering",
+        "configurations.dummy.search.strategy",
+        "configurations.logistic.search.strategy",
+        "configurations.dummy.search.initial_fraction",
+        "configurations.logistic.search.initial_fraction",
+        "configurations.dummy.search.reduction_factor",
+        "configurations.logistic.search.reduction_factor",
+        "configurations.dummy.search.max_rounds",
+        "configurations.logistic.search.max_rounds",
     }
     assert (
         plan_metadata["executed_winner_configuration_hash"]
@@ -195,7 +263,51 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         item.model_dump(mode="json")
         for item in approved_config.preprocessing.excluded_columns
     ]
+    assert executed_config["feature_engineering"] == feature_config.model_dump(
+        mode="json"
+    )
+    feature_state = json.loads(
+        (package / "metadata" / "feature-engineering.json").read_text(encoding="utf-8")
+    )
+    assert feature_state["approved_config_identity"] == feature_config.identity
+    assert feature_state["selected_feature_names"] == ["feature__standard_scale"]
+    search_results = json.loads(
+        (package / "metadata" / "search-results.json").read_text(encoding="utf-8")
+    )
+    assert [item["training_fraction"] for item in search_results["rounds"]] == [
+        0.5,
+        1.0,
+    ]
+    logistic_outcomes = [
+        item["candidates"]["logistic"] for item in search_results["rounds"]
+    ]
+    assert (
+        len(
+            {item["run_info"]["training_subset_identity"] for item in logistic_outcomes}
+        )
+        == 2
+    )
+    assert (
+        len(
+            {
+                item["run_info"]["feature_engineering"]["transformation_state_identity"]
+                for item in logistic_outcomes
+            }
+        )
+        == 2
+    )
+    package_ledger = json.loads(
+        (package / "metadata" / "ledger.json").read_text(encoding="utf-8")
+    )
+    feature_decisions = [
+        item for item in package_ledger if item["stage"] == "feature_engineering"
+    ]
+    assert {item["subject"] for item in feature_decisions} >= {
+        "logistic:round_1",
+        "logistic:round_2",
+    }
     replay_dir = tmp_path / "isolated-replay"
+    replay_started = time.perf_counter()
     replay = run_subprocess(
         [
             sys.executable,
@@ -214,7 +326,10 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=15),
     )
     assert replay.exit_code == 0, replay.stdout_tail + replay.stderr_tail
-    original_dir = package.parent / "runs" / winner / "output"
+    replay_seconds = time.perf_counter() - replay_started
+    original_dir = (
+        package.parent / "search_output" / logistic_outcomes[-1]["output_directory"]
+    )
     replay_metrics = json.loads(
         (replay_dir / "metrics.json").read_text(encoding="utf-8")
     )
@@ -230,6 +345,59 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         (original_dir / "run_info.json").read_text(encoding="utf-8")
     )
     assert replay_info["partition_identity"] == original_info["partition_identity"]
+    assert verify_manifest(package) == []
+
+    search_replay_dir = tmp_path / "isolated-search-replay"
+    search_replay_started = time.perf_counter()
+    search_replay = run_subprocess(
+        [
+            sys.executable,
+            "-B",
+            str(package / "source" / "search.py"),
+            "--data",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--out",
+            str(search_replay_dir),
+            "--memory-gb",
+            "2",
+            "--time-minutes",
+            "15",
+            "--threads",
+            "1",
+        ],
+        cwd=package / "source",
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=180,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=15),
+    )
+    assert search_replay.exit_code == 0, (
+        search_replay.stdout_tail + search_replay.stderr_tail
+    )
+    search_replay_seconds = time.perf_counter() - search_replay_started
+    replay_search_results = json.loads(
+        (search_replay_dir / "search-results.json").read_text(encoding="utf-8")
+    )
+    assert (
+        replay_search_results["selected_candidate"]
+        == search_results["selected_candidate"]
+    )
+    for original_round, replay_round in zip(
+        search_results["rounds"], replay_search_results["rounds"], strict=True
+    ):
+        original_candidate = original_round["candidates"]["logistic"]
+        replay_candidate = replay_round["candidates"]["logistic"]
+        assert (
+            replay_candidate["validation_metrics"]
+            == original_candidate["validation_metrics"]
+        )
+        assert (
+            replay_candidate["run_info"]["training_subset_identity"]
+            == (original_candidate["run_info"]["training_subset_identity"])
+        )
+        assert (
+            replay_candidate["run_info"]["feature_engineering"]
+            == (original_candidate["run_info"]["feature_engineering"])
+        )
     assert verify_manifest(package) == []
 
     report_path = tmp_path / "approved-experiment.html"
@@ -249,3 +417,39 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     assert "Review plan and approval" in rendered
     assert approved_identity in rendered
     assert "Reviewed random split for this synthetic fixture." in rendered
+    assert "Feature engineering execution" in rendered
+    assert feature_config.identity in rendered
+    assert "feature__standard_scale" in rendered
+    final_logistic_info = logistic_outcomes[-1]["run_info"]
+    experiment_workspace = package.parent
+    workspace_bytes = sum(
+        path.stat().st_size
+        for path in experiment_workspace.rglob("*")
+        if path.is_file()
+    )
+    measured = {
+        "dataset_rows": 5000,
+        "budget_gb": 2,
+        "threads": 1,
+        "workflow_wall_seconds": time.perf_counter() - workflow_started,
+        "feature_fit_seconds": final_logistic_info["seconds"]["fit_preprocessor"],
+        "feature_transform_seconds": final_logistic_info["seconds"]["transform"],
+        "training_wall_seconds": logistic_outcomes[-1]["wall_seconds"],
+        "candidate_peak_rss_mb": logistic_outcomes[-1]["peak_rss_bytes"] / 1024**2,
+        "output_width": len(feature_state["generated_feature_names"]),
+        "selected_width": len(feature_state["selected_feature_names"]),
+        "fitted_state_bytes": (package / "metadata" / "feature-engineering.json")
+        .stat()
+        .st_size,
+        "package_bytes": sum(
+            path.stat().st_size for path in package.rglob("*") if path.is_file()
+        ),
+        "experiment_workspace_bytes": workspace_bytes,
+        "training_replay_seconds": replay_seconds,
+        "search_replay_seconds": search_replay_seconds,
+        "search_round_count": len(search_results["rounds"]),
+        "winner": search_results["selected_candidate"],
+        "metric_replay_identical": True,
+        "manifest_valid": True,
+    }
+    print("M3_PART4_APPROVED_FEATURE_RUN " + json.dumps(measured, sort_keys=True))

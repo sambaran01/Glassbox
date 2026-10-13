@@ -28,6 +28,7 @@ _PACKAGE_JSON_FILES = {
     "metadata/search-results.json": "search",
     "metadata/search-plan.json": "search_plan",
     "metadata/plan.json": "plan",
+    "metadata/feature-engineering.json": "feature_engineering",
 }
 _PACKAGE_TEXT_FILES = {"requirements.txt": "requirements"}
 

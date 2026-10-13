@@ -79,10 +79,24 @@ def validate_feature_engineering_config(
     excluded_columns: list[str],
     dataset_fingerprint: str,
     schema_fingerprint: str,
+    model_name: str | None = None,
 ) -> FeatureEngineeringConfig:
     """Validate operation sources against a frozen experiment's raw schema."""
     config = FeatureEngineeringConfig.model_validate(value)
     spec = config.transformations
+    sparse_output_operations = [
+        operation.operation_id
+        for operation in spec.operations
+        if operation.type == "hashing"
+        or (
+            operation.type == "one_hot" and operation.params.get("sparse", True) is True
+        )
+    ]
+    if model_name == "hist_gradient_boosting" and sparse_output_operations:
+        raise ValueError(
+            "HistGradientBoosting does not accept sparse feature-engineering "
+            f"outputs: {sparse_output_operations}"
+        )
     sources = {source for op in spec.operations for source in op.sources}
     if target in sources or spec.target not in {None, target}:
         raise ValueError(

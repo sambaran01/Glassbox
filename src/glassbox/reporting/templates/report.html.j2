@@ -22,7 +22,7 @@
 </header>
 <div class="layout">
   <nav class="nav" aria-label="Report sections">
-    <a href="#overview">Overview</a><a href="#profile">Dataset profile</a><a href="#quality">Quality</a><a href="#associations">Associations</a><a href="#leakage">Leakage</a><a href="#ledger">Decision Ledger</a><a href="#models">Models</a><a href="#search">Search</a><a href="#evaluation">Evaluation</a><a href="#reproducibility">Reproducibility</a>
+    <a href="#overview">Overview</a><a href="#profile">Dataset profile</a><a href="#quality">Quality</a><a href="#associations">Associations</a><a href="#leakage">Leakage</a><a href="#ledger">Decision Ledger</a><a href="#models">Models</a><a href="#search">Search</a><a href="#feature-engineering">Feature engineering</a><a href="#evaluation">Evaluation</a><a href="#reproducibility">Reproducibility</a>
   </nav>
   <main>
     <div class="toolbar"><button type="button" id="theme-toggle" aria-label="Toggle color theme">Toggle theme</button></div>
@@ -59,6 +59,15 @@
     </section>
     <section id="search"><h2>Successive-halving search</h2>
       {% if report.search %}{% if report.search_curve|length >= 2 and report.search_curve|length <= 200 %}{% set min_value = report.search_curve|map(attribute="value")|min %}{% set max_value = report.search_curve|map(attribute="value")|max %}<h3>Measured learning curve (validation {{ report.search.metric }})</h3><svg viewBox="0 0 520 210" width="100%" height="240" role="img" aria-label="Measured successive-halving validation scores by training fraction"><line x1="30" y1="10" x2="30" y2="180" stroke="currentColor"></line><line x1="30" y1="180" x2="510" y2="180" stroke="currentColor"></line>{% for candidate in report.search_curve|map(attribute="candidate")|unique|sort %}{% set points = report.search_curve|selectattr("candidate","equalto",candidate)|sort(attribute="fraction") %}<polyline fill="none" stroke="currentColor" stroke-width="2" points="{% for point in points %}{{ 30 + point.fraction * 480 }},{{ 175 - ((point.value - min_value) / ((max_value - min_value) or 1) * 155) }} {% endfor %}"></polyline><text x="35" y="{{ 15 + loop.index0 * 16 }}" font-size="10">{{ candidate }}</text>{% endfor %}</svg><p>Each point is a recorded candidate-round result. No unmeasured rounds are interpolated.</p>{% elif report.search_curve|length > 200 %}<p class="empty">Chart omitted because the measured-point count exceeds the bounded 200-point chart; recorded search evidence remains below.</p>{% endif %}<pre>{{ report.search|tojson(indent=2) }}</pre>{% else %}<p class="empty">No search rounds were recorded. Candidates and rounds are not inferred.</p>{% endif %}
+    </section>
+    <section id="feature-engineering"><h2>Feature engineering execution</h2>
+      {% if report.feature_engineering %}
+      <p>These fields come from the generated training run and its packaged fitted state. Advisory discovery or selection evidence is not treated as executed unless it appears in this record.</p>
+      <div class="cards"><div class="card"><span>Approved configuration identity</span><b>{{ report.feature_engineering.approved_config_identity or "Evidence unavailable" }}</b></div><div class="card"><span>Fitted-state identity</span><b>{{ report.feature_engineering.transformation_state_identity or "Evidence unavailable" }}</b></div><div class="card"><span>Partition identity</span><b>{{ report.feature_engineering.partition_identity or "Evidence unavailable" }}</b></div><div class="card"><span>Training subset identity</span><b>{{ report.feature_engineering.training_subset_identity or "Evidence unavailable" }}</b></div></div>
+      <h3>Approved transformation configuration</h3><pre>{{ report.feature_engineering.approved_config|tojson(indent=2) }}</pre>
+      <h3>Generated and selected features</h3><div class="table-wrap"><table><thead><tr><th>Generated outputs</th><th>Selected outputs</th></tr></thead><tbody><tr><td><pre>{{ report.feature_engineering.generated_feature_names|tojson(indent=2) }}</pre></td><td><pre>{{ report.feature_engineering.selected_feature_names|tojson(indent=2) }}</pre></td></tr></tbody></table></div>
+      <h3>Executed feature lineage</h3><details><summary>Inspect lineage evidence</summary><pre>{{ report.feature_engineering.feature_lineage|tojson(indent=2) }}</pre></details>
+      {% else %}<p class="empty">No executed feature engineering state was recorded. Existing features and advisory recommendations are not inferred as transformations.</p>{% endif %}
     </section>
     <section id="evaluation"><h2>Statistical evaluation</h2>
       <h3>Validation</h3><pre>{{ report.metrics.get("validation", report.overview.validation_metric)|tojson(indent=2) if report.metrics or report.overview.validation_metric else "Validation metrics unavailable" }}</pre>

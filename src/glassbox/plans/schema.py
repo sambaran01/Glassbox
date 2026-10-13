@@ -186,6 +186,7 @@ class PlanDocument(BaseModel):
                     ],
                     dataset_fingerprint=self.dataset.fingerprint,
                     schema_fingerprint=self.dataset.schema_fingerprint,
+                    model_name=config.model.name,
                 )
             if config.model.name != "dummy":
                 represented = {

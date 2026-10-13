@@ -58,7 +58,53 @@ def main() -> int:
         raise SystemExit("Input must be CSV or Parquet")
     if missing:
         raise SystemExit("Missing required columns: " + ", ".join(missing))
+    feature_state = None
+    restored_feature_pipeline = None
+    if config.get("feature_engineering") is not None:
+{% if feature_engineering_enabled %}
+        from glassbox.core.budget import ResourceBudget
+        from glassbox.features.execution import FeatureEngineeringConfig
+        from glassbox.features.pipeline import FeaturePipeline
+        from glassbox.features.runtime import verify_feature_state_document
+{% else %}
+        raise SystemExit("Package feature runtime is unavailable")
+{% endif %}
+
+        state_path = package_root / "metadata" / "feature-engineering.json"
+        if not state_path.is_file():
+            raise SystemExit("Package is missing approved feature-engineering state")
+        feature_state = json.loads(state_path.read_text(encoding="utf-8"))
+        if not verify_feature_state_document(feature_state):
+            raise SystemExit("Feature-engineering state integrity check failed")
+        approved = FeatureEngineeringConfig.model_validate(config["feature_engineering"])
+        if feature_state.get("approved_config_identity") != approved.identity:
+            raise SystemExit("Package feature state does not match approved config")
+        if feature_state.get("dataset_fingerprint") != config.get("dataset_hash"):
+            raise SystemExit("Feature state belongs to a different dataset")
+        if feature_state.get("schema_fingerprint") != config.get("schema_hash"):
+            raise SystemExit("Feature state belongs to a different schema")
+        restored_feature_pipeline = FeaturePipeline.from_state_document(
+            feature_state["fitted_state"],
+            resource_budget=ResourceBudget.model_validate(config["budget"]),
+        )
+        if (
+            restored_feature_pipeline.state_identity
+            != feature_state.get("transformation_state_identity")
+        ):
+            raise SystemExit("Restored feature state identity differs from package metadata")
     model = joblib.load(model_path)
+    if feature_state is not None:
+        preprocessor = getattr(model, "named_steps", {}).get("preprocessor")
+        if preprocessor is None:
+            raise SystemExit("Packaged estimator does not contain feature preprocessing")
+        if preprocessor.state_identity != feature_state.get(
+            "transformation_state_identity"
+        ):
+            raise SystemExit("Model and feature state identities do not match")
+        if list(preprocessor.selected_names) != feature_state.get(
+            "selected_feature_names"
+        ):
+            raise SystemExit("Model selected feature schema differs from feature metadata")
     if is_dummy:
         print("Note: this dummy model requires no input features; input is checked for non-empty rows.")
     output = args.output

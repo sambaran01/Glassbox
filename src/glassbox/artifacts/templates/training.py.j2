@@ -37,6 +37,18 @@ from preprocessing import (
     split_indices,
     transform_in_batches,
 )
+{% if feature_engineering_enabled %}
+from glassbox.core.budget import ResourceBudget
+from glassbox.features.execution import (
+    FeatureEngineeringConfig,
+    validate_feature_engineering_config,
+)
+from glassbox.features.pipeline import FeaturePipeline
+from glassbox.features.runtime import (
+    FeatureEngineeringAdapter,
+    feature_state_document,
+)
+{% endif %}
 
 {{hashing_source}}
 
@@ -183,6 +195,31 @@ def main() -> int:
         partition_digest.update(partition_name.encode("utf-8"))
         partition_digest.update(np.asarray(partition_indices, dtype=np.int64).tobytes())
     partition_identity = partition_digest.hexdigest()
+    feature_config = None
+    feature_config_identity = None
+    if config.get("feature_engineering") is not None:
+        if config["model"]["name"] == "dummy":
+            raise ValueError("feature engineering is not eligible for dummy models")
+        feature_config = validate_feature_engineering_config(
+            config["feature_engineering"],
+            target=target_name,
+            included_columns=list(preprocessing["included_columns"]),
+            excluded_columns=[
+                str(item["name"]) for item in preprocessing["excluded_columns"]
+            ],
+            dataset_fingerprint=str(config["dataset_hash"]),
+            schema_fingerprint=str(config["schema_hash"]),
+            model_name=str(config["model"]["name"]),
+        )
+        feature_config_identity = feature_config.identity
+        configured_split_identity = feature_config.transformations.split_identity
+        if (
+            configured_split_identity is not None
+            and configured_split_identity != partition_identity
+        ):
+            raise ValueError(
+                "approved transformation split identity differs from generated split"
+            )
     sample_rows = config.get("sample_rows") or len(train_indices)
     train_selection = nested_training_sample(
         train_indices,
@@ -235,8 +272,85 @@ def main() -> int:
     load_seconds = time.perf_counter() - timer
     _progress("load_features", rows=len(X_train), seconds=load_seconds)
     timer = time.perf_counter()
-    transformer = None if is_dummy else build_preprocessor_from_dict(preprocessing)
-    if transformer is not None:
+    feature_adapter = None
+    feature_pipeline = None
+    if is_dummy:
+        transformer = None
+    elif feature_config is not None:
+        transform_spec = feature_config.transformations
+        feature_sources = list(
+            dict.fromkeys(
+                source
+                for operation in transform_spec.operations
+                for source in operation.sources
+            )
+        )
+        legacy_columns = [
+            column
+            for column in preprocessing["included_columns"]
+            if column not in set(feature_sources)
+        ]
+        legacy_spec = json.loads(json.dumps(preprocessing))
+        typed_columns = (
+            "numeric_columns",
+            "numeric_quantile_columns",
+            "numeric_standard_columns",
+            "boolean_columns",
+            "categorical_low_columns",
+            "categorical_high_columns",
+            "datetime_columns",
+            "gbdt_categorical_columns",
+            "missing_indicator_columns",
+        )
+        legacy_spec["included_columns"] = legacy_columns
+        for field in typed_columns:
+            legacy_spec[field] = [
+                column for column in legacy_spec[field] if column in legacy_columns
+            ]
+        legacy_transformer = (
+            build_preprocessor_from_dict(legacy_spec) if legacy_columns else None
+        )
+        if legacy_transformer is not None:
+            fit_preprocessor_in_groups(
+                legacy_transformer,
+                X_train.loc[:, legacy_columns],
+                y_train,
+                stage_callback=lambda stage: _progress(stage),
+            )
+        feature_pipeline = FeaturePipeline(
+            transform_spec,
+            resource_budget=ResourceBudget(**config["budget"]),
+            input_dtypes={name: str(X_train[name].dtype) for name in feature_sources},
+        ).fit(X_train.loc[:, feature_sources])
+        legacy_output_names = (
+            []
+            if legacy_transformer is None
+            else [str(name) for name in legacy_transformer.get_feature_names_out()]
+        )
+        retained_features = (
+            None
+            if feature_config.selection is None
+            else feature_config.selection.retained_features
+        )
+        max_matrix_bytes = int(
+            config["budget"]["memory_gb"] * 1024**3 * 0.70
+        ) - int(X_train.memory_usage(deep=True).sum())
+        if max_matrix_bytes <= 0:
+            raise MemoryError(
+                "raw training frame consumes the approved feature matrix allowance"
+            )
+        feature_adapter = FeatureEngineeringAdapter(
+            feature_pipeline=feature_pipeline,
+            legacy_transformer=legacy_transformer,
+            legacy_columns=legacy_columns,
+            legacy_output_names=legacy_output_names,
+            retained_features=retained_features,
+            max_feature_count=transform_spec.max_output_features,
+            max_matrix_bytes=max_matrix_bytes,
+        )
+        transformer = feature_adapter
+    else:
+        transformer = build_preprocessor_from_dict(preprocessing)
         fit_preprocessor_in_groups(
             transformer,
             X_train,
@@ -251,6 +365,9 @@ def main() -> int:
     if is_dummy:
         train_matrix = X_train
         valid_matrix = X_valid
+    elif feature_adapter is not None:
+        train_matrix = feature_adapter.transform(X_train)
+        valid_matrix = None
     elif preprocessing["model_family"] == "linear":
         train_matrix = transform_in_batches(
             transformer,
@@ -331,7 +448,20 @@ def main() -> int:
             X_valid.memory_usage(deep=True).sum()
         )
         load_seconds += time.perf_counter() - valid_load_timer
-        if preprocessing["model_family"] == "gbdt":
+        if feature_adapter is not None:
+            valid_matrix = feature_adapter.transform(X_valid)
+            object_sizes["valid_matrix_bytes"] = int(
+                valid_matrix.data.nbytes
+                + valid_matrix.indices.nbytes
+                + valid_matrix.indptr.nbytes
+                if hasattr(valid_matrix, "indptr")
+                else (
+                    valid_matrix.memory_usage(deep=True).sum()
+                    if hasattr(valid_matrix, "memory_usage")
+                    else valid_matrix.nbytes
+                )
+            )
+        elif preprocessing["model_family"] == "gbdt":
             valid_matrix = transformer.transform(X_valid)
             object_sizes["valid_matrix_bytes"] = int(
                 valid_matrix.memory_usage(deep=True).sum()
@@ -502,6 +632,27 @@ def main() -> int:
     (out_dir / "features.json").write_text(
         json.dumps(feature_info, ensure_ascii=False, indent=2), encoding="utf-8"
     )
+    if feature_adapter is not None and feature_config is not None:
+        state_document = feature_state_document(
+            approved_config=feature_config.model_dump(mode="json"),
+            approved_identity=feature_config_identity,
+            adapter=feature_adapter,
+            dataset_fingerprint=str(config["dataset_hash"]),
+            schema_fingerprint=str(config["schema_hash"]),
+            partition_identity=partition_identity,
+            training_subset_identity=training_subset_identity,
+        )
+        (out_dir / "feature_engineering_state.json").write_text(
+            json.dumps(
+                state_document,
+                ensure_ascii=False,
+                sort_keys=True,
+                indent=2,
+                allow_nan=False,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
     logistic_diagnostics = None
     if model_spec["name"] == "logistic" and hasattr(estimator, "coef_"):
         coefficients = np.asarray(estimator.coef_).reshape(-1)
@@ -599,6 +750,18 @@ def main() -> int:
         },
         "date_parse_failures": date_parse_failures,
     }
+    if feature_adapter is not None and feature_config is not None:
+        run_info["feature_engineering"] = {
+            "approved_config_identity": feature_config_identity,
+            "transformation_state_identity": feature_adapter.state_identity,
+            "operation_order": [
+                operation.operation_id
+                for operation in feature_config.transformations.operations
+            ],
+            "generated_feature_names": list(feature_adapter.output_names),
+            "selected_feature_names": list(feature_adapter.selected_names),
+            "feature_lineage": feature_adapter.feature_lineage,
+        }
     if logistic_diagnostics is not None:
         run_info["logistic_diagnostics"] = logistic_diagnostics
     run_info["hash_check"] = hash_check

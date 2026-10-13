@@ -10,7 +10,20 @@ from typing import Any
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
+from glassbox.core import budget as resource_budget
 from glassbox.experiments import search_runtime
+from glassbox.features import (
+    execution,
+)
+from glassbox.features import (
+    pipeline as feature_pipeline,
+)
+from glassbox.features import (
+    runtime as feature_runtime,
+)
+from glassbox.features import (
+    specs as feature_specs,
+)
 from glassbox.ingest import hashing
 from glassbox.modeling import evaluation, labels
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
@@ -61,6 +74,9 @@ _ALLOWED_ROOTS = {
     "joblib",
     "preprocessing",
     "evaluation",
+    "scipy",
+    "pydantic",
+    "glassbox",
 }
 
 
@@ -79,6 +95,11 @@ def _portable_source(module: ModuleType) -> str:
     return inspect.getsource(module).replace("from __future__ import annotations\n", "")
 
 
+def _portable_module_source(module: ModuleType) -> str:
+    """Copy a complete module while preserving its annotation semantics."""
+    return inspect.getsource(module)
+
+
 def _split_source() -> str:
     return "\n\n".join(
         inspect.getsource(function)
@@ -92,7 +113,7 @@ def _split_source() -> str:
     )
 
 
-def _validate_source(name: str, source: str) -> None:
+def _validate_source(name: str, source: str, *, allow_glassbox: bool = False) -> None:
     tree = ast.parse(source, filename=name)
     compile(tree, name, "exec")
     for node in ast.walk(tree):
@@ -103,7 +124,7 @@ def _validate_source(name: str, source: str) -> None:
             roots = [module_name.split(".", 1)[0]]
         else:
             continue
-        if "glassbox" in roots:
+        if "glassbox" in roots and not allow_glassbox:
             raise ValueError(f"Generated {name} imports glassbox")
         rejected = sorted(set(roots) - _ALLOWED_ROOTS)
         if rejected:
@@ -123,6 +144,9 @@ def generate_sources(
     """
     spec = experiment_config.model_copy(update={"model": model_spec})
     config = spec.model_dump(mode="json")
+    feature_engineering_enabled = spec.feature_engineering is not None
+    if not feature_engineering_enabled:
+        config.pop("feature_engineering", None)
     config["validation_threshold"] = None
     config_json = (
         json.dumps(
@@ -179,24 +203,53 @@ def generate_sources(
             "estimator_imports": "\n".join(imports),
             "estimator_class": estimator_class,
             "hashing_source": _portable_source(hashing),
+            "feature_engineering_enabled": feature_engineering_enabled,
         },
     )
     # Correct the standalone evaluation script's config location for both its
     # work directory and its final packaged source directory.
-    predict_source = _template("predict.py.j2", {})
+    predict_source = _template(
+        "predict.py.j2",
+        {"feature_engineering_enabled": feature_engineering_enabled},
+    )
     source_files = {
         "training.py": training_source,
         "preprocessing.py": preprocessing_source,
         "evaluation.py": evaluation_source,
         "predict.py": predict_source,
     }
+    if feature_engineering_enabled:
+        source_files.update(
+            {
+                "glassbox/__init__.py": '"""Bundled Glassbox feature runtime."""\n',
+                "glassbox/core/__init__.py": '"""Bundled core runtime."""\n',
+                "glassbox/core/budget.py": _portable_module_source(resource_budget),
+                "glassbox/features/__init__.py": '"""Bundled feature runtime."""\n',
+                "glassbox/features/specs.py": _portable_module_source(feature_specs),
+                "glassbox/features/pipeline.py": _portable_module_source(
+                    feature_pipeline
+                ),
+                "glassbox/features/execution.py": _portable_module_source(execution),
+                "glassbox/features/runtime.py": _portable_module_source(
+                    feature_runtime
+                ),
+            }
+        )
     columns = [
         *experiment_config.preprocessing.included_columns,
         *[entry.name for entry in experiment_config.preprocessing.excluded_columns],
         experiment_config.problem.target,
     ]
     for filename, source in source_files.items():
-        _validate_source(filename, source)
+        _validate_source(
+            filename,
+            source,
+            allow_glassbox=filename.startswith("glassbox/")
+            or (
+                filename in {"training.py", "predict.py"}
+                and feature_engineering_enabled
+            ),
+        )
         for column in columns:
             if len(column) > 3 and any(char in column for char in " \n\\'\"<>"):
                 if (

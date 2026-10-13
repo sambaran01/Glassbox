@@ -145,6 +145,9 @@ def build_package(
             + "\n",
         )
         package_requirements = dict(_BASE_REQUIREMENTS)
+        if package_config.get("feature_engineering") is not None:
+            package_requirements["pydantic"] = "pydantic"
+            package_requirements["scipy"] = "scipy"
         if any(PurePosixPath(name).name == "search.py" for name in source_files):
             package_requirements["psutil"] = "psutil"
         if model_name == "lightgbm" or any(
