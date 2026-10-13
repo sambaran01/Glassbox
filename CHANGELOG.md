@@ -4,7 +4,12 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Audit
+- Added a measured H3 host-memory gate and completed all 16 Lending Club binary plans. Eight original multi-model runs were resource-skipped with exact preflight requirements. Two independently safe dummy runs, their held-out predictions, manifests, and exact generated-source replays were measured.
+
 ### Fixed
+- Invalidated legacy classifier sampling caches that lack current date-ambiguity evidence; a real-data H3 plan now completes instead of raising `KeyError`.
+- Generated dummy package prediction now applies the saved validation threshold, matching validation and lockbox label decisions.
 - Folded sparse CSV reject discovery into the typed conversion pass, preserving the sparse-row ledger and final row count while removing redundant full-file reads; ingest now honors configured memory settings.
 
 ### Added

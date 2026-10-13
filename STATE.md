@@ -2,7 +2,7 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-12
+**Last updated:** 2026-10-13
 **Current milestone:** M2 Intelligence
 **Overall status:** M0 and M1 are complete. M2 part 1 implements the analyzer framework, numerical/categorical analyses and EDA CLI; the measured EDA matrix is complete.
 
@@ -37,6 +37,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] Lending Club verification: 2,260,699 rows × 151 columns ingested in 58.360 s at 986.8 MB peak RSS; two terminal rows removed. Profile completed at configured 3 GB in 84.536 s (2,306.8 MB peak); full results are in [docs/benchmarks.md](docs/benchmarks.md).
 - [x] M2 part 1 implementation: exact distribution/category engine methods, cost-model planner, cache-aware scheduler, numerical and categorical analyzers, ledger stages, and `glassbox eda`.
 - [x] M2 part 1 benchmark: 36 clean-tree analyzer runs on commit `012ef500dd64e789abcbf1153a41541a58cd089e`; all 16 size/budget cost checks passed, peak RSS/budget was 0.169, and the 2M `eda_all` median was 5.755 s at 2 GB / 5.710 s at 3 GB. The 2M sampled-vs-exact maximum absolute error was 0.136903 (categorical entropy); median was 0.000147 over 1,536 comparisons.
+- [x] H3 partial real-data verification: all 16 binary plans completed; eight original multi-model configurations were resource-skipped with measured host requirements; excluded 2 GB and no-exclusion 3 GB dummy-only runs completed with generated package prediction and exact source replay checks. See [the H3 audit](docs/audits/lending-club-model-runs.md).
 
 ## In progress
 
@@ -44,7 +45,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## Next up (ordered)
 
-1. Repeat the clean-tree Lending Club H3 model matrix when each requested RAM preflight fits; the model matrix remains unrun.
+1. Retry the original Lending Club H3 training matrix when stable available RAM meets the measured requirements (2 GB excluded trio: at least 2,439.6 MiB). Plans and dummy-only baselines are verified; real-data Logistic and LightGBM remain unrun.
 2. Add datetime, target, quality and correlation analyzers, then leakage detection and target-aware split strategies.
 3. Add successive halving, additional models and bootstrap confidence intervals.
 4. Add static HTML reporting, reviewed plan.yaml gate/presets and M2 fault-injection benchmarks.
@@ -114,6 +115,9 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - Calibration: no tested fraction (0.5, 0.6, 0.7) met the all-scenario success/no-spill and <=0.85 RSS/budget criterion at 1 GB. At 0.5, exact distinct and duplicate scans spilled; at 0.6 exact distinct failed typed; at 0.7 exact duplicates spilled and peaked at 870.7 MB (0.8503 ratio). At 2 GB with 0.7 all four measured scenarios succeeded without spills; max peak RSS was 984.3 MB (0.481 ratio). Calibration values and clean-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Known risks
+
+- H3 verification on this host completed all 16 binary plans, but the eight original multi-model runs had only 1,919.4–2,250.6 MiB available versus 2,439.6–4,590.0 MiB required. An early dummy probe was stopped when host available RAM fell below 256 MiB. No new Logistic/LightGBM leakage comparison or learning curve is supported by this evidence.
+- The registered H3 full multiclass dataset has 2,260,701 rows, while the separate H4 fresh ingest has 2,260,668. Resolve that lineage before retrying the full multiclass case. A real-data dummy package previously ignored its tuned threshold at prediction; commit `a413b43` fixed and verified this, but earlier generated packages require regeneration.
 
 - Lending Club ingest now meets the measured 90 s / 1.5 GB target at 2 GB configured memory on this host, but the real-file harness records DuckDB spilling 808.5 MiB to temporary storage. The full-file schema oracle reports one explained type difference: `id` is `VARCHAR` in DuckDB's `sample_size=-1` inference because it sees sparse summary rows and `BIGINT` in Glassbox after their removal. See `docs/audits/lending-club-audit.md`.
 

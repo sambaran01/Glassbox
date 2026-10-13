@@ -1,5 +1,7 @@
 # Lending Club H3 model matrix measurement
 
+**Current verification:** The [2026-10-13 follow-up](#h3-verification-follow-up--2026-10-13) completed all 16 plans and two independently safe dummy runs. The eight original multi-model runs remain `SKIPPED_RESOURCE` with measured retry thresholds. The section below records the earlier attempt unchanged.
+
 **Measurement status:** the clean-tree matrix was attempted on commit `2ceb32e1958e6fddb36eea0db22b1ef5fc6975e3`. All requested plan and training commands were skipped by the prescribed RAM preflight after 20 checks each. No Glassbox plan or training subprocess launched, so this attempt produced no model metrics, feature importances, packages, or round-trip artifacts. The JSON record is [lending_club_matrix.json](../../benchmarks/results/audit/lending_club_matrix.json) (git-ignored); the reproducible runner is [run_lending_club_matrix.py](../../scripts/run_lending_club_matrix.py).
 
 ## Environment and RAM / swap per operation
@@ -125,3 +127,83 @@ No source bug blocked an executed model run, so no source fix or bug-fix commit 
 ## Implications for M2 part 3 and M4
 
 This attempt supplies no leakage ranking, comparison, or learning curve for M2 part 3. It supplies no out-of-core evidence for M4. The measured plans and model runs did not reach Glassbox, so these results cannot establish the usable fraction of Lending Club data at 2â€“5 GB. Repeat the matrix with adequate RAM before using it to guide either milestone.
+
+## H3 verification follow-up — 2026-10-13
+
+The earlier skipped matrix above remains historical evidence. This follow-up used the current implementation and the existing registered binary dataset. The binary Parquet was measured at 1,345,310 rows, with 268,559 `Charged Off` and 1,076,751 `Fully Paid` labels. The registered full H3 dataset still has 2,260,701 rows, whereas the separate H4 fresh ingest has 2,260,668; the full multiclass H3 attempt below was resource-skipped. Results are saved in ignored `benchmarks/results/audit/h3_verification/results.json` and `supplemental.json`.
+
+### RAM gate and plan grid
+
+The old runner required the configured budget plus 1.5 GiB of free RAM, regardless of the operation. The revised runner uses available physical RAM, the selected trainer RSS estimate, a concurrent CLI parent allowance, and one 256 MiB host safety margin. Controller RSS is recorded but is already reflected in `available` and is not added again. The generated trainer retains its 85% `ResourceBudget` watchdog; the outer controller aborts its own process tree if available RAM falls below the margin or swap grows by more than 1 GiB. The uncached plan after the cache fix measured 662.4 MiB RSS. Cached plans in the grid peaked between 448.1 and 458.5 MiB. The plan gate reserves 750 MiB plus the 256 MiB margin.
+
+All 16 plans succeeded on clean commit `f97abf2faee8cc1328b28c27a9e796e2a7ba40fb`. The binary split was 807,186 train / 269,062 validation / 269,062 test. Every plan chose `SAMPLED` mode.
+
+| Family | Exclusions | Budget GB | Train rows used | % train split | Estimate MiB | Included / excluded | Wall s | Peak RSS MiB |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| linear | yes | 2 | 120,486 | 14.9% | 1433.6 | 104 / 47 | 9.734 | 450.2 |
+| linear | yes | 3 | 217,323 | 26.9% | 2150.4 | 104 / 47 | 9.750 | 453.2 |
+| linear | yes | 4 | 314,161 | 38.9% | 2867.2 | 104 / 47 | 9.469 | 452.1 |
+| linear | yes | 5 | 410,998 | 50.9% | 3584.0 | 104 / 47 | 9.735 | 451.8 |
+| gbdt | yes | 2 | 193,506 | 24.0% | 1433.6 | 104 / 47 | 9.969 | 455.8 |
+| gbdt | yes | 3 | 328,587 | 40.7% | 2150.4 | 104 / 47 | 9.734 | 456.6 |
+| gbdt | yes | 4 | 463,668 | 57.4% | 2867.2 | 104 / 47 | 10.078 | 458.5 |
+| gbdt | yes | 5 | 598,748 | 74.2% | 3584.0 | 104 / 47 | 9.594 | 455.3 |
+| linear | no | 2 | 95,257 | 11.8% | 1433.6 | 132 / 19 | 9.391 | 456.4 |
+| linear | no | 3 | 173,044 | 21.4% | 2150.4 | 132 / 19 | 9.390 | 452.5 |
+| linear | no | 4 | 251,978 | 31.2% | 2867.2 | 132 / 19 | 9.484 | 451.2 |
+| linear | no | 5 | 330,913 | 41.0% | 3584.0 | 132 / 19 | 9.375 | 451.2 |
+| gbdt | no | 2 | 137,158 | 17.0% | 1433.6 | 132 / 19 | 9.375 | 449.9 |
+| gbdt | no | 3 | 235,316 | 29.2% | 2150.4 | 132 / 19 | 9.375 | 456.4 |
+| gbdt | no | 4 | 333,474 | 41.3% | 2867.2 | 132 / 19 | 9.485 | 451.9 |
+| gbdt | no | 5 | 431,632 | 53.5% | 3584.0 | 132 / 19 | 9.360 | 448.1 |
+
+### Original H3 training configurations
+
+Each original multi-model configuration was checked in order. None met the host requirement during its 30-second preflight. `SKIPPED_RESOURCE` means no Glassbox training subprocess launched; there are no Logistic or LightGBM validation/test metrics or packages from these rows. The selected estimator is the larger linear/GBDT plan estimate; the required host memory adds one 750 MiB CLI allowance and one 256 MiB margin. This does not add the configured budget to an estimate.
+
+| Configuration | Budget GB | Available MiB | Selected estimate MiB | Required MiB | Status |
+|---|---:|---:|---:|---:|---|
+| `binary_excluded_2gb` | 2 | 1956.4 | 1433.6 | 2439.6 | SKIPPED_RESOURCE |
+| `binary_excluded_3gb` | 3 | 1919.4 | 2150.4 | 3156.4 | SKIPPED_RESOURCE |
+| `binary_excluded_4gb` | 4 | 1964.5 | 2867.2 | 3873.2 | SKIPPED_RESOURCE |
+| `binary_excluded_5gb` | 5 | 2219.4 | 3584.0 | 4590.0 | SKIPPED_RESOURCE |
+| `binary_all_3gb` | 3 | 2250.6 | 2150.4 | 3156.4 | SKIPPED_RESOURCE |
+| `binary_all_4gb` | 4 | 2228.0 | 2867.2 | 3873.2 | SKIPPED_RESOURCE |
+| `binary_excluded_3gb_repeat` | 3 | 2206.8 | 2150.4 | 3156.4 | SKIPPED_RESOURCE |
+| `full_multiclass_3gb` | 3 | 2206.0 | 2150.4 | 3156.4 | SKIPPED_RESOURCE |
+
+The 2 GB excluded trio needs at least 2,439.6 MiB available under this measured gate; the largest measured preflight availability for any original run was 2,250.6 MiB. The 3, 4 and 5 GB requirements were 3,156.4, 3,873.2 and 4,590.0 MiB. The full multiclass run also skipped; its H3 registered full dataset identity differs from the later H4 ingest.
+
+### Independently safe dummy measurements
+
+Two isolated dummy-only experiments succeeded after a diagnostic dummy run was stopped when host available RAM fell below 256 MiB. These are supplemental baselines, not successful runs of the three-model configurations. Both used all 807,186 train rows, the original string labels, the same stratified 269,062-row validation and test partitions, and the one-use final test evaluation. `Charged Off` is the positive class (code 0); `Fully Paid` is code 1.
+
+| Model | Budget GB | Exclusions | Train rows | Validation AP | Test AP | ROC-AUC | F1 | Precision | Recall | Wall s | Peak tree RSS MiB | Status |
+|---|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| dummy | 2 | yes | 807,186 | 0.199626852 | 0.199626852 | 0.500 | 0.332814911 | 0.199626852 | 1.000 | 25.219 | 1261.4 | SUCCEEDED |
+| dummy | 3 | no | 807,186 | 0.199626852 | 0.199626852 | 0.500 | 0.332814911 | 0.199626852 | 1.000 | 26.112 | 1259.6 | SUCCEEDED |
+
+The full binary class prevalence for `Charged Off` is 268,559 / 1,345,310 = 0.19962685. The dummy AP matched that prevalence. Its frozen combined trainer estimate was 677,045,835 bytes (645.7 MiB); the generated child peaks were 464.0 and 465.8 MiB, while the whole CLI process trees peaked at 1,261.4 and 1,259.6 MiB. The 2 GB and 3 GB package artifacts were 413,998 and 395,297 bytes at packaging.
+
+### Leakage and label compatibility
+
+The excluded and no-exclusion dummy runs had identical validation and test AP because the dummy does not use predictors. The plan samples differ by exclusion mode (for example, excluded linear 3 GB used 217,323 rows versus 173,044 without exclusions), so a later trained-model comparison at that budget would also be confounded by sample size. Logistic and LightGBM did not launch; there is no new measured leakage effect or feature ranking. Historical H2 numbers above remain separate. The random split is a software verification split, not a temporal credit-risk evaluation.
+
+The generated binary config preserved `Charged Off` and `Fully Paid` in deterministic code order, and the positive-class `score` equaled `probability_Charged Off` on every held-out prediction row. Probability columns summed to 1.0, and decoded output labels used the original strings. Real-data Logistic and LightGBM string-label compatibility remains unverified because their runs were resource-skipped.
+
+### Generated package verification
+
+The fixed excluded dummy package and the no-exclusion dummy package both passed manifest verification before and after `glassbox predict`. A 1,000-row sample was exported from test indices computed by the generated split function; that function, the split config, and the dataset identity were identical in both packages. The sample contained 196 `Charged Off` and 804 `Fully Paid` rows. Both packages predicted 1,000 `Charged Off` labels, emitted both probability columns and `score`, and had zero null output values. The bounded sample measured accuracy 0.196, AP 0.196, ROC-AUC 0.5, F1 0.327759197, precision 0.196, and recall 1.0.
+
+The generated `training.py` in each package had the same SHA-256 as the source script actually executed in its experiment home. Isolated source/config replays verified the dataset hash, reproduced validation metrics exactly, and matched all 1,000 stored validation predictions exactly. Replays took 11.194 s / 793.5 MiB and 11.269 s / 810.4 MiB for the excluded and no-exclusion packages. Importing generated preprocessing created one `__pycache__` directory per package; both manifests still passed. Trusted local joblib files were loaded only for verification.
+
+### Bugs and remaining work
+
+| ID | Severity | Evidence and cause | Action |
+|---|---|---|---|
+| H3-01 | high | A safe first plan failed with `KeyError: 'date_format_ambiguous'`; legacy classifier sampling cache entries lacked the current field. | Cache namespace moved to v2, with a regression test; `54fa76a`. |
+| H3-02 | high | Before the fix, a dummy package predicted 1,000 `Fully Paid` test labels even though its thresholded lockbox evaluation predicted `Charged Off` throughout. | Generated dummy prediction now applies the saved validation threshold; regression test and successful real-data retry; `a413b43`. |
+| H3-03 | medium | An early dummy probe peaked at 1,160,069,120 bytes and was stopped as host available RAM fell to 240,832,512 bytes. The original three-model runs then lacked their recorded 2,439.6–4,590.0 MiB requirements. | Retry the same H3 matrix on a host with stable available RAM above each recorded requirement; keep the 85% watchdog. |
+| H3-04 | medium | The registered full H3 source has 2,260,701 rows; the H4 fresh ingest has 2,260,668. | Resolve full-dataset lineage before retrying the multiclass case. |
+
+The next actionable verification is the 2 GB excluded trio when at least 2,439.6 MiB remains available through its run, followed by the original 3–5 GB pairs and full multiclass case. The current task produced no evidence for Logistic or LightGBM real-data performance, a leakage ranking, or a learning curve in validation AP.

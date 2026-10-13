@@ -1,5 +1,34 @@
 # Benchmarks
 
+## H3 Lending Club model verification (2026-10-13)
+
+The clean-tree H3 verifier measured 16 binary plans on commit `f97abf2`
+with the existing 1,345,310-row binary dataset. All plans succeeded and chose
+sampled training. At 2 GB, excluded linear and GBDT plans selected 120,486
+and 193,506 of 807,186 train rows; at 5 GB they selected 410,998 and
+598,748. The uncached plan after a classifier-cache fix peaked at 662.4 MiB;
+subsequent isolated cached plans peaked at 448.1–458.5 MiB.
+
+The eight original multi-model H3 runs were checked individually and all
+returned `SKIPPED_RESOURCE`. The selected trainer estimate plus one concurrent
+CLI allowance and a 256 MiB host margin required 2,439.6 MiB available for
+the excluded 2 GB run, 3,156.4 MiB for 3 GB, 3,873.2 MiB for 4 GB, and
+4,590.0 MiB for 5 GB. Actual available RAM across those preflights was
+1,919.4–2,250.6 MiB. No Logistic or LightGBM model launched.
+
+Two independently safe dummy-only runs did complete on clean commit `a413b43`:
+
+| Configuration | Train rows | Validation AP | Test AP | Wall s | Whole-tree peak MiB | Generated trainer peak MiB |
+|---|---:|---:|---:|---:|---:|---:|
+| Excluded, 2 GB | 807,186 | 0.199626852 | 0.199626852 | 25.219 | 1,261.4 | 464.0 |
+| No exclusions, 3 GB | 807,186 | 0.199626852 | 0.199626852 | 26.112 | 1,259.6 | 465.8 |
+
+The frozen dummy trainer estimate was 677,045,835 bytes. Both packages passed
+manifest checks, real test-row prediction, and generated-source replays with
+exact validation metrics and 1,000-row validation prediction equality. The
+full plan grid, preflight evidence, failures, and package checks are in
+[the H3 audit](audits/lending-club-model-runs.md#h3-verification-follow-up--2026-10-13).
+
 ## Lending Club CSV ingest regression follow-up
 
 Measured with the 1,675,133,810-byte Lending Club CSV. The pre-fix revision
