@@ -17,7 +17,7 @@ from glassbox.eda.planner import AnalyzerPlan
 
 class QualityAnalyzer:
     name = "quality"
-    version = "1"
+    version = "2"
     requires = ("profile", "classification")
     roles: tuple[str, ...] = ()
 

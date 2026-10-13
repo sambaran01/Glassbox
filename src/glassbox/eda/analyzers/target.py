@@ -19,7 +19,7 @@ from glassbox.profiling.models import ColumnRole
 
 class TargetAnalyzer:
     name = "target"
-    version = "1"
+    version = "2"
     requires = ("profile", "classification")
     roles = (ColumnRole.TARGET.value,)
 

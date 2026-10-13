@@ -20,7 +20,7 @@ from glassbox.profiling.models import ColumnRole
 
 class CorrelationAnalyzer:
     name = "correlation"
-    version = "1"
+    version = "2"
     requires = ("profile", "classification")
     roles: tuple[str, ...] = ()
 

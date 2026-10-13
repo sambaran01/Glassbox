@@ -17,7 +17,7 @@ from glassbox.profiling.models import ColumnRole
 
 class DatetimeAnalyzer:
     name = "datetime"
-    version = "1"
+    version = "2"
     requires = ("profile", "classification")
     roles = (ColumnRole.DATETIME.value,)
 
