@@ -65,7 +65,6 @@ def run(rows: int = 7500, seed: int = 913) -> dict[str, Any]:
     valid_end = int(rows * 0.85)
     train = frame.iloc[:train_end].copy()
     validation = frame.iloc[train_end:valid_end].copy()
-    test = frame.iloc[valid_end:].copy()
     validation.loc[validation.index[0], "amount"] = 1e8
     validation.loc[validation.index[1], "region"] = "validation-only"
     source_columns = [column for column in frame.columns if column != "label"]
@@ -153,7 +152,6 @@ def run(rows: int = 7500, seed: int = 913) -> dict[str, Any]:
     pipeline = FeaturePipeline(spec, resource_budget=budget).fit(train[source_columns])
     train_matrix = pipeline.transform(train[source_columns])
     validation_matrix = pipeline.transform(validation[source_columns])
-    test_matrix = pipeline.transform(test[source_columns])
     transform_seconds = time.perf_counter() - started
     started = time.perf_counter()
     artifact = select_features(
@@ -188,14 +186,14 @@ def run(rows: int = 7500, seed: int = 913) -> dict[str, Any]:
     )
     repeat_seconds = time.perf_counter() - started
     deterministic = artifact.artifact_identity == replay.artifact_identity
-    del validation_matrix, test_matrix, train_matrix
+    del validation_matrix, train_matrix
     sampling = False
     monitor.join(timeout=1)
     return {
         "rows": rows,
         "train_rows": len(train),
         "validation_rows": len(validation),
-        "test_rows": len(test),
+        "test_rows_partitioned_but_not_read": rows - valid_end,
         "raw_columns": len(source_columns),
         "seed": seed,
         "budget_gb": budget.memory_gb,
