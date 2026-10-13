@@ -44,6 +44,54 @@ additional estimated memory at the lesser of 256 MiB and 10% of the configured
 memory budget. Recommendations over width, memory or estimated time limits are
 returned as rejected with a reason.
 
+## Explicit train-fitted transformations (M3 Part 2)
+
+Feature discovery remains advisory. To execute transformations explicitly,
+create a strict version-1 JSON `TransformSpec` and provide separate Parquet
+partition files. The operation list is deterministic and rejects duplicate
+IDs/output names, undeclared operations or parameters, missing sources,
+target sources and excluded sources.
+
+```json
+{
+  "schema_version": 1,
+  "target": "churn",
+  "excluded_columns": ["post_outcome_value"],
+  "dataset_fingerprint": "<optional registered fingerprint>",
+  "schema_fingerprint": "<optional registered schema fingerprint>",
+  "split_identity": "<optional existing partition identity>",
+  "operations": [
+    {"operation_id": "income_scale", "type": "robust_scale", "sources": ["income"]},
+    {"operation_id": "region_ohe", "type": "one_hot", "sources": ["region"], "params": {"max_categories": 30}},
+    {"operation_id": "signup_month", "type": "datetime_parts", "sources": ["signup_date"], "params": {"parts": ["month", "month_sin"]}}
+  ]
+}
+```
+
+```text
+glassbox features transform --spec transforms.json --train train.parquet \
+  --validation validation.parquet --test test.parquet --output transformed/
+```
+
+Only declared source columns are projected from the explicit partitions. The
+training partition alone fits scaling, quantile thresholds, bin edges, and
+categorical maps. Transform is immutable; a fitted instance cannot be fit
+again. Missing numeric values propagate as NaN; datetime invalid values are
+coerced to missing by default. No timezone is inferred. One-hot and hashing
+produce CSR output by default; CLI stores sparse matrices as NPZ and dense
+outputs as Parquet. `fitted_state.json` contains versioned plain JSON, fitted
+parameters, output order, lineage and a SHA-256 integrity hash; restoration
+does not deserialize pickle or joblib.
+
+The budget guard estimates transformation output and temporary memory against
+70% of configured memory. The CLI additionally preflights explicit Parquet
+partition sizes before materialization. These are conservative estimates, not
+hard memory reservations. Direct Python callers must supply already-bounded
+partition frames. The M2 generated-training preprocessing path is unchanged;
+M3 Part 2 does not automatically apply recommendations, change an approved
+plan, or replace generated `preprocessing.py`. Integration with approved
+training artifacts and manifest replay remains future M3 work.
+
 Ranking exposes its factors and a simple score: evidence strength plus benefit
 hypothesis strength minus leakage, memory and width penalties. The confidence
 is heuristic. Current EDA evidence is dataset-wide; therefore recommendations

@@ -1102,3 +1102,25 @@ training were both false in the recorded worker results. Full raw results are
 ignored at `benchmarks/results/audit/m3-feature-discovery.json`. These synthetic
 evidence measurements do not establish recommendation quality or 1M+ scale
 performance.
+
+### M3 Part 2 train-fitted transformation pipeline
+
+`python scripts/benchmark_feature_transform.py` measured the explicit
+transformation pipeline on Windows 11 / Python 3.12.10 at code commit
+`0d1e83dd34e77c7dc7ed1086a0171c0dd5a5e9cc`, clean tree (`dirty=false`). The
+deterministic seed was 321; 7,500 rows were split by fixed row ranges into
+5,250 train, 1,125 validation, and 1,125 test rows. Budget: 2 GB, one thread.
+The fixture included skewed/missing numerics, low-cardinality one-hot, a
+1,200-level hashing column, and UTC datetime parts. Validation also included
+a validation-only category and numeric outlier. These are measurements of the
+feature API; this was not model training or the full registered-data flow.
+
+| Fit seconds | Transform train+validation+test seconds | Restore+validation replay seconds | Peak process RSS bytes | Estimated pipeline peak bytes | Output width | Sparse | State bytes | Replay |
+|---:|---:|---:|---:|---:|---:|---|---:|---|
+| 0.0034061 | 0.0353688 | 0.0170686 | 106,131,456 | 548,208 | 138 | yes | 60,285 | equal including NaNs |
+
+The recorded harness samples process-tree RSS every 20 ms; the runner had no
+subprocess child during this measurement, so the RSS is the benchmark process.
+The estimated pipeline peak is not a host RSS guarantee and excludes memory
+already used by an input DataFrame. Raw JSON is ignored at
+`benchmarks/results/audit/m3-feature-transform.json`.

@@ -172,3 +172,20 @@ and `--time-minutes` override settings; `--force` bypasses the analyzer-result
 cache. `--format json` emits the complete AnalysisBundle on stdout. Text output
 shows analyzer mode/status/column counts and the ten highest-severity findings.
 Findings recommend investigation and never alter source data.
+
+## Explicit feature transformations (M3 Part 2)
+
+Execute a reviewed JSON transformation spec only against explicitly supplied
+Parquet partitions:
+
+```text
+glassbox features transform --spec transforms.json --train train.parquet \
+  --validation validation.parquet --test test.parquet --output transformed/
+```
+
+`--test` is optional. The command projects only declared feature sources,
+fits the pipeline on `--train`, then applies the immutable state to validation
+and test. It does not create or alter splits. Existing output directories are
+protected from overwrite. Sparse output is written as NPZ, dense output as
+Parquet, and the portable state/lineage document is `fitted_state.json`. This
+M3 utility is not yet connected to `glassbox run` or plan approvals.

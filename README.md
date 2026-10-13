@@ -4,7 +4,7 @@
 
 Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models (in memory or out-of-core), and ships a portable package whose `training.py` is the exact script that produced the model.
 
-> **Status:** M3 Part 1 feature discovery is in progress. M2 local functional checks are verified; cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain open. See [STATE.md](STATE.md) for evidence and limits.
+> **Status:** M3 feature discovery and train-fitted transformation execution are in progress. M2 local functional checks are verified; cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain open. See [STATE.md](STATE.md) for evidence and limits.
 
 ## Why Glassbox
 
@@ -118,6 +118,18 @@ glassbox features discover DATASET_PREFIX \
 Candidates remain advisory, include their evidence/cost/leakage rationale, and
 are recorded in the Decision Ledger. No approved plan is edited. See
 [docs/feature-engineering.md](docs/feature-engineering.md).
+
+M3 Part 2 also provides an explicit, train-only transform utility for
+versioned specs. It applies transformations to separately supplied Parquet
+partitions but does not yet alter generated model-training preprocessing:
+
+```text
+glassbox features transform --spec transforms.json --train train.parquet \
+  --validation validation.parquet --output transformed/
+```
+
+Fitted parameters and feature lineage are stored in a safe JSON state file;
+see [docs/feature-engineering.md](docs/feature-engineering.md).
 
 ## Review and approve a training plan
 

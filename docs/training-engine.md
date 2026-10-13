@@ -386,3 +386,16 @@ EDA CLI options take precedence and the resolved values and stable preset
 identity are stored with analyzer evidence and a Ledger entry. Preset budgets
 flow through the existing `ResourceBudget`, planner and watchdog behavior.
 See [EDA presets](eda.md#running-analyzers) for supported bounds and examples.
+
+## M3 explicit transform API boundary
+
+`glassbox.features.FeaturePipeline` is an opt-in utility that accepts an
+explicit `TransformSpec` and caller-supplied training partition. It learns
+statistics and category maps in `fit(X_train)` only; `transform` rejects use
+before fitting and never updates state. The current CLI accepts explicit
+train/validation/optional-test Parquet files and does not calculate split
+indices. This API does not replace the legacy generated training
+`preprocessing.py`, and it does not yet propagate transform state into model
+packages. Never fit it on a concatenated set of partitions. See
+[feature engineering](feature-engineering.md) for the operation and state
+schemas.

@@ -67,7 +67,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `eda` | Planner (cost model), analyzers, typed analysis results |
 | `leakage` | Tiered leakage detectors and probes |
 | `cleaning` | Non-destructive cleaning, cleaning log |
-| `features` | Versioned advisory recommendations from EDA evidence; execution is deferred |
+| `features` | Versioned advisory recommendations plus explicit train-fitted transformation specs, execution and lineage; generated-training integration is deferred |
 | `modeling` | Problem and split specs, preprocessing, frozen experiment config, trainers and registry, evaluation |
 | `experiments` | Successive halving, runner, tracking |
 | `artifacts` | Templates, code generator, manifest, verify |

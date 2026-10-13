@@ -2,9 +2,9 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-13
-**Current milestone:** M3 Data Products — Part 1 Feature Discovery
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Part 1 feature discovery is implemented; later M3 transformation execution remains in progress.
+**Last updated:** 2026-10-14
+**Current milestone:** M3 Data Products — Part 2 Feature Transformation Engine
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Parts 1 and 2 are implemented locally; generated-training integration, plan approval propagation, cleaning and export remain in progress.
 
 ## Summary
 
@@ -64,15 +64,18 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M3 Part 1: added saved-EDA-evidence-only numeric, categorical, datetime, missingness and bounded interaction recommendations; leakage/exclusion propagation; strict versioned artifacts and Decision Ledger entries; `glassbox features discover`; deterministic 5K CLI coverage. No transforms are fitted or applied and no plan is changed.
 - [x] M3 Part 1 clean-tree saved-evidence benchmark on `db7a1679db23d00b4094e7ca15e084ad88deeda7` (`dirty=false`): 10K rows at 50/150/500 evidence columns took 0.03170759999920847 / 0.11448830000153976 / 0.35946830000466434 s in discovery; peak process-tree RSS was 62.265625 / 77.18359375 / 88.7265625 MiB. Detailed outputs are in [docs/benchmarks.md](docs/benchmarks.md).
 - [x] M3 Part 1 final verification after the last code/test change: 402 passed, 2 skipped in 479.58 s, with one existing scikit-learn single-label confusion-matrix warning; Ruff check/format and strict mypy on the feature package and changed CLI module passed.
+- [x] M3 Part 2: strict transform specs, train-only fit and immutable transform, numeric/categorical/datetime/missingness operations, sparse one-hot/hashing, stable feature names/lineage, leakage/exclusion propagation, and integrity-checked JSON fitted state. `glassbox features transform` consumes explicit train/validation/optional-test Parquet partitions; generated M2 preprocessing is unchanged.
+- [x] M3 Part 2 focused tests: 12 passed for train-only statistics, unseen values, deterministic hashing and datetime extraction, lineage, state tampering/replay, target/exclusion checks, missing-token collisions, caps and CLI output. The full-suite run that overlapped the final category-boundary adjustment is not treated as final; rerun remains required.
+- [x] M3 Part 2 clean-tree benchmark on code commit `0d1e83dd34e77c7dc7ed1086a0171c0dd5a5e9cc` (`dirty=false`): 7,500-row fixture at 2 GB, one thread; fit 0.0034061 s, three-partition transform 0.0353688 s, restore/replay 0.0170686 s, peak RSS 106,131,456 B, estimated pipeline peak 548,208 B, 138 output features, sparse output, 60,285-byte state; restored validation output matched including NaNs. Details in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## In progress
 
 - M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
-- M3 remains in progress: feature discovery is advisory; approved train-only transform execution, artifact replay integration, cleaning/export and transformation utility evaluation remain open.
+- M3 remains in progress: Part 2 transformations are currently an explicit standalone utility. Generated-training and approved-plan integration, transform artifact manifest/replay, cleaning/export, and model utility evaluation remain open.
 
 ## Next up (ordered)
 
-1. Continue M3 with explicit approval-bound, training-only execution for reviewed recommendations; do not alter the test lockbox policy.
+1. Integrate explicit train-fitted transformations into generated preprocessing and approved plans with manifest/replay coverage; keep the legacy path stable until parity is proven.
 2. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
 3. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; real-data Logistic and LightGBM remain unrun.
 4. Run POSIX lock and host-pressure fault checks; defer 1M+ and calibrated model-scale validation to cloud infrastructure.

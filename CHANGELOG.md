@@ -5,6 +5,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added a versioned explicit feature transformation spec and train-only fit/immutable transform engine for numerical scaling/logging/clipping/binning, categorical one-hot/frequency/rare/ordinal/hashing, datetime parts, and missingness indicators. Added leakage/exclusion checks, deterministic lineage, bounded sparse/dense estimates, integrity-checked JSON state, and `glassbox features transform` for explicit Parquet partitions.
+- Added focused train/validation isolation, transform replay, malformed spec, resource cap, CLI and fit-state tests, plus a clean-tree 7,500-row transformation benchmark.
 - Added advisory `glassbox features discover` from saved EDA evidence, with strict versioned recommendation models, dataset/schema/configuration/evidence identities, deterministic ranking factors, bounded transform families and output width, leakage/exclusion propagation, and per-candidate Decision Ledger records. Discovery never scans source rows, fits transforms, trains models, or edits an approved plan.
 - Added deterministic feature-discovery core, fingerprint/resource/security tests, synthetic 5K CLI EDA-to-recommendation coverage, and `benchmarks/feature_discovery.py`.
 - Added per-`GLASSBOX_HOME` OS-backed coordination for resource-intensive/shared-state CLI operations, atomic diagnostic ownership metadata, bounded/immediate contention handling, resource admission events, and a nested-child policy. Added conservative startup recovery for owned ingest, dataset, and package staging; ambiguous paths are preserved, and package manifests are verified before atomic publication.
