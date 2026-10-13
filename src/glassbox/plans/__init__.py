@@ -1,6 +1,7 @@
 """Reviewable, hash-bound execution plans."""
 
 from glassbox.plans.schema import (
+    MAX_PLAN_BYTES,
     PlanApproval,
     PlanDataset,
     PlanDecision,
@@ -17,6 +18,7 @@ from glassbox.plans.schema import (
 )
 
 __all__ = [
+    "MAX_PLAN_BYTES",
     "PlanApproval",
     "PlanDecision",
     "PlanDataset",
