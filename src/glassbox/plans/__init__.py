@@ -15,6 +15,7 @@ from glassbox.plans.schema import (
     plan_identity,
     save_plan,
     validate_approved_plan,
+    validate_executable_compatibility,
 )
 
 __all__ = [
@@ -31,5 +32,6 @@ __all__ = [
     "plan_from_configurations",
     "plan_identity",
     "save_plan",
+    "validate_executable_compatibility",
     "validate_approved_plan",
 ]

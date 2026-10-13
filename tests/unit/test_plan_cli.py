@@ -80,27 +80,30 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     assert pending_run.exit_code != 0
     assert "pending" in pending_run.output
 
-    for candidate in ("dummy", "logistic"):
-        changed = runner.invoke(
-            app,
-            [
-                "plan-override",
-                str(plan_path),
-                "--field",
-                f"configurations.{candidate}.split.strategy",
-                "--value",
-                '"random"',
-                "--reason",
-                "Reviewed random split for this synthetic fixture.",
-            ],
-            env=env,
-        )
-        assert changed.exit_code == 0, changed.output + str(changed.exception)
+    changed = runner.invoke(
+        app,
+        [
+            "plan-override",
+            str(plan_path),
+            "--field",
+            "split.strategy",
+            "--value",
+            '"random"',
+            "--reason",
+            "Reviewed random split for this synthetic fixture.",
+        ],
+        env=env,
+    )
+    assert changed.exit_code == 0, changed.output + str(changed.exception)
     plan = load_plan(plan_path)
     assert plan.approval.status == "pending"
     assert plan.overrides[0].previous_value == "stratified"
     assert plan.configurations["dummy"].split.strategy == "random"
     assert plan.configurations["logistic"].split.strategy == "random"
+    assert {override.field for override in plan.overrides} == {
+        "configurations.dummy.split.strategy",
+        "configurations.logistic.split.strategy",
+    }
 
     approved_result = runner.invoke(app, ["plan-approve", str(plan_path)], env=env)
     assert approved_result.exit_code == 0, approved_result.output

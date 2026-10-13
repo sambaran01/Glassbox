@@ -301,3 +301,68 @@ replace an existing report; pass `--force` to replace it. Report evidence and
 output identities are printed as SHA-256 values. See
 [eda.md](eda.md#offline-html-reports) for evidence schema, offline and security
 boundaries, and measured rendering costs.
+
+## Reviewable plans and approval
+
+`glassbox plan ... --output-yaml PATH` exports the existing planner's frozen
+candidate configurations as a versioned YAML document backed by the canonical
+`ExperimentConfig` models. The document records the registered dataset
+reference, data and schema fingerprints, columns, pending approval, planner
+decisions with Decision Ledger references, suggested and active configurations,
+features, preprocessing, split, model/search settings, seeds, and resource
+budget. This does not create a parallel experiment configuration type.
+
+At the top level, the document contains `schema_version`, `dataset`,
+`configurations`, `suggested_configurations`, compact `decisions`, explicit
+`overrides`, and `approval`. Each candidate configuration uses the existing
+JSON-safe model field names. For example, a split decision can be reviewed in
+both planned candidates with one `--field split.strategy` override.
+
+Review the file, apply explicit edits with
+`glassbox plan-override PATH --field FIELD --value JSON --reason TEXT`, run
+`glassbox plan-validate PATH`, and approve with `glassbox plan-approve PATH`.
+Shared execution fields such as `split.strategy`, `search.max_rounds`, and
+`budget.memory_gb` update every planned candidate atomically. Candidate-specific
+fields use paths such as `configurations.logistic.model.params.max_iter`.
+Accepted overrides are typed by reparsing the canonical model, recorded with
+previous and new values, and appended to the Decision Ledger. Any override
+returns approval to `pending`. Unknown columns, target-as-feature, unsupported
+models/encodings, malformed split/search/resource values, unknown fields, and
+unrecorded YAML edits are rejected.
+
+The canonical SHA-256 identity covers the schema version, registered dataset
+and schema fingerprints, and every serialized candidate `ExperimentConfig`.
+It excludes review text and approval state because these do not alter
+execution. Approval stores the executable hash and a deterministic approval
+identity. An executable edit or changed dataset identity makes the binding
+stale. This is an integrity check only, not a digital signature or proof of
+approver identity. Safe YAML parsing rejects duplicate keys, aliases, custom
+tags, unknown fields, unsupported values, non-finite numbers, and oversized
+files.
+
+`glassbox run --plan PATH` accepts no competing execution settings. Before the
+generated training subprocess starts it checks approval, resolves the
+registered data reference and schema, checks the target and code revision, and
+rechecks candidate/resource eligibility. It does not choose a new split, resize
+the training sample, or substitute candidates. If resource feasibility changes,
+execution stops and requires a revised, reapproved plan. `metadata/plan.json`
+stores plan/approval identities, overrides, resolved configurations and hashes,
+and the executed winner config hash; the package manifest covers this file. The
+offline HTML report displays this evidence but does not enforce approval.
+
+Existing `glassbox run DATASET --target TARGET` remains a supported legacy
+ungated flow. It retains its usual resource controls and generated training
+scripts, but human approval applies only when `--plan` is supplied. Example:
+
+```text
+glassbox plan <dataset-prefix> --target churn --family linear --output-yaml plan.yaml
+glassbox plan-validate plan.yaml
+glassbox plan-override plan.yaml --field split.strategy --value '"random"' --reason "Reviewed split choice"
+glassbox plan-approve plan.yaml
+glassbox run --plan plan.yaml
+```
+
+The measured 5,000-row integration/replay run and its process-tree RSS are in
+`benchmarks/results/audit/plan-gate.json` and summarized in
+`docs/benchmarks.md`. This small fixture is not a large-data resource
+calibration.

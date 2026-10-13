@@ -374,6 +374,33 @@ def plan_identity(plan: PlanDocument) -> str:
     return hashlib.sha256(canonical).hexdigest()
 
 
+def validate_executable_compatibility(plan: PlanDocument) -> None:
+    """Reject candidate sets with inconsistent shared execution settings."""
+    shared_fields = (
+        "problem",
+        "split",
+        "search",
+        "budget",
+        "seed",
+        "sample_seed",
+        "sample_rows",
+        "training_mode",
+        "primary_metric",
+        "code_version",
+    )
+    configs = list(plan.configurations.items())
+    if not configs:
+        raise ValueError("plan has no executable candidates")
+    reference_name, reference = configs[0]
+    for name, candidate in configs[1:]:
+        for field_name in shared_fields:
+            if getattr(candidate, field_name) != getattr(reference, field_name):
+                raise ValueError(
+                    f"candidate {name!r} disagrees with {reference_name!r} on "
+                    f"shared execution field {field_name!r}"
+                )
+
+
 def apply_plan_override(
     plan: PlanDocument,
     *,
@@ -399,9 +426,83 @@ def apply_plan_override(
             raise ValueError(
                 "candidate override selects a model without a planned config"
             )
-        previous: Any = sorted(plan.configurations)
-        updated_configs = {name: plan.configurations[name] for name in selected}
+        original_value: Any = sorted(plan.suggested_configurations)
+        result_configs = {name: plan.configurations[name] for name in selected}
         field_name = field
+    elif len(override_path) in {1, 2} and override_path[0] in {
+        "split",
+        "search",
+        "budget",
+        "problem",
+        "seed",
+        "sample_rows",
+        "sample_seed",
+        "training_mode",
+    }:
+        component_path = override_path
+        if len(component_path) == 1 and component_path[0] in {
+            "split",
+            "search",
+            "budget",
+            "problem",
+        }:
+            raise ValueError("shared object overrides must name one field")
+        override_records: list[PlanOverride] = []
+        shared_configs: dict[str, ExperimentConfig] = {}
+        for model_name, config in plan.configurations.items():
+            raw_config = config.model_dump(mode="json")
+            shared_parent: dict[str, Any] = raw_config
+            for component in component_path[:-1]:
+                next_value = shared_parent.get(component)
+                if not isinstance(next_value, dict):
+                    raise ValueError(f"override path does not exist: {field}")
+                shared_parent = next_value
+            leaf = component_path[-1]
+            if leaf not in shared_parent:
+                raise ValueError(f"override field does not exist: {field}")
+            shared_parent[leaf] = new_value
+            try:
+                shared_configs[model_name] = ExperimentConfig.model_validate(raw_config)
+            except ValidationError as exc:
+                raise ValueError(f"invalid override for {field}: {exc}") from exc
+            qualified_field = f"configurations.{model_name}.{field}"
+            suggested = plan.suggested_configurations[model_name].model_dump(
+                mode="json"
+            )
+            shared_baseline: Any = suggested
+            for component in component_path[:-1]:
+                shared_baseline = shared_baseline[component]
+            original_value = shared_baseline[leaf]
+            if new_value != original_value:
+                override_records.append(
+                    PlanOverride(
+                        field=qualified_field,
+                        previous_value=original_value,
+                        new_value=new_value,
+                        actor=actor,
+                        reason=reason,
+                    )
+                )
+        replaced_fields = {
+            f"configurations.{name}.{field}" for name in plan.configurations
+        }
+        overrides = [
+            item for item in plan.overrides if item.field not in replaced_fields
+        ]
+        overrides.extend(override_records)
+        updated = plan.model_copy(
+            update={
+                "configurations": shared_configs,
+                "overrides": overrides,
+                "approval": PlanApproval(),
+            }
+        )
+        try:
+            return PlanDocument.model_validate(
+                updated.model_dump(mode="python")
+            ).validate_consistency()
+        except ValidationError as exc:
+            raise ValueError(f"invalid overridden plan: {exc}") from exc
     else:
         if len(override_path) < 3 or override_path[0] != "configurations":
             raise ValueError("override field is not supported")
@@ -437,28 +538,33 @@ def apply_plan_override(
         leaf = override_path[-1]
         if leaf not in parent:
             raise ValueError(f"override field does not exist: {field}")
-        previous = parent[leaf]
         parent[leaf] = new_value
         try:
             replacement = ExperimentConfig.model_validate(raw_config)
         except ValidationError as exc:
             raise ValueError(f"invalid override for {field}: {exc}") from exc
-        updated_configs = {**plan.configurations, model_name: replacement}
+        result_configs = {**plan.configurations, model_name: replacement}
         field_name = field
+        suggested = plan.suggested_configurations[model_name].model_dump(mode="json")
+        baseline: Any = suggested
+        for component in override_path[2:-1]:
+            baseline = baseline[component]
+        original_value = baseline[leaf]
 
     overrides = [item for item in plan.overrides if item.field != field_name]
-    overrides.append(
-        PlanOverride(
-            field=field_name,
-            previous_value=previous,
-            new_value=new_value,
-            actor=actor,
-            reason=reason,
+    if new_value != original_value:
+        overrides.append(
+            PlanOverride(
+                field=field_name,
+                previous_value=original_value,
+                new_value=new_value,
+                actor=actor,
+                reason=reason,
+            )
         )
-    )
     updated = plan.model_copy(
         update={
-            "configurations": updated_configs,
+            "configurations": result_configs,
             "overrides": overrides,
             "approval": PlanApproval(),
         }
@@ -473,6 +579,7 @@ def apply_plan_override(
 
 def approve_plan(plan: PlanDocument, *, actor: str = "local_user") -> PlanDocument:
     """Bind approval to the current canonical executable plan hash."""
+    validate_executable_compatibility(plan)
     identity = plan_identity(plan)
     approval_id = hashlib.sha256(
         f"glassbox-approval-v1:{identity}".encode("ascii")
@@ -492,6 +599,7 @@ def approve_plan(plan: PlanDocument, *, actor: str = "local_user") -> PlanDocume
 
 def validate_approved_plan(plan: PlanDocument) -> str:
     """Reject pending, stale, or malformed approval and return plan identity."""
+    validate_executable_compatibility(plan)
     identity = plan_identity(plan)
     approval = plan.approval
     if approval.status != "approved":

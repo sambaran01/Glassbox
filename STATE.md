@@ -4,7 +4,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-13
 **Current milestone:** M2 Intelligence
-**Overall status:** M0 and M1 are complete. M2 advanced analysis, leakage screening, and target-aware split capabilities are delivered; M2 remains in progress.
+**Overall status:** M0 and M1 are complete. M2 advanced analysis, leakage screening, target-aware splits, offline reporting, and the reviewable plan approval path are delivered; M2 remains in progress.
 
 ## Summary
 
@@ -51,18 +51,19 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M2 part 4 local implementation: deterministic nested successive-halving search, resource eligibility, Random Forest and HistGradientBoosting trainers, validation/final one-use test bootstrap intervals, CLI controls and ledger/metadata evidence. Candidate fitting and the multi-round coordinator both execute generated scripts.
 - [x] M2 part 4 clean-tree 10K/50K/100K benchmark on `ef5c75f24325357177fd738c750884e51661c2ae`: all six successive-halving runs (2 GB/3 GB at each size) succeeded. Peak RSS was 504.648–739.668 MiB; highest RSS/budget was 0.3612. Selected-model validation AP by size was 0.295661, 0.326378 and 0.333407. Full measurements and calibration caveat are in [docs/benchmarks.md](docs/benchmarks.md).
 - [x] M2 Part 4 follow-up: the generated standalone `source/search.py` now coordinates and executes the complete successive-halving search and its one-use test evaluation. A 3K-row isolated package replay reproduced both rounds, candidate subset identities, validation/bootstrap results, winner, test metrics, and 100 held-out predictions exactly. Candidate timeout cleanup and failure-state fault injection are covered. Focused replay measurements and the dirty-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
+- [x] M2 Part 6 reviewable plan gate: versioned safe `plan.yaml` exports canonical `ExperimentConfig` candidates; typed overrides and approvals are Ledgered; shared settings update atomically across candidates; executable identity binds dataset/schema and candidate settings; `run --plan` is gated and executes those exact configs; package manifests and offline reports expose plan provenance. The 5K lifecycle and isolated training replay are tested.
 - [x] Corrected memory-calibration interpretation for shared-hash Dummy worker measurements. Runner-shared hash checks are now labeled phase-mismatched; a same-rung 3K comparison measured a 16.05 MiB hash-phase difference plus remaining conservative featureless-preprocessing estimation. Safety gates are unchanged; large-row Dummy recalibration remains unverified.
 - [x] Offline HTML reporting: reports render from saved AnalysisBundles, persisted experiment metadata, and package JSON; Decision Ledger entries are schema-validated and expandable; report content is escaped, deterministic, offline, and bounded. The 50/150/500-column synthetic benchmark and an existing generated-package smoke test are recorded in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## In progress
 
-- M2 Intelligence is active. Advanced analyzers, leakage screening, target-aware splits, generated successive-halving replay, new in-memory trainers and bootstrap uncertainty are delivered. HTML output, plan gates and remaining reliability exit criteria remain. H3 Lending Club model verification remains partial and resource-blocked.
+- M2 Intelligence is active. Advanced analyzers, leakage screening, target-aware splits, generated successive-halving replay, new in-memory trainers, bootstrap uncertainty, offline HTML reporting, and the optional human plan gate are delivered. Remaining reliability exit criteria and reusable analysis presets remain. H3 Lending Club model verification remains partial and resource-blocked.
 
 ## Next up (ordered)
 
 1. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
 2. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; plans and dummy-only baselines are verified, while real-data Logistic and LightGBM remain unrun.
-3. Add the reviewed `plan.yaml` gate and reusable analysis presets, then finish remaining M2 reliability benchmarks and fault-isolation exit criteria.
+3. Finish remaining M2 reliability benchmarks and fault-isolation exit criteria; reusable analysis presets remain a separate open item.
 4. Defer 1M+ search scaling, calibrated RF/HistGradientBoosting memory, full generated search-coordinator replay and temporal/group model-scale validation to cloud infrastructure.
 
 ## Decisions made
@@ -85,6 +86,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 | M1 experiments | LightGBM uses validation data for early stopping with patience 50; class weights remain unset to preserve observed class prevalence. Validation metrics alone choose a model; ties resolve by model name. Current scikit-learn retains float32 LogisticRegression coefficients; calibrated estimates reserve solver workspace. |
 | M1 artifacts | Validation F1 threshold selection sorts the validation scores once and uses cumulative positive counts, preserving the highest-threshold tie break in O(n log n) instead of evaluating every threshold against all rows. |
 | M1 generated execution | `training.py` is the only production training path; all selected models use the same deterministic nested train sample and full validation set. `evaluation.py --final` claims a one-use marker before reading test rows. |
+| M2 approved plans | Executable identity hashes schema version, registered dataset/schema fingerprints and all candidate `ExperimentConfig` fields. Approval is an integrity binding, not an authenticated signature. `run --plan` is gated; legacy `run DATASET --target ...` remains intentionally ungated. |
 | M1 modeling | Problem, split and preprocessing choices are frozen JSON-safe specs; learned transformer state is fitted on train only. The calibrated process peak estimate is checked against 70% of budget; out-of-core behavior is deferred to M4. The dummy estimate includes the source hash scan. |
 | Preprocessing calibration | Linear quantile fitting uses a deterministic 100,000-row training subsample and at most 1,000 quantiles; other numeric-like columns use train-fitted standard scaling. Transforms use float32 batches with sparse CSR one-hot when wide. The process-tree estimator passed the 1.0-1.6x range at 100K, 500K, 1M and 2M for dummy, logistic and LightGBM (36 recorded model/trial checks). The planner caps estimates at 70% of budget and selects a nested sample with a 50,000-row minimum. |
 | Profiler performance audit | High-cardinality validation compares exact cardinalities with the uniform occupancy expectation `levels * (1 - exp(-nonnull_rows / levels))` at 10% tolerance; approximate sketches are not suitable for that validation at small row counts. Approximate profile counts are clamped to non-null rows but remain marked approximate. |
@@ -103,7 +105,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 - Generator metadata roles `leaky` and `temporal_leaky` are compared to BOOLEAN and DATETIME respectively because the generator's metadata describes their leakage purpose while the current classifier only assigns underlying column types; the target maps to TARGET.
 - Profile cache filenames use the first 20 hex characters of validated profiler/config hashes to keep paths usable on Windows; full hash inputs still determine the cache key material.
-- `glassbox plan` is an M1 planning preview and writes `spec.json`; the separate `plan.yaml` human review gate remains an M2 design step. An explicit attempt to include the target as a predictor is rejected to prevent target leakage even though other default exclusions may be overridden.
+- `glassbox plan` retains the M1 `spec.json` preview; `--output-yaml` additionally exports a pending review plan. Executable edits require revalidation and explicit reapproval. The approval hash is not a digital signature or proof of approver identity.
+- The approval guarantee applies only to `glassbox run --plan`; legacy runs without a plan remain ungated for backwards compatibility.
 - Combined temporal and group splitting is explicitly unsupported because no bounded assignment guarantees both constraints. Group splitting does not guarantee class stratification; temporal splitting rejects missing or invalid timestamps instead of falling back.
 
 - License (Apache-2.0)?

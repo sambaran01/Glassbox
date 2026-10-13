@@ -9,12 +9,16 @@ glassbox ingest PATH [--footer auto|off] [--null-token X]... [--no-default-null-
 glassbox derive DATASET_PREFIX [--where EXPR]... [--keep-columns a,b] [--drop-columns a,b] [--drop-pattern GLOB]... [--protect-column NAME]... [--name TEXT] [--dry-run] [--format text|json]
 glassbox datasets list [--limit N] [--format text|json] [--quiet]
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--limit N] [--only-flagged] [--format text|json] [--quiet]
-glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--limit N] [--format text|json] [--quiet]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--output-yaml PATH] [--limit N] [--format text|json] [--quiet]
+glassbox plan-validate PLAN.yaml [--quiet]
+glassbox plan-approve PLAN.yaml [--actor user] [--quiet]
+glassbox plan-override PLAN.yaml --field FIELD --value JSON --reason TEXT [--quiet]
 glassbox ledger show DATASET_PREFIX [--stage STAGE] [--run RUN_ID] [--all] [--limit N] [--format text|json|markdown] [--quiet]
 glassbox models list [--quiet]
 glassbox experiments list [DATASET_PREFIX] [--quiet]
 glassbox experiments show EXP_ID [--quiet]
 glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--exclude-pattern GLOB]... [--exclude-file PATH] [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes] [--quiet]
+glassbox run --plan PLAN.yaml [--yes] [--quiet]
 glassbox predict PACKAGE_DIR --input FILE --output FILE [--quiet]
 ```
 
@@ -35,20 +39,24 @@ profiling, or profiles an existing registered dataset prefix; `--force` skips
 the profile cache. Ledger display defaults to the latest run for the dataset;
 `--all` selects every run, while `--run` selects one run explicitly.
 
-`plan` resolves a registered dataset prefix, runs profile/classification (using
-the profile cache where available), detects the problem and split, and writes a
-frozen preprocessing spec below
-`GLASSBOX_HOME/plans/<dataset_hash>/<plan_id>/spec.json`. It prints problem,
-metric, split sizes, included/excluded columns, estimated memory and warnings;
-`--format json` emits the spec summary as JSON. This M1 command is a planning
-preview only. It is **not** the M2 `plan.yaml` human review gate and does not
-train a model or generate `training.py`.
+`plan` resolves a registered dataset, reuses profiling and classification
+evidence, freezes the selected split, features, preprocessing, model candidates
+and resource settings, and writes its legacy `spec.json` preview. With
+`--output-yaml PATH`, it also writes a versioned pending plan built from the
+existing `ExperimentConfig` models. `plan-validate`, `plan-override`, and
+`plan-approve` validate the registered dataset and persist review/override/
+approval evidence to the Decision Ledger. `run --plan PATH` accepts no other
+execution settings: it verifies approval and dataset identity, rechecks current
+resource eligibility, and generates/executes scripts from those exact frozen
+candidate configurations. An edited executable field or changed dataset
+fingerprint makes approval stale. The SHA-256 approval identity is a local
+integrity binding, not an authenticated digital signature.
 
 `models list` reports the M1 baseline, linear and GBDT trainers. `experiments
 list` displays tracked experiment records, optionally restricted to a dataset
 prefix. `experiments show EXP_ID` prints its frozen config, model-run metrics,
-and ledgered model selection. Training and experiment creation are library APIs
-in this milestone; generated-script execution remains part 6.
+and ledgered model selection. The generated scripts remain the only production
+training path; use `run --plan` when execution must be approval-gated.
 
 ```text
 glassbox run data.csv --target churn --preset balanced --budget 20min --memory 4GB
@@ -62,30 +70,33 @@ glassbox verify exp_2026_00042/
 glassbox profile-diff <dataset_v1> <dataset_v2>
 ```
 
-The M1 `glassbox plan` command accepts repeatable `--exclude COLUMN` and
+The M1 planning preview accepts repeatable `--exclude COLUMN` and
 `--include COLUMN` overrides. Each explicit inclusion or exclusion is recorded
 as a user ledger override. Budget defaults come from `GLASSBOX_MEMORY_GB`,
 `GLASSBOX_THREADS` and `GLASSBOX_TIME_MINUTES`; memory below the supported
-2 GB minimum is rejected. The command writes a planning preview `spec.json`,
-not the separate M2 `plan.yaml` review gate.
+2 GB minimum is rejected. `--output-yaml` additionally exports the reviewable
+plan; omitting it preserves the preview-only behavior. Existing
+`glassbox run PATH --target TARGET` calls without `--plan` remain a legacy
+ungated workflow and are not protected by human approval.
 
 ## Presets
 
 `quick` (small samples, 2-3 models), `balanced` (halving, all eligible models), `thorough` (full-data finalists, tuning).
 
-## plan.yaml (human review gate)
+## plan.yaml (human approval gate)
 
-```yaml
-target: churn
-problem_type: binary_classification   # detected; reason in ledger
-primary_metric: f1
-columns:
-  customer_id: {role: identifier, include: false}
-  refund_status: {include: false, acknowledge_leakage: true}
-split: {strategy: stratified, test_size: 0.2, seed: 42}
-models: [logistic, lightgbm, random_forest]
-limits: {memory_gb: 4, threads: 4, time_minutes: 20}
+```text
+glassbox plan <dataset-prefix> --target churn --family linear --output-yaml plan.yaml
+glassbox plan-validate plan.yaml
+glassbox plan-override plan.yaml --field split.strategy --value '"random"' --reason "Reviewed split choice"
+glassbox plan-approve plan.yaml
+glassbox run --plan plan.yaml
 ```
+
+The YAML schema is versioned and rejects unknown fields, duplicate keys, aliases,
+unsafe tags, non-finite values, unknown columns, and unsupported configurations.
+See [training-engine.md](training-engine.md#reviewable-plans-and-approval) for
+schema and canonical identity details.
 
 ## Configuration
 
@@ -96,9 +107,10 @@ Environment variables use the `GLASSBOX_` prefix (for example `GLASSBOX_HOME`, `
 profiles and plans it, executes selected generated trainers in monitored
 subprocesses, compares validation results, evaluates the winner on the test set
 once, then writes a package. Useful options include repeatable `--exclude` and
-`--exclude-pattern`, UTF-8 `--exclude-file`, `--include`, comma-separated `--models`, `--memory-gb`, `--threads`,
-`--time-minutes`, `--seed`, `--out`, and `--yes`. Leakage detection has not run
-yet (deferred to M2), so the command prints that reminder.
+`--exclude-pattern`, UTF-8 `--exclude-file`, `--include`, comma-separated
+`--models`, `--memory-gb`, `--threads`, `--time-minutes`, `--seed`, `--out`,
+and `--yes`. Leakage analysis is available through `glassbox eda`; findings
+remain advisory and are not automatically applied to training.
 
 Plan and run exclusion files contain one name or glob per line; blank lines and
 `#` comments are ignored. Patterns expand against the schema, and an explicit

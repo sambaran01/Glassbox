@@ -21,6 +21,7 @@ from glassbox.plans import (
     parse_plan,
     plan_identity,
     validate_approved_plan,
+    validate_executable_compatibility,
 )
 
 
@@ -199,16 +200,47 @@ def test_typed_overrides_are_recorded_and_reapproval_is_required() -> None:
     plan = _plan()
     edited = apply_plan_override(
         plan,
-        field="configurations.logistic.split.strategy",
+        field="split.strategy",
         new_value="random",
         reason="Random splitting is required for this reviewed fixture.",
     )
-    assert edited.configurations["logistic"].split.strategy == "random"
+    assert all(
+        config.split.strategy == "random" for config in edited.configurations.values()
+    )
     assert edited.approval.status == "pending"
-    assert edited.overrides[0].previous_value == "stratified"
-    assert edited.overrides[0].new_value == "random"
+    assert all(item.previous_value == "stratified" for item in edited.overrides)
+    assert all(item.new_value == "random" for item in edited.overrides)
     approved = approve_plan(edited)
     assert validate_approved_plan(approved) == plan_identity(edited)
+
+
+def test_shared_split_override_and_candidate_compatibility() -> None:
+    plan = _plan()
+    one_candidate_changed = apply_plan_override(
+        plan,
+        field="configurations.logistic.split.strategy",
+        new_value="random",
+        reason="Fixture mismatch before applying the shared split decision.",
+    )
+    with pytest.raises(ValueError, match="shared execution field 'split'"):
+        validate_executable_compatibility(one_candidate_changed)
+    with pytest.raises(ValueError, match="shared execution field 'split'"):
+        approve_plan(one_candidate_changed)
+
+    shared = apply_plan_override(
+        one_candidate_changed,
+        field="split.strategy",
+        new_value="random",
+        reason="Use one reviewed split strategy for every candidate.",
+    )
+    assert all(
+        config.split.strategy == "random" for config in shared.configurations.values()
+    )
+    assert {override.field for override in shared.overrides} == {
+        "configurations.dummy.split.strategy",
+        "configurations.logistic.split.strategy",
+    }
+    assert validate_executable_compatibility(shared) is None
 
 
 def test_overrides_reject_unknown_columns_and_incompatible_values() -> None:

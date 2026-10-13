@@ -41,6 +41,7 @@ from glassbox.plans import (
     plan_identity,
     save_plan,
     validate_approved_plan,
+    validate_executable_compatibility,
 )
 from glassbox.profiling import (
     ClassifierConfig,
@@ -190,6 +191,7 @@ def plan_validate_command(
         settings = Settings()
         with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
             _validate_registered_plan(plan, metadata)
+        validate_executable_compatibility(plan)
         approved_identity = (
             validate_approved_plan(plan) if plan.approval.status == "approved" else None
         )
@@ -292,34 +294,55 @@ def plan_override_command(
         updated = apply_plan_override(
             plan, field=field, new_value=new_value, reason=reason, actor=actor
         )
+        previous_records = {item.field: item for item in plan.overrides}
+        updated_records = {item.field: item for item in updated.overrides}
+        override_events: list[tuple[str, Any, Any]] = []
+        for override_field, item in updated_records.items():
+            previous_item = previous_records.get(override_field)
+            if previous_item is None:
+                override_events.append(
+                    (override_field, item.previous_value, item.new_value)
+                )
+            elif previous_item.new_value != item.new_value:
+                override_events.append(
+                    (override_field, previous_item.new_value, item.new_value)
+                )
+        for override_field, item in previous_records.items():
+            if override_field not in updated_records:
+                override_events.append(
+                    (override_field, item.new_value, item.previous_value)
+                )
+        if not override_events:
+            raise InvalidConfigError("override does not change the plan")
         settings = Settings()
+        ledger_entries: dict[str, Any] = {}
         with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
             _validate_registered_plan(updated, metadata)
-            override = updated.overrides[-1]
-            entry = _record_plan_decision(
-                metadata,
-                updated,
-                stage="plan_override",
-                subject=field,
-                decision="user_override_applied",
-                reason=reason,
-                evidence={
-                    "previous_value": override.previous_value,
-                    "new_value": override.new_value,
-                    "approval_invalidated": plan.approval.status == "approved",
-                },
-                actor=actor,
-            )
+            for override_field, previous_value, replacement_value in override_events:
+                ledger_entries[override_field] = _record_plan_decision(
+                    metadata,
+                    updated,
+                    stage="plan_override",
+                    subject=override_field,
+                    decision="user_override_applied",
+                    reason=reason,
+                    evidence={
+                        "previous_value": previous_value,
+                        "new_value": replacement_value,
+                        "approval_invalidated": plan.approval.status == "approved",
+                    },
+                    actor=actor,
+                )
         updated = updated.model_copy(
             update={
                 "overrides": [
                     item.model_copy(
                         update={
-                            "ledger_run_id": entry.run_id,
-                            "ledger_sequence": entry.seq,
+                            "ledger_run_id": ledger_entries[item.field].run_id,
+                            "ledger_sequence": ledger_entries[item.field].seq,
                         }
                     )
-                    if item.field == field
+                    if item.field in ledger_entries
                     else item
                     for item in updated.overrides
                 ]
@@ -333,8 +356,8 @@ def plan_override_command(
                         "field": field,
                         "plan_identity": plan_identity(updated),
                         "approval_status": updated.approval.status,
-                        "ledger_run_id": entry.run_id,
-                        "ledger_sequence": entry.seq,
+                        "ledger_run_id": next(iter(ledger_entries.values())).run_id,
+                        "ledger_sequence": next(iter(ledger_entries.values())).seq,
                     },
                     ensure_ascii=True,
                 )
