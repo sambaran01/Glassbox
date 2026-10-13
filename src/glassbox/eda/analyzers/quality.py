@@ -76,7 +76,7 @@ class QualityAnalyzer:
         sample = context.engine.sample_columns(
             context.dataset_ref,
             min(1.0, sample_rows / max(context.profile.rows, 1)),
-            42,
+            int(context.config.get("analysis_seed", 42)),
             names,
             context.target,
         )

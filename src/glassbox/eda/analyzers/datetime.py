@@ -25,9 +25,12 @@ class DatetimeAnalyzer:
         columns = sum(
             item.role == ColumnRole.DATETIME for item in context.classification
         )
-        sample_rows = min(context.profile.rows, 200_000)
+        sample_rows = min(
+            context.profile.rows,
+            int(context.config.get("datetime_sample_rows", 200_000)),
+        )
         sampled = sample_rows * max(columns, 1)
-        mode = "EXACT" if context.profile.rows <= 200_000 else "SAMPLED"
+        mode = "EXACT" if context.profile.rows <= sample_rows else "SAMPLED"
         # The 2026-10-13 advanced EDA matrix measured 2.628s at 100K rows
         # and 5.301s at 2M rows (1-3 datetime columns). The old 0.5s fixed
         # overhead plus 0.5s/M sampled cells materially under-estimated the
@@ -52,9 +55,17 @@ class DatetimeAnalyzer:
         skipped = dict(plan.skipped)
         names = list(plan.columns)
         if names:
-            fraction = min(1.0, 200_000 / max(context.profile.rows, 1))
+            sample_rows = min(
+                200_000,
+                max(1, int(context.config.get("datetime_sample_rows", 200_000))),
+            )
+            fraction = min(1.0, sample_rows / max(context.profile.rows, 1))
             table = context.engine.sample_columns(
-                context.dataset_ref, fraction, 42, names, context.target
+                context.dataset_ref,
+                fraction,
+                int(context.config.get("analysis_seed", 42)),
+                names,
+                context.target,
             )
             for name in names:
                 if time.monotonic() >= context.deadline:

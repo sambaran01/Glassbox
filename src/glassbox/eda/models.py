@@ -62,3 +62,4 @@ class AnalysisBundle(BaseModel):
     dataset_hash: str
     config_hash: str
     results: list[AnalysisResult]
+    metadata: dict[str, Any] = Field(default_factory=dict)

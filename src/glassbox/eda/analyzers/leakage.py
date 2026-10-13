@@ -47,8 +47,23 @@ class LeakageAnalyzer:
     roles = ()
 
     def estimate(self, context: AnalysisContext) -> Estimate:
-        rows = min(context.profile.rows, _SAMPLE_ROWS)
-        columns = min(max(context.profile.columns - 1, 0), _FEATURE_CAP)
+        rows = min(
+            context.profile.rows,
+            max(
+                1,
+                min(
+                    200_000,
+                    int(context.config.get("leakage_sample_rows", _SAMPLE_ROWS)),
+                ),
+            ),
+        )
+        columns = min(
+            max(context.profile.columns - 1, 0),
+            max(
+                1,
+                min(30, int(context.config.get("leakage_max_features", _FEATURE_CAP))),
+            ),
+        )
         seconds = 1.0 + rows * columns / 250_000
         memory = 384 * 1024**2 + rows * max(columns, 1) * 24
         return Estimate(
@@ -97,7 +112,17 @@ class LeakageAnalyzer:
             } or (profile is not None and (profile.unique_ratio or 0) >= 0.98)
             return (0 if matched else 1 if review_metadata else 2, original_order[name])
 
-        candidates = sorted(available, key=priority)[:_FEATURE_CAP]
+        feature_cap = max(
+            1, min(30, int(context.config.get("leakage_max_features", _FEATURE_CAP)))
+        )
+        probe_cap = max(
+            1, min(20, int(context.config.get("leakage_max_probes", _PROBE_CAP)))
+        )
+        sample_cap = max(
+            1,
+            min(200_000, int(context.config.get("leakage_sample_rows", _SAMPLE_ROWS))),
+        )
+        candidates = sorted(available, key=priority)[:feature_cap]
         if not candidates:
             return AnalysisResult(
                 analyzer=self.name,
@@ -108,7 +133,7 @@ class LeakageAnalyzer:
             )
         sample = context.engine.sample_columns(
             context.dataset_ref,
-            min(1.0, _SAMPLE_ROWS / max(context.profile.rows, 1)),
+            min(1.0, sample_cap / max(context.profile.rows, 1)),
             int(context.config.get("leakage_seed", 42)),
             [*candidates, target],
         ).to_pandas()
@@ -394,7 +419,7 @@ class LeakageAnalyzer:
             valid_rows = valid[np.isfinite(x[valid])]
             train_has_classes = len(np.unique(y_train)) >= 2
             if (
-                index < _PROBE_CAP
+                index < probe_cap
                 and len(valid_rows) >= 10
                 and len(train_rows) >= 20
                 and (not categorical or train_has_classes)

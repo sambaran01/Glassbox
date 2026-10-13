@@ -134,7 +134,11 @@ class CorrelationAnalyzer:
         )
         fraction = min(1.0, max_rows / max(context.profile.rows, 1))
         sampled = context.engine.sample_columns(
-            context.dataset_ref, fraction, 42, selected, context.target
+            context.dataset_ref,
+            fraction,
+            int(configured.get("analysis_seed", 42)),
+            selected,
+            context.target,
         )
         values = {name: sampled.column(name).to_pylist() for name in selected}
         roles = {item.name: item.role for item in context.classification}

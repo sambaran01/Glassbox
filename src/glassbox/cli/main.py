@@ -1835,7 +1835,8 @@ def _runs_for_version(metadata: SQLiteMetadataStore, version_id: str) -> list[st
 def eda(
     dataset_prefix: str,
     target: str | None = typer.Option(None, "--target"),
-    analyzers: str = typer.Option("numerical,categorical", "--analyzers"),
+    analyzers: str | None = typer.Option(None, "--analyzers"),
+    preset: str | None = typer.Option(None, "--preset"),
     sentinels_json: str | None = typer.Option(None, "--sentinels-json"),
     leakage_pattern: list[str] | None = typer.Option(  # noqa: B008
         None,
@@ -1845,10 +1846,10 @@ def eda(
         None,
         "--approve-leakage-exclusion",
     ),  # noqa: B008
-    leakage_mi_threshold: float = typer.Option(
-        0.8, "--leakage-mi-threshold", min=0.0, max=1.0
+    leakage_mi_threshold: float | None = typer.Option(
+        None, "--leakage-mi-threshold", min=0.0, max=1.0
     ),
-    leakage_probe_lift: float = typer.Option(0.15, "--leakage-probe-lift"),
+    leakage_probe_lift: float | None = typer.Option(None, "--leakage-probe-lift"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
@@ -1872,6 +1873,7 @@ def eda(
         TargetAnalyzer,
     )
     from glassbox.eda.planner import plan_analyses
+    from glassbox.eda.presets import resolve_preset
     from glassbox.eda.scheduler import run_analyses
 
     if output_format not in {"text", "json"}:
@@ -1883,7 +1885,22 @@ def eda(
         raise typer.BadParameter(
             "evidence output exists; choose another path before running EDA"
         )
-    selected = [item.strip() for item in analyzers.split(",") if item.strip()]
+    try:
+        preset_config, _ = resolve_preset(preset)
+    except Exception as exc:
+        raise typer.BadParameter(f"invalid EDA preset: {exc}") from exc
+    preset_name = (
+        preset
+        if preset in {"quick", "thorough"}
+        else "custom"
+        if preset is not None
+        else None
+    )
+    selected = [
+        item.strip()
+        for item in (analyzers or ",".join(preset_config.analyzers)).split(",")
+        if item.strip()
+    ]
     available: dict[str, Any] = {
         "numerical": NumericalAnalyzer,
         "categorical": CategoricalAnalyzer,
@@ -1893,6 +1910,8 @@ def eda(
         "correlation": CorrelationAnalyzer,
         "leakage": LeakageAnalyzer,
     }
+    if "all" in selected and selected != ["all"]:
+        raise typer.BadParameter("analyzers 'all' cannot be combined with names")
     if selected == ["all"]:
         selected = list(available)
     if not selected or set(selected) - set(available):
@@ -1900,7 +1919,7 @@ def eda(
             "analyzers must be all or a comma-separated subset of: "
             + ", ".join(available)
         )
-    sentinel_values: dict[str, list[object]] = {}
+    sentinel_values: dict[str, list[object]] = dict(preset_config.sentinel_values)
     if sentinels_json is not None:
         try:
             parsed_sentinels = json.loads(sentinels_json)
@@ -1920,13 +1939,80 @@ def eda(
             )
         sentinel_values = parsed_sentinels
     settings = Settings()
-    budget = ResourceBudget(
-        memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
-        threads=threads if threads is not None else settings.threads,
-        time_minutes=time_minutes
-        if time_minutes is not None
-        else settings.time_minutes,
+    if preset_name is None:
+        budget = ResourceBudget(
+            memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
+            threads=threads if threads is not None else settings.threads,
+            time_minutes=time_minutes
+            if time_minutes is not None
+            else settings.time_minutes,
+        )
+    else:
+        budget = preset_config.budget(memory_gb, threads, time_minutes)
+    mi_threshold = (
+        leakage_mi_threshold
+        if leakage_mi_threshold is not None
+        else preset_config.leakage_mi_threshold
     )
+    probe_lift = (
+        leakage_probe_lift
+        if leakage_probe_lift is not None
+        else preset_config.leakage_probe_lift
+    )
+    resolved_patterns = (
+        leakage_pattern
+        if leakage_pattern is not None
+        else preset_config.leakage_patterns
+    )
+    analysis_metadata = {
+        "preset": preset_name,
+        "preset_identity": preset_config.identity if preset_name is not None else None,
+        "preset_schema_version": preset_config.schema_version,
+        "preset_source": "built-in"
+        if preset in {"quick", "thorough"}
+        else "custom-file"
+        if preset is not None
+        else "default",
+        "explicit_overrides": {
+            "analyzers": analyzers,
+            "memory_gb": memory_gb,
+            "threads": threads,
+            "time_minutes": time_minutes,
+            "sentinels_json": sentinels_json is not None,
+            "leakage_patterns": leakage_pattern is not None,
+            "leakage_mi_threshold": leakage_mi_threshold,
+            "leakage_probe_lift": leakage_probe_lift,
+        },
+        "resolved_configuration": {
+            "analyzers": selected,
+            "memory_gb": budget.memory_gb,
+            "threads": budget.threads,
+            "time_minutes": budget.time_minutes,
+            "seed": preset_config.seed,
+            "sample_rows": preset_config.sample_rows,
+            "sentinel_values": sentinel_values,
+            "leakage_patterns": resolved_patterns,
+            "leakage_mi_threshold": mi_threshold,
+            "leakage_probe_lift": probe_lift,
+            "correlation_max_columns": preset_config.correlation_max_columns,
+            "correlation_max_pairs": preset_config.correlation_max_pairs,
+            "correlation_max_categories": preset_config.correlation_max_categories,
+            "correlation_min_group_size": preset_config.correlation_min_group_size,
+            "quality_max_columns": preset_config.quality_max_columns,
+            "quality_max_missingness_pairs": (
+                preset_config.quality_max_missingness_pairs
+            ),
+            "quality_high_missingness_pct": (
+                preset_config.quality_high_missingness_pct
+            ),
+            "quality_missingness_overlap_min": (
+                preset_config.quality_missingness_overlap_min
+            ),
+            "min_class_rows": preset_config.min_class_rows,
+            "leakage_max_features": preset_config.leakage_max_features,
+            "leakage_max_probes": preset_config.leakage_max_probes,
+        },
+    }
     storage = LocalDatasetStorage(settings.home)
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
         matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
@@ -2017,10 +2103,13 @@ def eda(
                             "analyzers": selected,
                             "target": target,
                             "sentinel_values": sentinel_values,
-                            "leakage_patterns": leakage_pattern or [],
+                            "leakage_patterns": resolved_patterns,
                             "approved_exclusions": approve_leakage_exclusion or [],
-                            "leakage_mi_threshold": leakage_mi_threshold,
-                            "leakage_probe_lift": leakage_probe_lift,
+                            "leakage_mi_threshold": mi_threshold,
+                            "leakage_probe_lift": probe_lift,
+                            "preset_identity": preset_config.identity
+                            if preset_name is not None
+                            else None,
                         },
                         sort_keys=True,
                     ).encode()
@@ -2039,10 +2128,52 @@ def eda(
                         "target_problem": target_problem,
                         "target_problem_error": target_problem_error,
                         "sentinel_values": sentinel_values,
-                        "leakage_patterns": leakage_pattern or [],
+                        "leakage_patterns": resolved_patterns,
                         "approved_exclusions": approve_leakage_exclusion or [],
-                        "leakage_mi_threshold": leakage_mi_threshold,
-                        "leakage_probe_lift": leakage_probe_lift,
+                        "leakage_mi_threshold": mi_threshold,
+                        "leakage_probe_lift": probe_lift,
+                        "analysis_seed": preset_config.seed,
+                        "datetime_sample_rows": preset_config.sample_rows,
+                        "quality_sample_rows": preset_config.sample_rows,
+                        "quality_max_columns": preset_config.quality_max_columns,
+                        "quality_max_missingness_pairs": (
+                            preset_config.quality_max_missingness_pairs
+                        ),
+                        "quality_high_missingness_pct": (
+                            preset_config.quality_high_missingness_pct
+                        ),
+                        "quality_missingness_overlap_min": (
+                            preset_config.quality_missingness_overlap_min
+                        ),
+                        "min_class_rows": preset_config.min_class_rows,
+                        "correlation_sample_rows": preset_config.sample_rows,
+                        "correlation_max_columns": (
+                            preset_config.correlation_max_columns
+                        ),
+                        "correlation_max_pairs": preset_config.correlation_max_pairs,
+                        "correlation_max_categories": (
+                            preset_config.correlation_max_categories
+                        ),
+                        "correlation_min_group_size": (
+                            preset_config.correlation_min_group_size
+                        ),
+                        "leakage_sample_rows": preset_config.sample_rows,
+                        "leakage_max_features": preset_config.leakage_max_features,
+                        "leakage_max_probes": preset_config.leakage_max_probes,
+                        "analysis_metadata": {
+                            "preset": preset_name,
+                            "preset_identity": preset_config.identity
+                            if preset_name is not None
+                            else None,
+                            "preset_schema_version": preset_config.schema_version,
+                            "preset_source": analysis_metadata["preset_source"],
+                            "explicit_overrides": analysis_metadata[
+                                "explicit_overrides"
+                            ],
+                            "resolved_configuration": analysis_metadata[
+                                "resolved_configuration"
+                            ],
+                        },
                     },
                     deadline=clock.monotonic() + min(600.0, budget.time_minutes * 60.0),
                     ledger=ledger,
@@ -2055,6 +2186,16 @@ def eda(
                     time_budget_seconds=min(600.0, budget.time_minutes * 60.0),
                 )
                 bundle = run_analyses(plan, context)
+                if preset_name is not None:
+                    ledger.record(
+                        stage="analysis_configuration",
+                        subject="eda_preset",
+                        decision=f"preset={preset_name}",
+                        reasons=[
+                            "Resolved validated EDA preset and explicit CLI overrides"
+                        ],
+                        evidence=analysis_metadata,
+                    )
                 if save_evidence is not None:
                     evidence_payload = bundle.model_dump(mode="json")
                     evidence_payload["ledger"] = [
