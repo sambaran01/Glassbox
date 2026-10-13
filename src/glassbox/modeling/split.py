@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
+import pandas as pd
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sklearn.model_selection import train_test_split  # type: ignore[import-untyped]
 
@@ -15,7 +16,7 @@ from glassbox.ledger.ledger import Ledger
 
 
 class UnsupportedSplitStrategyError(UnsupportedOperationError):
-    """A requested split strategy is deferred until milestone M2."""
+    """A requested split strategy is unsupported by the portable split core."""
 
 
 class TestSetAlreadyAccessedError(RuntimeError):
@@ -35,12 +36,34 @@ class SplitSpec(BaseModel):
     test_fraction: float = Field(default=0.2, gt=0, lt=1)
     seed: int = 42
     min_stratum_size: int = Field(default=10, ge=1)
+    timestamp_column: str | None = None
+    temporal_gap_seconds: float = Field(default=0.0, ge=0)
+    group_column: str | None = None
 
     @model_validator(mode="after")
     def fractions_sum_to_one(self) -> SplitSpec:
         total = self.train_fraction + self.valid_fraction + self.test_fraction
         if not np.isclose(total, 1.0, atol=1e-9):
             raise ValueError("train, validation, and test fractions must sum to 1")
+        if self.strategy == "temporal" and not self.timestamp_column:
+            raise ValueError("temporal splitting requires timestamp_column")
+        if self.strategy == "group" and not self.group_column:
+            raise ValueError("group splitting requires group_column")
+        if self.strategy == "temporal_group":
+            raise ValueError(
+                "combined temporal and group splitting is unsupported; choose one "
+                "constraint explicitly"
+            )
+        if self.strategy not in {"stratified", "random", "temporal", "group"}:
+            raise ValueError(f"Unsupported split strategy: {self.strategy}")
+        if self.strategy != "temporal" and (
+            self.timestamp_column is not None or self.temporal_gap_seconds != 0
+        ):
+            raise ValueError(
+                "timestamp_column and temporal gap require temporal strategy"
+            )
+        if self.strategy != "group" and self.group_column is not None:
+            raise ValueError("group_column requires group strategy")
         return self
 
 
@@ -72,6 +95,9 @@ def split_indices(
     strategy: str,
     sizes: tuple[float, float, float],
     min_stratum_size: int = 10,
+    timestamps: object | None = None,
+    groups: object | None = None,
+    temporal_gap_seconds: float = 0.0,
 ) -> tuple[
     np.ndarray[Any, np.dtype[np.int64]],
     np.ndarray[Any, np.dtype[np.int64]],
@@ -82,11 +108,22 @@ def split_indices(
     y = np.asarray(labels)
     if y.ndim != 1 or len(y) != row_count:
         raise ValueError("labels must be one-dimensional and match row_count")
-    if strategy not in {"stratified", "random"}:
+    if strategy not in {"stratified", "random", "temporal", "group"}:
         raise ValueError(f"Unsupported split strategy: {strategy}")
     train_fraction, valid_fraction, test_fraction = sizes
     if not np.isclose(train_fraction + valid_fraction + test_fraction, 1.0):
         raise ValueError("split sizes must sum to 1")
+
+    if strategy == "temporal":
+        if timestamps is None:
+            raise ValueError("temporal split requires timestamp values")
+        return _temporal_split(
+            np.asarray(timestamps), row_count, sizes, temporal_gap_seconds
+        )
+    if strategy == "group":
+        if groups is None:
+            raise ValueError("group split requires group values")
+        return _group_split(np.asarray(groups), row_count, seed, sizes)
 
     stratify = strategy == "stratified"
     reason: str | None = None
@@ -137,6 +174,131 @@ def split_indices(
     )
 
 
+def _temporal_split(
+    values: np.ndarray[Any, Any],
+    row_count: int,
+    sizes: tuple[float, float, float],
+    gap_seconds: float,
+) -> tuple[
+    np.ndarray[Any, Any], np.ndarray[Any, Any], np.ndarray[Any, Any], str | None
+]:
+    if values.ndim != 1 or len(values) != row_count:
+        raise ValueError("timestamps must be one-dimensional and match row_count")
+    aware_flags = {_is_timezone_aware(value) for value in values.tolist()}
+    if len(aware_flags) > 1:
+        raise ValueError("temporal split rejects mixed timezone-aware and naive values")
+    try:
+        normalized = (
+            pd.to_datetime(values, utc=True, errors="raise").to_numpy(
+                dtype="datetime64[ns]"
+            )
+            if aware_flags == {True}
+            else np.asarray(values, dtype="datetime64[ns]")
+        )
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError(f"invalid timestamp value: {exc}") from exc
+    if np.isnat(normalized).any():
+        raise ValueError("temporal split rejects null or invalid timestamps")
+    order = np.argsort(normalized, kind="stable")
+    ordered = normalized[order]
+    unique, counts = np.unique(ordered, return_counts=True)
+    if len(unique) < 3:
+        raise ValueError("temporal split requires at least three distinct timestamps")
+    cumulative = np.cumsum(counts)
+    first_target = sizes[0] * row_count
+    second_target = (sizes[0] + sizes[1]) * row_count
+    first_group = int(np.argmin(np.abs(cumulative[:-1] - first_target))) + 1
+    second_group = int(np.argmin(np.abs(cumulative[:-1] - second_target))) + 1
+    first_group = min(first_group, len(unique) - 2)
+    second_group = max(first_group + 1, min(second_group, len(unique) - 1))
+    if first_group >= second_group or second_group >= len(unique):
+        raise ValueError("temporal split requires at least three distinct timestamps")
+    first_cut = int(cumulative[first_group - 1])
+    second_cut = int(cumulative[second_group - 1])
+    train = order[:first_cut]
+    valid = order[first_cut:second_cut]
+    test = order[second_cut:]
+    omitted = 0
+    if gap_seconds > 0:
+        gap = np.timedelta64(int(gap_seconds * 1_000_000_000), "ns")
+        first_boundary = ordered[first_cut]
+        second_boundary = ordered[second_cut]
+        train_keep = normalized[train] < first_boundary - gap
+        valid_keep = normalized[valid] < second_boundary - gap
+        omitted = int((~train_keep).sum() + (~valid_keep).sum())
+        train = train[train_keep]
+        valid = valid[valid_keep]
+    if min(len(train), len(valid), len(test)) == 0:
+        raise ValueError("temporal split fractions or gap produced an empty partition")
+    reason = f"temporal gap embargo omitted {omitted} rows" if gap_seconds else None
+    return tuple(np.asarray(part, dtype=np.int64) for part in (train, valid, test)) + (
+        reason,
+    )  # type: ignore[return-value]
+
+
+def _is_timezone_aware(value: Any) -> bool:
+    if value is None or type(value).__name__ in {"NaTType", "NAType"}:
+        return False
+    if hasattr(value, "utcoffset"):
+        try:
+            return value.utcoffset() is not None
+        except (TypeError, ValueError):
+            return False
+    text = str(value).strip()
+    if "T" not in text and " " not in text:
+        return False
+    clock = text.split("T", 1)[-1].split(" ", 1)[-1]
+    if clock.endswith(("Z", "z")):
+        return True
+    return len(clock) >= 6 and clock[-6] in {"+", "-"} and clock[-3] == ":"
+
+
+def _group_split(
+    values: np.ndarray[Any, Any],
+    row_count: int,
+    seed: int,
+    sizes: tuple[float, float, float],
+) -> tuple[
+    np.ndarray[Any, Any], np.ndarray[Any, Any], np.ndarray[Any, Any], str | None
+]:
+    if values.ndim != 1 or len(values) != row_count:
+        raise ValueError("groups must be one-dimensional and match row_count")
+    keys: list[str] = []
+    for value in values.tolist():
+        if (
+            value is None
+            or type(value).__name__ in {"NAType", "NaTType"}
+            or (isinstance(value, float) and np.isnan(value))
+            or str(value).strip() == ""
+        ):
+            raise ValueError("group split rejects missing group identifiers")
+        keys.append(f"{type(value).__name__}:{value!r}")
+    members: dict[str, list[int]] = {}
+    for index, key in enumerate(keys):
+        members.setdefault(key, []).append(index)
+    if len(members) < 3:
+        raise ValueError(
+            f"group split requires at least 3 groups; found {len(members)}"
+        )
+    rng = np.random.default_rng(seed)
+    tie_order = {key: rank for rank, key in enumerate(rng.permutation(sorted(members)))}
+    ordered_groups = sorted(
+        members, key=lambda key: (-len(members[key]), tie_order[key])
+    )
+    targets = np.asarray(sizes, dtype=float) * row_count
+    assigned: list[list[int]] = [[], [], []]
+    for key in ordered_groups:
+        index = min(
+            range(3), key=lambda part: (len(assigned[part]) / targets[part], part)
+        )
+        assigned[index].extend(members[key])
+    if any(not part for part in assigned):
+        raise ValueError("group sizes make three non-empty partitions infeasible")
+    return tuple(np.asarray(sorted(part), dtype=np.int64) for part in assigned) + (
+        None,
+    )  # type: ignore[return-value]
+
+
 def nested_training_sample(
     indices: np.ndarray[Any, np.dtype[np.int64]],
     labels: object,
@@ -178,7 +340,14 @@ def nested_training_sample(
     return ordered_members[order[:rows]]
 
 
-def make_split(y: object, spec: SplitSpec, *, run_id: str = "default") -> SplitResult:
+def make_split(
+    y: object,
+    spec: SplitSpec,
+    *,
+    run_id: str = "default",
+    timestamps: object | None = None,
+    groups: object | None = None,
+) -> SplitResult:
     """Create deterministic row indices; stratify where every split can support it."""
     labels = np.asarray(y)
     if len(labels) == 0:
@@ -191,9 +360,12 @@ def make_split(y: object, spec: SplitSpec, *, run_id: str = "default") -> SplitR
             spec.strategy,
             (spec.train_fraction, spec.valid_fraction, spec.test_fraction),
             spec.min_stratum_size,
+            timestamps=timestamps,
+            groups=groups,
+            temporal_gap_seconds=spec.temporal_gap_seconds,
         )
     except ValueError as exc:
-        if spec.strategy not in {"stratified", "random"}:
+        if spec.strategy not in {"stratified", "random", "temporal", "group"}:
             raise UnsupportedSplitStrategyError(
                 f"Split strategy {spec.strategy!r} is unsupported until M2"
             ) from exc
@@ -216,7 +388,7 @@ def resolve_split_strategy(
     """Resolve classification stratification or regression randomness and ledger it."""
     reasons: list[str] = []
     selected = spec
-    if spec.strategy not in {"stratified", "random"}:
+    if spec.strategy not in {"stratified", "random", "temporal", "group"}:
         raise UnsupportedSplitStrategyError(
             f"Split strategy {spec.strategy!r} is unsupported until M2"
         )
@@ -252,6 +424,9 @@ def resolve_split_strategy(
                             selected.valid_fraction,
                             selected.test_fraction,
                         ],
+                        "timestamp_column": selected.timestamp_column,
+                        "temporal_gap_seconds": selected.temporal_gap_seconds,
+                        "group_column": selected.group_column,
                     },
                 }
             ]

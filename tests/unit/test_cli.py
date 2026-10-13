@@ -137,7 +137,7 @@ def test_run_cli_executes_generated_dummy(tmp_path: Path) -> None:
     )
     assert result.exit_code == 0, result.output + str(result.exception)
     assert "Selected: dummy" in result.output
-    assert "Leakage detection has not run" in result.output
+    assert "Leakage screening is available separately" in result.output
 
 
 def test_eda_command_emits_complete_json_bundle(tmp_path: Path) -> None:

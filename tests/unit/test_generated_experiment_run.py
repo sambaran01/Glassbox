@@ -10,6 +10,7 @@ from pathlib import Path
 
 import joblib
 import numpy as np
+import pyarrow as pa
 import pyarrow.csv as arrow_csv
 import pyarrow.parquet as pq
 import pytest
@@ -21,7 +22,7 @@ from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import FailureReason
 from glassbox.core.settings import Settings
 from glassbox.experiments.run_experiment import run_experiment
-from glassbox.modeling.split import split_indices
+from glassbox.modeling.split import SplitSpec, split_indices
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
 from glassbox.orchestration.runner import RunnerFailure, RunnerResult, run_subprocess
@@ -105,6 +106,11 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
             )["hash_check"]
             == "verified"
         )
+        dummy_run_info = json.loads(
+            (dummy_run / "output" / "run_info.json").read_text(encoding="utf-8")
+        )
+        assert len(dummy_run_info["partition_identity"]) == 64
+        assert dummy_run_info["partition_rows"]["omitted"] == 0
         logistic_run_info = json.loads(
             (
                 settings.home
@@ -284,3 +290,84 @@ def test_generated_dummy_training_stage_is_cheap_on_two_million_rows(
             seed=42,
         )
     assert result["timings"]["training_dummy"] < 15
+
+
+@pytest.mark.parametrize("strategy", ["temporal", "group"])
+def test_generated_run_executes_target_aware_split_and_lockbox(
+    tmp_path: Path, strategy: str
+) -> None:
+    rows = 600
+    table = pa.table(
+        {
+            "target": ["paid", "charged"] * (rows // 2),
+            "issued": pa.array(
+                np.datetime64("2021-01-01") + np.arange(rows).astype("timedelta64[D]")
+            ),
+            "entity": np.repeat(np.arange(rows // 5), 5),
+            "signal": np.arange(rows, dtype=np.float32),
+        }
+    )
+    source = tmp_path / f"{strategy}.parquet"
+    pq.write_table(table, source)
+    spec = (
+        SplitSpec(strategy="temporal", timestamp_column="issued")
+        if strategy == "temporal"
+        else SplitSpec(strategy="group", group_column="entity")
+    )
+    settings = Settings(home=tmp_path / f"{strategy}-home")
+    budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=5)
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        result = run_experiment(
+            source,
+            target="target",
+            metadata=metadata,
+            settings=settings,
+            budget=budget,
+            runner=run_subprocess,
+            register=lambda store, report, uri: register_ingested_dataset(
+                store, report, storage_uri=uri
+            ),
+            models=["dummy"],
+            split_spec=spec,
+        )
+    package = Path(result["package_path"])
+    assert verify_manifest(package) == []
+    package_config = json.loads(
+        (package / "config" / "config.json").read_text(encoding="utf-8")
+    )
+    assert package_config["split"]["strategy"] == strategy
+    run_info = json.loads(
+        (
+            settings.home
+            / "experiments"
+            / result["experiment_id"]
+            / "runs"
+            / "dummy"
+            / "output"
+            / "run_info.json"
+        ).read_text(encoding="utf-8")
+    )
+    assert len(run_info["partition_identity"]) == 64
+    split_data = table.to_pandas()
+    labels = split_data["target"].to_numpy()
+    split_kwargs = (
+        {"timestamps": split_data["issued"].to_numpy()}
+        if strategy == "temporal"
+        else {"groups": split_data["entity"].to_numpy()}
+    )
+    train, valid, test, _ = split_indices(
+        labels,
+        rows,
+        spec.seed,
+        strategy,
+        (spec.train_fraction, spec.valid_fraction, spec.test_fraction),
+        spec.min_stratum_size,
+        **split_kwargs,
+    )
+    assert run_info["partition_rows"] == {
+        "train": len(train),
+        "validation": len(valid),
+        "test": len(test),
+        "omitted": 0,
+    }
+    assert result["test_metrics"]

@@ -130,8 +130,28 @@ Rung 1: all eligible models on ~5% of train. Rung 2: top half on ~20%. Rung 3: t
 
 ## Split and evaluation hygiene
 
-- Strategy order: temporal (if a primary datetime exists and the user confirms), group (if a group key exists), stratified (classification), else random.
-- Preprocessing is fitted on train only. Selection uses validation. The test set is evaluated once.
+- Random and stratified remain the backward-compatible default. Select another
+  strategy explicitly with `glassbox plan/run --split-strategy temporal
+  --timestamp-column issue_d [--temporal-gap-seconds 86400]` or
+  `--split-strategy group --group-column customer_id`. A date column alone does
+  not establish a temporal evaluation.
+- Temporal partitions sort deterministically, keep identical timestamps
+  together, reject null/invalid values, normalize aware values to UTC, and
+  leave naive values timezone-naive. Mixed aware/naive values are rejected. The
+  optional gap is an embargo before each later partition; omitted row count is
+  in run metadata. Fewer than three distinct timestamps or an empty partition
+  after embargo is an explicit error.
+- Group partitions deterministically keep an entity in one partition and
+  approximate requested row fractions. Missing IDs and fewer than three groups
+  are explicit errors. Group splitting does not promise class stratification.
+  Combined temporal and group constraints are currently rejected explicitly.
+- The selected `SplitSpec` is frozen into each experiment configuration.
+  Generated training and final test evaluation embed the shared implementation,
+  apply the same label filtering and split inputs, and record a digest of the
+  dataset identity, split spec, and partition indices. The test lockbox stays
+  unopened during selection and is evaluated once.
+- Preprocessing is fitted on train only. Selection uses validation. The test
+  set is evaluated once.
 - Classification threshold is tuned on validation. Imbalanced targets default to PR-AUC and F1.
 - Final report includes bootstrap confidence intervals.
 - A dummy baseline and a simple linear baseline always run first.

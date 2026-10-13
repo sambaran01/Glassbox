@@ -1,4 +1,5 @@
 """Portable final evaluation with a persistent one-use marker."""
+
 from __future__ import annotations
 
 import argparse
@@ -17,7 +18,7 @@ from preprocessing import (
     split_indices,
 )
 
-{{ evaluation_source }}
+{{evaluation_source}}
 
 
 def main() -> int:
@@ -35,7 +36,10 @@ def main() -> int:
         with marker.open("x", encoding="utf-8") as claim:
             json.dump({"evaluated": False, "claimed": True}, claim)
     except FileExistsError:
-        print("Test set has already been evaluated in this output directory", file=sys.stderr)
+        print(
+            "Test set has already been evaluated in this output directory",
+            file=sys.stderr,
+        )
         return 4
     config_path = Path(__file__).with_name("config.json")
     if not config_path.is_file():
@@ -47,49 +51,108 @@ def main() -> int:
     threshold = validation.get("threshold")
     problem = config["problem"]
     target = problem["target"]
-    all_labels = pq.read_table(args.data, columns=[target])[target].to_pandas()
+    split_columns = [target]
+    if config["split"].get("timestamp_column"):
+        split_columns.append(config["split"]["timestamp_column"])
+    if config["split"].get("group_column"):
+        split_columns.append(config["split"]["group_column"])
+    split_frame = pq.read_table(
+        args.data, columns=list(dict.fromkeys(split_columns))
+    ).to_pandas()
+    all_labels = split_frame[target]
     label_mask = all_labels.notna()
     if problem_task := config["problem"]["task"]:
         if problem_task != "regression" and (
-            pd.api.types.is_string_dtype(all_labels.dtype)
-            or all_labels.dtype == object
+            pd.api.types.is_string_dtype(all_labels.dtype) or all_labels.dtype == object
         ):
             label_mask &= all_labels.astype("string").str.strip().ne("")
     non_null_rows = np.flatnonzero(label_mask.to_numpy()).astype(np.int64)
     labels = all_labels.loc[label_mask].to_numpy()
     if problem_task != "regression":
         labels = encode_class_labels(labels, list(problem["classes"]))
-    _train, _valid, test, _reason = split_indices(labels, len(labels), int(config["split"]["seed"]), config["split"]["strategy"], (config["split"]["train_fraction"], config["split"]["valid_fraction"], config["split"]["test_fraction"]), int(config["split"]["min_stratum_size"]))
+    timestamps = (
+        split_frame.loc[label_mask, config["split"]["timestamp_column"]].to_numpy()
+        if config["split"].get("timestamp_column")
+        else None
+    )
+    groups = (
+        split_frame.loc[label_mask, config["split"]["group_column"]].to_numpy()
+        if config["split"].get("group_column")
+        else None
+    )
+    _train, _valid, test, _reason = split_indices(
+        labels,
+        len(labels),
+        int(config["split"]["seed"]),
+        config["split"]["strategy"],
+        (
+            config["split"]["train_fraction"],
+            config["split"]["valid_fraction"],
+            config["split"]["test_fraction"],
+        ),
+        int(config["split"]["min_stratum_size"]),
+        timestamps=timestamps,
+        groups=groups,
+        temporal_gap_seconds=float(config["split"].get("temporal_gap_seconds", 0.0)),
+    )
     test_rows = non_null_rows[test]
     model = joblib.load(args.model / "model.joblib")
     if config["model"]["name"] == "dummy":
         y_test = pd.Series(labels[test]).reset_index(drop=True)
         X_test = np.zeros((len(y_test), 1), dtype=np.float32)
     else:
-        X_test, y_test, _ = load_features_from_parquet(args.data, config["preprocessing"], problem, test_rows)
+        X_test, y_test, _ = load_features_from_parquet(
+            args.data, config["preprocessing"], problem, test_rows
+        )
     date_parse_failures = getattr(X_test, "attrs", {}).get("date_parse_failures", {})
     prediction = predict_in_batches(model, X_test, 50_000)
     score = None
     if problem["task"] == "binary_classification" and hasattr(model, "predict_proba"):
-        probabilities = predict_in_batches(model, X_test, 50_000, method="predict_proba")
+        probabilities = predict_in_batches(
+            model, X_test, 50_000, method="predict_proba"
+        )
         classes = np.asarray(model.classes_)
         index = int(np.flatnonzero(classes == positive_class_code(problem))[0])
         score = probabilities[:, index]
         positive_label = classes[index]
-        negative = next(value for value in classes if value != positive_class_code(problem))
-        prediction = np.where(score >= float(threshold), positive_label, negative) if threshold is not None else prediction
-    elif problem["task"] == "multiclass_classification" and hasattr(model, "predict_proba"):
+        negative = next(
+            value for value in classes if value != positive_class_code(problem)
+        )
+        prediction = (
+            np.where(score >= float(threshold), positive_label, negative)
+            if threshold is not None
+            else prediction
+        )
+    elif problem["task"] == "multiclass_classification" and hasattr(
+        model, "predict_proba"
+    ):
         score = predict_in_batches(model, X_test, 50_000, method="predict_proba")
-    result = compute_metrics(problem["task"], y_test, prediction, score, positive_class_code(problem), threshold)
+    result = compute_metrics(
+        problem["task"],
+        y_test,
+        prediction,
+        score,
+        positive_class_code(problem),
+        threshold,
+    )
     if problem["task"] != "regression":
         result["class_mapping"] = {
             str(index): str(label) for index, label in enumerate(problem["classes"])
         }
     result["date_parse_failures"] = date_parse_failures
-    marker.write_text(json.dumps({"evaluated": True, "rows": len(y_test)}, indent=2), encoding="utf-8")
+    marker.write_text(
+        json.dumps({"evaluated": True, "rows": len(y_test)}, indent=2), encoding="utf-8"
+    )
     validation_metrics["test"] = result
-    (args.out / "metrics.json").write_text(json.dumps(validation_metrics, allow_nan=False, indent=2), encoding="utf-8")
-    print(json.dumps({"stage": "final_evaluation", "rows": len(y_test), "metrics": result}), flush=True)
+    (args.out / "metrics.json").write_text(
+        json.dumps(validation_metrics, allow_nan=False, indent=2), encoding="utf-8"
+    )
+    print(
+        json.dumps(
+            {"stage": "final_evaluation", "rows": len(y_test), "metrics": result}
+        ),
+        flush=True,
+    )
     return 0
 
 

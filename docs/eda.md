@@ -18,6 +18,8 @@ glassbox eda <dataset-hash-prefix> --analyzers datetime
 glassbox eda <dataset-hash-prefix> --target loan_status --analyzers target
 glassbox eda <dataset-hash-prefix> --analyzers quality --sentinels-json '{"dti":["999"]}'
 glassbox eda <dataset-hash-prefix> --analyzers correlation
+glassbox eda <dataset-hash-prefix> --target loan_status --analyzers leakage --leakage-pattern 'last_*'
+glassbox eda <dataset-hash-prefix> --target loan_status --analyzers leakage --leakage-pattern 'last_*'
 ```
 
 `--sentinels-json` accepts an object mapping column names to lists of scalar
@@ -28,9 +30,25 @@ the string sentinel `"999"`. The CLI includes this configuration in the
 analysis cache key.
 
 `--analyzers all` selects numerical, categorical, datetime, target, quality,
-and correlation analyzers. If target detection fails, the target analyzer
+correlation, and leakage analyzers. If target detection fails, the target analyzer
 returns a target-specific skip while unrelated analyzers continue. Target
 problem type comes from the existing `detect_problem` implementation.
+
+Leakage screening is review-only. It is capped at a deterministic 20K-row
+sample, 30 candidate features, 100 levels per categorical feature, and 20
+single-feature probes. Tier 1 combines target-derived names, configured
+`--leakage-pattern` globs, identifier metadata, and timestamp metadata; names
+are warnings, never proof. Tier 2 computes training-partition mutual
+information and category purity (plus predictive missingness association).
+Tier 3 fits depth-one single-feature trees on the sampled training partition
+and evaluates only the validation partition against a baseline. Numeric
+features remain numeric; categorical features use train-fitted one-hot values.
+Tier timings, screened/probed counts, seed, and sample sizes are returned for
+audit and benchmarking. No test rows
+are read and no warning removes a feature. Use `glassbox run --exclude` to
+apply and freeze an approved exclusion in generated preprocessing/config.
+These bounded screens provide suspicion evidence, not confirmation of temporal
+leakage; datetime features require prediction-time context review.
 
 ## Modes, determinism, and resource limits
 

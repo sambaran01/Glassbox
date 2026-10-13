@@ -1,6 +1,7 @@
 """Problem detection and deterministic split policy tests."""
 
 import numpy as np
+import pandas as pd
 import pytest
 
 from glassbox.core.errors import DataError, InvalidConfigError
@@ -10,9 +11,9 @@ from glassbox.modeling.problem import detect_problem
 from glassbox.modeling.split import (
     SplitSpec,
     TestSetAlreadyAccessedError,
-    UnsupportedSplitStrategyError,
     make_split,
     resolve_split_strategy,
+    split_indices,
 )
 from glassbox.modeling.split import (
     TestSet as OneTimeTestSet,
@@ -290,8 +291,10 @@ def test_split_fallback_unsupported_and_resolution_ledger() -> None:
     assert result.fallback_reason is not None
     test = result.test_set.access("default")
     assert len(result.train_indices) + len(result.valid_indices) + len(test) == len(y)
-    with pytest.raises(UnsupportedSplitStrategyError, match="until M2"):
-        make_split(y, SplitSpec(strategy="temporal"))
+    with pytest.raises(ValueError, match="timestamp_column"):
+        SplitSpec(strategy="temporal")
+    with pytest.raises(ValueError, match="combined temporal and group"):
+        SplitSpec(strategy="temporal_group")
     ledger = Ledger(InMemoryLedgerStore(), "split")
     resolution = resolve_split_strategy(
         y, SplitSpec(), task="regression", ledger=ledger
@@ -299,6 +302,150 @@ def test_split_fallback_unsupported_and_resolution_ledger() -> None:
     assert resolution.spec.strategy == "random"
     assert "quantile stratification is deferred" in resolution.reasons[0]
     assert ledger.query(stage="split")
+
+
+def test_temporal_split_is_chronological_stable_and_respects_gap() -> None:
+    dates = np.array(["2022-01-04", "2022-01-01", "2022-01-02", "2022-01-03"] * 5)
+    labels = np.tile(["a", "b"], 10)
+    spec = SplitSpec(strategy="temporal", timestamp_column="issued", seed=9)
+    first = split_indices(
+        labels,
+        len(labels),
+        spec.seed,
+        spec.strategy,
+        (spec.train_fraction, spec.valid_fraction, spec.test_fraction),
+        timestamps=dates,
+    )
+    second = split_indices(
+        labels,
+        len(labels),
+        spec.seed,
+        spec.strategy,
+        (spec.train_fraction, spec.valid_fraction, spec.test_fraction),
+        timestamps=dates,
+    )
+    assert all(
+        np.array_equal(left, right)
+        for left, right in zip(first[:3], second[:3], strict=True)
+    )
+    train_dates, valid_dates, test_dates = (dates[idx] for idx in first[:3])
+    assert max(train_dates) < min(valid_dates)
+    assert max(valid_dates) < min(test_dates)
+    time_sets = [set(dates[partition]) for partition in first[:3]]
+    assert time_sets[0].isdisjoint(time_sets[1])
+    assert time_sets[0].isdisjoint(time_sets[2])
+    assert time_sets[1].isdisjoint(time_sets[2])
+    with pytest.raises(ValueError, match="invalid timestamp"):
+        split_indices(
+            labels,
+            len(labels),
+            1,
+            "temporal",
+            (0.6, 0.2, 0.2),
+            timestamps=[*dates[:-1], "bad"],
+        )
+    aware = np.array(
+        [
+            "2022-01-01T00:00:00+02:00",
+            "2022-01-02T00:00:00+02:00",
+            "2022-01-03T00:00:00+02:00",
+        ]
+        * 4,
+        dtype=object,
+    )
+    aware_labels = np.tile(["a", "b"], 6)
+    aware_split = split_indices(
+        aware_labels,
+        len(aware_labels),
+        1,
+        "temporal",
+        (0.6, 0.2, 0.2),
+        timestamps=aware,
+    )
+    assert all(len(part) > 0 for part in aware_split[:3])
+    with pytest.raises(ValueError, match="mixed timezone"):
+        split_indices(
+            np.arange(4),
+            4,
+            1,
+            "temporal",
+            (0.5, 0.25, 0.25),
+            timestamps=[
+                "2022-01-01T00:00:00+02:00",
+                "2022-01-02T00:00:00",
+                "2022-01-03T00:00:00+02:00",
+                "2022-01-04T00:00:00+02:00",
+            ],
+        )
+    dense_dates = np.datetime64("2022-01-01") + np.arange(100).astype("timedelta64[h]")
+    dense_labels = np.tile(["a", "b"], 50)
+    embargoed = split_indices(
+        dense_labels,
+        len(dense_labels),
+        spec.seed,
+        spec.strategy,
+        (0.6, 0.2, 0.2),
+        timestamps=dense_dates,
+        temporal_gap_seconds=3_600,
+    )
+    assert "omitted" in str(embargoed[3])
+    assert len(embargoed[0]) + len(embargoed[1]) + len(embargoed[2]) < len(dense_labels)
+
+
+def test_group_split_is_deterministic_disjoint_and_rejects_missing_ids() -> None:
+    groups = np.repeat(np.arange(12), np.arange(12) + 1)
+    labels = np.arange(len(groups)) % 2
+    args = (labels, len(labels), 42, "group", (0.6, 0.2, 0.2))
+    first = split_indices(*args, groups=groups)
+    second = split_indices(*args, groups=groups)
+    assert all(
+        np.array_equal(left, right)
+        for left, right in zip(first[:3], second[:3], strict=True)
+    )
+    partitions = [set(groups[idx]) for idx in first[:3]]
+    assert partitions[0].isdisjoint(partitions[1])
+    assert partitions[0].isdisjoint(partitions[2])
+    assert partitions[1].isdisjoint(partitions[2])
+    with pytest.raises(ValueError, match="missing group"):
+        split_indices(
+            labels,
+            len(labels),
+            42,
+            "group",
+            (0.6, 0.2, 0.2),
+            groups=[*groups[:-1], None],
+        )
+
+
+def test_generated_split_helper_matches_local_temporal_and_group_results() -> None:
+    from sklearn.model_selection import train_test_split
+
+    from glassbox.artifacts.generator import _split_source
+
+    namespace = {
+        "np": np,
+        "pd": pd,
+        "Any": object,
+        "train_test_split": train_test_split,
+    }
+    exec(_split_source(), namespace)
+    labels = np.tile([0, 1], 30)
+    dates = np.datetime64("2022-01-01") + np.arange(60).astype("timedelta64[D]")
+    groups = np.repeat(np.arange(10), 6)
+    for strategy, extra in (
+        ("temporal", {"timestamps": dates}),
+        ("group", {"groups": groups}),
+    ):
+        local = split_indices(
+            labels, len(labels), 42, strategy, (0.6, 0.2, 0.2), **extra
+        )
+        generated = namespace["split_indices"](
+            labels, len(labels), 42, strategy, (0.6, 0.2, 0.2), **extra
+        )
+        assert all(
+            np.array_equal(left, right)
+            for left, right in zip(local[:3], generated[:3], strict=True)
+        )
 
 
 def test_test_set_lockbox_is_read_once_per_run() -> None:

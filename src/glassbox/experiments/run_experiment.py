@@ -292,6 +292,7 @@ def run_experiment(
     register: Registration,
     models: list[str] | None = None,
     excludes: list[str] | None = None,
+    split_spec: SplitSpec | None = None,
     exclude_patterns: list[str] | None = None,
     exclude_file: Path | None = None,
     includes: list[str] | None = None,
@@ -397,16 +398,40 @@ def run_experiment(
                 config=ProblemConfig(),
                 target_counts=target_counts,
             )
-            label_table = engine.to_arrow(dataset, columns=[target])
-            series = label_table[target].to_pandas()
-            series = series.dropna()
+            selected_split = split_spec or SplitSpec(seed=seed)
+            split_columns = [target]
+            if selected_split.timestamp_column:
+                split_columns.append(selected_split.timestamp_column)
+            if selected_split.group_column:
+                split_columns.append(selected_split.group_column)
+            label_table = engine.to_arrow(
+                dataset, columns=list(dict.fromkeys(split_columns))
+            ).to_pandas()
+            series = label_table[target]
+            label_mask = series.notna()
             if series.dtype == object or str(series.dtype).startswith("string"):
-                series = series[series.str.strip().ne("")]
-            labels = series.to_numpy()
-            split_resolution = resolve_split_strategy(
-                labels, SplitSpec(seed=seed), task=problem.task, ledger=ledger
+                label_mask &= series.astype("string").str.strip().ne("")
+            labels = series.loc[label_mask].to_numpy()
+            timestamps = (
+                label_table.loc[label_mask, selected_split.timestamp_column].to_numpy()
+                if selected_split.timestamp_column
+                else None
             )
-            split = make_split(labels, split_resolution.spec, run_id=run_id)
+            groups = (
+                label_table.loc[label_mask, selected_split.group_column].to_numpy()
+                if selected_split.group_column
+                else None
+            )
+            split_resolution = resolve_split_strategy(
+                labels, selected_split, task=problem.task, ledger=ledger
+            )
+            split = make_split(
+                labels,
+                split_resolution.spec,
+                run_id=run_id,
+                timestamps=timestamps,
+                groups=groups,
+            )
         timings["profile_and_problem_detection"] = time.perf_counter() - profile_started
         registry = default_registry()
         planning_started = time.perf_counter()

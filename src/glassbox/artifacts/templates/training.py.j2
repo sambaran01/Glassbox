@@ -125,21 +125,36 @@ def main() -> int:
     preprocessing = config["preprocessing"]
     target_name = problem["target"]
     split_started = time.perf_counter()
-    all_labels = pq.read_table(args.data, columns=[target_name])[
-        target_name
-    ].to_pandas()
+    split_columns = [target_name]
+    if config["split"].get("timestamp_column"):
+        split_columns.append(config["split"]["timestamp_column"])
+    if config["split"].get("group_column"):
+        split_columns.append(config["split"]["group_column"])
+    split_frame = pq.read_table(
+        args.data, columns=list(dict.fromkeys(split_columns))
+    ).to_pandas()
+    all_labels = split_frame[target_name]
     label_mask = all_labels.notna()
     if problem_task := config["problem"]["task"]:
         if problem_task != "regression" and (
-            pd.api.types.is_string_dtype(all_labels.dtype)
-            or all_labels.dtype == object
+            pd.api.types.is_string_dtype(all_labels.dtype) or all_labels.dtype == object
         ):
             label_mask &= all_labels.astype("string").str.strip().ne("")
     non_null_rows = np.flatnonzero(label_mask.to_numpy()).astype(np.int64)
     labels = all_labels.loc[label_mask].to_numpy()
     if problem_task != "regression":
         labels = encode_class_labels(labels, list(problem["classes"]))
-    train_indices, valid_indices, _test_indices, fallback = split_indices(
+    timestamps = (
+        split_frame.loc[label_mask, config["split"]["timestamp_column"]].to_numpy()
+        if config["split"].get("timestamp_column")
+        else None
+    )
+    groups = (
+        split_frame.loc[label_mask, config["split"]["group_column"]].to_numpy()
+        if config["split"].get("group_column")
+        else None
+    )
+    train_indices, valid_indices, test_indices, fallback = split_indices(
         labels,
         len(labels),
         int(config["split"]["seed"]),
@@ -150,7 +165,25 @@ def main() -> int:
             config["split"]["test_fraction"],
         ),
         int(config["split"]["min_stratum_size"]),
+        timestamps=timestamps,
+        groups=groups,
+        temporal_gap_seconds=float(config["split"].get("temporal_gap_seconds", 0.0)),
     )
+    partition_digest = hashlib.sha256()
+    partition_digest.update(config["dataset_hash"].encode("utf-8"))
+    partition_digest.update(
+        json.dumps(config["split"], sort_keys=True, separators=(",", ":")).encode(
+            "utf-8"
+        )
+    )
+    for partition_name, partition_indices in (
+        ("train", train_indices),
+        ("validation", valid_indices),
+        ("test", test_indices),
+    ):
+        partition_digest.update(partition_name.encode("utf-8"))
+        partition_digest.update(np.asarray(partition_indices, dtype=np.int64).tobytes())
+    partition_identity = partition_digest.hexdigest()
     sample_rows = config.get("sample_rows") or len(train_indices)
     train_selection = nested_training_sample(
         train_indices,
@@ -163,7 +196,16 @@ def main() -> int:
     train_rows = non_null_rows[train_selection]
     valid_rows = non_null_rows[valid_indices]
     split_seconds = time.perf_counter() - split_started
-    _progress("split_sample", seconds=split_seconds, rows=len(train_selection))
+    _progress(
+        "split_sample",
+        seconds=split_seconds,
+        rows=len(train_selection),
+        partition_identity=partition_identity,
+        rows_omitted=len(labels)
+        - len(train_indices)
+        - len(valid_indices)
+        - len(test_indices),
+    )
     out_dir = args.out.resolve()
     (out_dir / "model").mkdir(parents=True, exist_ok=True)
     timer = time.perf_counter()
@@ -181,9 +223,9 @@ def main() -> int:
         )
     date_parse_failures = {
         name: dict(values)
-        for name, values in getattr(X_train, "attrs", {}).get(
-            "date_parse_failures", {}
-        ).items()
+        for name, values in getattr(X_train, "attrs", {})
+        .get("date_parse_failures", {})
+        .items()
     }
     load_seconds = time.perf_counter() - timer
     _progress("load_features", rows=len(X_train), seconds=load_seconds)
@@ -269,9 +311,9 @@ def main() -> int:
         X_valid, y_valid, _ = load_features_from_parquet(
             args.data, preprocessing, problem, valid_rows
         )
-        for name, values in getattr(X_valid, "attrs", {}).get(
-            "date_parse_failures", {}
-        ).items():
+        for name, values in (
+            getattr(X_valid, "attrs", {}).get("date_parse_failures", {}).items()
+        ):
             current = date_parse_failures.setdefault(name, dict(values))
             current["count"] = int(current.get("count", 0)) + int(values["count"])
             current["sample_size"] = int(current.get("sample_size", 0)) + int(
@@ -520,6 +562,16 @@ def main() -> int:
         "rows_used": len(y_train),
         "training_mode": config["training_mode"],
         "split_fallback": fallback,
+        "partition_identity": partition_identity,
+        "partition_rows": {
+            "train": len(train_indices),
+            "validation": len(valid_indices),
+            "test": len(test_indices),
+            "omitted": len(labels)
+            - len(train_indices)
+            - len(valid_indices)
+            - len(test_indices),
+        },
         "date_parse_failures": date_parse_failures,
     }
     if logistic_diagnostics is not None:

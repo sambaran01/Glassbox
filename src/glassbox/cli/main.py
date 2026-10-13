@@ -350,6 +350,10 @@ def run_command(
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
     seed: int = typer.Option(42, "--seed"),
+    split_strategy: str = typer.Option("stratified", "--split-strategy"),
+    timestamp_column: str | None = typer.Option(None, "--timestamp-column"),
+    temporal_gap_seconds: float = typer.Option(0.0, "--temporal-gap-seconds"),
+    group_column: str | None = typer.Option(None, "--group-column"),
     out: Path | None = typer.Option(None, "--out"),  # noqa: B008
     yes: bool = typer.Option(False, "--yes"),
     quiet: bool = typer.Option(False, "--quiet"),
@@ -383,6 +387,13 @@ def run_command(
                     store, report, storage_uri=uri
                 ),
                 models=[name.strip() for name in models.split(",") if name.strip()],
+                split_spec=SplitSpec(
+                    strategy=split_strategy,
+                    seed=seed,
+                    timestamp_column=timestamp_column,
+                    temporal_gap_seconds=temporal_gap_seconds,
+                    group_column=group_column,
+                ),
                 excludes=exclude,
                 exclude_patterns=exclude_pattern,
                 exclude_file=exclude_file,
@@ -400,7 +411,10 @@ def run_command(
         safe_echo(f"glassbox run failed: {exc}", err=True, quiet=quiet)
         raise typer.Exit(code=1) from exc
     if not quiet:
-        safe_echo("Leakage detection has not run; it is deferred to M2.")
+        safe_echo(
+            "Leakage screening is available separately via glassbox eda "
+            "--analyzers leakage; findings never auto-exclude features."
+        )
         safe_echo(
             f"Problem: {result['problem']['task']} "
             f"target={result['problem']['target']} "
@@ -762,6 +776,10 @@ def plan(
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
+    split_strategy: str = typer.Option("stratified", "--split-strategy"),
+    timestamp_column: str | None = typer.Option(None, "--timestamp-column"),
+    temporal_gap_seconds: float = typer.Option(0.0, "--temporal-gap-seconds"),
+    group_column: str | None = typer.Option(None, "--group-column"),
     exclude: list[str] | None = typer.Option(None, "--exclude"),  # noqa: B008
     exclude_pattern: list[str] | None = typer.Option(None, "--exclude-pattern"),  # noqa: B008
     exclude_file: Path | None = typer.Option(None, "--exclude-file"),  # noqa: B008
@@ -869,20 +887,49 @@ def plan(
                     config=ProblemConfig(),
                     target_counts=target_counts,
                 )
-                labels_table = engine.to_arrow(dataset_ref, columns=[target])
-                label_series = labels_table.to_pandas()[target].dropna()
+                split_spec = SplitSpec(
+                    strategy=split_strategy,
+                    timestamp_column=timestamp_column,
+                    temporal_gap_seconds=temporal_gap_seconds,
+                    group_column=group_column,
+                )
+                split_columns = [target]
+                if timestamp_column:
+                    split_columns.append(timestamp_column)
+                if group_column:
+                    split_columns.append(group_column)
+                labels_table = engine.to_arrow(
+                    dataset_ref, columns=list(dict.fromkeys(split_columns))
+                ).to_pandas()
+                label_series = labels_table[target]
+                label_mask = label_series.notna()
                 if label_series.dtype == object or str(label_series.dtype).startswith(
                     "string"
                 ):
-                    label_series = label_series[label_series.str.strip().ne("")]
-                labels = label_series.to_numpy()
+                    label_mask &= label_series.astype("string").str.strip().ne("")
+                labels = label_series.loc[label_mask].to_numpy()
+                timestamps = (
+                    labels_table.loc[label_mask, timestamp_column].to_numpy()
+                    if timestamp_column
+                    else None
+                )
+                groups = (
+                    labels_table.loc[label_mask, group_column].to_numpy()
+                    if group_column
+                    else None
+                )
                 split_resolution = resolve_split_strategy(
                     labels,
-                    SplitSpec(),
+                    split_spec,
                     task=problem.task,
                     ledger=ledger,
                 )
-                split_result = make_split(labels, split_resolution.spec)
+                split_result = make_split(
+                    labels,
+                    split_resolution.spec,
+                    timestamps=timestamps,
+                    groups=groups,
+                )
                 preprocessing = plan_preprocessing(
                     profile_result,
                     classifications,
@@ -1247,6 +1294,18 @@ def eda(
     target: str | None = typer.Option(None, "--target"),
     analyzers: str = typer.Option("numerical,categorical", "--analyzers"),
     sentinels_json: str | None = typer.Option(None, "--sentinels-json"),
+    leakage_pattern: list[str] | None = typer.Option(  # noqa: B008
+        None,
+        "--leakage-pattern",
+    ),  # noqa: B008
+    approve_leakage_exclusion: list[str] | None = typer.Option(  # noqa: B008
+        None,
+        "--approve-leakage-exclusion",
+    ),  # noqa: B008
+    leakage_mi_threshold: float = typer.Option(
+        0.8, "--leakage-mi-threshold", min=0.0, max=1.0
+    ),
+    leakage_probe_lift: float = typer.Option(0.15, "--leakage-probe-lift"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
@@ -1263,6 +1322,7 @@ def eda(
         CategoricalAnalyzer,
         CorrelationAnalyzer,
         DatetimeAnalyzer,
+        LeakageAnalyzer,
         NumericalAnalyzer,
         QualityAnalyzer,
         TargetAnalyzer,
@@ -1280,6 +1340,7 @@ def eda(
         "target": TargetAnalyzer,
         "quality": QualityAnalyzer,
         "correlation": CorrelationAnalyzer,
+        "leakage": LeakageAnalyzer,
     }
     if selected == ["all"]:
         selected = list(available)
@@ -1405,6 +1466,10 @@ def eda(
                             "analyzers": selected,
                             "target": target,
                             "sentinel_values": sentinel_values,
+                            "leakage_patterns": leakage_pattern or [],
+                            "approved_exclusions": approve_leakage_exclusion or [],
+                            "leakage_mi_threshold": leakage_mi_threshold,
+                            "leakage_probe_lift": leakage_probe_lift,
                         },
                         sort_keys=True,
                     ).encode()
@@ -1423,6 +1488,10 @@ def eda(
                         "target_problem": target_problem,
                         "target_problem_error": target_problem_error,
                         "sentinel_values": sentinel_values,
+                        "leakage_patterns": leakage_pattern or [],
+                        "approved_exclusions": approve_leakage_exclusion or [],
+                        "leakage_mi_threshold": leakage_mi_threshold,
+                        "leakage_probe_lift": leakage_probe_lift,
                     },
                     deadline=clock.monotonic() + min(600.0, budget.time_minutes * 60.0),
                     ledger=ledger,

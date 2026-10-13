@@ -14,7 +14,13 @@ from glassbox.ingest import hashing
 from glassbox.modeling import evaluation, labels
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.preprocessing import builder, portable, transformers
-from glassbox.modeling.split import nested_training_sample, split_indices
+from glassbox.modeling.split import (
+    _group_split,
+    _is_timezone_aware,
+    _temporal_split,
+    nested_training_sample,
+    split_indices,
+)
 from glassbox.modeling.trainers.base import Trainer
 
 _ALLOWED_ROOTS = {
@@ -73,7 +79,13 @@ def _portable_source(module: ModuleType) -> str:
 def _split_source() -> str:
     return "\n\n".join(
         inspect.getsource(function)
-        for function in (split_indices, nested_training_sample)
+        for function in (
+            split_indices,
+            _temporal_split,
+            _group_split,
+            _is_timezone_aware,
+            nested_training_sample,
+        )
     )
 
 
