@@ -142,7 +142,8 @@ def main() -> None:
         process = measure_subprocess(
             [
                 sys.executable,
-                str(Path(__file__).resolve()),
+                "-m",
+                "benchmarks.feature_discovery",
                 "--worker",
                 "--columns",
                 str(columns),
