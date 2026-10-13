@@ -116,6 +116,15 @@ The dummy baseline's estimate also includes the measured source-hash scan cost
 (300 MiB process baseline plus 100 bytes per source row); it skips feature
 loading and preprocessing, but still verifies the dataset hash.
 
+When launched by a Glassbox CLI `run`, generated training and search children
+run under the parent command's per-home OS lock. Children do not acquire that
+lock again, avoiding nested deadlock. The runner continues to enforce the 85%
+RSS watchdog and time limit. A directly invoked generated script does not
+participate in the per-home lock; its frozen budget is configuration, not a
+host-memory reservation. The operating-system available-memory check is
+repeated against the largest candidate's planner estimate before training, with
+measured current availability recorded in the coordination event log.
+
 ## Out-of-core design
 
 ```text

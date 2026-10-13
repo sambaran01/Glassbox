@@ -5,6 +5,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added per-`GLASSBOX_HOME` OS-backed coordination for resource-intensive/shared-state CLI operations, atomic diagnostic ownership metadata, bounded/immediate contention handling, resource admission events, and a nested-child policy. Added conservative startup recovery for owned ingest, dataset, and package staging; ambiguous paths are preserved, and package manifests are verified before atomic publication.
+- Added Windows subprocess fault-injection coverage for simultaneous operations, exception/forced-termination lock release, corrupt/stale diagnostic metadata, independent homes, resource rejection, staging recovery, reparse-point refusal, completed publication, and generated-training child behavior. Extended the plan-gate benchmark with lock/admission/recovery and host-memory measurements.
 - Added a strict, versioned YAML plan export from canonical experiment configs; safe duplicate-key/alias/tag rejection; typed override validation; Decision Ledger lineage; and deterministic hash-bound approval/invalidation.
 - Added `glassbox plan-validate`, `plan-approve`, `plan-override`, and `run --plan`; approved execution checks dataset/schema identity and resource feasibility before generated training and records resolved config hashes in the package manifest and offline report.
 - Added 5K-row approval-gate, manifest, and isolated generated-training replay coverage plus `benchmarks/plan_gate.py` for reproducible wall-time/process-tree RSS measurements.

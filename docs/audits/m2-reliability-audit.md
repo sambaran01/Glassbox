@@ -7,12 +7,12 @@
 | Reusable analysis presets | `src/glassbox/eda/presets.py`, `glassbox eda --preset` | `tests/unit/test_eda_presets.py`; 5K EDA lifecycle measurement below | Implemented and locally verified. Custom YAML is capped at 64 KiB, safe-loaded, strict, duplicate/alias/tag/non-finite/unknown-field rejecting. |
 | Analyzer failure isolation | `src/glassbox/eda/scheduler.py` | `tests/unit/test_eda_framework.py`, `tests/unit/test_eda_advanced.py` | Exceptions become per-analyzer FAILED results. Deadlines are cooperative inside analyzers; the in-process scheduler cannot preempt arbitrary hung Python code. |
 | Analyzer cache corruption | Scheduler validates cached JSON plus analyzer/version identity | `test_corrupt_analysis_cache_is_ledgered_and_recomputed` | Implemented and locally verified; corrupt cache is Ledgered and recomputed. Cache writes use a temp file and atomic replace in `LocalDatasetStorage`. |
-| Ingestion faults and cleanup | `src/glassbox/ingest/registry.py`, `src/glassbox/storage/local.py` | `tests/unit/test_ingest.py`: malformed/missing inputs, disk preflight, storage failure cleanup, interrupted conversion cleanup; `tests/unit/test_engine.py`: corrupt Parquet | Controlled exception/interrupt cleanup verified. A forced OS process kill and startup scavenging of orphan staging directories remain unverified. Dataset publication uses staged directory rename before metadata registration. |
+| Ingestion faults and cleanup | `src/glassbox/ingest/registry.py`, `src/glassbox/storage/local.py` | `tests/unit/test_ingest.py`: malformed/missing inputs, disk preflight, storage failure cleanup, interrupted conversion cleanup; `test_forced_termination_leaves_recoverable_owned_staging` | Controlled and forced-termination cleanup verified on Windows. Startup recovery is conservative; ambiguous stages remain. Dataset publication precedes metadata registration. |
 | Plan tamper / stale approval / resource recheck | `src/glassbox/plans/schema.py`, `src/glassbox/cli/main.py`, `src/glassbox/experiments/run_experiment.py` | `tests/unit/test_plan_schema.py`, `tests/unit/test_plan_cli.py` | Implemented and locally verified. Invalid pending/tampered plans are rejected before generated training starts. |
 | Search and generated-script failures | `src/glassbox/experiments/search_runtime.py`, `src/glassbox/orchestration/runner.py`, generated `search.py` | `tests/unit/test_model_search.py`, `tests/unit/test_generator.py`, `tests/unit/test_artifacts_runner.py`, `tests/unit/test_generated_experiment_run.py` | Candidate errors, timeout, corrupt/non-finite output, all-failed state and child cleanup have focused tests. OS-level OOM pressure is simulated rather than induced. |
-| Package publication | `src/glassbox/artifacts/package.py` | `test_interrupted_package_build_does_not_publish_partial_directory`; manifest tests in `tests/unit/test_experiment_core.py` | Package is assembled in a sibling staging directory and renamed only after manifest creation. Controlled write interruption cleans staging. A hard process termination can leave an unpublished staging directory; it cannot create the final destination. No orphan scavenger exists. |
+| Package publication | `src/glassbox/artifacts/package.py` | `test_interrupted_package_build_does_not_publish_partial_directory`; `test_package_manifest_is_verified_before_atomic_publication`; manifest tests | Package is assembled in owned sibling staging, manifest-verified before rename, and only then published. Startup recovery removes eligible orphan staging while preserving conflicts and ambiguity. |
 | Artifact and report input validation | `src/glassbox/artifacts/package.py`, `src/glassbox/reporting/` | `tests/unit/test_experiment_core.py`, `tests/unit/test_reporting.py` | Missing/modified/extra package files are detected; hostile HTML evidence is escaped; oversized/malformed evidence is rejected; reports use recorded JSON only. Corrupt manifest JSON raises an explicit parse failure. |
-| Resource limits | `ResourceBudget`, planner, `src/glassbox/orchestration/runner.py`, ingestion preflight | `tests/unit/test_engine.py`, `tests/unit/test_artifacts_runner.py`, `tests/unit/test_benchmarks.py`, plan tests | Budget validation, planner thresholds, sampled process-tree watchdog, timeout, process-tree cleanup, DuckDB disk preflight and generated thread settings are covered. No cross-process top-level run semaphore exists; simultaneous CLI runs may compete for host resources. |
+| Resource limits | `ResourceBudget`, planner, `src/glassbox/orchestration/runner.py`, coordinator | Budget/planner/watchdog tests plus low-availability and simultaneous-process tests | Configured caps, planner estimates, host admission, 85% child watchdog and per-home exclusive coordination are locally verified. Non-Glassbox processes can still consume host resources after admission; no reservation is claimed. |
 | End-to-end standard workflow | Existing plan lifecycle plus EDA additions in `tests/unit/test_plan_cli.py` | 5K deterministic dataset: ingest, preset EDA/leakage/quality/target, saved evidence/report, plan override, validate, approve, generated standard run, lockbox metrics, manifest, isolated replay, experiment report | Implemented and locally verified. Metrics, prediction sample, partition identity, plan identity and manifest are compared to recorded package evidence. |
 | Successive-halving workflow | Generated experiment/search path | Search integration/replay in `tests/unit/test_generated_experiment_run.py`; measured in the reliability benchmark | Implemented and locally verified as a separate search test/scenario; deliberately not duplicated into the already broad standard lifecycle test. |
 | Reproducibility | Dataset/config/plan hashes, deterministic analyzer sampling, split identity, generated scripts, report renderer | Preset tests, plan/search replay tests, reporting tests, benchmark below | Same-host replay comparisons passed for the recorded fixtures. See reproducibility classes below; no universal cross-machine bitwise guarantee. |
@@ -68,15 +68,15 @@ functional evidence only, not a scale or resource-calibration claim.
   libraries or CPU architectures.
 - **Not guaranteed:** bit-identical model serialization or predictions across
   arbitrary machines/library versions; resource behavior under competing
-  processes; interruption recovery after forced OS termination.
+  non-Glassbox processes; network-filesystem lock semantics; or POSIX lock
+  behavior until exercised on Linux.
 
 Filesystem writes stage data before publication, cache values are atomically
-replaced, and package creation now atomically renames a complete staged
-directory. Python exceptions and `KeyboardInterrupt` clean their staging
-directories. A forced process termination may leave an unreferenced staging
-directory; it is not registered or published, and automatic startup cleanup is
-not implemented. Top-level concurrent runs are not serialized, so users should
-run heavy local experiments sequentially until a concurrency policy is added.
+replaced, and package creation verifies its manifest before atomically
+renaming a complete staged directory. Python exceptions and `KeyboardInterrupt`
+clean their staging directories. Forced termination can leave an owned stage;
+the next coordinated command recovers it only when ownership and path safety
+are verifiable. Otherwise it stays in place and is reported for review.
 
 ## Deferred cloud verification checklist
 
@@ -97,10 +97,82 @@ verification with each result.
 
 ### Milestone decision
 
-M2 remains **In progress**. Local functional evidence now covers presets, a
-complete standard approval-gated workflow, a separate successive-halving
-workflow, cache corruption recovery, and atomic package publication. M2 is not
-locally closed because concurrent top-level resource coordination and hard-kill
-orphan recovery lack an implemented policy/verification; large-scale and H3
-Lending Club model verification are also still deferred/resource-blocked. No
+M2 remains **In progress** in `ROADMAP.md`; the local functional scope is now
+verified, while cloud-scale and real-data verification remain pending. No
 claim of production-scale reliability is made.
+
+## M2 Part 7.1 cross-process coordination and crash recovery
+
+The coordinator in `src/glassbox/orchestration/coordinator.py` uses a stable
+OS-backed exclusive lock per resolved Glassbox home (Windows byte-range lock;
+POSIX `flock`). Ownership metadata is atomically replaced and is diagnostic
+only. It records PID, operation ID/type, acquisition time, budget, available
+memory, thread count, admission decision and measured lock/admission durations.
+The owner appends structured JSON events to `.coordination/events.jsonl`.
+Contending CLI commands fail immediately with owner diagnostics. The lock
+covers ingestion, profile, derive, planning/review mutations, EDA and complete
+experiment/search execution. Generated training/search children run under the
+parent's ownership and do not reacquire the lock. Standalone generated scripts
+remain outside per-home serialization.
+
+Admission rejects configured budgets above 70% physical RAM, thread limits
+above logical CPU count, and host availability below a 512 MiB admission floor.
+For EDA and training, the largest planner estimate is also compared with
+available host memory plus a 256 MiB headroom. In-process EDA subtracts the
+current process RSS baseline because that memory is already reflected in host
+availability. These snapshots do not reserve memory. The existing planner
+eligibility checks and 85% watchdog are unchanged.
+
+Ingest conversion, dataset-store copies and model-package construction now use
+`.glassbox-stage-<id>-<kind>-<random>` directories with atomically written
+ownership sidecars. Recovery runs under the coordinator lock and scans only
+the known `tmp`, `datasets`, and `experiments` locations. It removes an
+abandoned stage only after validating its sidecar, operation identity,
+destination boundary/absence, and the absence of symlinks or reparse points in
+the path and stage tree. Missing/corrupt/active metadata, unknown destinations,
+existing destinations, or reparse points are preserved and reported. A
+post-rename owner sidecar is removed only after verifying the published
+manifest or dataset files. Package manifests are checked before publication.
+
+### Local fault and coordination matrix
+
+| Scenario | Evidence | Outcome |
+|---|---|---|
+| Two processes contend; process terminated while owning lock | `tests/unit/test_coordinator.py::test_os_lock_serializes_processes_and_releases_on_termination` | Exactly one owner at a time; Windows kernel lock released after forced termination; subsequent process acquired. |
+| Simultaneous starts | `test_simultaneous_process_starts_admit_exactly_one` | One `ACQUIRED`, one `BUSY`. |
+| Corrupt owner JSON while lock is held; stale diagnostic PID; independent homes | Corresponding coordinator tests | Corrupt/stale metadata does not override kernel ownership; different homes acquire independently. |
+| Normal and exception release; structured lifecycle events | `test_normal_and_exception_release_lock` | Subsequent acquisition succeeds; admitted, failed and completed events are persisted. |
+| Low host-availability admission | `test_resource_admission_rejects_low_headroom_and_releases_lock` | Work body is not entered; lock releases and retry can acquire. |
+| Forced termination during staging write | `test_forced_termination_leaves_recoverable_owned_staging` | Owned partial ingest stage is discovered and removed under a new lock owner. |
+| Missing/corrupt/active owner data; destination conflict | `test_staging_recovery_preserves_missing_corrupt_active_and_published` | All ambiguous or active paths remain untouched. |
+| Reparse-point stage; repeated recovery; completed package marker | `test_recovery_rejects_reparse_stage_without_following_it`, idempotence and published-package tests | Reparse simulated on Windows is preserved; repeated cleanup is harmless; a verified completed package is retained. |
+| Package manifest generation/write failure | `tests/unit/test_experiment_core.py` package fault tests | No incomplete final package is published; manifest must verify before rename. |
+| Nested generated training process | `tests/unit/test_cli.py::test_run_cli_executes_generated_dummy` | CLI training completes with the parent owning the lock; child does not reacquire it. |
+
+Windows 11 process locking and process termination were exercised locally.
+The POSIX `flock` branch is implemented but was not executed on this Windows
+host. The reparse-point test uses a controlled platform-flag simulation rather
+than creating an actual junction. SQLite still provides its existing
+transaction/isolation behavior; this coordinator does not claim distributed
+locking across different homes or network filesystems.
+
+### Final M2 requirement classification
+
+| Requirement group | Implementation / evidence | Classification |
+|---|---|---|
+| Reusable EDA presets and analyzers | Preset/analyzer modules, small fixtures and prior recorded analyzer benchmarks | Implemented and locally verified |
+| Leakage tiers, target-aware temporal/group splits | Leakage and split modules; deterministic small-data and replay tests | Implemented and locally verified; temporal credit-risk evaluation remains deferred |
+| Successive halving, RF/HistGradientBoosting, bootstrap | Generated search path, trainer tests, small benchmarks and isolated replay | Implemented and locally verified; large-family memory calibration deferred |
+| Generated training/search and lockbox | Existing workflow/replay tests plus coordinator-held CLI run | Implemented and locally verified |
+| Offline report and Decision Ledger | Reporting fixtures, escaping/partial-evidence tests, real small package smoke test | Implemented and locally verified |
+| Plan approval/overrides | Tamper, stale identity, resource recheck and end-to-end tests | Implemented and locally verified |
+| Resource budgets/watchdog | Planner, 70% estimated cap, 85% watchdog, admission tests | Implemented and locally verified locally; host-pressure calibration deferred |
+| Cross-process coordination | OS lock, simultaneous subprocess tests, exception and termination release | Implemented and locally verified on Windows; POSIX execution pending CI/cloud |
+| Crash-safe staging recovery | Ingest/dataset/package markers, recovery and fault-injection tests | Implemented and locally verified on Windows; ambiguous staging intentionally retained |
+| 1M+ scaling and Lending Club H3 | Existing H3 audit and deferred checklist below | Implemented features but cloud verification pending; H3 remains partially verified/resource-blocked |
+| Dataset lineage | Existing full-data row-count discrepancy | Incomplete; reconcile the recorded 33-row discrepancy before H3 rerun |
+
+The local M2 functional acceptance is **verified**, but `ROADMAP.md` remains
+**In progress** because the status vocabulary has no local-only state and the
+H3/scale evidence is unresolved. `STATE.md` records “M2 — Locally verified;
+cloud-scale validation pending.”

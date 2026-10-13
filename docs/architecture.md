@@ -99,6 +99,51 @@ training artifact in M1 part 4.
 
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
 
+### Local CLI coordination and recovery
+
+Resource-intensive or shared-state CLI commands (`ingest`, `profile`, `derive`,
+`plan`, plan validation/approval/override, `eda`, and `run`) acquire an exclusive
+OS-backed lock at `$GLASSBOX_HOME/.coordination/operation.lock`. Windows uses a
+byte-range lock through `msvcrt`; POSIX uses `flock`. The lock file is stable
+and is never removed. The adjacent `operation.json` is diagnostic metadata
+(owner PID, operation ID/type, acquisition time, and admission measurements);
+the kernel lock is authoritative, so a stale or corrupt PID record cannot
+grant ownership or block a new owner. CLI acquisition rejects immediately on
+contention with the diagnostic owner and a retry instruction.
+
+The owning Glassbox process retains the lock while its generated training or
+search subprocesses run. Those children do not acquire a second lock. The
+existing runner watchdog remains active for children. Independently launched
+generated artifacts do not participate in per-home serialization and retain
+their package-level resource configuration; standalone invocation is not
+claimed to reserve host resources.
+
+Admission validates the configured budget against 70% of physical memory,
+checks the thread count and current available host memory, then relies on the
+existing planner estimates and 85% watchdog for workload enforcement. The
+generic admission floor and planner estimate checks are not reservations;
+other applications may consume memory after the check. Available memory
+already excludes the resident CLI process. For in-process EDA estimates, that
+resident RSS is subtracted before applying headroom, avoiding baseline
+double-counting.
+
+Ingestion, dataset storage, and package publication use recognizable
+`.glassbox-stage-<id>-<kind>-<random>` sibling directories with an atomically
+written `.owner.json` sidecar. At the start of a coordinated CLI operation,
+recovery scans only the fixed Glassbox `tmp`, `datasets`, and `experiments`
+staging locations while holding the home lock. It removes a stage only when
+the sidecar is complete and consistent, the intended destination is within
+the allowed boundary and absent, and no reparse point occurs in the path or
+stage tree. Ambiguous, active, malformed, missing-metadata, or destination-
+conflicting stages are preserved and reported. A sidecar left after a rename
+is removed only after the published destination is verified. Recovery actions
+are appended to `.coordination/events.jsonl`; the log contains operation and
+filesystem diagnostics, not dataset rows.
+
+The lock policy coordinates processes that use the same resolved
+`GLASSBOX_HOME`; it is not a distributed lock for network filesystems. POSIX
+locking is implemented but was not exercised by the Windows local test run.
+
 ## Principles
 
 Separation of concerns, dependency inversion, explicit configuration, no global state, reproducibility, observability, resource awareness, portability.

@@ -109,6 +109,19 @@ schema and canonical identity details.
 ## Configuration
 
 Environment variables use the `GLASSBOX_` prefix (for example `GLASSBOX_HOME`, `GLASSBOX_MEMORY_GB`, `GLASSBOX_THREADS`). Defaults live in `configs/`.
+
+Resource-intensive and shared-state CLI commands acquire an exclusive lock in
+the resolved `GLASSBOX_HOME`. A concurrent command for the same home fails
+immediately with the current diagnostic owner and a retry instruction; a
+different home has an independent lock. Available host memory is checked
+before work and again against EDA/training planner estimates where available.
+The check does not reserve physical RAM. `run` keeps the lock while its
+generated `training.py`/`search.py` children execute; those children do not
+reacquire it. Directly running a generated package is outside this CLI lock
+policy. Startup recovery reports and conservatively removes only verified
+Glassbox staging artifacts; ambiguous staging is left in place for manual
+review. Coordination diagnostics are stored in
+`$GLASSBOX_HOME/.coordination/events.jsonl`.
 ## Run and prediction commands
 
 `glassbox run PATH_OR_PREFIX --target T` ingests a file when given a path,
