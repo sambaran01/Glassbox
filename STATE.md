@@ -3,8 +3,8 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-14
-**Current milestone:** M3 Data Products — Part 2 Feature Transformation Engine
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Parts 1 and 2 are implemented locally; generated-training integration, plan approval propagation, cleaning and export remain in progress.
+**Current milestone:** M3 Data Products — Part 3 Feature Selection
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Parts 1–3 are implemented and locally verified on small deterministic fixtures; generated-training integration, plan approval propagation, cleaning and export remain in progress.
 
 ## Summary
 
@@ -68,18 +68,21 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M3 Part 2 focused tests: 13 passed for train-only statistics, unseen values, deterministic hashing and datetime extraction, lineage, state tampering/replay, target/exclusion checks, missing-token collisions, immutable spec snapshot, dense/sparse one-hot, caps and CLI output.
 - [x] M3 Part 2 final full pytest after the final source change: 415 passed, 2 skipped in 482.25 s; one existing scikit-learn single-label confusion-matrix warning. Ruff check and format passed; strict mypy passed on the affected features package, CLI module and benchmark runner.
 - [x] M3 Part 2 clean-tree benchmark on commit `8d3a090d214a6146cbcc297e8082d09844fe72c1` (`dirty=false`): 7,500-row fixture at 2 GB, one thread; fit 0.0180050 s, three-partition transform 0.0357916 s, restore/replay 0.0070746 s, peak RSS 104,493,056 B, estimated pipeline peak 1,556,208 B, 138 output features, sparse output, 60,394-byte state; restored validation output matched including NaNs. Details in [docs/benchmarks.md](docs/benchmarks.md).
+- [x] M3 Part 3 advisory feature selection: strict versioned selection configuration/artifact; train-only constant, near-constant and binary-prevalence review; bounded Pearson redundancy; seeded mutual information, classification F-score/chi-square and regression F-regression; opt-in fitted-estimator permutation diagnostics; lineage/leakage/exclusion enforcement; Decision Ledger evidence; `glassbox features select` reads only an explicit training partition. Results remain advisory and do not edit plans or generated code.
+- [x] M3 Part 3 final verification: full repository pytest passed (423 passed, 2 skipped, 1 existing scikit-learn single-label confusion-matrix warning) in 480.65 s. `ruff check .` passed; `ruff format --check .` confirmed 226 files formatted; strict mypy passed on the features package, CLI module and benchmark script (9 source files).
+- [x] M3 Part 3 clean-tree benchmark on `73189efefd0ebe10c14f8cafec14daeacfe0f6ee` (`dirty=false`): 7,500 rows, fixed 5,250/1,125/1,125 train/validation/test partition, seed 913, 2 GB/1 thread. Selection used only the 5,250 training rows and took 0.6817304 s; repeat took 0.6422415 s with identical artifact identity. Output width 47, 1,000 pairs evaluated, 1 redundancy group, 43 retain and 4 review/remove recommendations, 60,199-byte artifact; restore/hash validation passed. The 1,125 test rows were partitioned but never read. Process-tree peak RSS 184,131,584 B (9,183,232 B over baseline) versus 3,026,096 B estimated selection peak. See [docs/benchmarks.md](docs/benchmarks.md).
 
 ## In progress
 
 - M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
-- M3 remains in progress: Part 2 transformations are currently an explicit standalone utility. Generated-training and approved-plan integration, transform artifact manifest/replay, cleaning/export, and model utility evaluation remain open.
+- M3 remains in progress: Part 2 transforms and Part 3 feature selection are explicit standalone utilities. Generated-training and approved-plan integration, transform artifact manifest/replay, cleaning/export, and model utility evaluation remain open.
 
 ## Next up (ordered)
 
-1. Integrate explicit train-fitted transformations into generated preprocessing and approved plans with manifest/replay coverage; keep the legacy path stable until parity is proven.
+1. Integrate reviewed transforms and advisory selection into approved plans and generated preprocessing with manifest/replay coverage; preserve current behavior until parity is measured.
 2. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
 3. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; real-data Logistic and LightGBM remain unrun.
-4. Run POSIX lock and host-pressure fault checks; defer 1M+ and calibrated model-scale validation to cloud infrastructure.
+4. Run POSIX lock and host-pressure fault checks; defer 1M+ selection/resource calibration and model-scale validation to cloud infrastructure.
 
 ## Decisions made
 
@@ -211,6 +214,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - The 1 GB calibration failed the no-spill and <=0.85 RSS/budget criterion at fractions 0.5, 0.6, and 0.7; the supported minimum was raised to 2 GB, where fraction 0.7 passed all four scenarios without spilling.
 - The corrected clean-tree matrix on `6088b3dd479bcd8bf4aa549e33085b6c04059c86` completed all 12 runs. Maximum whole-run RSS was 1,928.2 MB at 3 GB (0.628 ratio) and 1,528.1 MB at 2 GB (0.746); no trial crossed 85%, no logistic job was killed, and maximum observed watchdog overshoot was 0 MB. All 36 estimate/peak comparisons were within 1.0-1.6x.
 - `approx_count_distinct` expected range for high-cardinality columns uses the generator's documented 50,000 levels and intended null rate; the metadata sidecar records role/null rate but not the cardinality count.
+- M3 Part 3 has only a clean 7,500-row synthetic measurement. Pearson redundancy is capped/sampled, and sparse mixed mutual-information inputs use a capped dense view. Neither these estimates nor the 2 GB fixture calibrate large/wide datasets; no Lending Club feature-selection run was performed.
 
 ## Benchmarks
 

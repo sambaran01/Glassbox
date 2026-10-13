@@ -377,6 +377,22 @@ the separate search run are recorded in the ignored
 `docs/benchmarks.md`. This small fixture is not a large-data resource
 calibration.
 
+## Advisory feature selection (M3 Part 3)
+
+`glassbox.features.select_features` is a diagnostics utility, not a trainer or
+preprocessor. It requires the training matrix and labels explicitly, preserves
+the supplied feature order/lineage, and does not access a test lockbox. It
+offers variance checks, bounded Pearson redundancy, and training-only
+univariate association. Optional permutation importance uses an already-fitted
+estimator; validation use is marked diagnostic and never changes the automatic
+recommendation field. The selection artifact is ledgered but does not alter
+the approved candidate configuration or generated `training.py`/`search.py`.
+
+This separation preserves M2 training behavior. Generated model packages do
+not yet consume selection recommendations; a future plan/approval integration
+must explicitly review and freeze any selected feature set before generated
+preprocessing changes.
+
 ## Reusable EDA presets
 
 `glassbox eda --preset quick|thorough|PATH.yaml` resolves analyzer settings only;

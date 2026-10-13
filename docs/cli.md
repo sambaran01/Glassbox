@@ -189,3 +189,27 @@ and test. It does not create or alter splits. Existing output directories are
 protected from overwrite. Sparse output is written as NPZ, dense output as
 Parquet, and the portable state/lineage document is `fitted_state.json`. This
 M3 utility is not yet connected to `glassbox run` or plan approvals.
+
+## Advisory feature selection (M3 Part 3)
+
+`glassbox features select` restores Part 2's integrity-checked fitted state and
+evaluates only the explicitly supplied training Parquet partition. That file
+must include the fitted transform sources and the target column. The supplied
+dataset fingerprint and partition identity must agree with fitted-state
+provenance when those identities are present in the state. No validation or
+test file is accepted by this command, and no selection recommendation is
+applied to an experiment plan.
+
+```text
+glassbox features select --train train.parquet --state fitted_state.json \
+  --config selection.json --target churn \
+  --dataset-fingerprint SHA256 --partition-identity SPLIT_ID \
+  --problem-type binary_classification --output feature_selection.json
+```
+
+The version-1 JSON config is strict and rejects unknown keys. Output paths are
+not overwritten. The artifact contains the recommendation evidence, lineage,
+sampling/cap metadata, Ledger run ID and SHA-256 content identity. Validation
+permutation diagnostics are available through the Python API only and are
+isolated from recommendations. See
+[feature selection](feature-engineering.md#advisory-feature-selection-m3-part-3).

@@ -145,6 +145,17 @@ The lock policy coordinates processes that use the same resolved
 `GLASSBOX_HOME`; it is not a distributed lock for network filesystems. POSIX
 locking is implemented but was not exercised by the Windows local test run.
 
+## Feature selection boundary (M3 Part 3)
+
+The `features` layer consumes an explicit transformed matrix, fixed output
+names, Part 2 lineage, train labels, and dataset/state/partition identities.
+It produces versioned advisory evidence and Ledger decisions. It has no
+training orchestration and no test-partition interface. Optional permutation
+importance accepts a caller-supplied fitted estimator and labels an explicit
+training or validation diagnostic; validation results are not fed back into
+recommendations. Selection artifacts are JSON with a canonical content hash,
+not fitted models or executable plans.
+
 ## Principles
 
 Separation of concerns, dependency inversion, explicit configuration, no global state, reproducibility, observability, resource awareness, portability.

@@ -5,6 +5,10 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added strict version-1 advisory feature-selection configuration and JSON evidence artifacts with canonical integrity identity, lineage, resource estimates, and train partition provenance.
+- Added training-only constant/near-constant checks, bounded Pearson redundancy groups, seeded classification/regression univariate scoring, and optional fitted-estimator permutation diagnostics. Validation importance remains diagnostic-only; excluded, target-derived and leakage-warned features cannot be automatically retained or removed based on association scores.
+- Added `glassbox features select` for explicit training Parquet input and restored Part 2 fitted state, with Decision Ledger records and overwrite-protected artifact publication; no training, test access, plan mutation, or generated-script changes.
+- Added focused sparse/dense, statistical reference, leakage-boundary, deterministic artifact, permutation metric and CLI tests plus a clean-tree 7,500-row transform/selection/replay benchmark.
 - Added a versioned explicit feature transformation spec and train-only fit/immutable transform engine for numerical scaling/logging/clipping/binning, categorical one-hot/frequency/rare/ordinal/hashing, datetime parts, and missingness indicators. Added leakage/exclusion checks, deterministic lineage, bounded sparse/dense estimates, integrity-checked JSON state, and `glassbox features transform` for explicit Parquet partitions.
 - Added focused train/validation isolation, transform replay, malformed spec, resource cap, CLI and fit-state tests, plus a clean-tree 7,500-row transformation benchmark.
 - Added advisory `glassbox features discover` from saved EDA evidence, with strict versioned recommendation models, dataset/schema/configuration/evidence identities, deterministic ranking factors, bounded transform families and output width, leakage/exclusion propagation, and per-candidate Decision Ledger records. Discovery never scans source rows, fits transforms, trains models, or edits an approved plan.

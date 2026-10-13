@@ -187,3 +187,97 @@ compares estimated peak RSS with 70% of the requested budget; out-of-core
 preprocessing is deferred to M4. If the full training split does not fit, the
 planner chooses the largest deterministic nested sample of at least 50,000
 rows.
+
+## Advisory feature selection (M3 Part 3)
+
+Selection evaluates a transformed training matrix and its labels. It is
+advisory evidence only: it never edits `plan.yaml`, changes a generated model
+script, or drops columns. `SelectionConfig` is strict, frozen, version 1 JSON;
+unknown fields and unsupported methods are rejected. Its canonical SHA-256
+identity is included in the `feature_selection.json` artifact.
+
+Example configuration:
+
+```json
+{
+  "schema_version": 1,
+  "near_constant_prevalence_threshold": 0.99,
+  "binary_prevalence_threshold": 0.001,
+  "redundancy_threshold": 0.95,
+  "univariate_method": "mutual_information",
+  "max_features": 500,
+  "max_pairs": 10000,
+  "max_samples": 10000,
+  "non_finite_policy": "error",
+  "random_seed": 42,
+  "enable_permutation_importance": false
+}
+```
+
+The default checks identify constant outputs, near-constant outputs whose
+dominant training value reaches the configured 0.99 prevalence threshold, and
+rare binary indicators below the configured minority-prevalence threshold.
+Near-constant and low-prevalence features receive `review`; a constant feature
+receives an advisory `remove` recommendation. Raw variance is only compared to
+the explicit `variance_threshold` when it is greater than zero, because raw
+variance is scale-dependent. Every result records the measured variance,
+dominant-value prevalence, missing count under the explicit `error` or `zero`
+non-finite policy, and source lineage.
+
+Redundancy screening computes training-sample Pearson correlations for a
+deterministic, schema-ordered set of pairs, capped by `max_pairs`. Exact copies,
+negations, binary complements and other above-threshold correlations are
+identified. The tie-break order is fewer inherited leakage warnings, fewer
+non-finite source values, simpler/identity lineage, then stable input/name
+order. A losing feature receives a review recommendation, never an automatic
+drop; correlated features are not presumed interchangeable. Pair caps and
+sample counts are written to the artifact.
+
+Univariate association defaults to seeded mutual information. Classification
+also supports ANOVA F (`f_score`) and nonnegative-feature chi-square (`chi2`);
+regression supports mutual information and F-regression. Only training labels
+are used. Sampling is deterministic, row indices are sorted after sampling,
+and capped features are selected by stable name order while preserving matrix
+order. Sparse matrices stay sparse for variance, correlation, F and chi-square.
+Mutual information on sparse matrices uses an explicitly bounded dense view;
+its estimated bytes and representation are recorded. Scores are association
+evidence, not model accuracy, causal relevance, or multiplicity-adjusted
+discoveries. Undefined values remain null.
+
+Optional permutation importance requires an already-fitted estimator and is
+off by default. The chosen training or validation partition, metric, positive
+class, seed, baseline, repetitions and score drops are recorded. Validation
+importance is labelled diagnostic and cannot alter any automatic
+recommendation. There is no test-data parameter in the API. Binary metrics use
+the configured `positive_class`, or the estimator's last class when omitted;
+multiclass AP/ROC-AUC use macro one-vs-rest scoring. Model loading is not part
+of this API; callers pass a trusted, already-fitted estimator.
+
+Every evaluated output must have unique names and matching Part 2 lineage.
+Target names and target-derived lineage are rejected; excluded sources remain
+review-required and their association score is suppressed. Inherited leakage
+warnings cannot be cleared by an association score. Feature and method
+decisions are written to the existing Decision Ledger as advisory evidence.
+The artifact includes dataset, transformation-state, config and partition
+identities, rows available/evaluated, feature scores, redundancy groups,
+skipped methods, resource estimates, Ledger run ID and a canonical integrity
+hash. JSON restoration validates the strict schema and hash; it does not use
+pickle.
+
+The explicit CLI reads only its `--train` Parquet file, restores the fitted
+state, projects its declared sources and the target, and requires the dataset
+fingerprint and partition identity:
+
+```text
+glassbox features select --train train.parquet --state fitted_state.json \
+  --config selection.json --target churn \
+  --dataset-fingerprint SHA256 --partition-identity SPLIT_ID \
+  --problem-type binary_classification --output feature_selection.json
+```
+
+The state must match the supplied dataset fingerprint and, when present, the
+partition identity. The command does not read validation or test partitions,
+does not refit transformations, and refuses to overwrite an existing artifact.
+Programmatic callers may separately opt into validation-only permutation
+diagnostics. Estimates enforce a 70% configured-memory ceiling and configured
+time limit; they are conservative screening estimates, not hard RSS limits.

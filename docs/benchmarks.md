@@ -1124,3 +1124,28 @@ subprocess child during this measurement, so the RSS is the benchmark process.
 The estimated pipeline peak is not a host RSS guarantee and excludes memory
 already used by an input DataFrame. Raw JSON is ignored at
 `benchmarks/results/audit/m3-feature-transform.json`.
+
+### M3 Part 3 feature selection
+
+Measured with `python scripts/benchmark_feature_selection.py` on clean commit
+`73189efefd0ebe10c14f8cafec14daeacfe0f6ee` (`dirty=false`), Windows 11,
+Python 3.12.10. The deterministic synthetic data contained 7,500 rows and 9
+raw predictor columns (seed 913); the fixed partition was 5,250 train, 1,125
+validation and 1,125 test. Budget was 2 GB and one thread. The existing
+FeaturePipeline was fit on train and transformed all three partitions, then
+only the transformed training matrix and training labels were passed into
+selection. Validation and test were not passed to the selection call. The
+benchmark ran no model and no permutation diagnostic.
+
+| Transform train/validation/test (s) | Selection (s) | Repeat selection (s) | Process-tree peak RSS (bytes) | Increment over baseline (bytes) | Estimated selection peak (bytes) | Output width | Pairs evaluated / capped | Redundancy groups | Retain / review-or-remove | Artifact bytes | Restore valid / repeat identity |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 0.0635688 | 0.6817304 | 0.6422415 | 184,131,584 | 9,183,232 | 3,026,096 | 47 | 1,000 / 1,000 | 1 | 43 / 4 | 60,199 | yes / equal |
+
+The cap intentionally evaluated 1,000 of the 1,081 possible pairs and records
+that truncation. The 1,125-row test split was formed for provenance but never
+read or transformed by the selection benchmark. The estimated peak was about
+3.0 MB for this matrix; measured incremental process-tree RSS was 8.8 MiB,
+while absolute process RSS includes the Python/scientific-stack baseline.
+Selection is a bounded local fixture
+measurement, not a 1M+ scaling or RSS guarantee. The output JSON is ignored at
+`benchmarks/results/audit/m3-feature-selection.json`.

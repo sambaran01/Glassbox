@@ -150,6 +150,16 @@ fingerprints; it is an integrity check, not a digital signature. Existing
 [docs/cli.md](docs/cli.md#planyaml-human-approval-gate) for the supported fields
 and trust boundary.
 
+## Advisory feature selection
+
+M3 Part 3 adds training-only feature variance, bounded redundancy, and
+univariate association evidence. Optional permutation importance requires an
+already-fitted estimator and remains diagnostic. Recommendations are
+Ledgered, lineage-aware, and advisory; they never alter approved plans or
+generated training code. See
+[feature engineering](docs/feature-engineering.md#advisory-feature-selection-m3-part-3)
+and the `glassbox features select` example in [CLI docs](docs/cli.md).
+
 ## License
 
 To be decided. See [STATE.md](STATE.md), open questions.
