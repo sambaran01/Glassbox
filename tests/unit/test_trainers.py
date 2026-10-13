@@ -86,6 +86,64 @@ def test_trainers_fit_generated_like_binary_multiclass_and_regression_frames() -
             assert len(model.predict(prepared[:20])) == 20
 
 
+@pytest.mark.parametrize("name", ["random_forest", "hist_gradient_boosting"])
+@pytest.mark.parametrize(
+    "task,classes",
+    [
+        ("binary_classification", 2),
+        ("multiclass_classification", 3),
+        ("regression", 0),
+    ],
+)
+def test_new_trainers_support_task_types_and_deterministic_probabilities(
+    name: str, task: str, classes: int
+) -> None:
+    rng = np.random.default_rng(103)
+    X = pd.DataFrame(
+        {
+            "number": rng.normal(size=900).astype(np.float32),
+            "category": pd.Categorical(rng.choice(["a", "b", "c"], size=900)),
+        }
+    )
+    X.loc[::37, "number"] = np.nan
+    y = (
+        rng.normal(size=len(X)).astype(np.float32)
+        if task == "regression"
+        else np.asarray(["paid", "charged off"] * 450)
+        if classes == 2
+        else np.asarray(["a", "b", "c"] * 300)
+    )
+    trainer = default_registry().get(name)
+    if name == "hist_gradient_boosting":
+        params = {
+            "task": task,
+            "max_iter": 12,
+            "max_leaf_nodes": 7,
+            "min_samples_leaf": 5,
+            "early_stopping": False,
+        }
+    else:
+        params = {
+            "task": task,
+            "n_estimators": 12,
+            "max_depth": 5,
+            "min_samples_leaf": 5,
+        }
+    spec = ModelSpec(name=name, params=params, seed=19, threads=1)
+    first = trainer.build_estimator(spec)
+    second = trainer.build_estimator(spec)
+    family = "linear" if name == "random_forest" else "gbdt"
+    prepared = build_preprocessor(_spec(family)).fit_transform(X, y)
+    first.fit(prepared, y)
+    second.fit(prepared, y)
+    assert np.array_equal(first.predict(prepared[:40]), second.predict(prepared[:40]))
+    if task != "regression":
+        probabilities = first.predict_proba(prepared[:40])
+        assert list(first.classes_) == sorted(set(y.tolist()))
+        assert probabilities.shape == (40, classes)
+        assert np.allclose(probabilities.sum(axis=1), 1.0)
+
+
 def test_lightgbm_is_deterministic_and_early_stopping_uses_validation() -> None:
     rng = np.random.default_rng(11)
     X = pd.DataFrame({"number": rng.normal(size=1200).astype(np.float32)})

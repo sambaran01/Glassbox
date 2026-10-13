@@ -104,6 +104,8 @@ def main() -> int:
         X_test, y_test, _ = load_features_from_parquet(
             args.data, config["preprocessing"], problem, test_rows
         )
+        if problem_task != "regression":
+            y_test = encode_class_labels(y_test, list(problem["classes"]))
     date_parse_failures = getattr(X_test, "attrs", {}).get("date_parse_failures", {})
     prediction = predict_in_batches(model, X_test, 50_000)
     score = None

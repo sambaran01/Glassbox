@@ -304,6 +304,93 @@ def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
     assert "model/model.joblib" in verify_manifest(package_dir)
 
 
+@pytest.mark.parametrize("name", ["random_forest", "hist_gradient_boosting"])
+def test_new_trainer_generated_script_preserves_string_classes(
+    tmp_path, name: str
+) -> None:
+    import json
+    import subprocess
+    import sys
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from glassbox.artifacts.generator import generate_sources
+    from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
+
+    config = _config()
+    family = "linear" if name == "random_forest" else "gbdt"
+    preprocessing = config.preprocessing.model_copy(
+        update={
+            "model_family": family,
+            "scale_numeric": family == "linear",
+        }
+    )
+    trainer = default_registry().get(name)
+    params = {
+        "task": "binary_classification",
+        "n_estimators": 8,
+        "max_iter": 8,
+        "max_depth": 4,
+        "max_leaf_nodes": 7,
+        "min_samples_leaf": 2,
+        "early_stopping": False,
+    }
+    if name == "hist_gradient_boosting":
+        params.pop("n_estimators")
+        params.pop("max_depth")
+    else:
+        params.pop("max_iter")
+        params.pop("max_leaf_nodes")
+        params.pop("early_stopping")
+    model = ModelSpec(name=name, params=params, seed=7, threads=1)
+    config = config.model_copy(update={"model": model, "preprocessing": preprocessing})
+    sources, config_json = generate_sources(config, model, trainer)
+    source_dir = tmp_path / name
+    source_dir.mkdir()
+    for filename, source in sources.items():
+        (source_dir / filename).write_text(source, encoding="utf-8")
+    frame = pa.table(
+        {
+            "x": [float(index % 13) for index in range(240)],
+            "y": [
+                "charged off" if index % 3 == 0 else "Fully Paid"
+                for index in range(240)
+            ],
+        }
+    )
+    dataset = tmp_path / f"{name}.parquet"
+    pq.write_table(frame, dataset)
+    updated = json.loads(config_json)
+    updated["dataset_hash"] = dataset_hash(dataset)
+    updated["schema_hash"] = schema_hash(parquet_schema(dataset))
+    updated["problem"]["classes"] = ["Fully Paid", "charged off"]
+    updated["problem"]["positive_class"] = "charged off"
+    updated["problem"]["target"] = "y"
+    updated["preprocessing"]["target"] = "y"
+    (source_dir / "config.json").write_text(json.dumps(updated), encoding="utf-8")
+    output = tmp_path / f"out_{name}"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "training.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    metrics = json.loads((output / "metrics.json").read_text(encoding="utf-8"))
+    assert metrics["validation"]["class_mapping"] == {
+        "0": "Fully Paid",
+        "1": "charged off",
+    }
+
+
 def test_metrics_threshold_batches_and_metric_helpers() -> None:
     result = compute_metrics(
         "binary_classification", [0, 1, 1], [0, 1, 0], [0.1, 0.9, 0.4]

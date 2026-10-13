@@ -2,8 +2,12 @@
 
 from glassbox.modeling.trainers.base import CodeFragment, Eligibility, Trainer
 from glassbox.modeling.trainers.dummy import DummyTrainer
+from glassbox.modeling.trainers.hist_gradient_boosting import (
+    HistGradientBoostingTrainer,
+)
 from glassbox.modeling.trainers.lightgbm import LightGBMTrainer
 from glassbox.modeling.trainers.logistic import LogisticTrainer
+from glassbox.modeling.trainers.random_forest import RandomForestTrainer
 from glassbox.modeling.trainers.registry import TrainerRegistry, default_registry
 
 __all__ = [
@@ -11,7 +15,9 @@ __all__ = [
     "DummyTrainer",
     "Eligibility",
     "LightGBMTrainer",
+    "HistGradientBoostingTrainer",
     "LogisticTrainer",
+    "RandomForestTrainer",
     "Trainer",
     "TrainerRegistry",
     "default_registry",

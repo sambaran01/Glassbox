@@ -7,8 +7,12 @@ from typing import cast
 from glassbox.core.errors import InvalidConfigError
 from glassbox.modeling.trainers.base import Trainer
 from glassbox.modeling.trainers.dummy import DummyTrainer
+from glassbox.modeling.trainers.hist_gradient_boosting import (
+    HistGradientBoostingTrainer,
+)
 from glassbox.modeling.trainers.lightgbm import LightGBMTrainer
 from glassbox.modeling.trainers.logistic import LogisticTrainer
+from glassbox.modeling.trainers.random_forest import RandomForestTrainer
 
 
 class TrainerRegistry:
@@ -32,6 +36,12 @@ class TrainerRegistry:
 
 def default_registry() -> TrainerRegistry:
     registry = TrainerRegistry()
-    for trainer in (DummyTrainer(), LogisticTrainer(), LightGBMTrainer()):
+    for trainer in (
+        DummyTrainer(),
+        LogisticTrainer(),
+        LightGBMTrainer(),
+        RandomForestTrainer(),
+        HistGradientBoostingTrainer(),
+    ):
         registry.register(cast(Trainer, trainer))
     return registry
