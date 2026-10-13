@@ -657,6 +657,18 @@ def select_features(
                         "non_finite_count": item["non_finite_count"],
                         "binary_prevalence": item["binary_prevalence"],
                         "univariate_score": item["univariate_score"],
+                        "redundant_with": item["redundant_with"],
+                        "importance_diagnostic": item["importance_diagnostic"],
+                        "estimated_feature_memory_bytes": item[
+                            "estimated_feature_memory_bytes"
+                        ],
+                        "estimated_compute_operations": item[
+                            "estimated_compute_operations"
+                        ],
+                        "recommendation": item["recommendation"],
+                        "confidence": item["confidence"],
+                        "rows_available": rows,
+                        "rows_evaluated": int(n_rows),
                         "leakage_warnings": item["leakage_warnings"],
                         "dataset_fingerprint": dataset_fingerprint,
                         "transformation_state_identity": transformation_state_identity,

@@ -85,6 +85,10 @@ def test_variance_redundancy_univariate_and_artifact_are_explainable() -> None:
     assert verify_selection_artifact(artifact)
     assert len(ledger.query(stage="feature_selection")) == matrix.shape[1]
     assert all(entry.evidence["advisory_only"] for entry in ledger.query())
+    assert any(
+        entry.evidence["redundant_with"]
+        for entry in ledger.query(stage="feature_selection")
+    )
 
 
 def test_sparse_input_and_deterministic_content_identity() -> None:
