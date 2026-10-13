@@ -44,6 +44,7 @@ from glassbox.modeling.search import SearchSpec, training_fractions
 from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
 from glassbox.modeling.trainers import default_registry
 from glassbox.orchestration.columns import expand_exclusions
+from glassbox.orchestration.runner import RunnerFailure
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -803,32 +804,44 @@ def run_experiment(
             remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
             if remaining < 1:
                 raise DataError("Time budget expired before generated search started")
-            search_process = runner(
-                [
-                    sys.executable,
-                    "-B",
-                    str(search_bundle_dir / "search.py"),
-                    "--data",
-                    str(dataset.path),
-                    "--out",
-                    str(search_output_dir),
-                    "--memory-gb",
-                    str(budget.memory_gb),
-                    "--time-minutes",
-                    str(remaining / 60),
-                    "--threads",
-                    str(budget.threads),
-                ],
-                cwd=search_bundle_dir,
-                env={"PYTHONDONTWRITEBYTECODE": "1"},
-                timeout=remaining,
-                budget=budget,
-                on_progress=on_progress,
-            )
+            try:
+                search_process = runner(
+                    [
+                        sys.executable,
+                        "-B",
+                        str(search_bundle_dir / "search.py"),
+                        "--data",
+                        str(dataset.path),
+                        "--out",
+                        str(search_output_dir),
+                        "--memory-gb",
+                        str(budget.memory_gb),
+                        "--time-minutes",
+                        str(remaining / 60),
+                        "--threads",
+                        str(budget.threads),
+                    ],
+                    cwd=search_bundle_dir,
+                    env={"PYTHONDONTWRITEBYTECODE": "1"},
+                    timeout=remaining,
+                    budget=budget,
+                    on_progress=on_progress,
+                )
+            except RunnerFailure as exc:
+                result_path = search_output_dir / "search-results.json"
+                if not result_path.is_file():
+                    raise
+                search_execution = json.loads(result_path.read_text(encoding="utf-8"))
+                if search_execution.get("status") == "succeeded":
+                    raise
+                search_process = exc.result
             timings["search"] = search_process.wall_seconds
-            search_execution = json.loads(
-                (search_output_dir / "search-results.json").read_text(encoding="utf-8")
-            )
+            if search_execution is None:
+                search_execution = json.loads(
+                    (search_output_dir / "search-results.json").read_text(
+                        encoding="utf-8"
+                    )
+                )
             search_execution["controller_peak_rss_mb"] = search_process.peak_rss_mb
             search_execution["controller_watchdog_overshoot_mb"] = (
                 search_process.watchdog_overshoot_mb

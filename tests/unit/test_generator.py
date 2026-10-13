@@ -12,7 +12,7 @@ from glassbox.artifacts.generator import generate_search_source
 from glassbox.core.budget import ResourceBudget
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
-from glassbox.orchestration.runner import run_subprocess
+from glassbox.orchestration.runner import RunnerFailure, run_subprocess
 
 
 def test_generation_is_deterministic(tmp_path: Path) -> None:
@@ -108,28 +108,29 @@ def test_generated_search_timeout_cleans_candidate_process_tree(
     dataset = tmp_path / "external.parquet"
     dataset.write_bytes(b"unused by injected candidate")
     output = tmp_path / "search-out"
-    process_result = run_subprocess(
-        [
-            sys.executable,
-            "-B",
-            str(source_dir / "search.py"),
-            "--data",
-            str(dataset),
-            "--out",
-            str(output),
-            "--memory-gb",
-            "2",
-            "--time-minutes",
-            "1",
-            "--threads",
-            "1",
-        ],
-        cwd=source_dir,
-        env={"PYTHONDONTWRITEBYTECODE": "1"},
-        timeout=10,
-        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
-    )
-    assert process_result.exit_code == 0
+    with pytest.raises(RunnerFailure) as failure:
+        run_subprocess(
+            [
+                sys.executable,
+                "-B",
+                str(source_dir / "search.py"),
+                "--data",
+                str(dataset),
+                "--out",
+                str(output),
+                "--memory-gb",
+                "2",
+                "--time-minutes",
+                "1",
+                "--threads",
+                "1",
+            ],
+            cwd=source_dir,
+            env={"PYTHONDONTWRITEBYTECODE": "1"},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
+    assert failure.value.result.exit_code == 1
     assert marker.is_file()
     child_pid = int(marker.read_text(encoding="utf-8"))
     time.sleep(0.1)
@@ -173,6 +174,101 @@ def test_generated_search_records_corrupt_candidate_output(tmp_path: Path) -> No
     dataset = tmp_path / "external.parquet"
     dataset.write_bytes(b"unused by injected candidate")
     output = tmp_path / "search-out"
+    with pytest.raises(RunnerFailure) as failure:
+        run_subprocess(
+            [
+                sys.executable,
+                "-B",
+                str(source_dir / "search.py"),
+                "--data",
+                str(dataset),
+                "--out",
+                str(output),
+                "--memory-gb",
+                "2",
+                "--time-minutes",
+                "1",
+                "--threads",
+                "1",
+            ],
+            cwd=source_dir,
+            env={"PYTHONDONTWRITEBYTECODE": "1"},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
+    assert failure.value.result.exit_code == 1
+    results = json.loads((output / "search-results.json").read_text(encoding="utf-8"))
+    candidate = results["rounds"][0]["candidates"]["fake"]
+    assert results["status"] == "FAILED"
+    assert candidate["status"] == "FAILED"
+    assert candidate["failure_category"] == "CORRUPT_OUTPUT"
+    assert candidate["error"].startswith("could not read candidate output:")
+
+
+def test_generated_search_recovers_after_nonzero_candidate_exit(
+    tmp_path: Path,
+) -> None:
+    source_dir = tmp_path / "source"
+    bad_dir = source_dir / "candidates" / "bad" / "round_1"
+    good_dir = source_dir / "candidates" / "good" / "round_1"
+    bad_dir.mkdir(parents=True)
+    good_dir.mkdir(parents=True)
+    (source_dir / "search.py").write_text(generate_search_source(), encoding="utf-8")
+    (bad_dir / "training.py").write_text("raise SystemExit(17)\n", encoding="utf-8")
+    good_training = """import json
+import sys
+from pathlib import Path
+out = Path(sys.argv[sys.argv.index('--out') + 1])
+out.mkdir(parents=True, exist_ok=True)
+(out / 'metrics.json').write_text(json.dumps({
+    'validation': {'average_precision': 0.5},
+}))
+(out / 'run_info.json').write_text(json.dumps({
+    'rows_used': 10,
+    'hash_check': 'verified',
+}))
+"""
+    good_evaluation = """import json
+import sys
+from pathlib import Path
+out = Path(sys.argv[sys.argv.index('--out') + 1])
+metrics = {'validation': {'average_precision': 0.5}, 'test': {'average_precision': 0.5}}
+(out / 'metrics.json').write_text(json.dumps(metrics))
+"""
+    (good_dir / "training.py").write_text(good_training, encoding="utf-8")
+    for candidate_dir in (bad_dir, good_dir):
+        (candidate_dir / "evaluation.py").write_text(good_evaluation, encoding="utf-8")
+    plan = {
+        "candidate_order": ["bad", "good"],
+        "candidates": {
+            name: {
+                "stages": [
+                    {
+                        "directory": f"candidates/{name}/round_1",
+                        "estimated_peak_bytes": 1,
+                    }
+                ]
+            }
+            for name in ("bad", "good")
+        },
+        "fractions": [1.0],
+        "reduction_factor": 2,
+        "metric": "average_precision",
+        "direction": "maximize",
+        "dataset_fingerprint": "test-fingerprint",
+        "split_spec": {},
+        "search_spec": {},
+        "candidate_eligibility": {
+            "bad": {"status": "eligible"},
+            "good": {"status": "eligible"},
+        },
+        "final_refit_policy": "no extra refit",
+        "candidate_timeout_seconds": 5,
+    }
+    (source_dir / "search-plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    dataset = tmp_path / "external.parquet"
+    dataset.write_bytes(b"unused by injected candidates")
+    output = tmp_path / "search-out"
     completed = run_subprocess(
         [
             sys.executable,
@@ -196,11 +292,12 @@ def test_generated_search_records_corrupt_candidate_output(tmp_path: Path) -> No
     )
     assert completed.exit_code == 0
     results = json.loads((output / "search-results.json").read_text(encoding="utf-8"))
-    candidate = results["rounds"][0]["candidates"]["fake"]
-    assert results["status"] == "FAILED"
-    assert candidate["status"] == "FAILED"
-    assert candidate["failure_category"] == "CORRUPT_OUTPUT"
-    assert candidate["error"].startswith("could not read candidate output:")
+    failed = results["rounds"][0]["candidates"]["bad"]
+    assert results["status"] == "succeeded"
+    assert results["selected_candidate"] == "good"
+    assert failed["status"] == "FAILED"
+    assert failed["failure_category"] == "NONZERO_EXIT"
+    assert failed["error"] == "candidate process exited with code 17"
 
 
 def test_null_rates_match_ground_truth_with_tolerance(tmp_path: Path) -> None:
