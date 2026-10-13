@@ -1919,7 +1919,9 @@ def eda(
             "analyzers must be all or a comma-separated subset of: "
             + ", ".join(available)
         )
-    sentinel_values: dict[str, list[object]] = dict(preset_config.sentinel_values)
+    sentinel_values: dict[str, list[object]] = cast(
+        dict[str, list[object]], preset_config.sentinel_values.copy()
+    )
     if sentinels_json is not None:
         try:
             parsed_sentinels = json.loads(sentinels_json)

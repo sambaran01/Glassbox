@@ -97,6 +97,13 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
             if cached is not None:
                 try:
                     result = AnalysisResult.model_validate_json(cached)
+                    if (
+                        result.analyzer != analyzer.name
+                        or result.version != analyzer.version
+                    ):
+                        raise ValueError(
+                            "cached result analyzer identity does not match its key"
+                        )
                     cache_seconds = time.perf_counter() - cache_started
                     result = result.model_copy(
                         update={

@@ -43,6 +43,31 @@ def test_custom_preset_rejects_unknown_and_duplicate_yaml_fields(
         AnalysisPreset.from_yaml(unsafe)
 
 
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        ("schema_version: 2\nanalyzers: [quality]\n", "schema_version"),
+        ("schema_version: 1\nanalyzers: [quality]\nmemory_gb: .nan\n", "finite"),
+        ("schema_version: 1\nanalyzers: [quality]\nthreads: '2'\n", "threads"),
+        ("schema_version: 1\nanalyzers: &a [quality]\ncopy: *a\n", "aliases"),
+    ],
+)
+def test_preset_rejects_unknown_or_unsafe_values(
+    tmp_path: Path, body: str, message: str
+) -> None:
+    custom = tmp_path / "invalid.yaml"
+    custom.write_text(body, encoding="utf-8")
+    with pytest.raises((ValidationError, ValueError, yaml.YAMLError), match=message):
+        AnalysisPreset.from_yaml(custom)
+
+
+def test_preset_input_size_is_bounded_before_full_read(tmp_path: Path) -> None:
+    custom = tmp_path / "large.yaml"
+    custom.write_bytes(b" " * (64 * 1024 + 1))
+    with pytest.raises(ValueError, match="exceeds 65536 bytes"):
+        AnalysisPreset.from_yaml(custom)
+
+
 def test_eda_preset_records_identity_and_explicit_analyzers_win(tmp_path: Path) -> None:
     dataset = tmp_path / "preset.parquet"
     generate(rows=300, cols=10, out=dataset, chunk_rows=100)
