@@ -1107,7 +1107,7 @@ performance.
 
 `python scripts/benchmark_feature_transform.py` measured the explicit
 transformation pipeline on Windows 11 / Python 3.12.10 at clean commit
-`acf720d39ad243871d4962a951bf6c0ab78cf949` (`dirty=false`). The
+`8d3a090d214a6146cbcc297e8082d09844fe72c1` (`dirty=false`). The
 deterministic seed was 321; 7,500 rows were split by fixed row ranges into
 5,250 train, 1,125 validation, and 1,125 test rows. Budget: 2 GB, one thread.
 The fixture included skewed/missing numerics, low-cardinality one-hot, a
@@ -1117,7 +1117,7 @@ feature API; this was not model training or the full registered-data flow.
 
 | Fit seconds | Transform train+validation+test seconds | Restore+validation replay seconds | Peak process RSS bytes | Estimated pipeline peak bytes | Output width | Sparse | State bytes | Replay |
 |---:|---:|---:|---:|---:|---:|---|---:|---|
-| 0.0193548 | 0.0439764 | 0.0066355 | 105,328,640 | 1,556,208 | 138 | yes | 60,394 | equal including NaNs |
+| 0.0180050 | 0.0357916 | 0.0070746 | 104,493,056 | 1,556,208 | 138 | yes | 60,394 | equal including NaNs |
 
 The recorded harness samples process-tree RSS every 20 ms; the runner had no
 subprocess child during this measurement, so the RSS is the benchmark process.
