@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from yaml.events import AliasEvent  # type: ignore[import-untyped]
 from yaml.nodes import MappingNode  # type: ignore[import-untyped]
 
+from glassbox.ledger.models import LedgerEntry
 from glassbox.modeling.experiment import ExperimentConfig
 
 MAX_PLAN_BYTES = 2 * 1024 * 1024
@@ -53,8 +54,10 @@ class PlanDecision(BaseModel):
     decision_id: str
     ledger_run_id: str
     ledger_sequence: int = Field(ge=1)
+    evidence_reference: str
     action: str
     explanation: str
+    evidence_summary: dict[str, Any] = Field(default_factory=dict)
     confidence: float = Field(ge=0, le=1, allow_inf_nan=False)
     alternatives: list[str] = Field(default_factory=list)
     override_eligible: bool = False
@@ -70,6 +73,8 @@ class PlanOverride(BaseModel):
     new_value: Any
     actor: str = "user"
     reason: str = Field(min_length=1)
+    ledger_run_id: str | None = None
+    ledger_sequence: int | None = Field(default=None, ge=1)
 
 
 class PlanApproval(BaseModel):
@@ -81,6 +86,8 @@ class PlanApproval(BaseModel):
     executable_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     approval_identity: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     actor: str | None = None
+    ledger_run_id: str | None = None
+    ledger_sequence: int | None = Field(default=None, ge=1)
 
 
 class PlanDocument(BaseModel):
@@ -91,11 +98,12 @@ class PlanDocument(BaseModel):
     schema_version: Literal[1]
     dataset: PlanDataset
     configurations: dict[str, ExperimentConfig] = Field(min_length=1)
+    suggested_configurations: dict[str, ExperimentConfig] = Field(min_length=1)
     decisions: list[PlanDecision] = Field(default_factory=list)
     overrides: list[PlanOverride] = Field(default_factory=list)
     approval: PlanApproval = Field(default_factory=PlanApproval)
 
-    @field_validator("configurations")
+    @field_validator("configurations", "suggested_configurations")
     @classmethod
     def matching_config_keys(
         cls, value: dict[str, ExperimentConfig]
@@ -124,6 +132,10 @@ class PlanDocument(BaseModel):
 
     def validate_consistency(self) -> PlanDocument:
         columns = set(self.dataset.columns)
+        targets = {config.problem.target for config in self.configurations.values()}
+        tasks = {config.problem.task for config in self.configurations.values()}
+        if len(targets) != 1 or len(tasks) != 1:
+            raise ValueError("all candidate configurations must share target and task")
         for name, config in self.configurations.items():
             if config.dataset_hash != self.dataset.fingerprint:
                 raise ValueError(f"{name}: dataset fingerprint does not match plan")
@@ -131,8 +143,21 @@ class PlanDocument(BaseModel):
                 raise ValueError(f"{name}: schema fingerprint does not match plan")
             if config.problem.target not in columns:
                 raise ValueError(f"{name}: target is absent from dataset columns")
+            if config.preprocessing.target != config.problem.target:
+                raise ValueError(f"{name}: preprocessing target does not match problem")
+            if config.primary_metric != config.problem.primary_metric:
+                raise ValueError(f"{name}: primary metric does not match problem")
+            if (
+                config.problem.task == "binary_classification"
+                and config.problem.positive_class not in config.problem.classes
+            ):
+                raise ValueError(f"{name}: positive class is not in target classes")
             if config.problem.target in config.preprocessing.included_columns:
                 raise ValueError("target cannot be included as a predictor")
+            if set(config.preprocessing.included_columns) & {
+                item.name for item in config.preprocessing.excluded_columns
+            }:
+                raise ValueError(f"{name}: included and excluded features overlap")
             referenced = {
                 *config.preprocessing.included_columns,
                 *(item.name for item in config.preprocessing.excluded_columns),
@@ -146,6 +171,51 @@ class PlanDocument(BaseModel):
             unknown = sorted(referenced - columns)
             if unknown:
                 raise ValueError(f"{name}: unknown dataset columns: {unknown}")
+            if config.model.name != "dummy":
+                represented = {
+                    *config.preprocessing.numeric_columns,
+                    *config.preprocessing.boolean_columns,
+                    *config.preprocessing.categorical_low_columns,
+                    *config.preprocessing.categorical_high_columns,
+                    *config.preprocessing.datetime_columns,
+                    *config.preprocessing.gbdt_categorical_columns,
+                }
+                if represented != set(config.preprocessing.included_columns):
+                    raise ValueError(
+                        f"{name}: included features must match the preprocessing "
+                        "type-specific feature lists"
+                    )
+        if set(self.configurations) - set(self.suggested_configurations):
+            raise ValueError("a candidate cannot be added without a planner proposal")
+        if "dummy" not in self.configurations:
+            raise ValueError("the dummy baseline must remain a plan candidate")
+        changes: dict[str, tuple[Any, Any]] = {}
+        before_models = sorted(self.suggested_configurations)
+        after_models = sorted(self.configurations)
+        if before_models != after_models:
+            changes["configurations.candidate_models"] = (before_models, after_models)
+        for name in sorted(
+            set(self.configurations) & set(self.suggested_configurations)
+        ):
+            before = self.suggested_configurations[name].model_dump(mode="json")
+            after = self.configurations[name].model_dump(mode="json")
+            changes.update(
+                _leaf_differences(
+                    before,
+                    after,
+                    f"configurations.{name}",
+                )
+            )
+        recorded = {item.field: item for item in self.overrides}
+        for field, (before, after) in changes.items():
+            override = recorded.get(field)
+            if override is None:
+                raise ValueError(f"unrecorded user override: {field}")
+            if override.previous_value != before or override.new_value != after:
+                raise ValueError(f"override values do not match plan edit: {field}")
+        extra_overrides = sorted(set(recorded) - set(changes))
+        if extra_overrides:
+            raise ValueError(f"stale or unused override records: {extra_overrides}")
         return self
 
 
@@ -238,6 +308,22 @@ def _json_types(value: Any, path: str = "plan") -> None:
     raise ValueError(f"unsupported YAML value {type(value).__name__} at {path}")
 
 
+def _leaf_differences(before: Any, after: Any, path: str) -> dict[str, tuple[Any, Any]]:
+    if isinstance(before, dict) and isinstance(after, dict):
+        result: dict[str, tuple[Any, Any]] = {}
+        for key in sorted(set(before) | set(after)):
+            if key not in before or key not in after:
+                result[f"{path}.{key}"] = (before.get(key), after.get(key))
+            else:
+                result.update(
+                    _leaf_differences(before[key], after[key], f"{path}.{key}")
+                )
+        return result
+    if before != after:
+        return {path: (before, after)}
+    return {}
+
+
 def parse_plan(text: str) -> PlanDocument:
     """Parse bounded safe YAML and validate strict plan/canonical config schemas."""
     if len(text.encode("utf-8")) > MAX_PLAN_BYTES:
@@ -254,8 +340,11 @@ def parse_plan(text: str) -> PlanDocument:
     _reject_unknown_fields(raw, PlanDocument, "plan")
     _reject_unknown_fields(raw.get("dataset"), PlanDataset, "plan.dataset")
     _reject_unknown_fields(raw.get("approval"), PlanApproval, "plan.approval")
-    for name, config in (raw.get("configurations") or {}).items():
-        _reject_unknown_fields(config, ExperimentConfig, f"plan.configurations.{name}")
+    for field_name in ("configurations", "suggested_configurations"):
+        for name, config in (raw.get(field_name) or {}).items():
+            _reject_unknown_fields(
+                config, ExperimentConfig, f"plan.{field_name}.{name}"
+            )
     try:
         return PlanDocument.model_validate(raw).validate_consistency()
     except ValidationError as exc:
@@ -283,6 +372,103 @@ def plan_identity(plan: PlanDocument) -> str:
         allow_nan=False,
     ).encode("utf-8")
     return hashlib.sha256(canonical).hexdigest()
+
+
+def apply_plan_override(
+    plan: PlanDocument,
+    *,
+    field: str,
+    new_value: Any,
+    reason: str,
+    actor: str = "user",
+) -> PlanDocument:
+    """Apply one allowlisted typed override and persist its before/after record."""
+    if not reason.strip():
+        raise ValueError("override reason must not be empty")
+    _json_types(new_value, "override.new_value")
+    override_path = field.split(".")
+    if field == "configurations.candidate_models":
+        if not isinstance(new_value, list) or any(
+            not isinstance(name, str) for name in new_value
+        ):
+            raise ValueError("candidate_models override must be a list of model names")
+        selected = list(dict.fromkeys(new_value))
+        if "dummy" not in selected:
+            raise ValueError("the dummy baseline cannot be removed")
+        if set(selected) - set(plan.configurations):
+            raise ValueError(
+                "candidate override selects a model without a planned config"
+            )
+        previous: Any = sorted(plan.configurations)
+        updated_configs = {name: plan.configurations[name] for name in selected}
+        field_name = field
+    else:
+        if len(override_path) < 3 or override_path[0] != "configurations":
+            raise ValueError("override field is not supported")
+        model_name = override_path[1]
+        if model_name not in plan.configurations:
+            raise ValueError(f"unknown planned model {model_name!r}")
+        section = override_path[2]
+        if section not in {
+            "split",
+            "preprocessing",
+            "search",
+            "budget",
+            "problem",
+            "model",
+        }:
+            if len(override_path) != 3 or section not in {
+                "seed",
+                "sample_rows",
+                "sample_seed",
+                "training_mode",
+            }:
+                raise ValueError(f"override section {section!r} is not supported")
+        elif len(override_path) != 4:
+            raise ValueError("nested overrides must name one configuration field")
+        config = plan.configurations[model_name]
+        raw_config = config.model_dump(mode="json")
+        parent: dict[str, Any] = raw_config
+        for component in override_path[2:-1]:
+            value = parent.get(component)
+            if not isinstance(value, dict):
+                raise ValueError(f"override path does not exist: {field}")
+            parent = value
+        leaf = override_path[-1]
+        if leaf not in parent:
+            raise ValueError(f"override field does not exist: {field}")
+        previous = parent[leaf]
+        parent[leaf] = new_value
+        try:
+            replacement = ExperimentConfig.model_validate(raw_config)
+        except ValidationError as exc:
+            raise ValueError(f"invalid override for {field}: {exc}") from exc
+        updated_configs = {**plan.configurations, model_name: replacement}
+        field_name = field
+
+    overrides = [item for item in plan.overrides if item.field != field_name]
+    overrides.append(
+        PlanOverride(
+            field=field_name,
+            previous_value=previous,
+            new_value=new_value,
+            actor=actor,
+            reason=reason,
+        )
+    )
+    updated = plan.model_copy(
+        update={
+            "configurations": updated_configs,
+            "overrides": overrides,
+            "approval": PlanApproval(),
+        }
+    )
+    try:
+        return PlanDocument.model_validate(
+            updated.model_dump(mode="python")
+        ).validate_consistency()
+    except ValidationError as exc:
+        raise ValueError(f"invalid overridden plan: {exc}") from exc
 
 
 def approve_plan(plan: PlanDocument, *, actor: str = "local_user") -> PlanDocument:
@@ -340,5 +526,53 @@ def save_plan(plan: PlanDocument, path: str | Path) -> Path:
         sort_keys=True,
         default_flow_style=False,
     )
+    if len(text.encode("utf-8")) > MAX_PLAN_BYTES:
+        raise ValueError(f"serialized plan exceeds {MAX_PLAN_BYTES}-byte limit")
     destination.write_text(text, encoding="utf-8", newline="\n")
     return destination
+
+
+def plan_from_configurations(
+    *,
+    reference: str,
+    fingerprint: str,
+    schema_fingerprint: str,
+    columns: list[str],
+    configurations: dict[str, ExperimentConfig],
+    ledger_entries: list[LedgerEntry],
+) -> PlanDocument:
+    """Create a pending review plan linked to existing compact Ledger evidence."""
+    decisions: list[PlanDecision] = []
+    for entry in ledger_entries:
+        evidence_summary = {
+            key: value
+            for key, value in sorted(entry.evidence.items())
+            if isinstance(value, (str, int, float, bool)) or value is None
+        }
+        decisions.append(
+            PlanDecision(
+                decision_id=entry.display_id,
+                ledger_run_id=entry.run_id,
+                ledger_sequence=entry.seq,
+                evidence_reference=f"ledger:{entry.run_id}:{entry.seq}",
+                action=entry.decision,
+                explanation="; ".join(entry.reasons),
+                evidence_summary=evidence_summary,
+                confidence=entry.confidence,
+                alternatives=entry.alternatives,
+                override_eligible=entry.overridable,
+            )
+        )
+    return PlanDocument(
+        schema_version=1,
+        dataset=PlanDataset(
+            reference=reference,
+            fingerprint=fingerprint,
+            schema_fingerprint=schema_fingerprint,
+            columns=columns,
+        ),
+        configurations=configurations,
+        suggested_configurations=configurations,
+        decisions=decisions,
+        approval=PlanApproval(),
+    ).validate_consistency()

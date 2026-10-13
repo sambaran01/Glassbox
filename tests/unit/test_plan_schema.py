@@ -15,6 +15,7 @@ from glassbox.modeling.split import SplitSpec
 from glassbox.plans import (
     PlanDataset,
     PlanDocument,
+    apply_plan_override,
     approve_plan,
     parse_plan,
     plan_identity,
@@ -66,6 +67,20 @@ def _plan() -> PlanDocument:
         seed=7,
         primary_metric="roc_auc",
     )
+    dummy_preprocessing = config.preprocessing.model_copy(
+        update={
+            "included_columns": [],
+            "excluded_columns": [ExcludedColumn(name="x", reason="baseline")],
+            "numeric_columns": [],
+            "feature_use_reason": "Dummy estimator ignores predictor feature values",
+        }
+    )
+    dummy_config = config.model_copy(
+        update={
+            "model": ModelSpec(name="dummy", params={"task": "binary_classification"}),
+            "preprocessing": dummy_preprocessing,
+        }
+    )
     return PlanDocument(
         schema_version=1,
         dataset=PlanDataset(
@@ -74,7 +89,8 @@ def _plan() -> PlanDocument:
             schema_fingerprint="b" * 64,
             columns=["x", "y"],
         ),
-        configurations={"logistic": config},
+        configurations={"dummy": dummy_config, "logistic": config},
+        suggested_configurations={"dummy": dummy_config, "logistic": config},
     ).validate_consistency()
 
 
@@ -149,3 +165,47 @@ def test_nonfinite_values_and_target_predictor_are_rejected() -> None:
     invalid["configurations"]["logistic"]["preprocessing"]["included_columns"] = ["y"]
     with pytest.raises(ValueError, match="target cannot"):
         parse_plan(json.dumps(invalid))
+
+
+def test_typed_overrides_are_recorded_and_reapproval_is_required() -> None:
+    plan = _plan()
+    edited = apply_plan_override(
+        plan,
+        field="configurations.logistic.split.strategy",
+        new_value="random",
+        reason="Random splitting is required for this reviewed fixture.",
+    )
+    assert edited.configurations["logistic"].split.strategy == "random"
+    assert edited.approval.status == "pending"
+    assert edited.overrides[0].previous_value == "stratified"
+    assert edited.overrides[0].new_value == "random"
+    approved = approve_plan(edited)
+    assert validate_approved_plan(approved) == plan_identity(edited)
+
+
+def test_overrides_reject_unknown_columns_and_incompatible_values() -> None:
+    with pytest.raises(ValueError, match="unknown dataset columns"):
+        apply_plan_override(
+            _plan(),
+            field="configurations.logistic.preprocessing.included_columns",
+            new_value=["absent"],
+            reason="test",
+        )
+    with pytest.raises(ValueError, match="does not exist"):
+        apply_plan_override(
+            _plan(),
+            field="configurations.logistic.preprocessing.encoding",
+            new_value="target",
+            reason="test",
+        )
+
+
+def test_candidate_selection_override_keeps_dummy_and_requires_reapproval() -> None:
+    plan = _plan()
+    with pytest.raises(ValueError, match="dummy baseline"):
+        apply_plan_override(
+            plan,
+            field="configurations.candidate_models",
+            new_value=[],
+            reason="test",
+        )
