@@ -411,6 +411,7 @@ def _parse_args() -> argparse.Namespace:
             "plan_end_to_end",
             "train_model",
             "glassbox_run",
+            "successive_halving",
             *sorted(EDA_SCENARIOS),
             *sorted(SPLIT_SCENARIOS),
             *sorted(INGEST_SCENARIOS),
@@ -433,7 +434,7 @@ def main() -> int:
     try:
         if args.scenario in INGEST_SCENARIOS:
             return _run_ingest_scenario(args)
-        if args.scenario == "glassbox_run":
+        if args.scenario in {"glassbox_run", "successive_halving"}:
             return _run_glassbox_scenario(args)
         with ExitStack() as stack:
             temp = stack.enter_context(
@@ -609,6 +610,9 @@ def _run_glassbox_scenario(args: argparse.Namespace) -> int:
             memory_gb=args.memory_gb, threads=args.threads, time_minutes=120
         )
         with SQLiteMetadataStore(home / "glassbox.db") as metadata_store:
+            from glassbox.modeling.search import SearchSpec
+
+            is_search = args.scenario == "successive_halving"
             result = run_experiment(
                 args.dataset,
                 target=str(metadata["target"]),
@@ -620,10 +624,31 @@ def _run_glassbox_scenario(args: argparse.Namespace) -> int:
                     store, report, storage_uri=uri
                 ),
                 excludes=["refund_status", "post_event_date"],
+                models=(
+                    [
+                        "dummy",
+                        "logistic",
+                        "lightgbm",
+                        "random_forest",
+                        "hist_gradient_boosting",
+                    ]
+                    if is_search
+                    else None
+                ),
+                search_spec=SearchSpec(
+                    strategy="successive_halving" if is_search else "existing",
+                    initial_fraction=0.1,
+                    reduction_factor=2,
+                    max_rounds=3,
+                    max_candidates=5,
+                    bootstrap_repetitions=100,
+                    seed=42,
+                ),
                 seed=42,
             )
+            experiment_runs = metadata_store.list_runs(result["experiment_id"])
     output = {
-        "scenario": "glassbox_run",
+        "scenario": args.scenario,
         "status": "succeeded",
         "rows_processed": metadata["rows"],
         "operation_seconds": result["elapsed_seconds"],
@@ -639,6 +664,7 @@ def _run_glassbox_scenario(args: argparse.Namespace) -> int:
         "test_metrics": result["test_metrics"],
         "artifact_size_bytes": result["package_size_bytes"],
         "runs": result["runs"],
+        "experiment_runs": experiment_runs,
         "timings": result.get("timings", {}),
     }
     print(json.dumps(output, default=str, separators=(",", ":")))

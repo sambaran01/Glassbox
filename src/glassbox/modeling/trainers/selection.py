@@ -52,7 +52,6 @@ def explain_model_selection(
             "Not suitable for large tabular data due superlinear memory/time",
         ),
         ("knn", "Not suitable for large tabular data due prediction cost"),
-        ("random_forest", "Not implemented until M2"),
         ("xgboost", "Plugin/optional trainer deferred until M5"),
     ]
     for name, reason in deferred:

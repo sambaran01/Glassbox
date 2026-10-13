@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import warnings
 from typing import Any
 
 import numpy as np
@@ -164,6 +165,98 @@ def compute_metrics(
         result["log_loss_reason"] = str(exc)
     result["threshold"] = float(threshold) if threshold is not None else None
     return result
+
+
+def compute_bootstrap_intervals(
+    task: str,
+    y_true: Any,
+    y_pred: Any,
+    y_score: Any = None,
+    positive_class: Any | None = None,
+    *,
+    repetitions: int = 500,
+    confidence_level: float = 0.95,
+    seed: int = 42,
+) -> dict[str, dict[str, Any]]:
+    """Calculate bounded percentile intervals by row-resampling predictions.
+
+    Each repetition stores only one index vector and its metric outputs. Undefined
+    samples are counted and omitted; no interval is returned without valid draws.
+    """
+    if repetitions < 1:
+        raise ValueError("repetitions must be positive")
+    if not 0 < confidence_level < 1:
+        raise ValueError("confidence_level must be between zero and one")
+    actual = np.asarray(y_true)
+    predicted = np.asarray(y_pred)
+    scores = None if y_score is None else np.asarray(y_score)
+    if actual.ndim != 1 or predicted.ndim != 1 or len(actual) != len(predicted):
+        raise ValueError(
+            "bootstrap labels and predictions must be equal-length vectors"
+        )
+    if not len(actual):
+        raise ValueError("bootstrap inputs must not be empty")
+    if scores is not None and len(scores) != len(actual):
+        raise ValueError("bootstrap scores must match the label row count")
+    supported = (
+        {"mae", "rmse", "r2"}
+        if task == "regression"
+        else {"average_precision", "roc_auc", "f1", "precision", "recall"}
+        if task == "binary_classification"
+        else {"f1_macro", "f1_weighted"}
+    )
+    if task != "regression" and scores is None:
+        supported -= {"average_precision", "roc_auc"}
+    rng = np.random.default_rng(seed)
+    values: dict[str, list[float]] = {metric: [] for metric in supported}
+    undefined = {metric: 0 for metric in supported}
+    for _ in range(repetitions):
+        indices = rng.integers(0, len(actual), size=len(actual))
+        sampled_scores = None if scores is None else scores[indices]
+        with warnings.catch_warnings():
+            # Single-class draws are expected bootstrap outcomes; the per-draw
+            # confusion matrix is unused and sklearn otherwise warns about shape.
+            warnings.filterwarnings(
+                "ignore",
+                message="A single label was found in 'y_true' and 'y_pred'.*",
+                category=UserWarning,
+            )
+            result = compute_metrics(
+                task,
+                actual[indices],
+                predicted[indices],
+                sampled_scores,
+                positive_class,
+            )
+        for metric in supported:
+            value = result.get(metric)
+            if isinstance(value, (int, float)) and np.isfinite(float(value)):
+                values[metric].append(float(value))
+            else:
+                undefined[metric] += 1
+    alpha = (1.0 - confidence_level) / 2.0
+    intervals: dict[str, dict[str, Any]] = {}
+    for metric in sorted(supported):
+        observations = values[metric]
+        if observations:
+            lower, upper = np.quantile(observations, [alpha, 1.0 - alpha])
+            intervals[metric] = {
+                "lower": float(lower),
+                "upper": float(upper),
+                "valid_repetitions": len(observations),
+                "undefined_repetitions": undefined[metric],
+                "confidence_level": confidence_level,
+            }
+        else:
+            intervals[metric] = {
+                "lower": None,
+                "upper": None,
+                "valid_repetitions": 0,
+                "undefined_repetitions": undefined[metric],
+                "confidence_level": confidence_level,
+                "reason": "no valid bootstrap repetitions",
+            }
+    return intervals
 
 
 def tune_threshold(y_valid: Any, score_valid: Any, metric: str = "f1") -> float:

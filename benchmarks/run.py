@@ -149,6 +149,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "split_group",
             "train_model",
             "glassbox_run",
+            "successive_halving",
             *sorted(INGEST_SCENARIOS),
         ),
         default=["all"],
@@ -267,6 +268,8 @@ def run_benchmarks(
                     (scenario, "gbdt", "lightgbm"),
                 ]
             )
+        elif scenario == "successive_halving":
+            scenario_jobs.append((scenario, None, None))
         else:
             scenario_jobs.extend(
                 (scenario, family, None)
@@ -485,6 +488,7 @@ def run_benchmarks(
                                 *SPLIT_SCENARIOS,
                                 "train_model",
                                 "glassbox_run",
+                                "successive_halving",
                             }
                             else measured.wall_seconds
                         )

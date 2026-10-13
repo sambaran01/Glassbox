@@ -9,6 +9,7 @@ import pytest
 from glassbox.core.budget import ResourceBudget
 from glassbox.experiments.compare import compare_runs
 from glassbox.modeling.evaluation import (
+    compute_bootstrap_intervals,
     compute_metrics,
     metric_direction,
     predict_in_batches,
@@ -389,6 +390,46 @@ def test_new_trainer_generated_script_preserves_string_classes(
         "0": "Fully Paid",
         "1": "charged off",
     }
+    from glassbox.artifacts.package import build_package, verify_manifest
+
+    package = tmp_path / f"package_{name}"
+    config_json = json.dumps(updated, ensure_ascii=False, indent=2)
+    build_package(
+        package,
+        source_files=sources,
+        config_json=config_json,
+        model_dir=output / "model",
+        metadata_files={"dataset.json": {"hash": updated["dataset_hash"]}},
+        comparison={"selected_model": name},
+        metrics=metrics,
+        environment={"seed": 7, "threads": 1},
+        model_name=name,
+    )
+    assert verify_manifest(package) == []
+    prediction_path = tmp_path / f"predictions_{name}.parquet"
+    prediction_result = subprocess.run(
+        [
+            sys.executable,
+            str(package / "source" / "predict.py"),
+            "--input",
+            str(dataset),
+            "--model",
+            str(package / "model" / "model.joblib"),
+            "--output",
+            str(prediction_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert prediction_result.returncode == 0, prediction_result.stderr
+    predicted = pq.read_table(prediction_path)
+    assert predicted.num_rows == 240
+    assert set(predicted["prediction"].to_pylist()).issubset(
+        {"Fully Paid", "charged off"}
+    )
+    assert predicted["prediction"].null_count == 0
+    assert "probability_charged off" in predicted.column_names
 
 
 def test_metrics_threshold_batches_and_metric_helpers() -> None:
@@ -408,6 +449,53 @@ def test_metrics_threshold_batches_and_metric_helpers() -> None:
     assert reg["rmse"] == pytest.approx(1)
     assert reg["mape"] is None and "zero" in reg["mape_reason"]
     assert tune_threshold([0, 1], [0.5, 0.5]) == 0.5
+
+
+def test_bootstrap_intervals_are_deterministic_bounded_and_handle_undefined_draws() -> (
+    None
+):
+    actual = np.asarray([0, 0, 0, 1, 1, 1])
+    scores = np.asarray([0.1, 0.2, 0.3, 0.7, 0.8, 0.9])
+    predicted = (scores >= 0.5).astype(int)
+    first = compute_bootstrap_intervals(
+        "binary_classification",
+        actual,
+        predicted,
+        scores,
+        positive_class=1,
+        repetitions=200,
+        seed=13,
+    )
+    second = compute_bootstrap_intervals(
+        "binary_classification",
+        actual,
+        predicted,
+        scores,
+        positive_class=1,
+        repetitions=200,
+        seed=13,
+    )
+    assert first == second
+    assert first["average_precision"]["lower"] <= first["average_precision"]["upper"]
+    assert first["roc_auc"]["undefined_repetitions"] > 0
+    regression = compute_bootstrap_intervals(
+        "regression", [1.0, 2.0, 3.0], [1.2, 2.2, 2.8], repetitions=50
+    )
+    assert regression["mae"]["lower"] <= regression["mae"]["upper"]
+
+
+def test_bootstrap_reports_metrics_with_no_valid_repetitions() -> None:
+    intervals = compute_bootstrap_intervals(
+        "binary_classification",
+        [1, 1, 1],
+        [1, 1, 1],
+        [0.5, 0.6, 0.7],
+        positive_class=1,
+        repetitions=20,
+        seed=4,
+    )
+    assert intervals["roc_auc"]["lower"] is None
+    assert intervals["roc_auc"]["valid_repetitions"] == 0
 
 
 def test_threshold_tuning_matches_brute_force_with_many_scores() -> None:

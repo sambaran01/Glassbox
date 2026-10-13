@@ -22,6 +22,7 @@ from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import FailureReason
 from glassbox.core.settings import Settings
 from glassbox.experiments.run_experiment import run_experiment
+from glassbox.modeling.search import SearchSpec
 from glassbox.modeling.split import SplitSpec, split_indices
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
@@ -290,6 +291,48 @@ def test_generated_dummy_training_stage_is_cheap_on_two_million_rows(
             seed=42,
         )
     assert result["timings"]["training_dummy"] < 15
+
+
+@pytest.mark.slow
+def test_successive_halving_runs_generated_rounds_and_logs_promotions(
+    tmp_path: Path,
+) -> None:
+    source = generate(rows=3_000, cols=50, out=tmp_path / "halving.parquet")
+    settings = Settings(home=tmp_path / "halving-home")
+    budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=10)
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        result = run_experiment(
+            source,
+            target="churn",
+            metadata=metadata,
+            settings=settings,
+            budget=budget,
+            runner=run_subprocess,
+            register=lambda store, report, uri: register_ingested_dataset(
+                store, report, storage_uri=uri
+            ),
+            models=["dummy", "logistic"],
+            search_spec=SearchSpec(
+                strategy="successive_halving",
+                initial_fraction=0.5,
+                reduction_factor=2,
+                max_rounds=2,
+                max_candidates=2,
+                bootstrap_repetitions=10,
+                seed=29,
+            ),
+            seed=29,
+        )
+        assert result["search"]["strategy"] == "successive_halving"
+        assert result["winner"] in {"dummy", "logistic"}
+        assert result["test_metrics"]
+        search_runs = metadata.list_runs(result["experiment_id"])
+        assert len(search_runs) == 4
+        assert {row["rung"] for row in search_runs} == {0, 1}
+        entries = metadata.ledger_store_for(result["run_id"]).list_for_run(
+            result["run_id"]
+        )
+        assert any(entry.stage == "model_search" for entry in entries)
 
 
 @pytest.mark.parametrize("strategy", ["temporal", "group"])

@@ -137,6 +137,19 @@ def main() -> int:
         positive_class_code(problem),
         threshold,
     )
+    search_config = config.get("search", {})
+    bootstrap_repetitions = int(search_config.get("bootstrap_repetitions", 0))
+    if bootstrap_repetitions:
+        result["bootstrap_ci"] = compute_bootstrap_intervals(
+            problem["task"],
+            y_test,
+            prediction,
+            score,
+            positive_class_code(problem),
+            repetitions=bootstrap_repetitions,
+            confidence_level=float(search_config.get("confidence_level", 0.95)),
+            seed=int(search_config.get("seed", config["seed"])),
+        )
     if problem["task"] != "regression":
         result["class_mapping"] = {
             str(index): str(label) for index, label in enumerate(problem["classes"])

@@ -7,7 +7,7 @@ import re
 import tempfile
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal, cast
 
 import typer
 
@@ -346,6 +346,13 @@ def run_command(
     exclude_file: Path | None = typer.Option(None, "--exclude-file"),  # noqa: B008
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
     models: str = typer.Option("dummy,logistic,lightgbm", "--models"),
+    search_strategy: str = typer.Option("existing", "--search-strategy"),
+    initial_fraction: float = typer.Option(0.05, "--initial-fraction"),
+    reduction_factor: int = typer.Option(4, "--reduction-factor"),
+    max_search_rounds: int = typer.Option(3, "--max-search-rounds"),
+    max_candidates: int = typer.Option(4, "--max-candidates"),
+    bootstrap_repetitions: int = typer.Option(0, "--bootstrap-repetitions"),
+    confidence_level: float = typer.Option(0.95, "--confidence-level"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
@@ -362,6 +369,7 @@ def run_command(
     if not yes and not typer.confirm("Start Glassbox experiment?"):
         raise typer.Exit(code=1)
     from glassbox.experiments.run_experiment import run_experiment
+    from glassbox.modeling.search import SearchSpec
     from glassbox.orchestration.runner import run_subprocess
 
     settings = Settings()
@@ -399,6 +407,18 @@ def run_command(
                 exclude_file=exclude_file,
                 includes=include,
                 seed=seed,
+                search_spec=SearchSpec(
+                    strategy=cast(
+                        Literal["existing", "successive_halving"], search_strategy
+                    ),
+                    initial_fraction=initial_fraction,
+                    reduction_factor=reduction_factor,
+                    max_rounds=max_search_rounds,
+                    max_candidates=max_candidates,
+                    bootstrap_repetitions=bootstrap_repetitions,
+                    confidence_level=confidence_level,
+                    seed=seed,
+                ),
                 out=out,
                 on_progress=lambda item: safe_echo(
                     json.dumps(item, ensure_ascii=True), err=True, quiet=quiet
