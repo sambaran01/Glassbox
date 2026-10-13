@@ -30,6 +30,8 @@ def _elapsed(operation: Any) -> tuple[Any, float]:
 def _worker() -> dict[str, Any]:
     from glassbox.artifacts.package import verify_manifest
     from glassbox.cli.main import app
+    from glassbox.core.budget import ResourceBudget
+    from glassbox.orchestration.runner import run_subprocess
     from glassbox.plans import load_plan, plan_identity
 
     with tempfile.TemporaryDirectory(prefix="glassbox-plan-bench-") as temp:
@@ -121,6 +123,51 @@ def _worker() -> dict[str, Any]:
         plan_metadata = json.loads(
             (package / "metadata" / "plan.json").read_text(encoding="utf-8")
         )
+        winner = str(plan_metadata["winner"])
+        replay_dir = root / "replay"
+        replay, elapsed["isolated_replay_seconds"] = _elapsed(
+            lambda: run_subprocess(
+                [
+                    sys.executable,
+                    "-B",
+                    str(package / "source" / "training.py"),
+                    "--data",
+                    str(home / "datasets" / dataset_hash / "data.parquet"),
+                    "--out",
+                    str(replay_dir),
+                    "--threads",
+                    "1",
+                ],
+                cwd=package / "source",
+                env={"PYTHONDONTWRITEBYTECODE": "1"},
+                timeout=120,
+                budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=15),
+            )
+        )
+        if replay.exit_code:
+            raise RuntimeError(
+                "generated training replay failed: "
+                f"{replay.stdout_tail}\n{replay.stderr_tail}"
+            )
+        original_dir = package.parent / "runs" / winner / "output"
+        replay_metrics = json.loads(
+            (replay_dir / "metrics.json").read_text(encoding="utf-8")
+        )
+        original_metrics = json.loads(
+            (original_dir / "metrics.json").read_text(encoding="utf-8")
+        )
+        replay_metrics_match = (
+            replay_metrics["validation"] == original_metrics["validation"]
+        )
+        replay_predictions_match = pq.read_table(
+            replay_dir / "predictions_validation_sample.parquet"
+        ).equals(pq.read_table(original_dir / "predictions_validation_sample.parquet"))
+        original_info = json.loads(
+            (original_dir / "run_info.json").read_text(encoding="utf-8")
+        )
+        replay_info = json.loads(
+            (replay_dir / "run_info.json").read_text(encoding="utf-8")
+        )
         return {
             "rows": 5_000,
             "columns": 3,
@@ -128,6 +175,12 @@ def _worker() -> dict[str, Any]:
             "executed_plan_identity": plan_metadata["plan_identity"],
             "plan_identity_matches": identity == plan_metadata["plan_identity"],
             "manifest_verified": True,
+            "replay_metrics_identical": replay_metrics_match,
+            "replay_validation_predictions_identical": replay_predictions_match,
+            "replay_partition_identity_matches": (
+                replay_info["partition_identity"] == original_info["partition_identity"]
+            ),
+            "replay_peak_process_tree_rss_mb": replay.peak_rss_mb,
             "elapsed": elapsed,
         }
 

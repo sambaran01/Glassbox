@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,8 @@ from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
+from glassbox.core.budget import ResourceBudget
+from glassbox.orchestration.runner import run_subprocess
 from glassbox.plans import load_plan, plan_identity
 
 
@@ -130,3 +133,40 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         plan_metadata["executed_winner_configuration_hash"]
         == (plan_metadata["resolved_configuration_hashes"][plan_metadata["winner"]])
     )
+    winner = plan_metadata["winner"]
+    replay_dir = tmp_path / "isolated-replay"
+    replay = run_subprocess(
+        [
+            sys.executable,
+            "-B",
+            str(package / "source" / "training.py"),
+            "--data",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--out",
+            str(replay_dir),
+            "--threads",
+            "1",
+        ],
+        cwd=package / "source",
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=120,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=15),
+    )
+    assert replay.exit_code == 0, replay.stdout_tail + replay.stderr_tail
+    original_dir = package.parent / "runs" / winner / "output"
+    replay_metrics = json.loads(
+        (replay_dir / "metrics.json").read_text(encoding="utf-8")
+    )
+    original_metrics = json.loads(
+        (original_dir / "metrics.json").read_text(encoding="utf-8")
+    )
+    assert replay_metrics["validation"] == original_metrics["validation"]
+    assert pq.read_table(replay_dir / "predictions_validation_sample.parquet").equals(
+        pq.read_table(original_dir / "predictions_validation_sample.parquet")
+    )
+    replay_info = json.loads((replay_dir / "run_info.json").read_text(encoding="utf-8"))
+    original_info = json.loads(
+        (original_dir / "run_info.json").read_text(encoding="utf-8")
+    )
+    assert replay_info["partition_identity"] == original_info["partition_identity"]
+    assert verify_manifest(package) == []
