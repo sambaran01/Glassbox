@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -589,3 +591,37 @@ def test_test_lockbox_evaluation_is_one_use() -> None:
     assert measured == split.test_set.count
     with pytest.raises(TestSetAlreadyAccessedError):
         evaluate_on_test(split.test_set, "run-a", lambda indices: len(indices))
+
+
+def test_interrupted_package_build_does_not_publish_partial_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import glassbox.artifacts.package as package_module
+
+    model_dir = tmp_path / "model"
+    model_dir.mkdir()
+    (model_dir / "model.joblib").write_bytes(b"trusted test model bytes")
+    destination = tmp_path / "published-package"
+    original_write = package_module._write
+
+    def fail_manifest(path: Path, content: str) -> None:
+        if path.name == "manifest.json":
+            raise OSError("injected manifest write interruption")
+        original_write(path, content)
+
+    monkeypatch.setattr(package_module, "_write", fail_manifest)
+    with pytest.raises(OSError, match="injected manifest write interruption"):
+        package_module.build_package(
+            destination,
+            source_files={},
+            config_json="{}",
+            model_dir=model_dir,
+            metadata_files={},
+            comparison={},
+            metrics={},
+            environment={"seed": 1, "threads": 1},
+            model_name="dummy",
+        )
+
+    assert not destination.exists()
+    assert list(tmp_path.glob(".published-package.stage-*")) == []

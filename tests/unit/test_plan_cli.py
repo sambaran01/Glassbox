@@ -47,6 +47,52 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     ingested = runner.invoke(app, ["ingest", str(source)], env=env)
     assert ingested.exit_code == 0, ingested.output
     dataset_hash = json.loads(ingested.stdout)["dataset_hash"]
+    eda_evidence = tmp_path / "eda-evidence.json"
+    eda = runner.invoke(
+        app,
+        [
+            "eda",
+            dataset_hash[:12],
+            "--target",
+            "churn",
+            "--preset",
+            "thorough",
+            "--analyzers",
+            "target,quality,leakage",
+            "--save-evidence",
+            str(eda_evidence),
+            "--format",
+            "json",
+        ],
+        env=env,
+    )
+    assert eda.exit_code == 0, eda.output + str(eda.exception)
+    eda_bundle = json.loads(eda.stdout)
+    assert eda_bundle["dataset_hash"] == dataset_hash
+    assert eda_bundle["metadata"]["preset"] == "thorough"
+    assert [item["analyzer"] for item in eda_bundle["results"]] == [
+        "target",
+        "quality",
+        "leakage",
+    ]
+    saved_eda = json.loads(eda_evidence.read_text(encoding="utf-8"))
+    assert any(
+        item["stage"] == "analysis_configuration" for item in saved_eda["ledger"]
+    )
+    eda_report_path = tmp_path / "eda-report.html"
+    eda_report = runner.invoke(
+        app,
+        [
+            "report",
+            "--evidence",
+            str(eda_evidence),
+            "--output",
+            str(eda_report_path),
+        ],
+        env=env,
+    )
+    assert eda_report.exit_code == 0, eda_report.output + str(eda_report.exception)
+    assert "suspicious_leakage_signal" in eda_report_path.read_text(encoding="utf-8")
     plan_path = tmp_path / "plan.yaml"
     planned = runner.invoke(
         app,

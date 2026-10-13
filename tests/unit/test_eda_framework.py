@@ -141,6 +141,28 @@ def test_scheduler_failure_isolation_and_result_cache(tmp_path: Path) -> None:
     )
 
 
+def test_corrupt_analysis_cache_is_ledgered_and_recomputed(tmp_path: Path) -> None:
+    context = _context(tmp_path)
+    analyzer = _Analyzer("cached")
+    context.config["analyzers_by_name"] = {analyzer.name: analyzer}
+    plan = plan_analyses([analyzer], context)
+    assert run_analyses(plan, context).results[0].status == AnalysisStatus.SUCCESS
+    cache_files = list(
+        (tmp_path / "home" / "analyses" / ("a" * 64)).glob("cached_1_*.json")
+    )
+    assert len(cache_files) == 1
+    cache_files[0].write_text("{broken", encoding="utf-8")
+
+    result = run_analyses(plan, context)
+
+    assert result.results[0].status == AnalysisStatus.SUCCESS
+    assert analyzer.calls == 2
+    entries = context.ledger.query(stage="analysis_cache")
+    assert len(entries) == 1
+    assert entries[0].decision == "corrupt_cache_invalidated"
+    assert "ValidationError" in str(entries[0].evidence["error"])
+
+
 def test_scheduler_retries_typed_memory_failure_in_sampled_mode(
     tmp_path: Path,
 ) -> None:

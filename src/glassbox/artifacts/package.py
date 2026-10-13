@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import platform
 import shutil
+import tempfile
 from importlib import metadata
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -82,10 +84,13 @@ def build_package(
     additional_files: dict[str, str] | None = None,
 ) -> Path:
     """Write the documented package layout using only generated hash paths."""
-    root = Path(package_dir).resolve()
-    if root.exists():
-        raise DataError(f"Package destination already exists: {root}")
-    root.mkdir(parents=True)
+    destination = Path(package_dir).resolve()
+    if destination.exists():
+        raise DataError(f"Package destination already exists: {destination}")
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    root = Path(
+        tempfile.mkdtemp(prefix=f".{destination.name}.stage-", dir=destination.parent)
+    )
     try:
         (root / "model").mkdir(parents=True)
         shutil.copyfile(
@@ -196,7 +201,8 @@ def build_package(
             )
             + "\n",
         )
-        return root
+        os.rename(root, destination)
+        return destination
     except BaseException:
         shutil.rmtree(root, ignore_errors=True)
         raise

@@ -85,30 +85,43 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
                 continue
             key = _config_hash(context, analyzer, item)
             cache_started = time.perf_counter()
-            cached = (
-                context.storage.get_analysis_cache(
-                    context.dataset_hash, analyzer.name, analyzer.version, key
-                )
-                if context.storage is not None and not context.config.get("force")
-                else None
-            )
+            cached: str | None = None
+            cache_failure: str | None = None
+            if context.storage is not None and not context.config.get("force"):
+                try:
+                    cached = context.storage.get_analysis_cache(
+                        context.dataset_hash, analyzer.name, analyzer.version, key
+                    )
+                except OSError as exc:
+                    cache_failure = f"{type(exc).__name__}: {exc}"
             if cached is not None:
-                result = AnalysisResult.model_validate_json(cached)
-                cache_seconds = time.perf_counter() - cache_started
-                result = result.model_copy(
-                    update={
-                        "mode": item.mode,
-                        "timings": {
-                            **result.timings,
-                            "wall_seconds": cache_seconds,
-                            "cache_read_seconds": cache_seconds,
-                        },
-                    }
+                try:
+                    result = AnalysisResult.model_validate_json(cached)
+                    cache_seconds = time.perf_counter() - cache_started
+                    result = result.model_copy(
+                        update={
+                            "mode": item.mode,
+                            "timings": {
+                                **result.timings,
+                                "wall_seconds": cache_seconds,
+                                "cache_read_seconds": cache_seconds,
+                            },
+                        }
+                    )
+                    results.append(result)
+                    completed.add(analyzer.name)
+                    _record_findings(context, analyzer.name, result)
+                    continue
+                except Exception as exc:
+                    cache_failure = f"{type(exc).__name__}: {exc}"
+            if cache_failure is not None:
+                context.ledger.record(
+                    stage="analysis_cache",
+                    subject=analyzer.name,
+                    decision="corrupt_cache_invalidated",
+                    reasons=["Cached analyzer result could not be read or validated"],
+                    evidence={"error": cache_failure, "config_hash": key},
                 )
-                results.append(result)
-                completed.add(analyzer.name)
-                _record_findings(context, analyzer.name, result)
-                continue
             started = time.perf_counter()
             try:
                 result = analyzer.run(context, item)
@@ -174,7 +187,10 @@ def run_analyses(plan: Any, context: AnalysisContext) -> AnalysisBundle:
                     )
             break
     return AnalysisBundle(
-        dataset_hash=context.dataset_hash, config_hash=plan.config_hash, results=results
+        dataset_hash=context.dataset_hash,
+        config_hash=plan.config_hash,
+        results=results,
+        metadata=context.config.get("analysis_metadata", {}),
     )
 
 
