@@ -412,14 +412,44 @@ def run_benchmarks(
                             status = "failed_typed"
                         else:
                             status = "failed"
-                        processed = int(worker_result.get("rows_processed", 0))
+                        processed = int(
+                            worker_result.get(
+                                "rows_processed", worker_result.get("rows", 0)
+                            )
+                        )
+                        analyzer_estimates = worker_result.get("estimates", [])
+                        if not isinstance(analyzer_estimates, list):
+                            analyzer_estimates = []
+                        estimate_seconds = [
+                            float(item["est_seconds"])
+                            for item in analyzer_estimates
+                            if isinstance(item, dict)
+                            and isinstance(item.get("est_seconds"), (int, float))
+                        ]
+                        estimate_peaks = [
+                            int(item["est_peak_bytes"])
+                            for item in analyzer_estimates
+                            if isinstance(item, dict)
+                            and isinstance(item.get("est_peak_bytes"), int)
+                        ]
+                        analyzer_results = worker_result.get("analyzers", [])
+                        if not isinstance(analyzer_results, list):
+                            analyzer_results = []
+                        analyzer_timings = {
+                            str(item["analyzer"]): item.get("timings", {})
+                            for item in analyzer_results
+                            if isinstance(item, dict) and "analyzer" in item
+                        }
                         operation_seconds = float(
                             worker_result.get(
                                 "operation_seconds",
                                 worker_result.get(
-                                    "hash_seconds",
+                                    "split_seconds",
                                     worker_result.get(
-                                        "profile_seconds", measured.wall_seconds
+                                        "hash_seconds",
+                                        worker_result.get(
+                                            "profile_seconds", measured.wall_seconds
+                                        ),
                                     ),
                                 ),
                             )
@@ -472,12 +502,28 @@ def run_benchmarks(
                                     else 0.0
                                 ),
                                 "operation_seconds": operation_seconds,
+                                "estimated_operation_seconds": sum(estimate_seconds)
+                                if estimate_seconds
+                                else None,
                                 "estimated_peak_rss_mb": (
-                                    float(worker_result.get("memory_estimate_bytes", 0))
+                                    max(estimate_peaks) / (1024 * 1024)
+                                    if estimate_peaks
+                                    else float(worker_result["memory_estimate_bytes"])
                                     / (1024 * 1024)
                                     if worker_result.get("memory_estimate_bytes")
                                     is not None
                                     else None
+                                ),
+                                "analyzer_timings": analyzer_timings,
+                                "sampling_fraction": worker_result.get(
+                                    "sampling_fraction"
+                                ),
+                                "cache_hit": bool(
+                                    any(
+                                        item.get("cache_hit")
+                                        for item in analyzer_estimates
+                                        if isinstance(item, dict)
+                                    )
                                 ),
                                 "estimate_to_peak_rss_ratio": (
                                     float(worker_result.get("memory_estimate_bytes", 0))
