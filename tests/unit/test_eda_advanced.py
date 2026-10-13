@@ -465,6 +465,19 @@ def test_correlation_analyzer_is_bounded_and_reproducible(tmp_path: Path) -> Non
         )
         assert xy["value"] == pytest.approx(1)
         assert first.columns["associations"]["evaluated_pairs"] == 3
+        context.config["correlation_max_pairs"] = 1
+        bounded_plan = AnalyzerPlan(
+            analyzer.name,
+            AnalysisMode.SAMPLED,
+            analyzer.estimate(context),
+            tuple(table.column_names),
+            {},
+            "bounded pair regression",
+            analyzer,
+        )
+        bounded = analyzer.run(context, bounded_plan)
+        assert bounded.columns["associations"]["evaluated_pairs"] == 1
+        assert bounded.columns["associations"]["skipped_pairs"] == 2
     finally:
         engine.close()
 

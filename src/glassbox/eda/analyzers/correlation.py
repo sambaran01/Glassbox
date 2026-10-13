@@ -190,7 +190,7 @@ class CorrelationAnalyzer:
                     evidence={
                         "eligible_columns": len(eligible),
                         "selected_columns": len(selected),
-                        "evaluated_pairs": len(pairs) - skipped_pairs,
+                        "evaluated_pairs": processed,
                         "skipped_pairs": skipped_pairs,
                         "excluded_columns": excluded,
                         "pair_cap": max_pairs,
@@ -214,7 +214,7 @@ class CorrelationAnalyzer:
             columns={
                 "associations": {
                     "items": associations,
-                    "evaluated_pairs": len(pairs) - skipped_pairs,
+                    "evaluated_pairs": processed,
                     "sample_rows": sampled.num_rows,
                     "eligible_columns": len(eligible),
                     "selected_columns": selected,
