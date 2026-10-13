@@ -21,8 +21,9 @@
 ## Measured local workflow
 
 `benchmarks/plan_gate.py` was run from a clean tree at commit
-`ce87425b2b2bc52e8d67f9d020847164da52e102` (`dirty=false`) on the deterministic
-5,000-row, 3-column fixture with seed 407, 2 GB configured memory, 1 thread,
+`76e677f931dde3ed84a764ad8ca1fb447fd54271` (`dirty=false`) on Windows 11,
+Python 3.12.10, 12 logical CPUs and 8,301,043,712 bytes physical RAM. The
+deterministic 5,000-row, 3-column fixture with seed 407 used 2 GB configured memory, 1 thread,
 and a 15-minute operation limit. It ran target/quality/leakage EDA using the
 `thorough` preset, rendered the EDA report, generated/validated/approved a plan,
 executed its standard training scripts, verified the package, replayed the
@@ -32,25 +33,24 @@ two-round successive-halving experiment sequentially. The ignored raw JSON is
 
 | Measurement | Recorded value |
 |---|---:|
-| Whole process-tree wall time | 33.2438146 s |
-| Peak process-tree RSS | 446.26953125 MiB |
-| Peak sampled Glassbox temp-directory disk use | 0 bytes |
-| Ingest | 0.1794599 s |
-| EDA (`target`, `quality`, `leakage`) | 0.4647224 s |
-| EDA HTML report | 0.0548135 s; 39,143 bytes |
-| Plan generation / validation / approval | 0.3443433 / 0.1078082 / 0.1198137 s |
-| Canonicalization | 0.0001765 s |
-| Approval-gated standard training | 8.7459933 s |
-| Isolated generated `training.py` replay | 2.8105585 s; 173.44140625 MiB peak RSS |
-| Separate successive-halving run | 16.6015656 s; completed |
-| Standard package size | 145,798 bytes |
+| Whole process-tree wall time | 33.8483411 s |
+| Peak process-tree RSS | 445.21484375 MiB |
+| Peak sampled Glassbox temp-directory disk use | 30,441 bytes |
+| Ingest | 0.1714470 s |
+| EDA (`target`, `quality`, `leakage`) | 0.4707769 s |
+| EDA HTML report | 0.0531714 s; 39,145 bytes |
+| Plan generation / validation / approval | 0.3438701 / 0.0920791 / 0.1207949 s |
+| Canonicalization | 0.0002703 s |
+| Approval-gated standard training | 8.9995086 s |
+| Isolated generated `training.py` replay | 3.0640285 s; 173.109375 MiB peak RSS |
+| Separate successive-halving run | 16.8135500 s; completed |
+| Standard package size | 145,799 bytes |
 | Manifest | Passed |
 | Validation metrics / validation prediction sample / partition identity | Identical on replay |
-| Approved and executed plan identity | Matched: `40657f0aab6409fc6d96e70539d5c37d87e39264ac1619da6cee2b0b3493401c` |
+| Approved and executed plan identity | Matched: `106239792bb54aa880422b69d8fdd55e192a0aba51b892f73e3a0d015d922071` |
 
-Temporary directory size is sampled every 50 ms during the worker. A zero
-measurement means no files were observed at those samples; it does not prove
-that sub-interval temporary files could not have existed. This fixture is
+Temporary directory size is sampled every 50 ms during the worker; shorter-lived
+files between samples may not have been observed. This fixture is
 functional evidence only, not a scale or resource-calibration claim.
 
 ## Determinism and recovery guarantees
