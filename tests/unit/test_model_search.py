@@ -96,6 +96,28 @@ def test_runtime_excludes_timeout_and_resource_rejection() -> None:
     assert result["rounds"][0]["candidates"]["large"]["status"] == "SKIPPED_RESOURCE"
 
 
+def test_runtime_cancellation_stops_scheduling_and_preserves_status() -> None:
+    seen: list[str] = []
+
+    def execute(name: str, _rung: int, _fraction: float, _remaining: float | None):
+        seen.append(name)
+        return {"status": "CANCELLED", "error": "keyboard interrupt"}
+
+    result = run_search_rounds(
+        ["cancelled", "not_started"],
+        [0.5, 1.0],
+        reduction_factor=2,
+        metric="ap",
+        direction="maximize",
+        execute=execute,
+    )
+    assert result["status"] == "CANCELLED"
+    assert result["selected_candidate"] is None
+    assert seen == ["cancelled"]
+    assert result["rounds"][0]["candidates"]["cancelled"]["status"] == "CANCELLED"
+    assert result["rounds"][0]["candidates"]["not_started"]["status"] == "CANCELLED"
+
+
 def test_runtime_marks_corrupt_and_nonfinite_candidate_results() -> None:
     def execute(name: str, _rung: int, _fraction: float, _remaining: float | None):
         if name == "missing":
@@ -113,6 +135,8 @@ def test_runtime_marks_corrupt_and_nonfinite_candidate_results() -> None:
         execute=execute,
     )
     outcomes = result["rounds"][0]["candidates"]
+    assert outcomes["missing"]["status"] == "FAILED"
+    assert outcomes["nan"]["status"] == "FAILED"
     assert outcomes["missing"]["failure_category"] == "CORRUPT_OUTPUT"
     assert outcomes["nan"]["failure_category"] == "CORRUPT_OUTPUT"
     assert result["selected_candidate"] == "valid"
@@ -177,7 +201,10 @@ def test_runtime_rejects_nonfinite_metrics_without_promoting_candidate() -> None
         execute=execute,
     )
     assert result["selected_candidate"] == "good"
-    assert result["rounds"][0]["candidates"]["bad"]["status"] == "CORRUPT_OUTPUT"
+    assert result["rounds"][0]["candidates"]["bad"]["status"] == "FAILED"
+    assert (
+        result["rounds"][0]["candidates"]["bad"]["failure_category"] == "CORRUPT_OUTPUT"
+    )
 
 
 def test_runtime_records_promoted_candidate_failure_on_later_round() -> None:

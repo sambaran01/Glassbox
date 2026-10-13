@@ -10,6 +10,7 @@ from typing import Any
 
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
+from glassbox.experiments import search_runtime
 from glassbox.ingest import hashing
 from glassbox.modeling import evaluation, labels
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
@@ -41,10 +42,12 @@ _ALLOWED_ROOTS = {
     "os",
     "pathlib",
     "platform",
+    "psutil",
     "re",
     "resource",
     "shutil",
     "statistics",
+    "subprocess",
     "sys",
     "tempfile",
     "time",
@@ -205,3 +208,25 @@ def generate_sources(
                         f"Dataset column name leaked into generated {filename}"
                     )
     return source_files, config_json
+
+
+def generate_search_source() -> str:
+    """Generate a standalone coordinator embedding the production search kernel."""
+    runtime_source = "\n\n\n".join(
+        inspect.getsource(item).rstrip()
+        for item in (
+            search_runtime.SearchExecutionError,
+            search_runtime.CandidateOutputError,
+            search_runtime._rank,
+            search_runtime._promote,
+            search_runtime._failure_category,
+            search_runtime._failure_status,
+            search_runtime.run_search_rounds,
+        )
+    )
+    source = _template(
+        "search.py.j2",
+        {"runtime_source": runtime_source},
+    )
+    _validate_source("search.py", source)
+    return source

@@ -7,7 +7,7 @@ import json
 import platform
 import shutil
 from importlib import metadata
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from glassbox.artifacts.generator import _template
@@ -79,6 +79,7 @@ def build_package(
     metrics: dict[str, Any],
     environment: dict[str, Any],
     model_name: str,
+    additional_files: dict[str, str] | None = None,
 ) -> Path:
     """Write the documented package layout using only generated hash paths."""
     root = Path(package_dir).resolve()
@@ -91,9 +92,19 @@ def build_package(
             Path(model_dir) / "model.joblib", root / "model" / "model.joblib"
         )
         for name, source in source_files.items():
-            if Path(name).name != name or not name.endswith(".py"):
+            relative = PurePosixPath(name)
+            if (
+                relative.is_absolute()
+                or ".." in relative.parts
+                or not name.endswith(".py")
+            ):
                 raise DataError("Generated source filename is invalid")
             _write(root / "source" / name, source)
+        for name, content in (additional_files or {}).items():
+            relative = PurePosixPath(name)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise DataError("Generated package file path is invalid")
+            _write(root / name, content)
         package_config = json.loads(config_json)
         package_config["validation_threshold"] = metrics.get("validation", {}).get(
             "threshold"
@@ -129,7 +140,11 @@ def build_package(
             + "\n",
         )
         package_requirements = dict(_BASE_REQUIREMENTS)
-        if model_name == "lightgbm":
+        if any(PurePosixPath(name).name == "search.py" for name in source_files):
+            package_requirements["psutil"] = "psutil"
+        if model_name == "lightgbm" or any(
+            name.startswith("candidates/lightgbm/") for name in source_files
+        ):
             package_requirements["lightgbm"] = "lightgbm"
         lines = [
             f"{name}=={metadata.version(distribution)}"
@@ -155,7 +170,14 @@ def build_package(
             )
             + "\n",
         )
-        readme = _template("README.md.j2", {})
+        readme = _template(
+            "README.md.j2",
+            {
+                "search_package": any(
+                    PurePosixPath(name).name == "search.py" for name in source_files
+                )
+            },
+        )
         _write(root / "README.md", readme)
         files = {
             path.relative_to(root).as_posix(): {

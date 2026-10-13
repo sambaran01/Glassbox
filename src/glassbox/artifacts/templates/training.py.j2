@@ -118,11 +118,7 @@ def main() -> int:
             )
             return 3
     hash_seconds = time.perf_counter() - hash_started
-    hash_check = (
-        "verified"
-        if not args.skip_hash_check or args.runner_hash_verified
-        else "skipped_by_runner"
-    )
+    hash_check = "skipped_by_runner" if args.skip_hash_check else "verified"
     _progress("hash_verification", status=hash_check, seconds=hash_seconds)
     problem = config["problem"]
     preprocessing = config["preprocessing"]
@@ -196,6 +192,10 @@ def main() -> int:
         stratified=problem["task"] != "regression"
         and config["split"]["strategy"] == "stratified",
     )
+    training_subset_digest = hashlib.sha256()
+    training_subset_digest.update(partition_identity.encode("ascii"))
+    training_subset_digest.update(np.asarray(train_selection, dtype=np.int64).tobytes())
+    training_subset_identity = training_subset_digest.hexdigest()
     train_rows = non_null_rows[train_selection]
     valid_rows = non_null_rows[valid_indices]
     split_seconds = time.perf_counter() - split_started
@@ -585,7 +585,9 @@ def main() -> int:
         "rows_used": len(y_train),
         "training_mode": config["training_mode"],
         "split_fallback": fallback,
+        "hash_verified_by_runner": args.runner_hash_verified,
         "partition_identity": partition_identity,
+        "training_subset_identity": training_subset_identity,
         "partition_rows": {
             "train": len(train_indices),
             "validation": len(valid_indices),

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Protocol, cast
 
 from glassbox import __version__
-from glassbox.artifacts.generator import generate_sources
+from glassbox.artifacts.generator import generate_search_source, generate_sources
 from glassbox.artifacts.package import build_package
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DataError, InvalidConfigError, ResourceEstimateError
@@ -21,7 +21,6 @@ from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.experiments.compare import compare_runs
-from glassbox.experiments.search_runtime import run_search_rounds
 from glassbox.ingest.hashing import dataset_hash as hash_dataset
 from glassbox.ingest.hashing import parquet_schema
 from glassbox.ingest.hashing import schema_hash as hash_schema
@@ -441,11 +440,16 @@ def run_experiment(
         planning_started = time.perf_counter()
         requested_names = models or ["dummy", "logistic", "lightgbm"]
         candidates: list[dict[str, Any]] = []
+        candidate_eligibility: dict[str, dict[str, Any]] = {}
         family_plan: dict[str, Any] = {}
         for name in requested_names:
             try:
                 trainer = registry.get(name)
             except KeyError:
+                candidate_eligibility[name] = {
+                    "status": "rejected",
+                    "reason": "trainer_not_registered",
+                }
                 ledger.record(
                     stage="model_selection",
                     subject=name,
@@ -456,6 +460,11 @@ def run_experiment(
                 continue
             eligibility = trainer.eligible(profile, problem, budget)
             if not eligibility.ok:
+                candidate_eligibility[name] = {
+                    "status": "rejected",
+                    "reason": "trainer_ineligible",
+                    "evidence": eligibility.reasons,
+                }
                 ledger.record(
                     stage="model_selection",
                     subject=name,
@@ -527,6 +536,18 @@ def run_experiment(
                     "family": family,
                 }
             )
+            candidate_eligibility[name] = {
+                "status": "eligible",
+                "reasons": eligibility.reasons,
+                "task": problem.task,
+            }
+            ledger.record(
+                stage="model_search",
+                subject=name,
+                decision="eligible=task_and_resources",
+                reasons=eligibility.reasons,
+                evidence={"task": problem.task, "rows": profile.rows},
+            )
         if not any(item["model"].name == "dummy" for item in candidates):
             raise InvalidConfigError("The dummy baseline must be selected and eligible")
         if len(candidates) > selected_search.max_candidates:
@@ -539,6 +560,11 @@ def run_experiment(
                 item["model"].name for item in limited
             }
             for name in sorted(omitted):
+                candidate_eligibility[name] = {
+                    "status": "rejected",
+                    "reason": "candidate_limit",
+                    "max_candidates": selected_search.max_candidates,
+                }
                 ledger.record(
                     stage="model_search",
                     subject=name,
@@ -550,6 +576,16 @@ def run_experiment(
         rows_used, selected_mode = _select_shared_rows(
             candidates, len(split.train_indices), budget, profile, ledger
         )
+        selected_candidate_names = {item["model"].name for item in candidates}
+        for name in candidate_eligibility:
+            if (
+                candidate_eligibility[name]["status"] == "eligible"
+                and name not in selected_candidate_names
+            ):
+                candidate_eligibility[name] = {
+                    "status": "rejected",
+                    "reason": "shared_sample_minimum_exceeds_budget",
+                }
         training_mode = cast(TrainingMode, selected_mode)
         timings["planning"] = time.perf_counter() - planning_started
         configurations: dict[str, ExperimentConfig] = {}
@@ -607,6 +643,11 @@ def run_experiment(
         )
         run_records: list[dict[str, Any]] = []
         work: dict[str, tuple[Path, Path, ExperimentConfig, int]] = {}
+        search_execution: dict[str, Any] | None = None
+        search_bundle_source_files: dict[str, str] = {}
+        search_bundle_additional_files: dict[str, str] = {}
+        search_plan_json: str | None = None
+        search_output_dir: Path | None = None
         verification_started = time.perf_counter()
         actual_schema_hash = hash_schema(parquet_schema(dataset.path))
         actual_dataset_hash = hash_dataset(dataset.path)
@@ -630,7 +671,6 @@ def run_experiment(
                 "seconds": timings["dataset_hash_verification"],
             },
         )
-        hash_verified_by_runner = True
         search_fractions = (
             training_fractions(selected_search)
             if selected_search.strategy == "successive_halving"
@@ -662,226 +702,236 @@ def run_experiment(
                 ),
             },
         )
-        active_candidates = list(candidates)
-        if (
-            selected_search.strategy == "successive_halving"
-            and len(search_fractions) > 1
-        ):
-            candidate_by_name = {item["model"].name: item for item in candidates}
-
-            def execute_search_candidate(
-                name: str, rung: int, fraction: float, remaining: float | None
-            ) -> dict[str, Any]:
-                nonlocal hash_verified_by_runner
-                item = candidate_by_name[name]
-                round_rows = max(1, min(rows_used, int(rows_used * fraction)))
-                estimated_peak = _combined_memory(
-                    item["preprocessing"],
-                    item["trainer"],
-                    item["model"],
-                    round_rows,
-                    profile,
-                )
-                allowed_bytes = int(budget.memory_gb * 1024**3 * 0.7)
-                if remaining is None or remaining < 1:
-                    return {
-                        "status": "TIMED_OUT",
-                        "failure_category": "TIMEOUT",
-                        "error": "overall experiment time budget exhausted",
-                        "estimated_peak_bytes": estimated_peak,
-                    }
-                if estimated_peak > allowed_bytes:
-                    reason = f"Estimated peak {estimated_peak} exceeds {allowed_bytes}"
-                    ledger.record(
-                        stage="model_search",
-                        subject=name,
-                        decision="rejected=resource_budget",
-                        reasons=[reason],
-                        evidence={
-                            "rung": rung,
-                            "fraction": fraction,
+        if selected_search.strategy == "successive_halving":
+            search_bundle_dir = experiment_dir / "search_bundle"
+            search_bundle_dir.mkdir(parents=True, exist_ok=True)
+            plan_candidates: dict[str, Any] = {}
+            stage_configs: dict[str, list[ExperimentConfig]] = {}
+            for item in candidates:
+                name = item["model"].name
+                plan_stages: list[dict[str, Any]] = []
+                stage_configs[name] = []
+                for rung, fraction in enumerate(search_fractions):
+                    round_rows = max(1, min(rows_used, int(rows_used * fraction)))
+                    config = configurations[name].model_copy(
+                        update={"sample_rows": round_rows}
+                    )
+                    stage_configs[name].append(config)
+                    relative_dir = Path("candidates") / name / f"round_{rung + 1}"
+                    source_dir = search_bundle_dir / relative_dir
+                    source_dir.mkdir(parents=True, exist_ok=True)
+                    generated_sources, config_json = generate_sources(
+                        config, item["model"], item["trainer"]
+                    )
+                    for filename, source in generated_sources.items():
+                        package_name = (relative_dir / filename).as_posix()
+                        search_bundle_source_files[package_name] = source
+                        (source_dir / filename).write_text(
+                            source, encoding="utf-8", newline="\n"
+                        )
+                    package_config_name = (relative_dir / "config.json").as_posix()
+                    search_bundle_additional_files[f"source/{package_config_name}"] = (
+                        config_json
+                    )
+                    (source_dir / "config.json").write_text(
+                        config_json, encoding="utf-8", newline="\n"
+                    )
+                    plan_stages.append(
+                        {
+                            "directory": relative_dir.as_posix(),
                             "train_rows": round_rows,
-                            "estimated_peak_bytes": estimated_peak,
-                            "allowed_peak_bytes": allowed_bytes,
-                        },
+                            "fraction": fraction,
+                            "estimated_peak_bytes": _combined_memory(
+                                item["preprocessing"],
+                                item["trainer"],
+                                item["model"],
+                                round_rows,
+                                profile,
+                            ),
+                            "config_hash": config.config_hash,
+                        }
                     )
-                    return {
-                        "status": "SKIPPED_RESOURCE",
-                        "failure_category": "MEMORY_LIMIT",
-                        "error": reason,
-                        "estimated_peak_bytes": estimated_peak,
-                    }
-                config = configurations[name].model_copy(
-                    update={"sample_rows": round_rows}
-                )
-                source_dir = experiment_dir / "runs" / name / f"rung_{rung + 1}"
-                source_dir.mkdir(parents=True, exist_ok=True)
-                source_files, config_json = generate_sources(
-                    config, item["model"], item["trainer"]
-                )
-                for filename, source in source_files.items():
-                    (source_dir / filename).write_text(
-                        source, encoding="utf-8", newline="\n"
-                    )
-                (source_dir / "config.json").write_text(
-                    config_json, encoding="utf-8", newline="\n"
-                )
-                output_dir = source_dir / "output"
-                command = [
+                plan_candidates[name] = {
+                    "params": item["model"].model_dump(mode="json"),
+                    "eligibility": "eligible",
+                    "stages": plan_stages,
+                }
+            search_plan = {
+                "dataset_fingerprint": {
+                    "dataset_hash": dataset_hash,
+                    "schema_hash": schema_identity,
+                },
+                "target": target,
+                "candidate_order": [item["model"].name for item in candidates],
+                "candidates": plan_candidates,
+                "candidate_eligibility": candidate_eligibility,
+                "fractions": search_fractions,
+                "reduction_factor": selected_search.reduction_factor,
+                "metric": problem.primary_metric,
+                "direction": problem.metric_direction,
+                "search_spec": selected_search.model_dump(mode="json"),
+                "split_spec": split_resolution.spec.model_dump(mode="json"),
+                "feature_exclusions": [
+                    entry.model_dump(mode="json")
+                    for entry in configurations[
+                        candidates[0]["model"].name
+                    ].preprocessing.excluded_columns
+                ],
+                "candidate_timeout_seconds": budget.time_minutes * 60,
+                "final_refit_policy": (
+                    "no extra refit; the selected candidate is fitted on the "
+                    "full planned training subset in the terminal rung"
+                ),
+            }
+            search_plan_json = (
+                json.dumps(search_plan, sort_keys=True, indent=2, allow_nan=False)
+                + "\n"
+            )
+            search_script = generate_search_source()
+            search_bundle_source_files["search.py"] = search_script
+            search_bundle_additional_files["source/search-plan.json"] = search_plan_json
+            (search_bundle_dir / "search.py").write_text(
+                search_script, encoding="utf-8", newline="\n"
+            )
+            (search_bundle_dir / "search-plan.json").write_text(
+                search_plan_json, encoding="utf-8", newline="\n"
+            )
+            (search_bundle_dir / ".runner-hash-verified").write_text(
+                "verified\n", encoding="ascii"
+            )
+            search_output_dir = experiment_dir / "search_output"
+            remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
+            if remaining < 1:
+                raise DataError("Time budget expired before generated search started")
+            search_process = runner(
+                [
                     sys.executable,
                     "-B",
-                    str(source_dir / "training.py"),
+                    str(search_bundle_dir / "search.py"),
                     "--data",
                     str(dataset.path),
                     "--out",
-                    str(output_dir),
+                    str(search_output_dir),
+                    "--memory-gb",
+                    str(budget.memory_gb),
+                    "--time-minutes",
+                    str(remaining / 60),
                     "--threads",
                     str(budget.threads),
-                    "--skip-hash-check",
-                    "--runner-hash-verified",
-                ]
-                hash_verified_by_runner = False
-                try:
-                    result = runner(
-                        command,
-                        cwd=source_dir,
-                        env={"PYTHONDONTWRITEBYTECODE": "1"},
-                        timeout=remaining,
-                        budget=budget,
-                        on_progress=on_progress,
+                ],
+                cwd=search_bundle_dir,
+                env={"PYTHONDONTWRITEBYTECODE": "1"},
+                timeout=remaining,
+                budget=budget,
+                on_progress=on_progress,
+            )
+            timings["search"] = search_process.wall_seconds
+            search_execution = json.loads(
+                (search_output_dir / "search-results.json").read_text(encoding="utf-8")
+            )
+            search_execution["controller_peak_rss_mb"] = search_process.peak_rss_mb
+            search_execution["controller_watchdog_overshoot_mb"] = (
+                search_process.watchdog_overshoot_mb
+            )
+            search_bundle_additional_files["metadata/search-results.json"] = (
+                json.dumps(search_execution, sort_keys=True, indent=2, allow_nan=False)
+                + "\n"
+            )
+            for round_result in search_execution.get("rounds", []):
+                rung = int(round_result["round"])
+                for name, outcome in round_result["candidates"].items():
+                    item = next(
+                        candidate
+                        for candidate in candidates
+                        if candidate["model"].name == name
                     )
-                    run_metrics = json.loads(
-                        (output_dir / "metrics.json").read_text(encoding="utf-8")
+                    config = stage_configs[name][rung]
+                    metrics = outcome.get("validation_metrics", {})
+                    status = str(outcome.get("status", "FAILED"))
+                    succeeded = status.lower() == "succeeded"
+                    actual_rss = (
+                        float(outcome["peak_rss_bytes"]) / 1024**2
+                        if outcome.get("peak_rss_bytes") is not None
+                        else None
                     )
-                    run_info = json.loads(
-                        (output_dir / "run_info.json").read_text(encoding="utf-8")
-                    )
-                    validation = run_metrics["validation"]
                     detail = {
+                        **outcome,
                         "rung": rung,
-                        "training_fraction": fraction,
-                        "training_rows": round_rows,
-                        "validation_metrics": validation,
-                        "estimated_peak_bytes": estimated_peak,
-                        "actual_peak_rss_mb": result.peak_rss_mb,
-                        "run_info": run_info,
+                        "training_fraction": round_result["training_fraction"],
                         "config_hash": config.config_hash,
-                        "wall_seconds": result.wall_seconds,
-                        "peak_rss_mb": result.peak_rss_mb,
+                        "controller_peak_rss_mb": search_process.peak_rss_mb,
                     }
-                    metadata.add_experiment_run(
+                    failure_reason = (
+                        str(outcome.get("error")) if not succeeded else None
+                    )
+                    decision = str(round_result.get("decisions", {}).get(name, ""))
+                    if not decision:
+                        if name == search_execution.get("selected_candidate"):
+                            decision = "selected=validation_rank"
+                        else:
+                            decision = "retained=terminal_rung"
+                    experiment_run_id = metadata.add_experiment_run(
                         experiment_id=experiment_id,
                         model=name,
                         rung=rung,
                         params_json=json.dumps(
                             item["model"].model_dump(mode="json"), ensure_ascii=False
                         ),
-                        metrics_json=json.dumps(detail, allow_nan=False),
-                        train_seconds=result.wall_seconds,
-                        peak_rss_mb=result.peak_rss_mb,
-                        status="succeeded",
+                        metrics_json=json.dumps(
+                            detail, ensure_ascii=False, allow_nan=False
+                        ),
+                        train_seconds=outcome.get("wall_seconds"),
+                        peak_rss_mb=actual_rss,
+                        status="succeeded" if succeeded else status.lower(),
+                        failure_reason=failure_reason,
                     )
+                    if succeeded:
+                        timings[f"search_{name}_round_{rung + 1}"] = float(
+                            outcome.get("wall_seconds", 0.0)
+                        )
                     ledger.record(
                         stage="model_search",
-                        subject=name,
-                        decision="evaluated=validation",
-                        reasons=["Candidate trained on its nested rung subset"],
+                        subject=f"{name}:round_{rung + 1}",
+                        decision=decision,
+                        reasons=(
+                            [failure_reason]
+                            if failure_reason is not None
+                            else ["Recorded generated candidate result and decision"]
+                        ),
                         evidence=detail,
                     )
-                    return {"status": "succeeded", **detail}
-                except Exception as exc:
-                    process_result = getattr(exc, "result", None)
-                    reason_value = getattr(
-                        getattr(exc, "reason", None), "value", "TRAINER_ERROR"
-                    )
-                    category = (
-                        "TIMED_OUT"
-                        if reason_value == "TIMEOUT"
-                        else "SKIPPED_RESOURCE"
-                        if reason_value == "MEMORY_LIMIT"
-                        else "FAILED"
-                    )
-                    reason = f"{reason_value}: {exc}"
-                    resource_evidence = {
-                        "stderr_tail": getattr(process_result, "stderr_tail", ""),
-                        "stdout_tail": getattr(process_result, "stdout_tail", ""),
-                        "estimated_peak_bytes": estimated_peak,
-                        "actual_peak_rss_mb": getattr(
-                            process_result, "peak_rss_mb", None
-                        ),
-                    }
-                    metadata.add_experiment_run(
-                        experiment_id=experiment_id,
-                        model=name,
-                        rung=rung,
-                        params_json=json.dumps(
-                            item["model"].model_dump(mode="json"), ensure_ascii=False
-                        ),
-                        metrics_json=json.dumps(resource_evidence),
-                        train_seconds=getattr(process_result, "wall_seconds", None),
-                        peak_rss_mb=getattr(process_result, "peak_rss_mb", None),
-                        status=category.lower(),
-                        failure_reason=reason,
-                    )
-                    ledger.record(
-                        stage="model_search",
-                        subject=name,
-                        decision=f"eliminated={category.lower()}",
-                        reasons=[reason],
-                        evidence={"rung": rung, **resource_evidence},
-                    )
-                    return {
-                        "status": category,
-                        "failure_category": reason_value,
-                        "error": reason,
-                        **resource_evidence,
-                    }
-
-            search_result = run_search_rounds(
-                [item["model"].name for item in candidates],
-                search_fractions[:-1],
-                reduction_factor=selected_search.reduction_factor,
-                metric=problem.primary_metric,
-                direction=problem.metric_direction,
-                execute=execute_search_candidate,
-                time_budget_seconds=budget.time_minutes * 60
-                - (time.perf_counter() - started),
-                promote_after_last=True,
-            )
-            active_names = set(search_result["rounds"][-1]["promoted"])
-            active_candidates = [
-                item for item in candidates if item["model"].name in active_names
-            ]
-            for round_result in search_result["rounds"]:
-                round_index = int(round_result["round"])
-                fraction = float(round_result["training_fraction"])
-                for name, decision in round_result["decisions"].items():
-                    outcome = round_result["candidates"][name]
-                    metrics = outcome.get("validation_metrics", {})
-                    ledger.record(
-                        stage="model_search",
-                        subject=name,
-                        decision=decision,
-                        reasons=[
-                            "Dummy remains as the validation comparison baseline"
-                            if decision == "promoted=baseline_reference"
-                            else "Ranked on the unchanged validation partition"
-                        ],
-                        evidence={
-                            "rung": round_index,
-                            "fraction": fraction,
-                            "metric": problem.primary_metric,
-                            "value": metrics.get(problem.primary_metric),
-                            "confidence_interval": metrics.get("bootstrap_ci", {}).get(
-                                problem.primary_metric
-                            ),
-                            "promoted": name in round_result["promoted"],
-                            "failure_category": outcome.get("failure_category"),
-                            "error": outcome.get("error"),
-                        },
-                    )
+                    if rung == len(search_fractions) - 1 and succeeded:
+                        output_relative = str(outcome["output_directory"])
+                        model_output = search_output_dir / output_relative
+                        model_source = search_bundle_dir / Path(
+                            plan_candidates[name]["stages"][rung]["directory"]
+                        )
+                        work[name] = (
+                            model_source,
+                            model_output,
+                            config,
+                            experiment_run_id,
+                        )
+                        run_records.append(
+                            {
+                                "model": name,
+                                "validation_metrics": metrics,
+                                "status": "succeeded",
+                                "config_hash": config.config_hash,
+                                "train_seconds": outcome.get("wall_seconds"),
+                                "peak_rss_mb": actual_rss,
+                                "estimated_peak_bytes": outcome.get(
+                                    "estimated_peak_bytes"
+                                ),
+                            }
+                        )
+            if search_execution.get("status") != "succeeded":
+                raise DataError(
+                    "Generated search failed: "
+                    + str(search_execution.get("error", "all candidates failed"))
+                )
         if selected_search.strategy == "successive_halving":
-            candidates = active_candidates
+            candidates = []
         for item in candidates:
             name = item["model"].name
             final_rung = (
@@ -936,10 +986,8 @@ def run_experiment(
                 "--threads",
                 str(budget.threads),
                 "--skip-hash-check",
+                "--runner-hash-verified",
             ]
-            if hash_verified_by_runner:
-                command.append("--runner-hash-verified")
-                hash_verified_by_runner = False
             try:
                 result = runner(
                     command,
@@ -1114,31 +1162,43 @@ def run_experiment(
             raise DataError(
                 "No trained model, including dummy, is available to package"
             )
+        if search_execution is not None and winner != search_execution.get(
+            "selected_candidate"
+        ):
+            raise DataError(
+                "Generated search and experiment selection chose different candidates"
+            )
         winner_source, winner_output, winner_config, winner_run_id = work[winner]
-        remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
-        if remaining < 1:
-            raise DataError("Time budget expired before final test evaluation")
-        final_command = [
-            sys.executable,
-            "-B",
-            str(winner_source / "evaluation.py"),
-            "--final",
-            "--data",
-            str(dataset.path),
-            "--model",
-            str(winner_output / "model"),
-            "--out",
-            str(winner_output),
-        ]
-        final_result = runner(
-            final_command,
-            cwd=winner_source,
-            env={"PYTHONDONTWRITEBYTECODE": "1"},
-            timeout=remaining,
-            budget=budget,
-            on_progress=on_progress,
-        )
-        timings["final_test_evaluation"] = final_result.wall_seconds
+        if search_execution is None:
+            remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
+            if remaining < 1:
+                raise DataError("Time budget expired before final test evaluation")
+            final_command = [
+                sys.executable,
+                "-B",
+                str(winner_source / "evaluation.py"),
+                "--final",
+                "--data",
+                str(dataset.path),
+                "--model",
+                str(winner_output / "model"),
+                "--out",
+                str(winner_output),
+            ]
+            final_result = runner(
+                final_command,
+                cwd=winner_source,
+                env={"PYTHONDONTWRITEBYTECODE": "1"},
+                timeout=remaining,
+                budget=budget,
+                on_progress=on_progress,
+            )
+            final_evaluation_seconds = final_result.wall_seconds
+        else:
+            final_evaluation_seconds = float(
+                search_execution["final_evaluation"]["wall_seconds"]
+            )
+        timings["final_test_evaluation"] = final_evaluation_seconds
         combined_metrics = json.loads(
             (winner_output / "metrics.json").read_text(encoding="utf-8")
         )
@@ -1172,7 +1232,7 @@ def run_experiment(
                     "validation_metrics": combined_metrics["validation"],
                     "test_metrics": test_metrics,
                     "config_hash": winner_config.config_hash,
-                    "final_evaluation_seconds": final_result.wall_seconds,
+                    "final_evaluation_seconds": final_evaluation_seconds,
                 },
                 ensure_ascii=False,
                 allow_nan=False,
@@ -1205,7 +1265,7 @@ def run_experiment(
             ],
             evidence={
                 "winner": winner,
-                "test_evaluation_seconds": final_result.wall_seconds,
+                "test_evaluation_seconds": final_evaluation_seconds,
             },
         )
         version_details = metadata.get_dataset_version(dataset_hash) or version
@@ -1259,13 +1319,16 @@ def run_experiment(
         build_package(
             package_dir,
             source_files={
-                name: (winner_source / name).read_text(encoding="utf-8")
-                for name in (
-                    "training.py",
-                    "preprocessing.py",
-                    "evaluation.py",
-                    "predict.py",
-                )
+                **search_bundle_source_files,
+                **{
+                    name: (winner_source / name).read_text(encoding="utf-8")
+                    for name in (
+                        "training.py",
+                        "preprocessing.py",
+                        "evaluation.py",
+                        "predict.py",
+                    )
+                },
             },
             config_json=winner_config_json,
             model_dir=winner_output / "model",
@@ -1274,6 +1337,7 @@ def run_experiment(
             metrics=combined_metrics,
             environment=package_environment,
             model_name=winner,
+            additional_files=search_bundle_additional_files,
         )
         timings["package"] = time.perf_counter() - package_started
         if out is not None:

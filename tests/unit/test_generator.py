@@ -1,4 +1,6 @@
 import json
+import sys
+import time
 from pathlib import Path
 
 import numpy as np
@@ -6,9 +8,11 @@ import pyarrow.parquet as pq
 import pytest
 from benchmarks.generate import generate
 
+from glassbox.artifacts.generator import generate_search_source
 from glassbox.core.budget import ResourceBudget
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
+from glassbox.orchestration.runner import run_subprocess
 
 
 def test_generation_is_deterministic(tmp_path: Path) -> None:
@@ -52,6 +56,151 @@ def test_identifiers_constant_and_near_constant_values(tmp_path: Path) -> None:
     assert len(table["constant_value"].unique()) == 1
     near_constant = table["near_constant_value"].to_numpy()
     assert np.count_nonzero(near_constant == 1.0) / len(near_constant) >= 0.995
+
+
+def test_generated_search_timeout_cleans_candidate_process_tree(
+    tmp_path: Path,
+) -> None:
+    import psutil
+
+    source_dir = tmp_path / "source"
+    candidate_dir = source_dir / "candidates" / "fake" / "round_1"
+    candidate_dir.mkdir(parents=True)
+    (source_dir / "search.py").write_text(generate_search_source(), encoding="utf-8")
+    marker = tmp_path / "grandchild.pid"
+    child_code = (
+        f"import os,time; open({str(marker)!r}, 'w').write(str(os.getpid())); "
+        "time.sleep(30)"
+    )
+    candidate_code = (
+        "import subprocess,sys,time; "
+        f"subprocess.Popen([sys.executable, '-c', {child_code!r}]); "
+        "time.sleep(30)"
+    )
+    (candidate_dir / "training.py").write_text(candidate_code, encoding="utf-8")
+    (candidate_dir / "evaluation.py").write_text(
+        "raise SystemExit(1)\n", encoding="utf-8"
+    )
+    plan = {
+        "candidate_order": ["fake"],
+        "candidates": {
+            "fake": {
+                "stages": [
+                    {
+                        "directory": "candidates/fake/round_1",
+                        "estimated_peak_bytes": 1,
+                    }
+                ]
+            }
+        },
+        "fractions": [1.0],
+        "reduction_factor": 2,
+        "metric": "average_precision",
+        "direction": "maximize",
+        "dataset_fingerprint": "test-fingerprint",
+        "split_spec": {},
+        "search_spec": {},
+        "candidate_eligibility": {"fake": {"status": "eligible"}},
+        "final_refit_policy": "no extra refit",
+        "candidate_timeout_seconds": 0.5,
+    }
+    (source_dir / "search-plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    dataset = tmp_path / "external.parquet"
+    dataset.write_bytes(b"unused by injected candidate")
+    output = tmp_path / "search-out"
+    process_result = run_subprocess(
+        [
+            sys.executable,
+            "-B",
+            str(source_dir / "search.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(output),
+            "--memory-gb",
+            "2",
+            "--time-minutes",
+            "1",
+            "--threads",
+            "1",
+        ],
+        cwd=source_dir,
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=10,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+    )
+    assert process_result.exit_code == 0
+    assert marker.is_file()
+    child_pid = int(marker.read_text(encoding="utf-8"))
+    time.sleep(0.1)
+    assert not psutil.pid_exists(child_pid)
+    results = json.loads((output / "search-results.json").read_text(encoding="utf-8"))
+    assert results["rounds"][0]["candidates"]["fake"]["status"] == "TIMED_OUT"
+
+
+def test_generated_search_records_corrupt_candidate_output(tmp_path: Path) -> None:
+    source_dir = tmp_path / "source"
+    candidate_dir = source_dir / "candidates" / "fake" / "round_1"
+    candidate_dir.mkdir(parents=True)
+    (source_dir / "search.py").write_text(generate_search_source(), encoding="utf-8")
+    (candidate_dir / "training.py").write_text(
+        "raise SystemExit(0)\n", encoding="utf-8"
+    )
+    plan = {
+        "candidate_order": ["fake"],
+        "candidates": {
+            "fake": {
+                "stages": [
+                    {
+                        "directory": "candidates/fake/round_1",
+                        "estimated_peak_bytes": 1,
+                    }
+                ]
+            }
+        },
+        "fractions": [1.0],
+        "reduction_factor": 2,
+        "metric": "average_precision",
+        "direction": "maximize",
+        "dataset_fingerprint": "test-fingerprint",
+        "split_spec": {},
+        "search_spec": {},
+        "candidate_eligibility": {"fake": {"status": "eligible"}},
+        "final_refit_policy": "no extra refit",
+        "candidate_timeout_seconds": 5,
+    }
+    (source_dir / "search-plan.json").write_text(json.dumps(plan), encoding="utf-8")
+    dataset = tmp_path / "external.parquet"
+    dataset.write_bytes(b"unused by injected candidate")
+    output = tmp_path / "search-out"
+    completed = run_subprocess(
+        [
+            sys.executable,
+            "-B",
+            str(source_dir / "search.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(output),
+            "--memory-gb",
+            "2",
+            "--time-minutes",
+            "1",
+            "--threads",
+            "1",
+        ],
+        cwd=source_dir,
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=10,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+    )
+    assert completed.exit_code == 0
+    results = json.loads((output / "search-results.json").read_text(encoding="utf-8"))
+    candidate = results["rounds"][0]["candidates"]["fake"]
+    assert results["status"] == "FAILED"
+    assert candidate["status"] == "FAILED"
+    assert candidate["failure_category"] == "CORRUPT_OUTPUT"
+    assert candidate["error"].startswith("could not read candidate output:")
 
 
 def test_null_rates_match_ground_truth_with_tolerance(tmp_path: Path) -> None:

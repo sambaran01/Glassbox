@@ -6,6 +6,7 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import joblib
@@ -105,11 +106,12 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
             json.loads(
                 (dummy_run / "output" / "run_info.json").read_text(encoding="utf-8")
             )["hash_check"]
-            == "verified"
+            == "skipped_by_runner"
         )
         dummy_run_info = json.loads(
             (dummy_run / "output" / "run_info.json").read_text(encoding="utf-8")
         )
+        assert dummy_run_info["hash_verified_by_runner"] is True
         assert len(dummy_run_info["partition_identity"]) == 64
         assert dummy_run_info["partition_rows"]["omitted"] == 0
         logistic_run_info = json.loads(
@@ -124,6 +126,7 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
             ).read_text(encoding="utf-8")
         )
         assert logistic_run_info["hash_check"] == "skipped_by_runner"
+        assert logistic_run_info["hash_verified_by_runner"] is True
         labels = pq.read_table(source, columns=["churn"])["churn"].to_numpy()
         _train, valid, _test, _fallback = split_indices(
             labels,
@@ -298,6 +301,13 @@ def test_successive_halving_runs_generated_rounds_and_logs_promotions(
     tmp_path: Path,
 ) -> None:
     source = generate(rows=3_000, cols=50, out=tmp_path / "halving.parquet")
+    table = pq.read_table(source)
+    numeric_labels = table["churn"].to_numpy()
+    string_labels = pa.array(
+        ["Charged Off" if value else "Fully Paid" for value in numeric_labels]
+    )
+    table = table.set_column(table.column_names.index("churn"), "churn", string_labels)
+    pq.write_table(table, source)
     settings = Settings(home=tmp_path / "halving-home")
     budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=10)
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
@@ -332,7 +342,179 @@ def test_successive_halving_runs_generated_rounds_and_logs_promotions(
         entries = metadata.ledger_store_for(result["run_id"]).list_for_run(
             result["run_id"]
         )
-        assert any(entry.stage == "model_search" for entry in entries)
+        search_decisions = [
+            entry.decision for entry in entries if entry.stage == "model_search"
+        ]
+        assert "eligible=task_and_resources" in search_decisions
+        assert any(decision.startswith("promoted=") for decision in search_decisions)
+        assert "selected=validation_rank" in search_decisions
+
+    package = Path(result["package_path"])
+    assert verify_manifest(package) == []
+    assert (package / "source" / "search.py").is_file()
+    assert (package / "source" / "search-plan.json").is_file()
+    assert "python source/search.py --data PATH" in (package / "README.md").read_text(
+        encoding="utf-8"
+    )
+    original_results_path = (
+        settings.home
+        / "experiments"
+        / result["experiment_id"]
+        / "search_output"
+        / "search-results.json"
+    )
+    original_search = json.loads(original_results_path.read_text(encoding="utf-8"))
+    replay_output = tmp_path / "isolated-search-replay"
+    replay_started = time.perf_counter()
+    replay_process = run_subprocess(
+        [
+            sys.executable,
+            "-B",
+            str(package / "source" / "search.py"),
+            "--data",
+            str(source),
+            "--out",
+            str(replay_output),
+            "--memory-gb",
+            "2",
+            "--time-minutes",
+            "10",
+            "--threads",
+            "1",
+        ],
+        cwd=package / "source",
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=600,
+        budget=budget,
+    )
+    replay_wall_seconds = time.perf_counter() - replay_started
+    replay_search = json.loads(
+        (replay_output / "search-results.json").read_text(encoding="utf-8")
+    )
+
+    def decision_signature(search: dict[str, object]) -> list[dict[str, object]]:
+        rounds = search["rounds"]
+        assert isinstance(rounds, list)
+        return [
+            {
+                "round": item["round"],
+                "training_fraction": item["training_fraction"],
+                "promoted": item["promoted"],
+                "decisions": item["decisions"],
+                "candidates": {
+                    name: {
+                        "status": outcome["status"],
+                        "validation_metrics": outcome.get("validation_metrics"),
+                        "training_subset_identity": outcome.get("run_info", {}).get(
+                            "training_subset_identity"
+                        ),
+                    }
+                    for name, outcome in item["candidates"].items()
+                },
+            }
+            for item in rounds
+        ]
+
+    assert replay_process.exit_code == 0
+    assert replay_search["status"] == original_search["status"] == "succeeded"
+    assert replay_search["candidate_order"] == original_search["candidate_order"]
+    assert (
+        replay_search["candidate_eligibility"]
+        == original_search["candidate_eligibility"]
+    )
+    assert all(
+        outcome["run_info"]["hash_check"] == "skipped_by_runner"
+        and outcome["run_info"]["hash_verified_by_runner"] is True
+        for outcome in original_search["rounds"][0]["candidates"].values()
+    )
+    assert (
+        replay_search["rounds"][0]["candidates"]["dummy"]["run_info"]["hash_check"]
+        == "verified"
+    )
+    assert (
+        replay_search["rounds"][0]["candidates"]["logistic"]["run_info"]["hash_check"]
+        == "skipped_by_runner"
+    )
+    assert replay_search["selected_candidate"] == original_search["selected_candidate"]
+    assert decision_signature(replay_search) == decision_signature(original_search)
+    assert replay_search["test_metrics"] == original_search["test_metrics"]
+    assert verify_manifest(package) == []
+
+    target_values = table["churn"].to_pylist()
+    _train, _valid, test_indices, _fallback = split_indices(
+        np.asarray(target_values, dtype=object),
+        len(target_values),
+        29,
+        "stratified",
+        (0.6, 0.2, 0.2),
+        10,
+    )
+    test_sample = tmp_path / "held-out-test-sample.parquet"
+    pq.write_table(table.take(pa.array(test_indices[:100])), test_sample)
+    replay_stage = replay_search["rounds"][-1]["candidates"][
+        replay_search["selected_candidate"]
+    ]["output_directory"]
+    replay_model = replay_output / replay_stage / "model" / "model.joblib"
+    replay_eval_package = tmp_path / "replay-evaluation-package"
+    shutil.copytree(package, replay_eval_package)
+    shutil.copyfile(replay_model, replay_eval_package / "model" / "model.joblib")
+    prediction_paths = [
+        tmp_path / "original-predictions.parquet",
+        tmp_path / "replay-predictions.parquet",
+    ]
+    prediction_models = [
+        package / "model" / "model.joblib",
+        replay_eval_package / "model" / "model.joblib",
+    ]
+    for output_path, model_path in zip(
+        prediction_paths, prediction_models, strict=True
+    ):
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(package / "source" / "predict.py"),
+                "--input",
+                str(test_sample),
+                "--model",
+                str(model_path),
+                "--output",
+                str(output_path),
+            ],
+            check=False,
+            capture_output=True,
+            text=True,
+        )
+        assert completed.returncode == 0, completed.stdout + completed.stderr
+    original_predictions = pq.read_table(prediction_paths[0])
+    replay_predictions = pq.read_table(prediction_paths[1])
+    assert original_predictions.equals(replay_predictions)
+    assert original_predictions.column_names == [
+        "prediction",
+        "probability_Charged Off",
+        "probability_Fully Paid",
+        "score",
+    ]
+    assert set(replay_predictions["prediction"].to_pylist()) <= {
+        "Fully Paid",
+        "Charged Off",
+    }
+    assert verify_manifest(package) == []
+    print(
+        "M2P4_SEARCH_REPLAY_MEASURED "
+        + json.dumps(
+            {
+                "original_wall_seconds": result["elapsed_seconds"],
+                "replay_wall_seconds": replay_wall_seconds,
+                "replay_process_tree_peak_rss_mb": replay_process.peak_rss_mb,
+                "candidate_count": len(replay_search["candidate_order"]),
+                "round_count": len(replay_search["rounds"]),
+                "decisions_and_metrics_identical": True,
+                "test_metrics_identical": True,
+                "100_held_out_predictions_identical": True,
+            },
+            sort_keys=True,
+        )
+    )
 
 
 @pytest.mark.parametrize("strategy", ["temporal", "group"])

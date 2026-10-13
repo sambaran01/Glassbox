@@ -80,6 +80,14 @@ def _failure_category(error: BaseException) -> str:
     return "FAILED"
 
 
+def _failure_status(category: str) -> str:
+    if category in {"TIMEOUT", "TIMED_OUT"}:
+        return "TIMED_OUT"
+    if category in {"MEMORY_LIMIT", "SKIPPED_RESOURCE"}:
+        return "SKIPPED_RESOURCE"
+    return "FAILED"
+
+
 def run_search_rounds(
     candidates: Sequence[str],
     fractions: Sequence[float],
@@ -117,7 +125,16 @@ def run_search_rounds(
     for round_index, fraction in enumerate(fractions):
         round_results: dict[str, dict[str, Any]] = {}
         round_metrics: dict[str, Mapping[str, Any]] = {}
+        cancellation_requested = False
         for name in active:
+            if cancellation_requested:
+                round_results[name] = {
+                    "status": "CANCELLED",
+                    "failure_category": "CANCELLED",
+                    "error": "search was cancelled by an earlier candidate",
+                    "recovery_action": "candidate not scheduled",
+                }
+                continue
             remaining = (
                 None
                 if time_budget_seconds is None
@@ -138,13 +155,21 @@ def run_search_rounds(
                 status = str(raw.get("status", "succeeded")).lower()
                 metrics = raw.get("validation_metrics")
                 if status not in {"succeeded", "success"}:
-                    category = str(raw.get("failure_category", status.upper()))
+                    status_code = status.upper()
+                    category = str(raw.get("failure_category", status_code))
+                    state = (
+                        status_code
+                        if status_code
+                        in {"FAILED", "TIMED_OUT", "SKIPPED_RESOURCE", "CANCELLED"}
+                        else _failure_status(category)
+                    )
                     round_results[name] = {
                         **raw,
-                        "status": category,
+                        "status": state,
                         "failure_category": category,
                         "recovery_action": "candidate excluded from promotion",
                     }
+                    cancellation_requested = state == "CANCELLED"
                     continue
                 if not isinstance(metrics, Mapping):
                     raise CandidateOutputError(
@@ -162,14 +187,33 @@ def run_search_rounds(
                 round_results[name] = normalized
                 round_metrics[name] = metrics
             except Exception as exc:
+                category = _failure_category(exc)
                 round_results[name] = {
-                    "status": _failure_category(exc),
-                    "failure_category": _failure_category(exc),
+                    "status": _failure_status(category),
+                    "failure_category": category,
                     "error": f"{type(exc).__name__}: {exc}",
                     "recovery_action": (
                         "candidate excluded; continue eligible candidates"
                     ),
                 }
+        if cancellation_requested:
+            rounds.append(
+                {
+                    "round": round_index,
+                    "training_fraction": fraction,
+                    "candidates": round_results,
+                    "promoted": [],
+                    "decisions": {
+                        name: "cancelled=search_interrupted" for name in round_results
+                    },
+                }
+            )
+            return {
+                "status": "CANCELLED",
+                "rounds": rounds,
+                "selected_candidate": None,
+                "candidate_order": ordered_candidates,
+            }
         if not round_metrics:
             rounds.append(
                 {
