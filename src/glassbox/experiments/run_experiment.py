@@ -21,6 +21,7 @@ from glassbox.core.settings import Settings
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.experiments.compare import compare_runs
+from glassbox.experiments.search_runtime import run_search_rounds
 from glassbox.ingest.hashing import dataset_hash as hash_dataset
 from glassbox.ingest.hashing import parquet_schema
 from glassbox.ingest.hashing import schema_hash as hash_schema
@@ -40,7 +41,7 @@ from glassbox.modeling.preprocessing.spec import (
     TrainingMode,
 )
 from glassbox.modeling.problem import ProblemConfig, detect_problem
-from glassbox.modeling.search import SearchSpec, promoted_candidates, training_fractions
+from glassbox.modeling.search import SearchSpec, training_fractions
 from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
 from glassbox.modeling.trainers import default_registry
 from glassbox.orchestration.columns import expand_exclusions
@@ -662,12 +663,18 @@ def run_experiment(
             },
         )
         active_candidates = list(candidates)
-        for rung, fraction in enumerate(search_fractions[:-1]):
-            round_metrics: dict[str, dict[str, Any]] = {}
-            round_rows = max(1, min(rows_used, int(rows_used * fraction)))
-            for item in active_candidates:
-                name = item["model"].name
-                remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
+        if (
+            selected_search.strategy == "successive_halving"
+            and len(search_fractions) > 1
+        ):
+            candidate_by_name = {item["model"].name: item for item in candidates}
+
+            def execute_search_candidate(
+                name: str, rung: int, fraction: float, remaining: float | None
+            ) -> dict[str, Any]:
+                nonlocal hash_verified_by_runner
+                item = candidate_by_name[name]
+                round_rows = max(1, min(rows_used, int(rows_used * fraction)))
                 estimated_peak = _combined_memory(
                     item["preprocessing"],
                     item["trainer"],
@@ -676,12 +683,15 @@ def run_experiment(
                     profile,
                 )
                 allowed_bytes = int(budget.memory_gb * 1024**3 * 0.7)
-                if remaining < 1 or estimated_peak > allowed_bytes:
-                    reason = (
-                        "Time budget exhausted before candidate start"
-                        if remaining < 1
-                        else f"Estimated peak {estimated_peak} exceeds {allowed_bytes}"
-                    )
+                if remaining is None or remaining < 1:
+                    return {
+                        "status": "TIMED_OUT",
+                        "failure_category": "TIMEOUT",
+                        "error": "overall experiment time budget exhausted",
+                        "estimated_peak_bytes": estimated_peak,
+                    }
+                if estimated_peak > allowed_bytes:
+                    reason = f"Estimated peak {estimated_peak} exceeds {allowed_bytes}"
                     ledger.record(
                         stage="model_search",
                         subject=name,
@@ -695,7 +705,12 @@ def run_experiment(
                             "allowed_peak_bytes": allowed_bytes,
                         },
                     )
-                    continue
+                    return {
+                        "status": "SKIPPED_RESOURCE",
+                        "failure_category": "MEMORY_LIMIT",
+                        "error": reason,
+                        "estimated_peak_bytes": estimated_peak,
+                    }
                 config = configurations[name].model_copy(
                     update={"sample_rows": round_rows}
                 )
@@ -723,10 +738,9 @@ def run_experiment(
                     "--threads",
                     str(budget.threads),
                     "--skip-hash-check",
+                    "--runner-hash-verified",
                 ]
-                if hash_verified_by_runner:
-                    command.append("--runner-hash-verified")
-                    hash_verified_by_runner = False
+                hash_verified_by_runner = False
                 try:
                     result = runner(
                         command,
@@ -743,7 +757,6 @@ def run_experiment(
                         (output_dir / "run_info.json").read_text(encoding="utf-8")
                     )
                     validation = run_metrics["validation"]
-                    round_metrics[name] = validation
                     detail = {
                         "rung": rung,
                         "training_fraction": fraction,
@@ -753,6 +766,8 @@ def run_experiment(
                         "actual_peak_rss_mb": result.peak_rss_mb,
                         "run_info": run_info,
                         "config_hash": config.config_hash,
+                        "wall_seconds": result.wall_seconds,
+                        "peak_rss_mb": result.peak_rss_mb,
                     }
                     metadata.add_experiment_run(
                         experiment_id=experiment_id,
@@ -773,12 +788,28 @@ def run_experiment(
                         reasons=["Candidate trained on its nested rung subset"],
                         evidence=detail,
                     )
+                    return {"status": "succeeded", **detail}
                 except Exception as exc:
                     process_result = getattr(exc, "result", None)
                     reason_value = getattr(
                         getattr(exc, "reason", None), "value", "TRAINER_ERROR"
                     )
+                    category = (
+                        "TIMED_OUT"
+                        if reason_value == "TIMEOUT"
+                        else "SKIPPED_RESOURCE"
+                        if reason_value == "MEMORY_LIMIT"
+                        else "FAILED"
+                    )
                     reason = f"{reason_value}: {exc}"
+                    resource_evidence = {
+                        "stderr_tail": getattr(process_result, "stderr_tail", ""),
+                        "stdout_tail": getattr(process_result, "stdout_tail", ""),
+                        "estimated_peak_bytes": estimated_peak,
+                        "actual_peak_rss_mb": getattr(
+                            process_result, "peak_rss_mb", None
+                        ),
+                    }
                     metadata.add_experiment_run(
                         experiment_id=experiment_id,
                         model=name,
@@ -786,73 +817,69 @@ def run_experiment(
                         params_json=json.dumps(
                             item["model"].model_dump(mode="json"), ensure_ascii=False
                         ),
-                        metrics_json=json.dumps(
-                            {
-                                "stderr_tail": getattr(
-                                    process_result, "stderr_tail", ""
-                                ),
-                                "stdout_tail": getattr(
-                                    process_result, "stdout_tail", ""
-                                ),
-                                "estimated_peak_bytes": estimated_peak,
-                            }
-                        ),
+                        metrics_json=json.dumps(resource_evidence),
                         train_seconds=getattr(process_result, "wall_seconds", None),
                         peak_rss_mb=getattr(process_result, "peak_rss_mb", None),
-                        status="failed",
+                        status=category.lower(),
                         failure_reason=reason,
                     )
                     ledger.record(
                         stage="model_search",
                         subject=name,
-                        decision="eliminated=failed_candidate",
+                        decision=f"eliminated={category.lower()}",
                         reasons=[reason],
-                        evidence={
-                            "rung": rung,
-                            "stderr_tail": getattr(process_result, "stderr_tail", ""),
-                            "estimated_peak_bytes": estimated_peak,
-                        },
+                        evidence={"rung": rung, **resource_evidence},
                     )
-            if not round_metrics:
-                active_candidates = []
-                break
-            promoted, decisions = promoted_candidates(
-                round_metrics,
+                    return {
+                        "status": category,
+                        "failure_category": reason_value,
+                        "error": reason,
+                        **resource_evidence,
+                    }
+
+            search_result = run_search_rounds(
+                [item["model"].name for item in candidates],
+                search_fractions[:-1],
+                reduction_factor=selected_search.reduction_factor,
                 metric=problem.primary_metric,
                 direction=problem.metric_direction,
-                reduction_factor=selected_search.reduction_factor,
+                execute=execute_search_candidate,
+                time_budget_seconds=budget.time_minutes * 60
+                - (time.perf_counter() - started),
+                promote_after_last=True,
             )
-            if "dummy" in round_metrics and "dummy" not in promoted:
-                promoted.append("dummy")
-            for name, decision in decisions.items():
-                if name == "dummy" and name in promoted:
-                    decision = "promoted=baseline_reference"
-                ledger.record(
-                    stage="model_search",
-                    subject=name,
-                    decision=decision,
-                    reasons=[
-                        "Dummy remains as the validation comparison baseline"
-                        if name == "dummy"
-                        else "Ranked on the unchanged validation partition"
-                    ],
-                    evidence={
-                        "rung": rung,
-                        "fraction": fraction,
-                        "metric": problem.primary_metric,
-                        "value": round_metrics[name].get(problem.primary_metric),
-                        "confidence_interval": round_metrics[name]
-                        .get("bootstrap_ci", {})
-                        .get(problem.primary_metric),
-                        "uncertainty_role": (
-                            "diagnostic; ranking uses the configured point metric"
-                        ),
-                        "promoted": name in promoted,
-                    },
-                )
+            active_names = set(search_result["rounds"][-1]["promoted"])
             active_candidates = [
-                item for item in active_candidates if item["model"].name in promoted
+                item for item in candidates if item["model"].name in active_names
             ]
+            for round_result in search_result["rounds"]:
+                round_index = int(round_result["round"])
+                fraction = float(round_result["training_fraction"])
+                for name, decision in round_result["decisions"].items():
+                    outcome = round_result["candidates"][name]
+                    metrics = outcome.get("validation_metrics", {})
+                    ledger.record(
+                        stage="model_search",
+                        subject=name,
+                        decision=decision,
+                        reasons=[
+                            "Dummy remains as the validation comparison baseline"
+                            if decision == "promoted=baseline_reference"
+                            else "Ranked on the unchanged validation partition"
+                        ],
+                        evidence={
+                            "rung": round_index,
+                            "fraction": fraction,
+                            "metric": problem.primary_metric,
+                            "value": metrics.get(problem.primary_metric),
+                            "confidence_interval": metrics.get("bootstrap_ci", {}).get(
+                                problem.primary_metric
+                            ),
+                            "promoted": name in round_result["promoted"],
+                            "failure_category": outcome.get("failure_category"),
+                            "error": outcome.get("error"),
+                        },
+                    )
         if selected_search.strategy == "successive_halving":
             candidates = active_candidates
         for item in candidates:

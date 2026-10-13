@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import pytest
+
+from glassbox.experiments.search_runtime import SearchExecutionError, run_search_rounds
 from glassbox.modeling.search import (
     SearchSpec,
     nested_training_order,
@@ -48,3 +51,151 @@ def test_equal_metric_candidates_break_ties_by_name() -> None:
         reduction_factor=2,
     )
     assert promoted == ["a"]
+
+
+def test_runtime_isolates_exception_and_nonzero_exit_candidate() -> None:
+    seen: list[tuple[str, int]] = []
+
+    def execute(name: str, rung: int, _fraction: float, _remaining: float | None):
+        seen.append((name, rung))
+        if name == "crash" and rung == 0:
+            raise RuntimeError("injected exit status 17")
+        return {"status": "succeeded", "validation_metrics": {"ap": 0.7}}
+
+    result = run_search_rounds(
+        ["crash", "stable"],
+        [0.5, 1.0],
+        reduction_factor=2,
+        metric="ap",
+        direction="maximize",
+        execute=execute,
+    )
+    assert result["selected_candidate"] == "stable"
+    assert result["rounds"][0]["candidates"]["crash"]["status"] == "FAILED"
+    assert seen == [("crash", 0), ("stable", 0), ("stable", 1)]
+
+
+def test_runtime_excludes_timeout_and_resource_rejection() -> None:
+    def execute(name: str, _rung: int, _fraction: float, _remaining: float | None):
+        if name == "slow":
+            return {"status": "TIMED_OUT", "error": "deadline"}
+        if name == "large":
+            return {"status": "SKIPPED_RESOURCE", "error": "estimate"}
+        return {"status": "succeeded", "validation_metrics": {"ap": 0.5}}
+
+    result = run_search_rounds(
+        ["slow", "large", "ok"],
+        [1.0],
+        reduction_factor=2,
+        metric="ap",
+        direction="maximize",
+        execute=execute,
+    )
+    assert result["selected_candidate"] == "ok"
+    assert result["rounds"][0]["candidates"]["slow"]["status"] == "TIMED_OUT"
+    assert result["rounds"][0]["candidates"]["large"]["status"] == "SKIPPED_RESOURCE"
+
+
+def test_runtime_marks_corrupt_and_nonfinite_candidate_results() -> None:
+    def execute(name: str, _rung: int, _fraction: float, _remaining: float | None):
+        if name == "missing":
+            return {"status": "succeeded"}
+        if name == "nan":
+            return {"status": "succeeded", "validation_metrics": {"ap": float("nan")}}
+        return {"status": "succeeded", "validation_metrics": {"ap": 0.4}}
+
+    result = run_search_rounds(
+        ["missing", "nan", "valid"],
+        [1.0],
+        reduction_factor=2,
+        metric="ap",
+        direction="maximize",
+        execute=execute,
+    )
+    outcomes = result["rounds"][0]["candidates"]
+    assert outcomes["missing"]["failure_category"] == "CORRUPT_OUTPUT"
+    assert outcomes["nan"]["failure_category"] == "CORRUPT_OUTPUT"
+    assert result["selected_candidate"] == "valid"
+
+
+def test_runtime_fails_structurally_when_every_candidate_fails() -> None:
+    def execute(name: str, _rung: int, _fraction: float, _remaining: float | None):
+        raise ValueError(f"{name} invalid hyperparameters")
+
+    with pytest.raises(SearchExecutionError, match="Every candidate failed") as error:
+        run_search_rounds(
+            ["bad_a", "bad_b"],
+            [0.5, 1.0],
+            reduction_factor=2,
+            metric="ap",
+            direction="maximize",
+            execute=execute,
+        )
+    assert error.value.result["status"] == "FAILED"
+    assert error.value.result["rounds"][0]["candidates"]["bad_a"]["status"] == "FAILED"
+
+
+def test_runtime_stops_scheduling_after_overall_budget_expires() -> None:
+    now = [0.0]
+    seen: list[tuple[str, int]] = []
+
+    def clock() -> float:
+        return now[0]
+
+    def execute(name: str, rung: int, _fraction: float, _remaining: float | None):
+        seen.append((name, rung))
+        now[0] += 2.0
+        return {"status": "succeeded", "validation_metrics": {"ap": 0.9}}
+
+    with pytest.raises(SearchExecutionError) as error:
+        run_search_rounds(
+            ["a", "b"],
+            [0.5, 1.0],
+            reduction_factor=2,
+            metric="ap",
+            direction="maximize",
+            execute=execute,
+            time_budget_seconds=1.0,
+            clock=clock,
+        )
+    assert seen == [("a", 0)]
+    assert error.value.result["rounds"][0]["candidates"]["b"]["status"] == "TIMED_OUT"
+    assert error.value.result["rounds"][1]["candidates"]["a"]["status"] == "TIMED_OUT"
+
+
+def test_runtime_rejects_nonfinite_metrics_without_promoting_candidate() -> None:
+    def execute(name: str, _rung: int, _fraction: float, _remaining: float | None):
+        value = float("inf") if name == "bad" else 0.8
+        return {"status": "succeeded", "validation_metrics": {"ap": value}}
+
+    result = run_search_rounds(
+        ["bad", "good"],
+        [0.5, 1.0],
+        reduction_factor=2,
+        metric="ap",
+        direction="maximize",
+        execute=execute,
+    )
+    assert result["selected_candidate"] == "good"
+    assert result["rounds"][0]["candidates"]["bad"]["status"] == "CORRUPT_OUTPUT"
+
+
+def test_runtime_records_promoted_candidate_failure_on_later_round() -> None:
+    def execute(name: str, rung: int, _fraction: float, _remaining: float | None):
+        if name == "promoted" and rung == 1:
+            raise RuntimeError("injected child exit code 17")
+        value = 0.9 if name == "promoted" else 0.1
+        return {"status": "succeeded", "validation_metrics": {"ap": value}}
+
+    with pytest.raises(SearchExecutionError) as error:
+        run_search_rounds(
+            ["promoted", "eliminated"],
+            [0.5, 1.0],
+            reduction_factor=2,
+            metric="ap",
+            direction="maximize",
+            execute=execute,
+        )
+    rounds = error.value.result["rounds"]
+    assert rounds[0]["promoted"] == ["promoted"]
+    assert rounds[1]["candidates"]["promoted"]["status"] == "FAILED"
