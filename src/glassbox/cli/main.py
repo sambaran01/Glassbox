@@ -2622,3 +2622,174 @@ def transform_feature_partitions(
         f"features={len(pipeline.output_names)}; "
         f"estimated_peak_bytes={pipeline.estimated_peak_bytes}; output={destination}"
     )
+
+
+@features_app.command("select")
+@_coordinate_cli("feature_selection")
+def select_transformed_features(
+    train_partition: Path = typer.Option(..., "--train", exists=True, dir_okay=False),  # noqa: B008
+    state_file: Path = typer.Option(..., "--state", exists=True, dir_okay=False),  # noqa: B008
+    config_file: Path = typer.Option(..., "--config", exists=True, dir_okay=False),  # noqa: B008
+    target: str = typer.Option(..., "--target"),
+    dataset_fingerprint: str = typer.Option(..., "--dataset-fingerprint"),
+    partition_identity: str = typer.Option(..., "--partition-identity"),
+    problem_type: Literal[
+        "binary_classification", "multiclass_classification", "regression"
+    ] = typer.Option(..., "--problem-type"),
+    output: Path = typer.Option(..., "--output", dir_okay=False),  # noqa: B008
+    memory_gb: float | None = typer.Option(None, "--memory-gb"),
+    threads: int | None = typer.Option(None, "--threads"),
+    time_minutes: float | None = typer.Option(None, "--time-minutes"),
+) -> None:
+    """Select features from an explicit training Parquet partition only."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from glassbox.features import (
+        FeaturePipeline,
+        SelectionConfig,
+        select_features,
+    )
+
+    settings = Settings()
+    budget = ResourceBudget(
+        memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
+        threads=threads if threads is not None else settings.threads,
+        time_minutes=(
+            time_minutes if time_minutes is not None else settings.time_minutes
+        ),
+    )
+    resolved_state = state_file.expanduser().resolve()
+    resolved_config = config_file.expanduser().resolve()
+    resolved_train = train_partition.expanduser().resolve()
+    if resolved_state.stat().st_size > 32 * 1024**2:
+        raise typer.BadParameter("fitted state exceeds 32 MiB")
+    if resolved_config.stat().st_size > 1024 * 1024:
+        raise typer.BadParameter("selection config exceeds 1 MiB")
+    try:
+        state_document = json.loads(resolved_state.read_text(encoding="utf-8"))
+        raw_config = json.loads(resolved_config.read_text(encoding="utf-8"))
+        selection_config = SelectionConfig.model_validate(raw_config)
+        pipeline = FeaturePipeline.from_state_document(
+            state_document, resource_budget=budget
+        )
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise typer.BadParameter(
+            f"invalid fitted state or selection config: {exc}"
+        ) from exc
+    if not re.fullmatch(r"[0-9a-f]{64}", dataset_fingerprint):
+        raise typer.BadParameter("dataset fingerprint must be a lowercase SHA-256")
+    if (
+        pipeline.spec.dataset_fingerprint is not None
+        and pipeline.spec.dataset_fingerprint != dataset_fingerprint
+    ):
+        raise typer.BadParameter(
+            "dataset fingerprint differs from fitted transform provenance"
+        )
+    if (
+        pipeline.spec.split_identity is not None
+        and pipeline.spec.split_identity != partition_identity
+    ):
+        raise typer.BadParameter(
+            "partition identity differs from fitted transform provenance"
+        )
+    source_columns = sorted(
+        {
+            source
+            for operation in pipeline.spec.operations
+            for source in operation.sources
+        }
+    )
+    if not source_columns or target in source_columns:
+        raise typer.BadParameter(
+            "fitted feature sources must exist and exclude the target"
+        )
+    projected = [*source_columns, target]
+    try:
+        parquet = pq.ParquetFile(resolved_train, pre_buffer=False)
+        missing = sorted(set(projected) - set(parquet.schema_arrow.names))
+    except (OSError, ValueError, pa.ArrowException) as exc:
+        raise typer.BadParameter(
+            f"cannot inspect training Parquet partition: {exc}"
+        ) from exc
+    if missing:
+        raise typer.BadParameter(f"training partition is missing columns: {missing}")
+    estimated_read_bytes = parquet.metadata.num_rows * len(projected) * 32
+    allowed = int(budget.memory_gb * 1024**3 * 0.70)
+    if estimated_read_bytes > allowed:
+        raise typer.BadParameter(
+            f"training partition estimate {estimated_read_bytes} bytes exceeds "
+            f"70% budget limit {allowed} bytes"
+        )
+    destination = output.expanduser().resolve()
+    if destination.exists():
+        raise typer.BadParameter("output already exists; choose another path")
+    try:
+        frame = pq.read_table(resolved_train, columns=projected).to_pandas()
+    except (OSError, ValueError, pa.ArrowException) as exc:
+        raise typer.BadParameter(f"cannot read training partition: {exc}") from exc
+    labels = frame.pop(target).to_numpy()
+    transformed = pipeline.transform(frame[source_columns])
+    del frame
+    if hasattr(transformed, "to_numpy"):
+        transformed = transformed.to_numpy()
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        versions = metadata.find_versions_by_prefix(dataset_fingerprint)
+        version_id = str(versions[0]["id"]) if len(versions) == 1 else None
+        run_id = metadata.create_run(
+            kind="feature_selection",
+            dataset_version_id=version_id,
+            code_version=__version__,
+        )
+        try:
+            ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+            artifact = select_features(
+                transformed,
+                labels,
+                feature_names=pipeline.output_names,
+                lineage=pipeline.lineage,
+                dataset_fingerprint=dataset_fingerprint,
+                transformation_state_identity=pipeline.state_identity,
+                partition_identity=partition_identity,
+                target_column=target,
+                problem_type=problem_type,
+                config=selection_config,
+                resource_budget=budget,
+                ledger=ledger,
+            )
+            rendered = (
+                json.dumps(
+                    artifact.model_dump(mode="json"),
+                    sort_keys=True,
+                    ensure_ascii=False,
+                    indent=2,
+                    allow_nan=False,
+                )
+                + "\n"
+            )
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            descriptor, temporary = tempfile.mkstemp(
+                prefix=f".{destination.name}.", suffix=".tmp", dir=destination.parent
+            )
+            try:
+                with os.fdopen(
+                    descriptor, "w", encoding="utf-8", newline="\n"
+                ) as stream:
+                    stream.write(rendered)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.link(temporary, destination)
+            finally:
+                try:
+                    os.unlink(temporary)
+                except FileNotFoundError:
+                    pass
+            metadata.finish_run(run_id, "succeeded")
+        except Exception:
+            metadata.finish_run(run_id, "failed")
+            raise
+    safe_echo(
+        f"Feature selection: {len(artifact.evaluated_features)} features; "
+        f"rows={artifact.rows_evaluated}; artifact={destination}; "
+        f"identity={artifact.artifact_identity}"
+    )
