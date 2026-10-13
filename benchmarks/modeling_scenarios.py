@@ -66,6 +66,17 @@ class _CountingEngine:
         self.query_count += 1
         return self.engine.sample(ds, fraction, seed, stratify_on)
 
+    def sample_columns(
+        self,
+        ds: DatasetRef,
+        fraction: float,
+        seed: int,
+        columns: list[str],
+        stratify_on: str | None = None,
+    ) -> pa.Table:
+        self.query_count += 1
+        return self.engine.sample_columns(ds, fraction, seed, columns, stratify_on)
+
     def to_arrow(
         self, ds: DatasetRef, columns: list[str] | None = None, limit: int | None = None
     ) -> pa.Table:

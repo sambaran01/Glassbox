@@ -7,6 +7,7 @@ import re
 import tempfile
 import time
 from pathlib import Path
+from typing import Any
 
 import typer
 
@@ -1252,21 +1253,40 @@ def eda(
     output_format: str = typer.Option("text", "--format"),
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
-    """Run budgeted numerical and categorical EDA analyzers."""
+    """Run the selected budgeted EDA analyzers."""
     import hashlib
     import time as clock
 
-    from glassbox.eda.analyzer import AnalysisContext
-    from glassbox.eda.analyzers import CategoricalAnalyzer, NumericalAnalyzer
+    from glassbox.eda.analyzer import AnalysisContext, Analyzer
+    from glassbox.eda.analyzers import (
+        CategoricalAnalyzer,
+        CorrelationAnalyzer,
+        DatetimeAnalyzer,
+        NumericalAnalyzer,
+        QualityAnalyzer,
+        TargetAnalyzer,
+    )
     from glassbox.eda.planner import plan_analyses
     from glassbox.eda.scheduler import run_analyses
 
     if output_format not in {"text", "json"}:
         raise typer.BadParameter("format must be text or json")
     selected = [item.strip() for item in analyzers.split(",") if item.strip()]
-    available = {"numerical": NumericalAnalyzer, "categorical": CategoricalAnalyzer}
+    available: dict[str, Any] = {
+        "numerical": NumericalAnalyzer,
+        "categorical": CategoricalAnalyzer,
+        "datetime": DatetimeAnalyzer,
+        "target": TargetAnalyzer,
+        "quality": QualityAnalyzer,
+        "correlation": CorrelationAnalyzer,
+    }
+    if selected == ["all"]:
+        selected = list(available)
     if not selected or set(selected) - set(available):
-        raise typer.BadParameter("analyzers must be numerical and/or categorical")
+        raise typer.BadParameter(
+            "analyzers must be all or a comma-separated subset of: "
+            + ", ".join(available)
+        )
     settings = Settings()
     budget = ResourceBudget(
         memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
@@ -1322,7 +1342,43 @@ def eda(
                     dataset_ref,
                     storage=storage,
                 )
-                objects = [available[name]() for name in selected]
+                objects: list[Analyzer] = [available[name]() for name in selected]
+                target_problem: dict[str, Any] | None = None
+                target_problem_error: str | None = None
+                if target and "target" in selected:
+                    try:
+                        target_profile = next(
+                            item
+                            for item in profile_result.column_profiles
+                            if item.name == target
+                        )
+                        target_counts = None
+                        if (
+                            target_profile.dtype.upper().startswith(
+                                ("VARCHAR", "CHAR", "TEXT", "STRING", "BOOLEAN")
+                            )
+                            and target_profile.distinct_count is not None
+                            and target_profile.distinct_count <= 100
+                        ):
+                            grouped = engine.aggregate(
+                                dataset_ref,
+                                [AggSpec(func="count", column=target, alias="count")],
+                                [target],
+                            )
+                            target_counts = {
+                                row[target]: int(row["count"])
+                                for row in grouped.to_pylist()
+                            }
+                        detected = detect_problem(
+                            profile_result,
+                            classification,
+                            target,
+                            ledger=ledger,
+                            target_counts=target_counts,
+                        )
+                        target_problem = detected.model_dump(mode="json")
+                    except Exception as exc:
+                        target_problem_error = f"{type(exc).__name__}: {exc}"
                 config_hash = hashlib.sha256(
                     json.dumps(
                         {"analyzers": selected, "target": target}, sort_keys=True
@@ -1339,6 +1395,8 @@ def eda(
                         "analyzers_by_name": {item.name: item for item in objects},
                         "config_hash": config_hash,
                         "force": force,
+                        "target_problem": target_problem,
+                        "target_problem_error": target_problem_error,
                     },
                     deadline=clock.monotonic() + min(600.0, budget.time_minutes * 60.0),
                     ledger=ledger,

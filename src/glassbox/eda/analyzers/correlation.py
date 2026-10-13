@@ -25,24 +25,45 @@ class CorrelationAnalyzer:
     roles: tuple[str, ...] = ()
 
     def estimate(self, context: AnalysisContext) -> Estimate:
+        profiles = {item.name: item for item in context.profile.column_profiles}
+        max_categories = max(
+            2,
+            min(
+                100,
+                int(context.config.get("correlation_max_categories", 20)),
+            ),
+        )
         eligible = [
             item
             for item in context.classification
             if item.role
             in {ColumnRole.NUMERICAL, ColumnRole.CATEGORICAL, ColumnRole.BOOLEAN}
-            or item.role == ColumnRole.HIGH_CARDINALITY
+            or (
+                item.role == ColumnRole.HIGH_CARDINALITY
+                and _within_cardinality(
+                    profiles[item.name].distinct_count, max_categories
+                )
+            )
         ]
-        max_columns = int(context.config.get("correlation_max_columns", 30))
+        max_columns = max(
+            2, min(100, int(context.config.get("correlation_max_columns", 30)))
+        )
         rows = min(
             context.profile.rows,
-            int(context.config.get("correlation_sample_rows", 20_000)),
+            max(
+                1,
+                min(
+                    200_000,
+                    int(context.config.get("correlation_sample_rows", 20_000)),
+                ),
+            ),
         )
         selected = min(len(eligible), max_columns)
         pairs = min(
             selected * (selected - 1) // 2,
-            int(context.config.get("correlation_max_pairs", 100)),
+            max(1, min(1_000, int(context.config.get("correlation_max_pairs", 100)))),
         )
-        cells = rows * max(context.profile.columns, 1)
+        cells = rows * max(selected, 1)
         mode = (
             "SKIP"
             if len(eligible) < 2
@@ -51,7 +72,7 @@ class CorrelationAnalyzer:
             else "SAMPLED"
         )
         notes = (
-            "fewer than two eligible association columns"
+            "fewer than two supported association columns"
             if len(eligible) < 2
             else (
                 f"deterministic sample; {selected} selected of "
@@ -61,7 +82,7 @@ class CorrelationAnalyzer:
         return Estimate(
             mode,
             0.5 + rows * max(pairs, 1) / 500_000,
-            384 * 1024**2 + cells * 16,
+            384 * 1024**2 + cells * 32,
             pairs,
             notes,
         )
@@ -69,9 +90,15 @@ class CorrelationAnalyzer:
     def run(self, context: AnalysisContext, plan: AnalyzerPlan) -> AnalysisResult:
         started = time.perf_counter()
         configured = context.config
-        max_columns = int(configured.get("correlation_max_columns", 30))
-        max_pairs = int(configured.get("correlation_max_pairs", 100))
-        max_levels = int(configured.get("correlation_max_categories", 20))
+        max_columns = max(
+            2, min(100, int(configured.get("correlation_max_columns", 30)))
+        )
+        max_pairs = max(
+            1, min(1_000, int(configured.get("correlation_max_pairs", 100)))
+        )
+        max_levels = max(
+            2, min(100, int(configured.get("correlation_max_categories", 20)))
+        )
         min_group = int(configured.get("correlation_min_group_size", 2))
         profiles = {item.name: item for item in context.profile.column_profiles}
         eligible = [
@@ -89,17 +116,25 @@ class CorrelationAnalyzer:
             for name in eligible
             if next(item.role for item in context.classification if item.name == name)
             != ColumnRole.HIGH_CARDINALITY
-            or (profiles[name].distinct_count or 0) <= max_levels
+            or _within_cardinality(profiles[name].distinct_count, max_levels)
         ][:max_columns]
-        excluded = {
-            name: "high cardinality exceeds association limit"
-            for name in eligible
-            if name not in selected
-        }
-        max_rows = int(configured.get("correlation_sample_rows", 20_000))
+        excluded = {}
+        for name in eligible:
+            if name in selected:
+                continue
+            profile = profiles[name]
+            if profile.distinct_count is None:
+                excluded[name] = "exact cardinality evidence unavailable"
+            elif profile.distinct_count > max_levels:
+                excluded[name] = "high cardinality exceeds association limit"
+            else:
+                excluded[name] = "correlation column cap exceeded"
+        max_rows = max(
+            1, min(200_000, int(configured.get("correlation_sample_rows", 20_000)))
+        )
         fraction = min(1.0, max_rows / max(context.profile.rows, 1))
-        sampled = context.engine.sample(
-            context.dataset_ref, fraction, 42, context.target
+        sampled = context.engine.sample_columns(
+            context.dataset_ref, fraction, 42, selected, context.target
         )
         values = {name: sampled.column(name).to_pylist() for name in selected}
         roles = {item.name: item.role for item in context.classification}
@@ -208,8 +243,8 @@ def _associate(
         for a, b in zip(left, right, strict=True)
         if a is not None
         and b is not None
-        and (not isinstance(a, float) or math.isfinite(a))
-        and (not isinstance(b, float) or math.isfinite(b))
+        and (not is_left_num or _finite(a))
+        and (not is_right_num or _finite(b))
     ]
     n = len(pairs)
     if n < 3:
@@ -223,8 +258,10 @@ def _associate(
                 ("pearson", None, n, "constant input; correlation undefined"),
                 ("spearman", None, n, "constant input; rank correlation undefined"),
             ]
-        pearson = float(np.corrcoef(a, b)[0, 1])
-        spearman = float(np.corrcoef(_rank_average(a), _rank_average(b))[0, 1])
+        pearson = float(np.clip(np.corrcoef(a, b)[0, 1], -1.0, 1.0))
+        spearman = float(
+            np.clip(np.corrcoef(_rank_average(a), _rank_average(b))[0, 1], -1.0, 1.0)
+        )
         return [
             ("pearson", pearson, n, "pairwise non-null observations"),
             ("spearman", spearman, n, "average ranks used for ties"),
@@ -291,6 +328,17 @@ def _rank_average(values: np.ndarray) -> np.ndarray:
     return ranks
 
 
+def _finite(value: Any) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return False
+
+
+def _within_cardinality(distinct_count: int | None, cap: int) -> bool:
+    return distinct_count is not None and distinct_count <= cap
+
+
 def _cramers_v(left: list[str], right: list[str]) -> float | None:
     rows, cols = sorted(set(left)), sorted(set(right))
     if len(rows) < 2 or len(cols) < 2:
@@ -311,7 +359,7 @@ def _cramers_v(left: list[str], right: list[str]) -> float | None:
     corrected_rows = rows_n - (rows_n - 1) ** 2 / (n - 1)
     corrected_cols = cols_n - (cols_n - 1) ** 2 / (n - 1)
     denominator = min(corrected_rows - 1, corrected_cols - 1)
-    return math.sqrt(corrected / denominator) if denominator > 0 else None
+    return min(1.0, math.sqrt(corrected / denominator)) if denominator > 0 else None
 
 
 def _eta(groups: dict[str, list[float]]) -> float | None:

@@ -8,6 +8,7 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from benchmarks.eda_scenarios import run_eda_scenario
 from benchmarks.generate import generate
 from benchmarks.harness import measure_subprocess
 from benchmarks.report import render_report
@@ -20,6 +21,34 @@ from benchmarks.scenarios import SCENARIOS
 from benchmarks.validate import _correlation_violations, validate_dataset
 from benchmarks.worker import SpillMonitor
 from scripts.schema_oracle import _reason, run_oracle
+
+from glassbox.core.budget import ResourceBudget
+from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.types import DatasetRef
+
+
+def test_eda_scenarios_report_cost_modes_and_cache_hits(tmp_path: Path) -> None:
+    dataset_path = tmp_path / "eda-small.parquet"
+    generate(rows=1000, cols=10, out=dataset_path, seed=42, chunk_rows=250)
+    dataset = DatasetRef(path=dataset_path)
+    budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=2)
+    cache_dir = tmp_path / "cache"
+    with DuckDBEngine(budget, tmp_path / "duckdb-temp") as engine:
+        first = run_eda_scenario(
+            "eda_advanced", engine, dataset, budget, cache_dir, target="churn"
+        )
+        second = run_eda_scenario(
+            "eda_advanced", engine, dataset, budget, cache_dir, target="churn"
+        )
+    assert first["status"] == second["status"] == "succeeded"
+    assert {item["analyzer"] for item in first["estimates"]} == {
+        "datetime",
+        "target",
+        "quality",
+        "correlation",
+    }
+    assert not any(first["cache_hits"].values())
+    assert all(second["cache_hits"].values())
 
 
 def test_harness_measures_sleep_and_failure() -> None:

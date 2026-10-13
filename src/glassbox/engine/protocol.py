@@ -29,6 +29,15 @@ class DataEngine(Protocol):
         stratify_on: str | None = None,
     ) -> pyarrow.Table: ...
 
+    def sample_columns(
+        self,
+        ds: DatasetRef,
+        fraction: float,
+        seed: int,
+        columns: list[str],
+        stratify_on: str | None = None,
+    ) -> pyarrow.Table: ...
+
     def to_arrow(
         self,
         ds: DatasetRef,

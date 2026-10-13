@@ -160,27 +160,51 @@ class DuckDBEngine:
         stratify_on: str | None = None,
     ) -> pyarrow.Table:
         """Select a deterministic approximate fraction using Parquet row numbers."""
+        return self._sample_columns(ds, fraction, seed, None, stratify_on)
+
+    def sample_columns(
+        self,
+        ds: DatasetRef,
+        fraction: float,
+        seed: int,
+        columns: list[str],
+        stratify_on: str | None = None,
+    ) -> pyarrow.Table:
+        """Select a deterministic row sample and project only requested columns."""
+        if not columns:
+            raise ValueError("columns must contain at least one column")
+        return self._sample_columns(ds, fraction, seed, columns, stratify_on)
+
+    def _sample_columns(
+        self,
+        ds: DatasetRef,
+        fraction: float,
+        seed: int,
+        columns: list[str] | None,
+        stratify_on: str | None,
+    ) -> pyarrow.Table:
         if not 0 <= fraction <= 1:
             raise ValueError("fraction must be between 0 and 1 inclusive")
-        if stratify_on is not None:
-            self._validate_columns(ds, [stratify_on])
+        schema = self.schema(ds)
+        selected = columns if columns is not None else [name for name, _ in schema]
+        self._validate_columns(ds, [*selected, *([stratify_on] if stratify_on else [])])
         threshold = round(fraction * 1_000_000)
-        existing = {name for name, _ in self.schema(ds)}
+        existing = {name for name, _ in schema}
         index_name = "__glassbox_row_index"
         while index_name in existing:
             index_name = f"_{index_name}"
         index = quote_identifier(index_name)
-        hash_arguments = f"{index}, ?"
-        if stratify_on is not None:
-            hash_arguments += f", {quote_identifier(stratify_on)}"
         # Hash includes a bound seed; a common threshold gives each class the
         # same expected sampling fraction while retaining stable row identity.
+        projection = ", ".join(f"source.{quote_identifier(name)}" for name in selected)
         sql = (
             f"WITH {quote_identifier('source')} AS (SELECT *, "
             f"{quote_identifier('file_row_number')} AS {index} "
             "FROM read_parquet(?, file_row_number=true)) "
-            f"SELECT * EXCLUDE ({index}) FROM {quote_identifier('source')} "
-            f"WHERE hash({hash_arguments}) % 1000000 < ?"
+            f"SELECT {projection} FROM {quote_identifier('source')} AS source "
+            f"WHERE hash(source.{index}, ?"
+            f"{', source.' + quote_identifier(stratify_on) if stratify_on else ''}) "
+            "% 1000000 < ?"
         )
         return self._execute_arrow(sql, [str(ds.path), seed, threshold], ds)
 

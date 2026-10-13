@@ -26,12 +26,12 @@ class DatetimeAnalyzer:
             item.role == ColumnRole.DATETIME for item in context.classification
         )
         sample_rows = min(context.profile.rows, 200_000)
-        sampled = sample_rows * max(context.profile.columns, 1)
+        sampled = sample_rows * max(columns, 1)
         mode = "EXACT" if context.profile.rows <= 200_000 else "SAMPLED"
         return Estimate(
             mode,
             0.5 + sampled / 2_000_000,
-            384 * 1024**2 + sampled * 16,
+            384 * 1024**2 + sampled * 48,
             columns,
             "deterministic sample; full row set when it fits the sample ceiling",
         )
@@ -46,8 +46,8 @@ class DatetimeAnalyzer:
         names = list(plan.columns)
         if names:
             fraction = min(1.0, 200_000 / max(context.profile.rows, 1))
-            table = context.engine.sample(
-                context.dataset_ref, fraction, 42, context.target
+            table = context.engine.sample_columns(
+                context.dataset_ref, fraction, 42, names, context.target
             )
             for name in names:
                 if time.monotonic() >= context.deadline:
@@ -149,8 +149,12 @@ class DatetimeAnalyzer:
                     "valid_count": valid_count,
                     "valid_count_sample": len(parsed),
                     "invalid_count_sample": invalid,
-                    "invalid_count_is_approximate": context.profile.rows > sample_n,
-                    "validity_is_approximate": context.profile.rows > sample_n,
+                    "invalid_count_is_approximate": (
+                        not native_datetime and context.profile.rows > sample_n
+                    ),
+                    "validity_is_approximate": (
+                        not native_datetime and context.profile.rows > sample_n
+                    ),
                     "min": min_value,
                     "max": max_value,
                     "span_seconds": span_seconds,
@@ -203,6 +207,34 @@ class DatetimeAnalyzer:
                 if future_after or old_before:
                     future_boundary = _configured_datetime(future_after)
                     old_boundary = _configured_datetime(old_before)
+                    invalid_boundary = (future_after and future_boundary is None) or (
+                        old_before and old_boundary is None
+                    )
+                    if invalid_boundary:
+                        skipped[name] = (
+                            "configured datetime boundary is not ISO date/time"
+                        )
+                        findings.append(
+                            Finding(
+                                severity=Severity.WARNING,
+                                code="invalid_datetime_boundary_config",
+                                message=(
+                                    f"A configured reference boundary for {name} "
+                                    "could not be parsed."
+                                ),
+                                columns=[name],
+                                evidence={
+                                    "future_after": str(future_after),
+                                    "old_before": str(old_before),
+                                    "confidence": 1.0,
+                                    "requires_user_approval": True,
+                                },
+                                recommendation=(
+                                    "Provide a valid ISO 8601 date or timestamp "
+                                    "boundary."
+                                ),
+                            )
+                        )
                     comparable_future = [
                         value
                         for value in normalized
@@ -225,9 +257,11 @@ class DatetimeAnalyzer:
                         if old_boundary
                         else 0
                     )
-                    incomparable = len(normalized) - min(
-                        len(comparable_future) if future_boundary else len(normalized),
-                        len(comparable_old) if old_boundary else len(normalized),
+                    incomparable = max(
+                        len(normalized) - len(comparable_future)
+                        if future_boundary
+                        else 0,
+                        len(normalized) - len(comparable_old) if old_boundary else 0,
                     )
                     result[name]["future_date_count_sample"] = future_count
                     result[name]["implausibly_old_date_count_sample"] = old_count

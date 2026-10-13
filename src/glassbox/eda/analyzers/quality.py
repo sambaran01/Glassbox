@@ -6,6 +6,7 @@ from typing import Any
 
 from glassbox.eda.analyzer import AnalysisContext, Estimate
 from glassbox.eda.models import (
+    AnalysisMode,
     AnalysisResult,
     AnalysisStatus,
     Finding,
@@ -21,26 +22,41 @@ class QualityAnalyzer:
     roles: tuple[str, ...] = ()
 
     def estimate(self, context: AnalysisContext) -> Estimate:
-        rows = min(
-            context.profile.rows, int(context.config.get("quality_sample_rows", 20_000))
+        rows = max(
+            1,
+            min(
+                context.profile.rows,
+                max(
+                    1,
+                    min(
+                        200_000, int(context.config.get("quality_sample_rows", 20_000))
+                    ),
+                ),
+            ),
         )
-        columns = min(
-            context.profile.columns, int(context.config.get("quality_max_columns", 40))
+        columns = max(
+            1,
+            min(
+                context.profile.columns,
+                int(context.config.get("quality_max_columns", 40)),
+            ),
         )
-        cells = max(context.profile.columns, 1) * rows
+        cells = columns * rows
         mode = "EXACT" if context.profile.rows <= rows else "SAMPLED"
         return Estimate(
             mode,
             0.5 + cells / 1_000_000,
-            384 * 1024**2 + cells * 16,
+            384 * 1024**2 + cells * 32,
             columns,
             f"profile exact counts plus a bounded {columns}-column output sample",
         )
 
     def run(self, context: AnalysisContext, plan: AnalyzerPlan) -> AnalysisResult:
         started = time.perf_counter()
-        cap = int(context.config.get("quality_max_columns", 40))
-        sample_rows = int(context.config.get("quality_sample_rows", 20_000))
+        cap = max(1, min(200, int(context.config.get("quality_max_columns", 40))))
+        sample_rows = max(
+            1, min(200_000, int(context.config.get("quality_sample_rows", 20_000)))
+        )
         profiles = {item.name: item for item in context.profile.column_profiles}
         classifications = {item.name: item for item in context.classification}
         names = [item.name for item in context.profile.column_profiles[:cap]]
@@ -49,14 +65,21 @@ class QualityAnalyzer:
             for name in profiles
             if name not in names
         }
-        sample = context.engine.sample(
+        if not names:
+            return AnalysisResult(
+                analyzer=self.name,
+                version=self.version,
+                status=AnalysisStatus.SKIPPED,
+                mode=AnalysisMode.SKIP,
+                failure_reason="Quality analysis has no profiled columns.",
+            )
+        sample = context.engine.sample_columns(
             context.dataset_ref,
             min(1.0, sample_rows / max(context.profile.rows, 1)),
             42,
+            names,
             context.target,
         )
-        # Arrow projection bounds all subsequent Python processing and retained data.
-        sample = sample.select(names) if names else sample
         sample_dict = {name: sample.column(name).to_pylist() for name in names}
         sentinel_config = context.config.get("sentinel_values", {})
         findings: list[Finding] = []
@@ -70,15 +93,27 @@ class QualityAnalyzer:
                 if isinstance(sentinel_config, dict)
                 else []
             )
-            sentinels = {
-                str(value): sum(
-                    1 for item in values if item is not None and str(item) == str(value)
+            sentinels = [
+                {
+                    "value": value,
+                    "count": sum(
+                        1
+                        for item in values
+                        if item is not None
+                        and type(item) is type(value)
+                        and item == value
+                    ),
+                }
+                for value in sorted(
+                    set(sentinel_values),
+                    key=lambda item: (type(item).__name__, str(item)),
                 )
-                for value in sentinel_values
-            }
+            ]
             empty = sum(item == "" for item in values if isinstance(item, str))
             whitespace = sum(
-                item.strip() == "" for item in values if isinstance(item, str)
+                item != "" and item.strip() == ""
+                for item in values
+                if isinstance(item, str)
             )
             signature = tuple(item is None for item in values)
             missing_signatures[name] = signature
@@ -165,10 +200,13 @@ class QualityAnalyzer:
                         name,
                         {
                             "sample_counts": sentinels,
-                            "configured_values": [str(v) for v in sentinel_values],
+                            "configured_values": sentinel_values,
                         },
                         "Review configured sentinel frequencies; values remain "
                         "ordinary data.",
+                        confidence=(
+                            0.75 if context.profile.rows > len(values) else 1.0
+                        ),
                     )
                 )
             if item["constant"]:
@@ -226,6 +264,7 @@ class QualityAnalyzer:
                         },
                         "Review examples and source semantics to distinguish "
                         "free text from categories.",
+                        confidence=role.confidence if role else 0.5,
                     )
                 )
             if item["numeric_looking_string"]:
@@ -237,6 +276,9 @@ class QualityAnalyzer:
                         {"sample_rows": len(values)},
                         "Review parsing and locale conventions before any "
                         "explicit conversion.",
+                        confidence=(
+                            0.75 if context.profile.rows > len(values) else 1.0
+                        ),
                     )
                 )
             if item["mixed_type_evidence"]:
@@ -248,10 +290,13 @@ class QualityAnalyzer:
                         {"warnings": role.warnings if role else []},
                         "Inspect ingestion evidence and confirm the intended "
                         "logical type.",
+                        confidence=role.confidence if role else 0.5,
                     )
                 )
         candidates = list(missing_signatures)
-        max_pairs = int(context.config.get("quality_max_missingness_pairs", 100))
+        max_pairs = max(
+            1, min(100, int(context.config.get("quality_max_missingness_pairs", 100)))
+        )
         pairs = list(itertools.islice(itertools.combinations(candidates, 2), max_pairs))
         structural: list[dict[str, Any]] = []
         n = sample.num_rows
@@ -299,7 +344,10 @@ class QualityAnalyzer:
                 )
             )
         duplicates = context.profile.duplicates
-        columns["__dataset__"] = {
+        dataset_key = "__dataset__"
+        while dataset_key in columns:
+            dataset_key = f"_{dataset_key}"
+        columns[dataset_key] = {
             "rows": context.profile.rows,
             "columns": context.profile.columns,
             "duplicate_rows": duplicates.full_row_duplicates,
@@ -340,7 +388,13 @@ def _numeric_looking(values: list[Any], dtype: str) -> bool:
 
 
 def _finding(
-    code: str, severity: Severity, column: str, evidence: dict[str, Any], action: str
+    code: str,
+    severity: Severity,
+    column: str,
+    evidence: dict[str, Any],
+    action: str,
+    *,
+    confidence: float = 1.0,
 ) -> Finding:
     return Finding(
         severity=severity,
@@ -349,7 +403,7 @@ def _finding(
         columns=[column],
         evidence={
             **evidence,
-            "confidence": 1.0,
+            "confidence": confidence,
             "requires_user_approval": True,
         },
         recommendation=action,

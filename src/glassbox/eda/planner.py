@@ -68,8 +68,55 @@ def plan_analyses(
             {item.name: "column cap exceeded" for item in candidates[column_cap:]}
         )
         mode = AnalysisMode(estimate.mode)
-        reason = "most exact estimated mode fits remaining time and memory"
+        reason = (
+            estimate.notes
+            if mode == AnalysisMode.SKIP and estimate.notes
+            else "most exact estimated mode fits remaining time and memory"
+        )
         if estimate.est_peak_bytes > memory_limit or estimate.est_seconds > remaining:
+            if mode == AnalysisMode.SAMPLED or analyzer.name in {
+                "datetime",
+                "quality",
+                "correlation",
+            }:
+                mode = AnalysisMode.SKIP
+                reason = "sampled estimate exceeds remaining time or memory budget"
+                estimate = Estimate(
+                    "SKIP",
+                    estimate.est_seconds,
+                    estimate.est_peak_bytes,
+                    estimate.queries,
+                    reason,
+                )
+                plans.append(
+                    AnalyzerPlan(
+                        analyzer.name,
+                        mode,
+                        estimate,
+                        tuple(item.name for item in selected),
+                        skipped,
+                        reason,
+                        analyzer,
+                    )
+                )
+                drafts.append(
+                    {
+                        "stage": "analysis_planning",
+                        "subject": analyzer.name,
+                        "decision": "mode=SKIP",
+                        "reasons": [reason],
+                        "evidence": {
+                            "est_seconds": estimate.est_seconds,
+                            "est_peak_bytes": estimate.est_peak_bytes,
+                            "queries": estimate.queries,
+                            "columns": len(selected),
+                            "columns_skipped": skipped,
+                            "remaining_time_seconds": remaining,
+                            "memory_limit_bytes": memory_limit,
+                        },
+                    }
+                )
+                continue
             sampled_coefficient = (
                 model.categorical_sampled_seconds_per_million_cells
                 if analyzer.name == "categorical"

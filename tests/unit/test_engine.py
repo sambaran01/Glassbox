@@ -206,6 +206,24 @@ def test_stratified_sample_preserves_class_proportions(
     assert ratio_a == pytest.approx(0.6, abs=0.08)
 
 
+def test_sample_columns_projects_requested_columns_without_changing_rows(
+    engine: DuckDBEngine, dataset: DatasetRef
+) -> None:
+    projected = engine.sample_columns(
+        dataset,
+        fraction=0.2,
+        seed=19,
+        columns=['a"; DROP TABLE x; --', "other"],
+        stratify_on="group value",
+    )
+    full = engine.sample(dataset, fraction=0.2, seed=19, stratify_on="group value")
+    assert projected.column_names == ['a"; DROP TABLE x; --', "other"]
+    assert projected.num_rows == full.num_rows
+    assert projected.column(1).equals(full.column("other"))
+    with pytest.raises(InvalidColumnError):
+        engine.sample_columns(dataset, 0.2, 19, ["missing"])
+
+
 def test_to_arrow_projection_and_limit(
     engine: DuckDBEngine, dataset: DatasetRef
 ) -> None:

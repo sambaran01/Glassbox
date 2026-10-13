@@ -158,3 +158,47 @@ def test_eda_command_emits_complete_json_bundle(tmp_path: Path) -> None:
         "numerical",
         "categorical",
     ]
+
+
+def test_eda_can_select_all_advanced_and_individual_analyzers(tmp_path: Path) -> None:
+    dataset = tmp_path / "advanced-eda.parquet"
+    generate(rows=300, cols=10, out=dataset, chunk_rows=100)
+    env = {"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"}
+    ingested = CliRunner().invoke(app, ["ingest", str(dataset)], env=env)
+    assert ingested.exit_code == 0, ingested.output
+    prefix = json.loads(ingested.stdout)["dataset_hash"][:8]
+
+    selected = CliRunner().invoke(
+        app,
+        [
+            "eda",
+            prefix,
+            "--target",
+            "churn",
+            "--analyzers",
+            "datetime,target,quality,correlation",
+            "--format",
+            "json",
+        ],
+        env=env,
+    )
+    assert selected.exit_code == 0, selected.output + str(selected.exception)
+    bundle = json.loads(selected.stdout)
+    assert [item["analyzer"] for item in bundle["results"]] == [
+        "datetime",
+        "target",
+        "quality",
+        "correlation",
+    ]
+    target = next(item for item in bundle["results"] if item["analyzer"] == "target")
+    assert target["columns"]["churn"]["task"] == "binary_classification"
+
+    no_target = CliRunner().invoke(
+        app,
+        ["eda", prefix, "--analyzers", "target", "--format", "json"],
+        env=env,
+    )
+    assert no_target.exit_code == 0, no_target.output + str(no_target.exception)
+    target_result = json.loads(no_target.stdout)["results"][0]
+    assert target_result["status"] == "SKIPPED"
+    assert "requires --target" in target_result["failure_reason"]

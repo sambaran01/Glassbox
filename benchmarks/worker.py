@@ -44,7 +44,16 @@ from glassbox.storage.local import LocalDatasetStorage
 MIB = 1024 * 1024
 SPILL_THRESHOLD_BYTES = MIB
 INGEST_SCENARIOS = {"ingest_csv", "ingest_csv_real", "dataset_hash"}
-EDA_SCENARIOS = {"eda_numerical", "eda_categorical", "eda_all"}
+EDA_SCENARIOS = {
+    "eda_numerical",
+    "eda_categorical",
+    "eda_datetime",
+    "eda_target",
+    "eda_quality",
+    "eda_correlation",
+    "eda_advanced",
+    "eda_all",
+}
 META_ROLE_TO_CLASSIFIER = {
     "identifier": "IDENTIFIER",
     "numerical": "NUMERICAL",
