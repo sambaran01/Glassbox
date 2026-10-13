@@ -703,6 +703,25 @@ def discover_features(
                 analyzer_name == "datetime" and classification.role.value == "DATETIME"
             ):
                 ambiguous = bool(stats.get("ambiguous_format"))
+                parse_formats = stats.get("parse_formats", [])
+                recorded_formats = (
+                    [str(value) for value in parse_formats if isinstance(value, str)]
+                    if isinstance(parse_formats, list)
+                    else []
+                )
+                datetime_compatibility = [
+                    str(
+                        stats.get(
+                            "timezone_policy", "timezone behavior requires review"
+                        )
+                    ),
+                    "timestamp availability and prediction-time semantics "
+                    "must be reviewed",
+                    "recorded parse formats: " + ", ".join(recorded_formats),
+                    "ambiguous formats require user resolution"
+                    if ambiguous
+                    else "discovery does not guess parser formats",
+                ]
                 outputs = [
                     f"{_slug(name)}__{part}" for part in ("year", "month", "weekday")
                 ]
@@ -724,16 +743,7 @@ def discover_features(
                         ),
                         rows=rows,
                         status=RecommendationStatus.REQUIRES_REVIEW,
-                        compatibility=[
-                            str(
-                                stats.get(
-                                    "timezone_policy",
-                                    "timezone behavior requires review",
-                                )
-                            ),
-                            "timestamp availability and prediction-time semantics "
-                            "must be reviewed",
-                        ],
+                        compatibility=datetime_compatibility,
                         alternatives=[
                             "cyclical month encoding",
                             "retain source timestamp",
@@ -764,15 +774,7 @@ def discover_features(
                         status=RecommendationStatus.REQUIRES_REVIEW
                         if ambiguous
                         else RecommendationStatus.OPTIONAL,
-                        compatibility=[
-                            str(
-                                stats.get(
-                                    "timezone_policy",
-                                    "timezone behavior requires review",
-                                )
-                            ),
-                            "prediction-time availability must be confirmed",
-                        ],
+                        compatibility=datetime_compatibility,
                         alternatives=[
                             "calendar month category",
                             "no cyclical encoding",
@@ -970,7 +972,12 @@ def discover_features(
         "dataset_fingerprint": dataset_fingerprint,
         "schema_fingerprint": schema_fingerprint,
         "source_analysis_identity": _canonical_hash(bundle.model_dump(mode="json")),
-        "configuration_identity": _canonical_hash(settings.model_dump(mode="json")),
+        "configuration_identity": _canonical_hash(
+            {
+                "discovery": settings.model_dump(mode="json"),
+                "resource_budget": budget.model_dump(mode="json"),
+            }
+        ),
         "rows": rows,
         "source_partition": "dataset_wide_exploratory",
         "recommendations": [item.model_dump(mode="json") for item in candidates],
@@ -996,6 +1003,14 @@ def discover_features(
             "eda_config_hash": bundle.config_hash,
             "analyzer_versions": {
                 item.analyzer: item.version for item in bundle.results
+            },
+            "analyzer_states": {
+                item.analyzer: {
+                    "status": item.status.value,
+                    "mode": item.mode.value,
+                    "failure_reason": item.failure_reason,
+                }
+                for item in bundle.results
             },
             "classification_identity": _canonical_hash(raw_classifications),
             "ledger_source_identity": _canonical_hash(

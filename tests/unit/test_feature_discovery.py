@@ -292,6 +292,23 @@ def test_resource_caps_reject_expansive_candidates() -> None:
     assert any(item.rejection_reason for item in artifact.rejected_candidates)
 
 
+def test_configuration_identity_binds_resource_budget() -> None:
+    evidence = _evidence()
+    first = discover_features(
+        evidence,
+        dataset_fingerprint=DATASET_HASH,
+        schema_fingerprint=SCHEMA_HASH,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+    )
+    second = discover_features(
+        evidence,
+        dataset_fingerprint=DATASET_HASH,
+        schema_fingerprint=SCHEMA_HASH,
+        budget=ResourceBudget(memory_gb=3, threads=1, time_minutes=1),
+    )
+    assert first.configuration_identity != second.configuration_identity
+
+
 def test_large_untrusted_column_name_is_bounded_in_outputs() -> None:
     evidence = _evidence()
     classifications = evidence["classifications"]
