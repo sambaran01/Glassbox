@@ -3,8 +3,8 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-14
-**Current milestone:** M3 Data Products — Part 3 Feature Selection
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Parts 1–3 are implemented and locally verified on small deterministic fixtures; generated-training integration, plan approval propagation, cleaning and export remain in progress.
+**Current milestone:** M3 Data Products — Part 4 Approved Feature Engineering
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Parts 1–4 are locally verified on small deterministic fixtures; recommendation import, training-only executable selection policies, cleaning and export remain in progress.
 
 ## Summary
 
@@ -71,18 +71,20 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M3 Part 3 advisory feature selection: strict versioned selection configuration/artifact; train-only constant, near-constant and binary-prevalence review; bounded Pearson redundancy; seeded mutual information, classification F-score/chi-square and regression F-regression; opt-in fitted-estimator permutation diagnostics; lineage/leakage/exclusion enforcement; Decision Ledger evidence; `glassbox features select` reads only an explicit training partition. Results remain advisory and do not edit plans or generated code.
 - [x] M3 Part 3 final verification: full repository pytest passed (423 passed, 2 skipped, 1 existing scikit-learn single-label confusion-matrix warning) in 480.65 s. `ruff check .` passed; `ruff format --check .` confirmed 226 files formatted; strict mypy passed on the features package, CLI module and benchmark script (9 source files).
 - [x] M3 Part 3 clean-tree benchmark on `73189efefd0ebe10c14f8cafec14daeacfe0f6ee` (`dirty=false`): 7,500 rows, fixed 5,250/1,125/1,125 train/validation/test partition, seed 913, 2 GB/1 thread. Selection used only the 5,250 training rows and took 0.6817304 s; repeat took 0.6422415 s with identical artifact identity. Output width 47, 1,000 pairs evaluated, 1 redundancy group, 43 retain and 4 review/remove recommendations, 60,199-byte artifact; restore/hash validation passed. The 1,125 test rows were partitioned but never read. Process-tree peak RSS 184,131,584 B (9,183,232 B over baseline) versus 3,026,096 B estimated selection peak. See [docs/benchmarks.md](docs/benchmarks.md).
+- [x] M3 Part 4: strict approval-bound feature config, generated standard training and candidate/rung execution, exact explicit output selection (Mode A), packaged JSON fitted state/lineage, raw-input inference, resource estimates, Decision Ledger evidence, offline report section, and isolated standard/search replay. Training-only selection policy Mode B is deferred.
+- [x] M3 Part 4 approved 5K-row workflow: approved plan, two-round successive halving, different training-subset and fitted-state identities by rung, raw-input package prediction, manifest, training/search replay, and report verification. Recorded measurements are in [docs/benchmarks.md](docs/benchmarks.md#m3-part-4-approved-feature-integration); local check was run on a dirty development tree.
 
 ## In progress
 
 - M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
-- M3 remains in progress: Part 2 transforms and Part 3 feature selection are explicit standalone utilities. Generated-training and approved-plan integration, transform artifact manifest/replay, cleaning/export, and model utility evaluation remain open.
+- M3 remains in progress: Parts 1–3 recommendations remain advisory; Part 4 executes only explicitly approved transforms and output names. Mode B selection, recommendation import/apply, cleaning/export, and model utility evaluation remain open.
 
 ## Next up (ordered)
 
-1. Integrate reviewed transforms and advisory selection into approved plans and generated preprocessing with manifest/replay coverage; preserve current behavior until parity is measured.
-2. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
-3. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; real-data Logistic and LightGBM remain unrun.
-4. Run POSIX lock and host-pressure fault checks; defer 1M+ selection/resource calibration and model-scale validation to cloud infrastructure.
+1. Add an explicit recommendation import/apply workflow that requires chosen recommendation IDs, preserves manual edits, and records provenance; keep recommendations advisory by default.
+2. Consider Mode B training-only executable selection policy after defining deterministic approval and replay semantics.
+3. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
+4. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; real-data Logistic and LightGBM remain unrun. Continue POSIX lock and host-pressure checks and defer 1M+ feature/resource calibration to cloud infrastructure.
 
 ## Decisions made
 
@@ -173,7 +175,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - The input includes two additional padded policy-total rows around lines 421,097-421,098. They are outside the trailing block and remain in the ingested file by design; the end-only footer detector must not remove middle records.
 
 - The generated-code runner enforces timeout and sampled process-tree RSS but does not enforce network isolation or OS-specific resource limits.
-- M2 Part 7 controlled interruption tests verify `KeyboardInterrupt`/write-error cleanup and no partial publication. Forced OS termination can leave unreferenced staging directories, and no automatic orphan scavenger or cross-process run semaphore is implemented. Competing top-level runs can consume the same host resources; do not claim concurrency safety.
+- M2 Part 7.1 exercised Windows per-home locking and conservative stage recovery. POSIX lock behavior and real host-pressure behavior remain cloud/Linux verification; locks on network filesystems are not claimed.
 
 - The latest memory model is calibrated on the synthetic workload and this Windows/Python/library environment. It is not a guarantee for different dtypes, encoders, sklearn versions or datasets; keep watching measured process-tree peaks as workloads change.
 - Dummy memory estimates remain deliberately conservative: on the recorded 3K replay they were 359.16–363.54 MiB versus worker peaks of 171.13–188.30 MiB. The generic featureless preprocessing baseline and the once-per-search hash phase are now separately visible in reports. Do not lower the 70% planner or 85% watchdog from this small fixture; collect comparable worker measurements at larger sizes first.
@@ -197,6 +199,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - The real-data audit’s projected leakage scan took 102.96 s and peaked at 3,725.0 MB RSS even though it projected one column at a time; the process-level memory cost of repeated DuckDB scans / Windows runtime remains high and should be measured before scaling this audit method further.
 - H3 clean-tree model verification is incomplete: the matrix recorded 24 independent preflights, each waited 20 checks, and all skipped before launch because available RAM ranged from 1.726 to 2.105 GiB. Do not treat historical H2 metrics as H3 measurements.
 - The local M2 Part 4 synthetic search benchmark succeeded at 10K–100K, but it is not large-data or real Lending Club verification. Search orchestration currently coordinates separate generated candidate/rung scripts; a single portable artifact replay of the full coordinator remains outstanding. The dummy memory estimate exceeded measured worker RSS beyond benchmark calibration tolerance because it includes hash-scan costs already avoided by shared runner hash verification.
+- M3 Part 4 integration is measured only on a 5K-row synthetic Windows run. Mode A explicit selection is supported; learned Mode B selection is deferred. Transform output sizing is conservative and not a memory guarantee; legacy preprocessor lineage is recorded at output-group granularity. No Lending Club feature-engineering run or large/wide workload was performed.
 - Fresh label-encoded 3-model Lending Club runs, leakage artifacts, package verification, and real-file analyzer cost-model validation still require an adequately resourced measurement. Existing source-level fixes and historical audits do not establish those fresh results.
 
 ## Round-3 implementation notes

@@ -67,7 +67,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `eda` | Planner (cost model), analyzers, typed analysis results |
 | `leakage` | Tiered leakage detectors and probes |
 | `cleaning` | Non-destructive cleaning, cleaning log |
-| `features` | Versioned advisory recommendations plus explicit train-fitted transformation specs, execution and lineage; generated-training integration is deferred |
+| `features` | Versioned advisory recommendations, train-fitted transformations, fitted-state persistence, and an inference-only adapter composed in generated execution |
 | `modeling` | Problem and split specs, preprocessing, frozen experiment config, trainers and registry, evaluation |
 | `experiments` | Successive halving, runner, tracking |
 | `artifacts` | Templates, code generator, manifest, verify |
@@ -174,3 +174,29 @@ settings. Approval and user edits are review metadata with Ledger references.
 configuration, or resource eligibility before training. The older
 `run DATASET --target ...` interface remains a legacy ungated path; the gate is
 not claimed for workflows that bypass `--plan`.
+
+## Generated feature engineering boundary (M3 Part 4)
+
+An approved `feature_engineering` object references the canonical Part 2
+`TransformSpec` and explicit retained output names. `ExperimentConfig` stores
+the JSON-safe config; plan validation binds it into approval identity and
+checks target, exclusion, included-source, dataset and schema consistency.
+Plan approval never learns fitted transformation parameters.
+
+Generated `training.py` vendors the same versioned Part 2 implementation and
+fits it on the exact selected train rows. It preserves existing model-family
+preprocessing for residual columns and composes both transformations with an
+inference-only adapter. Generated search invokes that script independently
+for each candidate/rung sample, so no fitted state from later training rows
+flows to early rounds. `run_experiment` verifies generated config identity,
+records fitted state and row-subset identities in the Ledger, and packages the
+terminal winner's fitted JSON state and source implementation.
+
+Package prediction accepts raw inputs and performs frozen transformations,
+explicit selection, and model prediction. It verifies the feature-state hash
+and approved config identity before loading the trusted joblib estimator.
+Offline reports only show feature engineering as executed when run metadata
+and package fitted state exist. Explicit selection Mode A is implemented;
+training-only selection policies remain deferred. Memory estimates include a
+bounded transform allowance but are estimates, not RAM reservations; existing
+planner, home lock, and watchdog protections continue to apply.

@@ -87,10 +87,10 @@ The budget guard estimates transformation output and temporary memory against
 70% of configured memory. The CLI additionally preflights explicit Parquet
 partition sizes before materialization. These are conservative estimates, not
 hard memory reservations. Direct Python callers must supply already-bounded
-partition frames. The M2 generated-training preprocessing path is unchanged;
-M3 Part 2 does not automatically apply recommendations, change an approved
-plan, or replace generated `preprocessing.py`. Integration with approved
-training artifacts and manifest replay remains future M3 work.
+partition frames. The M2 generated-training preprocessing path remains the
+compatibility path when feature engineering is absent. M3 Part 4 adds an
+opt-in approved-plan path; it does not automatically apply discovery or
+selection recommendations.
 
 Ranking exposes its factors and a simple score: evidence strength plus benefit
 hypothesis strength minus leakage, memory and width penalties. The confidence
@@ -104,11 +104,88 @@ Elapsed time, timestamp intervals, ratios, semantic ordinal encodings, and
 target encoding are not recommended without additional explicit semantics or
 zero-denominator and train-only policies.
 
-## Feature transformation execution
+## Approved generated feature engineering (M3 Part 4)
 
-Discovery does not execute transformations. Existing frozen linear/GBDT
-preprocessing profiles used by generated training remain separate from these
-recommendations. Future M3 work will add an explicit, approved execution path.
+An optional `feature_engineering` object in each non-dummy `ExperimentConfig`
+is included in the canonical approved-plan hash. Existing plans without the
+object preserve their earlier canonical identity and training behavior. Plans
+must be explicitly overridden, validated and reapproved before they can
+execute a transform.
+
+```json
+{
+  "schema_version": 1,
+  "transformations": {
+    "schema_version": 1,
+    "target": "churn",
+    "operations": [
+      {"operation_id": "income_scale", "type": "standard_scale", "sources": ["income"]}
+    ]
+  },
+  "selection": {
+    "mode": "explicit",
+    "retained_features": ["income__standard_scale"]
+  },
+  "provenance": {
+    "recommendation_ids": [],
+    "manual_modifications": ["Reviewed explicit income scaling"]
+  }
+}
+```
+
+Feature configuration is applied as a whole-configuration override, for
+example:
+
+```text
+glassbox plan-override plan.yaml \
+  --field configurations.logistic.feature_engineering \
+  --value '{"schema_version":1,"transformations":{"schema_version":1,"target":"churn","operations":[{"operation_id":"income_scale","type":"standard_scale","sources":["income"]}]},"selection":{"mode":"explicit","retained_features":["income__standard_scale"]}}' \
+  --reason "Reviewed the explicit transform and retained output"
+glassbox plan-validate plan.yaml
+glassbox plan-approve plan.yaml
+glassbox run --plan plan.yaml
+```
+
+The approved plan validator rejects target/excluded/unapproved source columns,
+invalid transformation specs, and inconsistent dataset/schema provenance.
+Generated `training.py` performs the fit itself on only its selected training
+rows. It fits the existing legacy preprocessor only on remaining raw columns,
+then combines those outputs with approved Part 2 outputs. Exact explicit
+retained names are checked after training-only fitting, because one-hot
+vocabulary can be data-dependent. Unknown categories follow the transform
+spec's policy. No advisory recommendation is imported or executed implicitly.
+
+During successive halving, each candidate and rung fits a new feature pipeline
+on that rung's nested training subset. The same validation partition is only
+transformed with frozen state. Fitted-state identity includes learned
+parameters; subset identity is separately recorded even when a stateless
+operation produces equal fitted state across rungs. The selected terminal
+candidate state is packaged; there is no hidden final refit.
+
+The package contains the approved transformation configuration, vendored
+versioned transform modules, `metadata/feature-engineering.json` with a
+bounded integrity-hashed fitted state and lineage, and the model. Package
+prediction accepts raw columns, restores safe JSON transform state without
+pickle, applies frozen output ordering/selection, then calls the estimator.
+The estimator remains a trusted `joblib` artifact, as in legacy packages.
+`requirements.txt` declares Pydantic and SciPy for feature-enabled packages;
+the package does not need Glassbox's experiment database.
+
+Part 4 supports **explicit selection (Mode A)** only. Training-only variance or
+statistical selection as an executable plan policy (Mode B) is deferred;
+Part 3 recommendations remain advisory. A report shows executed state only
+when the generated run recorded it. Legacy ungated `glassbox run DATASET`
+remains available and does not accept feature-engineering configuration; the
+plan approval path is the gated workflow. Resource estimates include a
+conservative transform matrix allowance but do not reserve RAM; the existing
+70% planning threshold, per-home coordinator, and 85% watchdog remain active.
+
+Verification on the measured 5,000-row Windows fixture exercised a reviewed
+plan, two search rounds, raw-input package prediction, generated training and
+search replay, report rendering, and manifest validation. This does not
+calibrate large-data resource use or establish Lending Club behavior. Exact
+measured details and dirty-tree provenance are in
+[benchmarks.md](benchmarks.md#m3-part-4-approved-feature-integration).
 
 The planned transformation families include:
 

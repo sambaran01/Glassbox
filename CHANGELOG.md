@@ -5,6 +5,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added approval-bound M3 Part 4 feature engineering for generated training and successive-halving scripts: explicit transformation/output schemas, per-rung train-only fitting, safe fitted-state and lineage packaging, raw-input package prediction, report evidence, and Ledger execution records. Advisory discovery/selection is not auto-applied; Mode B learned selection remains deferred.
+- Added approved-plan integration coverage for two-rung feature fitting, exact output selection, package prediction, manifest validation, isolated training/search replay, and offline report rendering.
 - Added strict version-1 advisory feature-selection configuration and JSON evidence artifacts with canonical integrity identity, lineage, resource estimates, and train partition provenance.
 - Added training-only constant/near-constant checks, bounded Pearson redundancy groups, seeded classification/regression univariate scoring, and optional fitted-estimator permutation diagnostics. Validation importance remains diagnostic-only; excluded, target-derived and leakage-warned features cannot be automatically retained or removed based on association scores.
 - Added `glassbox features select` for explicit training Parquet input and restored Part 2 fitted state, with Decision Ledger records and overwrite-protected artifact publication; no training, test access, plan mutation, or generated-script changes.

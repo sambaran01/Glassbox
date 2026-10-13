@@ -403,15 +403,40 @@ identity are stored with analyzer evidence and a Ledger entry. Preset budgets
 flow through the existing `ResourceBudget`, planner and watchdog behavior.
 See [EDA presets](eda.md#running-analyzers) for supported bounds and examples.
 
-## M3 explicit transform API boundary
+## Approved feature engineering (M3 Part 4)
 
-`glassbox.features.FeaturePipeline` is an opt-in utility that accepts an
-explicit `TransformSpec` and caller-supplied training partition. It learns
-statistics and category maps in `fit(X_train)` only; `transform` rejects use
-before fitting and never updates state. The current CLI accepts explicit
-train/validation/optional-test Parquet files and does not calculate split
-indices. This API does not replace the legacy generated training
-`preprocessing.py`, and it does not yet propagate transform state into model
-packages. Never fit it on a concatenated set of partitions. See
-[feature engineering](feature-engineering.md) for the operation and state
-schemas.
+`feature_engineering` is an optional, strict version-1 field on experiment
+configuration. It participates in approval identity. Feature source columns
+must be included predictors and cannot be the target or an excluded source.
+Existing plans without this field retain their original identity and use the
+existing generated preprocessing behavior.
+
+When enabled through an approved plan, generated `training.py` fits the
+versioned Part 2 `FeaturePipeline` from its exact training subset. It then
+fits the legacy sklearn preprocessor only on the other configured columns,
+combines both outputs and validates the exact ordered explicit retained-output
+list. Neither the host orchestrator nor plan approval fits transforms. The
+same generated script owns fitting, model training and validation. Test
+evaluation remains governed by the one-use lockbox workflow.
+
+Generated `search.py` invokes the candidate/rung generated `training.py` with
+that rung's nested training sample. Each rung has an independent transform
+fit and state; fitted state is not shared across candidate rounds. Validation
+is transformed with each frozen state but does not alter it. The final winner
+package uses the selected candidate's terminal-rung model/state and records
+both partition and training-subset identities.
+
+Packages include vendored Part 2 source modules, the approved transform spec,
+integrity-checked plain JSON fitted state, output schema, lineage, and
+requirements. `predict.py` accepts raw rows and runs frozen transformation,
+explicit output selection, and estimator prediction. State JSON is safe to
+load; estimator joblib remains trusted executable data under the existing
+package model-artifact policy. Reports display the approved config and
+generated-run state only when recorded.
+
+Only explicit selection (Mode A) is supported. Part 3 statistical selection
+artifacts stay advisory; an executable training-only selection policy (Mode B)
+is deferred. Legacy ungated `glassbox run DATASET` is preserved and does not
+claim approval-gate protection or accept feature-engineering settings. See
+[feature engineering](feature-engineering.md) for plan examples, resource
+limits and measured replay scope.

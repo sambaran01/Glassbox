@@ -1149,3 +1149,42 @@ while absolute process RSS includes the Python/scientific-stack baseline.
 Selection is a bounded local fixture
 measurement, not a 1M+ scaling or RSS guarantee. The output JSON is ignored at
 `benchmarks/results/audit/m3-feature-selection.json`.
+# M3 Part 4 — Approved feature integration
+
+The approved synthetic workflow was measured on Windows 11 with 2 GB
+configured memory and one thread. Code commit at measurement was
+`79447e0fe1ad5740053c42d2b7145b034b5d9516`; the working tree was **dirty**
+because this integration change was under development. This is local fixture
+evidence, not clean-tree or large-data calibration.
+
+| Measurement | Recorded result |
+|---|---:|
+| Dataset rows | 5,000 |
+| End-to-end test workflow time | 37.0472061 s |
+| Full measured pytest process-tree wall time | 41.8441922 s |
+| Peak process-tree RSS | 465.5546875 MiB |
+| Final Logistic candidate process-tree peak RSS | 179.265625 MiB |
+| Approved Part 2 feature fit time (terminal rung) | 0.0262068 s |
+| Transform time (terminal rung) | 0.0080525 s |
+| Terminal-rung Logistic training wall time | 3.0469999999986612 s |
+| Terminal-rung training rows | 3,000 of 3,000 planned train rows |
+| Search rungs / training rows | 2 / 1,500 then 3,000 |
+| Generated / selected feature width | 3 / 1 |
+| Fitted feature-state JSON | 3,920 bytes |
+| Published package | 754,233 bytes |
+| Experiment workspace | 1,358,567 bytes |
+| Isolated generated training replay | 2.9210706 s |
+| Isolated generated search replay | 14.2104499 s |
+| Search winner | Logistic |
+| Validation AP, round 1 / round 2 | 0.8654772430028587 / 0.8654772430028587 |
+| Manifest / training metrics replay / search selection | passed / identical / identical |
+
+The two candidate rounds had different training-subset identities and different
+fitted-state identities for the fitted standard scaler. Raw-input package
+prediction returned all requested rows. Package and workspace byte counts are
+the observed directory sizes after completion, not peak temporary-disk usage.
+The test used a 5K synthetic plan fixture and included EDA, plan approval,
+two-round search, package prediction, generated `training.py` replay, generated
+`search.py` replay, and HTML report rendering. It did not train on Lending Club
+or validate scale beyond this fixture.
+

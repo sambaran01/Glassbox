@@ -213,3 +213,28 @@ sampling/cap metadata, Ledger run ID and SHA-256 content identity. Validation
 permutation diagnostics are available through the Python API only and are
 isolated from recommendations. See
 [feature selection](feature-engineering.md#advisory-feature-selection-m3-part-3).
+
+## Approved feature engineering (M3 Part 4)
+
+Feature execution is opt-in through the existing plan workflow. Set an entire
+`configurations.MODEL.feature_engineering` JSON object with `plan-override`,
+then validate and reapprove. The transform spec and explicit selected output
+list become part of the canonical plan identity.
+
+```text
+glassbox plan-override plan.yaml \
+  --field configurations.logistic.feature_engineering \
+  --value '{"schema_version":1,"transformations":{"schema_version":1,"target":"churn","operations":[{"operation_id":"income_scale","type":"standard_scale","sources":["income"]}]},"selection":{"mode":"explicit","retained_features":["income__standard_scale"]}}' \
+  --reason "Reviewed explicit scaling and output selection"
+glassbox plan-validate plan.yaml
+glassbox plan-approve plan.yaml
+glassbox run --plan plan.yaml
+```
+
+The generated training script fits transformations on its training subset;
+successive-halving candidates refit separately on each rung subset. Prediction
+uses raw columns and the packaged frozen state. Mode A explicit selection is
+supported; Part 3 advisory rankings are never applied automatically. Existing
+`glassbox run DATASET --target ...` remains legacy ungated execution and does
+not accept this approved feature configuration. See
+[approved feature engineering](feature-engineering.md#approved-generated-feature-engineering-m3-part-4).

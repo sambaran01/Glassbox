@@ -160,6 +160,14 @@ generated training code. See
 [feature engineering](docs/feature-engineering.md#advisory-feature-selection-m3-part-3)
 and the `glassbox features select` example in [CLI docs](docs/cli.md).
 
+M3 Part 4 connects **explicitly approved** feature transformations to generated
+training and search scripts. Transform state is fit by those scripts on each
+training subset, packaged as integrity-checked JSON with lineage, and applied
+to raw inputs during prediction. Only explicit output selection is currently
+executable; discovery and selection artifacts remain advisory. The legacy
+ungated `glassbox run DATASET --target ...` path remains available and does
+not claim approval protection. See the [approved workflow](docs/cli.md#approved-feature-engineering-m3-part-4).
+
 ## License
 
 To be decided. See [STATE.md](STATE.md), open questions.
