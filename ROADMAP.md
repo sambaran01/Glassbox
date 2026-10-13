@@ -15,7 +15,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M0 | Foundations and benchmark harness | 1 | Done |
 | M1 | Walking skeleton | 2-4 | Done |
 | M2 | Intelligence | 5-7 | In progress |
-| M3 | Data products (clean, features) | 8-9 | Not started |
+| M3 | Data products (clean, features) | 8-9 | In progress |
 | M4 | Out-of-core training | 10-12 | Not started |
 | M5 | Reproducibility and plugins | 13-14 | Not started |
 | M6 | Service layer (API, jobs, UI) | 15-17 | Not started |
@@ -41,8 +41,9 @@ Exit criterion: complete report and ledger; fault-injection suite passes; failed
 
 ### M3 Data products
 
-Scope: `glassbox clean`, opt-in feature engineering module, cleaned and model-ready dataset export.
+Scope: `glassbox clean`, explainable feature discovery/recommendations, opt-in approved feature engineering, cleaned and model-ready dataset export. Part 1 currently recommends only; it does not execute transformations.
 Exit criterion: feature steps appear in the ledger and in generated `preprocessing.py`; exports are reproducible.
+Details: [docs/milestones/M3.md](docs/milestones/M3.md).
 
 ### M4 Out-of-core training
 

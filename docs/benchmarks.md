@@ -1077,3 +1077,28 @@ snapshots above; this run recorded no swap growth. Temporary disk was sampled
 by the existing harness at 50 ms intervals. The measurement is a
 functional resource snapshot on one Windows host, not a host-pressure or scale
 guarantee. Raw JSON is ignored at `benchmarks/results/audit/m2-reliability.json`.
+
+### M3 Part 1 feature discovery
+
+Measured with `python -m benchmarks.feature_discovery` on Windows 11 / Python
+3.12.10, commit `db7a1679db23d00b4094e7ca15e084ad88deeda7`, clean tree
+(`dirty=false`). Each
+operation used a 2 GB configured budget and one thread. Fixtures contain
+10,000 rows of deterministic saved synthetic EDA evidence (seed 274); they do
+not run analyzers or train models. Process-tree RSS and outer wall time are
+measured by `benchmarks.harness.measure_subprocess`. Discovery time is the
+in-worker timer. The same persisted evidence shape is consumed directly; there
+is no separate feature-discovery cache.
+
+| Evidence columns | Rows | Retained / rejected candidates | Estimated proposed output width | Discovery seconds | Process wall seconds | Peak process-tree RSS MiB | Artifact bytes |
+|---:|---:|---:|---:|---:|---:|---:|---:|
+| 50 | 10,000 | 100 / 300 | 100 | 0.03170759999920847 | 0.8330268999998225 | 62.265625 | 402,290 |
+| 150 | 10,000 | 100 / 1,100 | 100 | 0.11448830000153976 | 0.8380204999994021 | 77.18359375 | 1,216,791 |
+| 500 | 10,000 | 100 / 3,900 | 100 | 0.35946830000466434 | 1.1759118000045419 | 88.7265625 | 4,141,041 |
+
+All three worker exit codes were zero. The retained-width figure is a planning
+estimate only; no transformed matrix was allocated. Analyzer reruns and model
+training were both false in the recorded worker results. Full raw results are
+ignored at `benchmarks/results/audit/m3-feature-discovery.json`. These synthetic
+evidence measurements do not establish recommendation quality or 1M+ scale
+performance.

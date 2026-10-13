@@ -20,6 +20,7 @@ glassbox experiments show EXP_ID [--quiet]
 glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--exclude-pattern GLOB]... [--exclude-file PATH] [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes] [--quiet]
 glassbox run --plan PLAN.yaml [--yes] [--quiet]
 glassbox predict PACKAGE_DIR --input FILE --output FILE [--quiet]
+glassbox features discover DATASET_PREFIX --evidence EDA.json --output recommendations.json [--memory-gb N] [--max-recommendations N] [--max-interactions N]
 ```
 
 `--limit` bounds text tables (default 40 rows); `--limit 0` shows all text
@@ -90,6 +91,14 @@ glassbox eda DATASET_PREFIX --preset custom-eda.yaml --analyzers quality,leakage
 
 Preset YAML is size-bounded, safely parsed, rejects duplicate keys and unknown
 fields, and never changes training-plan approval state. See [EDA presets](eda.md#running-analyzers).
+
+`glassbox features discover DATASET_PREFIX --evidence EDA.json --output
+feature_recommendations.json` consumes a prior `glassbox eda --save-evidence`
+export. EDA must have been run with the intended `--target`; evidence is checked
+against the registered data/schema identity. Discovery appends decisions to the
+Ledger and refuses to overwrite an existing output file. It performs no scans,
+training, transform fitting, or plan mutation. See
+[feature discovery](feature-engineering.md#feature-discovery-glassbox-features-discover).
 
 ## plan.yaml (human approval gate)
 

@@ -225,6 +225,21 @@ advisory and bounded; they do not replace domain review. Temporal splits are
 available, but no Lending Club model was trained with `issue_d` in this task.
 A date-ordered split alone does not establish prediction-time feature validity.
 
+## Advisory feature discovery
+
+`glassbox features discover` consumes a saved `--save-evidence` export and the
+registered schema. New EDA exports include dataset and schema fingerprints and
+the explicitly selected target. The CLI rejects evidence from a different
+dataset/schema or with mismatched classified columns. It records a feature
+discovery run and appends one Decision Ledger decision per accepted or rejected
+candidate. It does not open the Parquet dataset, rerun analyzers, access a test
+partition, fit a transform, train a model, or change a plan.
+
+See [feature-engineering.md](feature-engineering.md#feature-discovery-glassbox-features-discover)
+for recommendation families, resource caps, confidence/ranking meaning and
+known unsupported cases. Existing saved evidence must be regenerated with the
+current EDA export when it lacks schema/target provenance.
+
 ## Offline HTML reports
 
 EDA output can be saved as reusable report evidence without asking the report

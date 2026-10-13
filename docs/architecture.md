@@ -27,6 +27,7 @@ CSV/Parquet
   -> Plan analyses (EXACT / STREAMING / SAMPLED / SKIP)
   -> Resolve optional versioned EDA preset
   -> Run analyzers (isolated, DAG-scheduled) + leakage probes
+  -> Feature discovery (optional; saved evidence, advisory only)
   -> Clean (optional) -> cleaned dataset
   -> Feature engineering (opt-in) -> model-ready dataset
   -> plan.yaml review gate
@@ -66,7 +67,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `eda` | Planner (cost model), analyzers, typed analysis results |
 | `leakage` | Tiered leakage detectors and probes |
 | `cleaning` | Non-destructive cleaning, cleaning log |
-| `features` | Feature engineering steps, selection |
+| `features` | Versioned advisory recommendations from EDA evidence; execution is deferred |
 | `modeling` | Problem and split specs, preprocessing, frozen experiment config, trainers and registry, evaluation |
 | `experiments` | Successive halving, runner, tracking |
 | `artifacts` | Templates, code generator, manifest, verify |

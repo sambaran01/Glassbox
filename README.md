@@ -4,7 +4,7 @@
 
 Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models (in memory or out-of-core), and ships a portable package whose `training.py` is the exact script that produced the model.
 
-> **Status:** M2 is in progress. The reviewable plan gate is available alongside documented legacy ungated runs; see [STATE.md](STATE.md) for current verification status.
+> **Status:** M3 Part 1 feature discovery is in progress. M2 local functional checks are verified; cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain open. See [STATE.md](STATE.md) for evidence and limits.
 
 ## Why Glassbox
 
@@ -19,7 +19,7 @@ Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profil
 - Classifies columns beyond dtype (identifier, near-constant, high-cardinality, datetime ...)
 - Runs numerical, categorical, datetime, correlation, target, outlier, quality and leakage analysis
 - Cleans data non-destructively and exports a cleaned dataset
-- Applies opt-in, ledgered feature engineering and exports a model-ready dataset
+- Recommends explainable feature transformations from saved EDA evidence; discovery is advisory and does not apply transformations
 - Trains Logistic/Linear, LightGBM, HistGradientBoosting, Random Forest and optional XGBoost
 - Chooses between in-memory, sampled and out-of-core training based on a resource budget
 - Compares experiments by a metric you choose, with bootstrap confidence intervals
@@ -102,6 +102,22 @@ glassbox eda DATASET_PREFIX --preset custom-eda.yaml --memory-gb 2
 Explicit CLI options override preset defaults and are retained in the resolved
 AnalysisBundle metadata and Decision Ledger. Presets use the existing resource
 planner and never approve or launch training. See [docs/eda.md](docs/eda.md).
+
+## Explainable feature discovery
+
+Run EDA once, save its evidence, then generate a versioned recommendation
+artifact without rescanning data or training a model:
+
+```text
+glassbox eda DATASET_PREFIX --target churn --analyzers all \
+  --save-evidence eda-evidence.json
+glassbox features discover DATASET_PREFIX \
+  --evidence eda-evidence.json --output feature_recommendations.json
+```
+
+Candidates remain advisory, include their evidence/cost/leakage rationale, and
+are recorded in the Decision Ledger. No approved plan is edited. See
+[docs/feature-engineering.md](docs/feature-engineering.md).
 
 ## Review and approve a training plan
 

@@ -9,9 +9,60 @@ Produces a **cleaned dataset** (Parquet or CSV) plus a cleaning log. All steps a
 - Drop exact duplicates, constant and identifier columns (each optional)
 - Outliers untouched unless the user opts in
 
-## Feature engineering (`glassbox features`)
+## Feature discovery (`glassbox features discover`)
 
-Opt-in steps, each logged in the ledger and written to the generated `preprocessing.py`:
+M3 Part 1 adds a review-only recommendation stage. It reads a saved `AnalysisBundle`
+and registered schema identity; it does not read dataset rows, rerun analyzers,
+fit transforms, train models, or edit an approved plan. Every candidate is
+ledgered and returned in a deterministic, versioned
+`feature_recommendations.json` artifact. Candidates are hypotheses, not measured
+model improvements.
+
+```text
+glassbox eda DATASET_PREFIX --target TARGET --analyzers all \
+  --save-evidence eda-evidence.json
+glassbox features discover DATASET_PREFIX \
+  --evidence eda-evidence.json --output feature_recommendations.json
+```
+
+The evidence file must match the registered dataset and schema fingerprints.
+It is limited to 20 MiB. Existing output files are never overwritten. The
+artifact includes evidence references, dataset-wide/exploratory provenance,
+confidence, review state, leakage inheritance, estimated cost, dimensionality,
+and a content identity. It is a standalone JSON file and does not mutate a
+package manifest or approved plan.
+
+Candidates include numeric log/signed-log, scale, quantile, clipping, bounded
+binning, missingness and provisional quadratic terms; bounded one-hot,
+frequency, rare-level and hashing suggestions; datetime calendar and cyclical
+month parts; and capped numeric product/difference interactions. Arbitrary
+categories are never assigned ordinal meaning. High-cardinality fields and
+identifier-like roles remain reviewable. The default caps consider at most 500
+sorted columns, retain at most 100 recommendations, permit at most 10
+interaction candidates and 1,000 combined proposed output features, and cap
+additional estimated memory at the lesser of 256 MiB and 10% of the configured
+memory budget. Recommendations over width, memory or estimated time limits are
+returned as rejected with a reason.
+
+Ranking exposes its factors and a simple score: evidence strength plus benefit
+hypothesis strength minus leakage, memory and width penalties. The confidence
+is heuristic. Current EDA evidence is dataset-wide; therefore recommendations
+are explicitly exploratory and no learned statistic is fitted. Any later
+execution must fit thresholds, category maps and scalers on training rows only.
+Leakage analyzer warnings propagate to derived candidates and require review;
+existing excluded/target columns cannot re-enter as predictors. Datetime
+availability, timezone context and high-risk choices require human review.
+Elapsed time, timestamp intervals, ratios, semantic ordinal encodings, and
+target encoding are not recommended without additional explicit semantics or
+zero-denominator and train-only policies.
+
+## Feature transformation execution
+
+Discovery does not execute transformations. Existing frozen linear/GBDT
+preprocessing profiles used by generated training remain separate from these
+recommendations. Future M3 work will add an explicit, approved execution path.
+
+The planned transformation families include:
 
 | Step | Notes |
 |---|---|
@@ -20,7 +71,7 @@ Opt-in steps, each logged in the ledger and written to the generated `preprocess
 | Missing-value indicators | per column with meaningful missingness |
 | Rare-category grouping | threshold-based |
 | Frequency / count encoding | safe for high cardinality |
-| Target encoding | fit on train only, with smoothing and out-of-fold fitting |
+| Target encoding | future work; must use train-only out-of-fold fitting |
 | Datetime parts and differences | year, month, weekday, hour, deltas |
 | Ratios and top-K interactions | capped to protect memory |
 | Selection | variance, mutual information, model importance |

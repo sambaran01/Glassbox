@@ -3,8 +3,8 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-13
-**Current milestone:** M2 Intelligence
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. **M2 — Locally verified; cloud-scale validation pending.**
+**Current milestone:** M3 Data Products — Part 1 Feature Discovery
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Part 1 feature discovery is implemented; later M3 transformation execution remains in progress.
 
 ## Summary
 
@@ -61,17 +61,21 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] Offline HTML reporting: reports render from saved AnalysisBundles, persisted experiment metadata, and package JSON; Decision Ledger entries are schema-validated and expandable; report content is escaped, deterministic, offline, and bounded. The 50/150/500-column synthetic benchmark and an existing generated-package smoke test are recorded in [docs/benchmarks.md](docs/benchmarks.md).
 - [x] M2 Part 7.1: Windows OS-backed per-home CLI lock with PID/operation diagnostics, resource admission and persisted lifecycle events; generated training/search children inherit parent ownership without reacquiring. Ingest, dataset and package staging carry atomic ownership sidecars; startup recovery is boundary-checked, reparse-safe and preserves ambiguity. Package manifests are verified before publication. Fault tests cover contention, simultaneous starts, exception/forced-termination release and staging recovery.
 - [x] M2 Part 7.1 clean-tree 5K workflow on `8e35d02b3b150408412927ab57dd5b59adcd80d2`: EDA, approved generated training, isolated replay and separate halving search completed in 37.7149666999976 s at 445.0859375 MiB peak process-tree RSS; stage recovery 0.02430669999739621 s; manifest/replay matched. Full pytest after implementation: 392 passed, 2 skipped.
+- [x] M3 Part 1: added saved-EDA-evidence-only numeric, categorical, datetime, missingness and bounded interaction recommendations; leakage/exclusion propagation; strict versioned artifacts and Decision Ledger entries; `glassbox features discover`; deterministic 5K CLI coverage. No transforms are fitted or applied and no plan is changed.
+- [x] M3 Part 1 clean-tree saved-evidence benchmark on `db7a1679db23d00b4094e7ca15e084ad88deeda7` (`dirty=false`): 10K rows at 50/150/500 evidence columns took 0.03170759999920847 / 0.11448830000153976 / 0.35946830000466434 s in discovery; peak process-tree RSS was 62.265625 / 77.18359375 / 88.7265625 MiB. Detailed outputs are in [docs/benchmarks.md](docs/benchmarks.md).
+- [x] M3 Part 1 final verification after the last code/test change: 402 passed, 2 skipped in 479.58 s, with one existing scikit-learn single-label confusion-matrix warning; Ruff check/format and strict mypy on the new feature package plus mypy on the changed CLI module passed.
 
 ## In progress
 
 - M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
+- M3 remains in progress: feature discovery is advisory; approved train-only transform execution, artifact replay integration, cleaning/export and transformation utility evaluation remain open.
 
 ## Next up (ordered)
 
-1. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
-2. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; plans and dummy-only baselines are verified, while real-data Logistic and LightGBM remain unrun.
-3. Run POSIX lock and host-pressure fault checks; keep the bounded Windows recovery behavior unchanged.
-4. Defer 1M+ search scaling, calibrated RF/HistGradientBoosting memory and temporal/group model-scale validation to cloud infrastructure.
+1. Continue M3 with explicit approval-bound, training-only execution for reviewed recommendations; do not alter the test lockbox policy.
+2. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
+3. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; real-data Logistic and LightGBM remain unrun.
+4. Run POSIX lock and host-pressure fault checks; defer 1M+ and calibrated model-scale validation to cloud infrastructure.
 
 ## Decisions made
 
