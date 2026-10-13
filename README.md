@@ -72,6 +72,22 @@ Glassbox/
   examples/       sample plans and configs
 ```
 
+## Offline reports
+
+Save recorded analyzer output and render a self-contained report without
+re-running EDA or training:
+
+```text
+glassbox eda <dataset-hash-prefix> --target churn --analyzers all \
+  --save-evidence eda-evidence.json
+glassbox report --evidence eda-evidence.json --output report.html
+glassbox report --experiment EXP-2026-00001 --output experiment-report.html
+```
+
+An existing output file is protected; use `--force` to replace it. See
+[docs/eda.md](docs/eda.md#offline-html-reports) for report contents, evidence
+limits and the no-dataset/no-training boundary.
+
 ## License
 
 To be decided. See [STATE.md](STATE.md), open questions.

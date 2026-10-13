@@ -934,3 +934,38 @@ for 1M, 2M, 5M, and optionally 10M rows at 2/4/8/16 GB where applicable,
 Lending Club leakage screening, temporal/group split scaling, the resource-safe
 H3 Logistic/LightGBM matrix, and repeated full generated-artifact validation.
 H3 remains partially verified and resource-blocked; M2 remains in progress.
+
+### M2 Part 5 offline report rendering
+
+The deterministic synthetic evidence benchmark ran on Windows 11 / Python
+3.12.10 with 7.731 GiB total physical RAM. Base commit was
+`e9e4879609d42387fefd9f5857cf7a6f51cac65a`; `working_tree_dirty=true` because
+the report implementation was being measured before its documentation commit.
+The benchmark used 100,000 declared rows, one quality result, and exactly one
+finding and Ledger entry per reported feature; evidence was generated outside
+the load/render timers. Process-tree wall time includes interpreter startup and
+evidence fixture creation. The ignored raw result is
+`benchmarks/results/audit/m2p5_reporting/latest.json`.
+
+| Columns | Findings | Ledger decisions | SVG chart elements | Load + validate (s) | Render (s) | Process-tree wall (s) | Peak process-tree RSS (MiB) | HTML bytes |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 50 | 50 | 50 | 20 | 0.01917 | 0.04816 | 0.76243 | 60.852 | 126,774 |
+| 150 | 150 | 150 | 20 | 0.02967 | 0.05893 | 0.74346 | 62.277 | 347,228 |
+| 500 | 500 | 500 | 20 | 0.04069 | 0.11109 | 0.82066 | 66.992 | 1,117,418 |
+
+The 500-column/500-finding artifact was about 1.07 MiB. The configured 20 MiB
+input and 40 MiB rendered-output limits are rejection bounds, not truncation
+thresholds; report evidence is never silently discarded. This bounded evidence
+matrix provides a size target rather than a scale guarantee for arbitrarily
+large Ledgers or high-cardinality analyzer payloads.
+
+An existing generated package at `data/m1-roundtrip-package` was rendered with
+no dataset access or model execution. The report output was 383,432 bytes,
+contained the recorded validation AP `0.3329271797495422` and test AP
+`0.3341729422250374`, and its manifest verification returned no errors. The
+report output SHA-256 was
+`83d4ae145b67fbd6df3cf04a430b5e4689bda8b8024b30c5e36073991b538a26` and the
+canonical source-evidence SHA-256 was
+`525cb15e742c4ddfd8bf00e6518b0f0cd4f995588bf17274c3246c82e3e3f363`. The HTML
+contained no external URL assets. The package's recorded 2M dataset row count is
+metadata only; report generation did not open that dataset.

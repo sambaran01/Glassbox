@@ -275,3 +275,29 @@ hash-verified worker still peaked 1.91x below its 359.16 MiB estimate. This
 small measurement is insufficient to lower memory safety limits or extrapolate
 the estimate at scale. Reports therefore mark shared-hash worker comparisons
 as phase-mismatched rather than treating them as calibration passes.
+
+## Offline experiment reports
+
+Render an experiment report from persisted metadata and the generated package:
+
+```text
+glassbox report --experiment EXP-2026-00001 --output experiment-report.html
+```
+
+If the package directory is unavailable, the report uses metadata rows and the
+Decision Ledger and marks package-only fields as unavailable. The renderer reads
+metrics, comparison, configuration, environment, feature metadata, search
+results, manifest entries, requirements, and Ledger JSON; it never imports
+`training.py`, `search.py`, or prediction code and never opens the source
+dataset. Test metrics appear only when the package recorded the one-use final
+evaluation. Validation and test metrics are labeled separately, and bootstrap
+intervals are displayed only when the generated evaluation recorded them.
+
+For `--experiment`, package manifest status reflects verification performed by
+the CLI; `--evidence <package-directory>` reports manifest presence without
+hashing package files. A generated package is not described as replay verified
+unless an actual replay result is present in evidence. `--output` refuses to
+replace an existing report; pass `--force` to replace it. Report evidence and
+output identities are printed as SHA-256 values. See
+[eda.md](eda.md#offline-html-reports) for evidence schema, offline and security
+boundaries, and measured rendering costs.

@@ -5,6 +5,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added self-contained offline HTML reports for EDA and experiment evidence, with searchable Decision Ledger, quality/leakage, association, model/search, evaluation, resource, and reproducibility sections.
+- Added `glassbox eda --save-evidence` and `glassbox report --evidence/--experiment`, schema-checked evidence loading, validated Ledger records, safe HTML/JSON escaping, canonical report identity, and explicit 20 MiB input / 40 MiB output bounds.
+- Added deterministic renderer/security/partial-package tests, generated-package manifest smoke coverage, and measured 50/150/500-column evidence rendering.
 - Added a portable generated `source/search.py` coordinator for successive-halving packages; Glassbox now executes that same script for the original search and packages its frozen search plan, all rung scripts, replay results, requirements, and candidate eligibility evidence.
 - Added isolated full-search replay coverage comparing candidate decisions, nested training subset identities, bootstrap validation results, winner, lockbox metrics, original string labels, and held-out predictions.
 - Added candidate-level failure classification and recovery coverage for invalid outputs, non-finite metrics, timeouts, resource rejection, exhausted overall budgets, later-round failures, and child-process cleanup.

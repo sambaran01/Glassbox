@@ -182,4 +182,51 @@ are intentionally incomplete under configured caps. Leakage findings are
 advisory and bounded; they do not replace domain review. Temporal splits are
 available, but no Lending Club model was trained with `issue_d` in this task.
 A date-ordered split alone does not establish prediction-time feature validity.
-HTML reporting and the remaining M2 parts are still outside this implementation.
+
+## Offline HTML reports
+
+EDA output can be saved as reusable report evidence without asking the report
+renderer to rerun analysis:
+
+```text
+glassbox eda <dataset-hash-prefix> --target churn --analyzers all \
+  --save-evidence eda-evidence.json
+glassbox report --evidence eda-evidence.json --output report.html
+glassbox report --experiment EXP-2026-00001 --output experiment-report.html
+```
+
+`--save-evidence` stores the typed `AnalysisBundle`, dataset row/column counts,
+column classifier output, and the complete Decision Ledger for that EDA run.
+The report command accepts that JSON bundle or an experiment identifier. It
+loads only recorded JSON evidence and does not scan the original dataset, rerun
+an analyzer, train a model, or invoke package Python. When an experiment package
+is absent, the CLI renders whatever experiment runs and ledger evidence remain
+in metadata and marks package evidence unavailable.
+
+The HTML is one local file with embedded CSS, bounded vanilla JavaScript, and
+inline SVG bars for already-binned numerical, datetime, missingness, and target
+evidence. It includes analyzer status/mode and skips, per-column recorded
+results, quality/leakage findings, bounded associations, searchable Ledger
+decisions, model comparisons, measured search rungs, validation/test separation,
+bootstrap intervals when recorded, package dependencies, and generated script
+identities from the manifest. Leakage remains advisory. The static HTML remains
+readable with JavaScript disabled; search/filter/theme controls are optional.
+
+AnalysisBundle schema version 1 and package JSON evidence are supported. Ledger
+entries are validated against the existing Ledger model. The typed AnalysisBundle
+fields are schema-validated; supported top-level report evidence is retained,
+and absent optional sections are labeled unavailable. Omitted tests are not
+inferred. Report identity is SHA-256 over canonical loaded evidence; the CLI
+also prints the output HTML SHA-256. No generation timestamp is inserted, so
+identical evidence produces identical report bytes.
+
+The loader accepts at most 20 MiB of evidence and the renderer rejects output
+over 40 MiB; neither limit truncates evidence. Reports are escaped for HTML and
+safe JSON script embedding, and credential-like metadata keys (for example
+`api_key`, `password`, `secret`, and `access_token`) are redacted before display.
+They never include raw dataset rows. Experiment package loading reads known JSON
+metadata, manifest, and requirements only; it does not load the joblib model or
+generated code. Package manifest verification is reported separately and does
+not change or re-sign the package. Reports use recorded profile/analyzer output
+only: if an analyzer was not run, its column statistics and visualizations
+remain unavailable.

@@ -52,6 +52,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M2 part 4 clean-tree 10K/50K/100K benchmark on `ef5c75f24325357177fd738c750884e51661c2ae`: all six successive-halving runs (2 GB/3 GB at each size) succeeded. Peak RSS was 504.648–739.668 MiB; highest RSS/budget was 0.3612. Selected-model validation AP by size was 0.295661, 0.326378 and 0.333407. Full measurements and calibration caveat are in [docs/benchmarks.md](docs/benchmarks.md).
 - [x] M2 Part 4 follow-up: the generated standalone `source/search.py` now coordinates and executes the complete successive-halving search and its one-use test evaluation. A 3K-row isolated package replay reproduced both rounds, candidate subset identities, validation/bootstrap results, winner, test metrics, and 100 held-out predictions exactly. Candidate timeout cleanup and failure-state fault injection are covered. Focused replay measurements and the dirty-tree provenance are in [docs/benchmarks.md](docs/benchmarks.md).
 - [x] Corrected memory-calibration interpretation for shared-hash Dummy worker measurements. Runner-shared hash checks are now labeled phase-mismatched; a same-rung 3K comparison measured a 16.05 MiB hash-phase difference plus remaining conservative featureless-preprocessing estimation. Safety gates are unchanged; large-row Dummy recalibration remains unverified.
+- [x] Offline HTML reporting: reports render from saved AnalysisBundles, persisted experiment metadata, and package JSON; Decision Ledger entries are schema-validated and expandable; report content is escaped, deterministic, offline, and bounded. The 50/150/500-column synthetic benchmark and an existing generated-package smoke test are recorded in [docs/benchmarks.md](docs/benchmarks.md).
 
 ## In progress
 
@@ -61,7 +62,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 1. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
 2. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; plans and dummy-only baselines are verified, while real-data Logistic and LightGBM remain unrun.
-3. Add fault-injection coverage for successive-halving candidate failures, timeout and budget exhaustion, then complete remaining M2 work: static HTML reporting, reviewed plan.yaml gate/presets, and reliability benchmarks.
+3. Add the reviewed `plan.yaml` gate and reusable analysis presets, then finish remaining M2 reliability benchmarks and fault-isolation exit criteria.
 4. Defer 1M+ search scaling, calibrated RF/HistGradientBoosting memory, full generated search-coordinator replay and temporal/group model-scale validation to cloud infrastructure.
 
 ## Decisions made

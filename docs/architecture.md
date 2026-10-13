@@ -33,7 +33,8 @@ CSV/Parquet
   -> Train: IN_MEMORY | SAMPLED | OUT_OF_CORE
   -> Evaluate (validation for selection, test once, bootstrap CIs)
   -> Compare and select
-  -> Package artifact (manifest, hashes, reports)
+  -> Package artifact (manifest, hashes)
+  -> Offline HTML report (recorded evidence only)
 ```
 
 Every arrow writes to the Decision Ledger.
@@ -56,13 +57,14 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `ledger` | Ledger models, store, renderers |
 | `ingest` | Readers, CSV-to-Parquet conversion, hashing, registry |
 | `profiling` | Profiler, column classifier |
-| `eda` | Planner (cost model), analyzers, report generation |
+| `eda` | Planner (cost model), analyzers, typed analysis results |
 | `leakage` | Tiered leakage detectors and probes |
 | `cleaning` | Non-destructive cleaning, cleaning log |
 | `features` | Feature engineering steps, selection |
 | `modeling` | Problem and split specs, preprocessing, frozen experiment config, trainers and registry, evaluation |
 | `experiments` | Successive halving, runner, tracking |
 | `artifacts` | Templates, code generator, manifest, verify |
+| `reporting` | Evidence loading/validation, view-model adapters, offline HTML rendering |
 | `orchestration` | `JobQueue`, subprocess runner, watchdog, `MetadataStore` |
 | `cli` | Typer commands |
 | `api` | FastAPI app (M6) |
