@@ -178,6 +178,47 @@ def test_leakage_screen_is_bounded_review_only_and_ledgered(tmp_path: Path) -> N
     engine.close()
 
 
+def test_leakage_patterns_are_prioritized_within_feature_cap(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    table = pa.table(
+        {
+            "ordinary": [index % 3 for index in range(100)],
+            "post_outcome_state": ["paid", "open"] * 50,
+            "target": ["yes", "no"] * 50,
+        }
+    )
+    context, engine = _context(
+        tmp_path,
+        table,
+        {
+            "ordinary": ColumnRole.NUMERICAL,
+            "post_outcome_state": ColumnRole.CATEGORICAL,
+            "target": ColumnRole.TARGET,
+        },
+    )
+    context.target = "target"
+    context.config["target_problem"] = {"task": "binary_classification"}
+    context.config["leakage_patterns"] = ["post_outcome_*"]
+    monkeypatch.setattr("glassbox.eda.analyzers.leakage._FEATURE_CAP", 1)
+    analyzer = LeakageAnalyzer()
+    plan = AnalyzerPlan(
+        analyzer.name,
+        AnalysisMode.SAMPLED,
+        Estimate("SAMPLED", 1, 1, 1),
+        ("ordinary", "post_outcome_state", "target"),
+        {},
+        "bounded fixture",
+        analyzer,
+    )
+    try:
+        result = analyzer.run(context, plan)
+        assert list(result.columns) == ["post_outcome_state"]
+        assert result.columns["post_outcome_state"]["suspicious"] is True
+    finally:
+        engine.close()
+
+
 def test_leakage_numeric_encoding_copies_read_only_arrow_backed_values() -> None:
     values = np.asarray([1.0, np.nan, 3.0, 4.0])
     values.setflags(write=False)

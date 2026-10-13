@@ -77,7 +77,26 @@ class LeakageAnalyzer:
                 failure_reason=plan.reason,
             )
         target = context.target
-        candidates = [name for name in plan.columns if name != target][:_FEATURE_CAP]
+        patterns = [str(value) for value in context.config.get("leakage_patterns", [])]
+        roles = {item.name: item.role for item in context.classification}
+        profiles = {item.name: item for item in context.profile.column_profiles}
+        available = [name for name in plan.columns if name != target]
+        original_order = {name: index for index, name in enumerate(available)}
+        target_folded = target.casefold()
+
+        def priority(name: str) -> tuple[int, int]:
+            matched = target_folded in name.casefold() or any(
+                fnmatch.fnmatchcase(name.casefold(), pattern.casefold())
+                for pattern in patterns
+            )
+            profile = profiles.get(name)
+            review_metadata = roles.get(name) in {
+                ColumnRole.DATETIME,
+                ColumnRole.IDENTIFIER,
+            } or (profile is not None and (profile.unique_ratio or 0) >= 0.98)
+            return (0 if matched else 1 if review_metadata else 2, original_order[name])
+
+        candidates = sorted(available, key=priority)[:_FEATURE_CAP]
         if not candidates:
             return AnalysisResult(
                 analyzer=self.name,
@@ -142,12 +161,9 @@ class LeakageAnalyzer:
         ).permutation(len(y))
         train = order[: max(1, int(len(order) * 0.7))]
         valid = order[len(train) :]
-        patterns = [str(value) for value in context.config.get("leakage_patterns", [])]
         approved = {
             str(value) for value in context.config.get("approved_exclusions", [])
         }
-        roles = {item.name: item.role for item in context.classification}
-        profiles = {item.name: item for item in context.profile.column_profiles}
         findings: list[Finding] = []
         output: dict[str, dict[str, Any]] = {}
         probed = 0
