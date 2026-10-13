@@ -390,7 +390,11 @@ def run_benchmarks(
                     configured_repeats = repeat_2m if rows == 2_000_000 else repeats
                     repeat_count = max(repeat_successes + 1, configured_repeats)
                     for repeat_index in range(repeat_count):
+                        available_before_bytes = psutil.virtual_memory().available
+                        swap_before_bytes = psutil.swap_memory().used
                         measured = measure_subprocess(command, cwd=project_root)
+                        available_after_bytes = psutil.virtual_memory().available
+                        swap_after_bytes = psutil.swap_memory().used
                         worker_result: dict[str, object] = {}
                         worker_output_valid = False
                         try:
@@ -502,6 +506,10 @@ def run_benchmarks(
                                 "duckdb_memory_fraction": memory_fraction,
                                 "threads": threads,
                                 "repeat_index": repeat_index,
+                                "available_ram_before_bytes": available_before_bytes,
+                                "available_ram_after_bytes": available_after_bytes,
+                                "swap_used_before_bytes": swap_before_bytes,
+                                "swap_used_after_bytes": swap_after_bytes,
                                 "dataset": str(dataset),
                                 "dataset_file_bytes": dataset_bytes,
                                 "csv_size_bytes": worker_result.get(
