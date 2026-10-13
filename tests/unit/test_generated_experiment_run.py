@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+import joblib
 import numpy as np
 import pyarrow.csv as arrow_csv
 import pyarrow.parquet as pq
@@ -215,6 +217,47 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
     assert dummy_prediction.returncode == 0, dummy_prediction.stderr
     assert "requires no input features" in dummy_prediction.stdout
     assert pq.read_table(tmp_path / "dummy_predictions.parquet").num_rows == 20_000
+
+    threshold_package = tmp_path / "threshold_dummy_package"
+    shutil.copytree(dummy_package, threshold_package)
+    threshold_config_path = threshold_package / "config" / "config.json"
+    threshold_config = json.loads(threshold_config_path.read_text(encoding="utf-8"))
+    raw_code = int(
+        joblib.load(threshold_package / "model" / "model.joblib").predict(
+            np.zeros((1, 1), dtype=np.float32)
+        )[0]
+    )
+    raw_label = threshold_config["problem"]["classes"][raw_code]
+    positive = threshold_config["problem"]["positive_class"]
+    threshold_config["validation_threshold"] = 0.0 if raw_label != positive else 1.01
+    threshold_config_path.write_text(json.dumps(threshold_config), encoding="utf-8")
+    threshold_output = tmp_path / "threshold_dummy_predictions.parquet"
+    threshold_prediction = subprocess.run(
+        [
+            sys.executable,
+            str(threshold_package / "source" / "predict.py"),
+            "--input",
+            str(csv_input),
+            "--model",
+            str(threshold_package / "model" / "model.joblib"),
+            "--output",
+            str(threshold_output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert threshold_prediction.returncode == 0, threshold_prediction.stderr
+    output_labels = set(pq.read_table(threshold_output)["prediction"].to_pylist())
+    assert output_labels == {
+        positive
+        if raw_label != positive
+        else next(
+            label
+            for label in threshold_config["problem"]["classes"]
+            if label != positive
+        )
+    }
 
 
 @pytest.mark.slow

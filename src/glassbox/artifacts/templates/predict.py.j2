@@ -7,11 +7,9 @@ from pathlib import Path
 
 import joblib
 import numpy as np
-import pandas as pd
 import pyarrow as pa
 import pyarrow.csv as csv
 import pyarrow.parquet as pq
-
 from preprocessing import (
     cast_feature_frame,
     decode_class_labels,
@@ -86,7 +84,18 @@ def main() -> int:
                     result["probability_" + str(label)] = probabilities[:, class_index]
                 if config["problem"]["task"] == "binary_classification":
                     index = positive_class_code(config["problem"])
-                    result["score"] = probabilities[:, index]
+                    score = probabilities[:, index]
+                    threshold = config.get("validation_threshold")
+                    if threshold is not None:
+                        positive_label = config["problem"]["classes"][index]
+                        negative = next(
+                            value for position, value in enumerate(config["problem"]["classes"])
+                            if position != index
+                        )
+                        result["prediction"] = np.where(
+                            score >= float(threshold), positive_label, negative
+                        )
+                    result["score"] = score
             table = pa.Table.from_pydict(result)
             if output.suffix.lower() == ".parquet":
                 if writer is None:
