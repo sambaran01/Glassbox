@@ -63,7 +63,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M2 Part 7.1 clean-tree 5K workflow on `8e35d02b3b150408412927ab57dd5b59adcd80d2`: EDA, approved generated training, isolated replay and separate halving search completed in 37.7149666999976 s at 445.0859375 MiB peak process-tree RSS; stage recovery 0.02430669999739621 s; manifest/replay matched. Full pytest after implementation: 392 passed, 2 skipped.
 - [x] M3 Part 1: added saved-EDA-evidence-only numeric, categorical, datetime, missingness and bounded interaction recommendations; leakage/exclusion propagation; strict versioned artifacts and Decision Ledger entries; `glassbox features discover`; deterministic 5K CLI coverage. No transforms are fitted or applied and no plan is changed.
 - [x] M3 Part 1 clean-tree saved-evidence benchmark on `db7a1679db23d00b4094e7ca15e084ad88deeda7` (`dirty=false`): 10K rows at 50/150/500 evidence columns took 0.03170759999920847 / 0.11448830000153976 / 0.35946830000466434 s in discovery; peak process-tree RSS was 62.265625 / 77.18359375 / 88.7265625 MiB. Detailed outputs are in [docs/benchmarks.md](docs/benchmarks.md).
-- [x] M3 Part 1 final verification after the last code/test change: 402 passed, 2 skipped in 479.58 s, with one existing scikit-learn single-label confusion-matrix warning; Ruff check/format and strict mypy on the new feature package plus mypy on the changed CLI module passed.
+- [x] M3 Part 1 final verification after the last code/test change: 402 passed, 2 skipped in 479.58 s, with one existing scikit-learn single-label confusion-matrix warning; Ruff check/format and strict mypy on the feature package and changed CLI module passed.
 
 ## In progress
 
