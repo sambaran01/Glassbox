@@ -2,9 +2,9 @@
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_serializer
 
 
 class AnalysisStatus(StrEnum):
@@ -63,3 +63,11 @@ class AnalysisBundle(BaseModel):
     config_hash: str
     results: list[AnalysisResult]
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+    @model_serializer(mode="wrap")
+    def omit_empty_metadata(self, handler: Any) -> dict[str, Any]:
+        """Keep legacy bundle JSON unchanged unless metadata was recorded."""
+        value = cast(dict[str, Any], handler(self))
+        if not value.get("metadata"):
+            value.pop("metadata", None)
+        return value
