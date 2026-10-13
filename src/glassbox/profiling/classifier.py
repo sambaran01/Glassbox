@@ -558,7 +558,9 @@ def classify_columns(
     sampled_shares: dict[str, float] = {}
     sampled_rows = 0
     string_evidence: dict[str, dict[str, Any]] = {}
-    cache_profiler_hash = hashlib.sha256(b"classifier-sampling-v1").hexdigest()
+    # v1 sampling entries predate date_format_ambiguous and cannot be read by
+    # the current classifier evidence path.
+    cache_profiler_hash = hashlib.sha256(b"classifier-sampling-v2").hexdigest()
     cache_config = json.dumps(
         {
             "classifier": config.model_dump(mode="json"),

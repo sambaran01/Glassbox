@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import csv
+import hashlib
 import io
 import json
 import sys
 from pathlib import Path
 
+import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
@@ -13,6 +15,7 @@ from glassbox.cli.output import configure_streams, safe_echo, safe_text
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DataError
 from glassbox.core.settings import Settings
+from glassbox.engine.types import DatasetRef
 from glassbox.ingest import convert
 from glassbox.ingest.formats import detect_trailing_summary_rows
 from glassbox.ingest.registry import ingest_dataset
@@ -366,6 +369,84 @@ def test_classifier_records_datetime_format_and_ambiguous_alternative() -> None:
     assert ambiguous.needs_review is True
     assert "DATETIME" in ambiguous.alternatives
     assert ambiguous.evidence["date_format_ambiguous"] is True
+
+
+def test_classifier_ignores_incompatible_legacy_sampling_cache(tmp_path: Path) -> None:
+    class LegacyStorage:
+        def __init__(self) -> None:
+            self.requested: list[str] = []
+
+        def get_profile_cache(
+            self, _dataset: str, profiler_hash: str, _config_hash: str
+        ) -> str | None:
+            self.requested.append(profiler_hash)
+            if profiler_hash == hashlib.sha256(b"classifier-sampling-v1").hexdigest():
+                return json.dumps(
+                    {
+                        "sampled_rows": 3,
+                        "sampled_shares": {"issue_d": 1 / 3},
+                        "string_evidence": {
+                            "issue_d": {
+                                "date_parse_sample_size": 3,
+                                "date_parse_ratio": 1.0,
+                                "datetime_format": "%b-%Y",
+                                "whitespace_share": 0.0,
+                            }
+                        },
+                    }
+                )
+            return None
+
+        def put_profile_cache(self, *_args: object) -> None:
+            pass
+
+    class SampleEngine:
+        def sample(self, *_args: object, **_kwargs: object) -> pa.Table:
+            return pa.table({"issue_d": ["Dec-2015", "Aug-2003", "Jan-2020"]})
+
+    profile = DatasetProfile(
+        profiler_version="test",
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        rows=20_001,
+        columns=1,
+        file_size_bytes=1,
+        estimated_memory_bytes=1,
+        missingness=MissingnessSummary(
+            columns_with_nulls=0, worst_columns=[], total_null_cells=0
+        ),
+        duplicates=DuplicateSummary(
+            full_row_duplicates=0, full_row_duplicate_fraction=0
+        ),
+        column_profiles=[
+            ColumnProfile(
+                name="issue_d",
+                dtype="VARCHAR",
+                null_count=0,
+                null_pct=0,
+                distinct_count=3,
+                distinct_is_exact=True,
+                unique_ratio=3 / 20_001,
+                sample_values=["Dec-2015", "Aug-2003", "Jan-2020"],
+            )
+        ],
+        seconds=0,
+        analysis_status={},
+    )
+    storage = LegacyStorage()
+    result = classify_columns(
+        profile,
+        ClassifierConfig(),
+        engine=SampleEngine(),  # type: ignore[arg-type]
+        dataset_ref=DatasetRef(path=tmp_path / "unused.parquet"),
+        storage=storage,  # type: ignore[arg-type]
+    )[0]
+    assert result.role == ColumnRole.DATETIME
+    assert result.evidence["datetime_format"] == "%b-%Y"
+    assert (
+        hashlib.sha256(b"classifier-sampling-v1").hexdigest() not in storage.requested
+    )
+    assert hashlib.sha256(b"classifier-sampling-v2").hexdigest() in storage.requested
 
 
 def test_portable_loader_uses_the_selected_date_format() -> None:
