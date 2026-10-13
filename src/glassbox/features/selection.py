@@ -183,6 +183,16 @@ def select_features(
     if len(lineage_by_name) != len(lineage) or set(lineage_by_name) != set(names):
         raise ValueError("feature lineage must uniquely match matrix feature names")
     if any(
+        not isinstance(item.get("source_columns"), list)
+        or not item.get("source_columns")
+        or any(
+            not isinstance(source, str) or not source
+            for source in item.get("source_columns", [])
+        )
+        for item in lineage_by_name.values()
+    ):
+        raise ValueError("each feature lineage record requires source column names")
+    if any(
         target_column in item.get("source_columns", [])
         for item in lineage_by_name.values()
     ):
@@ -625,7 +635,13 @@ def select_features(
     rendered = json.dumps(payload, sort_keys=True, ensure_ascii=False, allow_nan=False)
     if len(rendered.encode()) > config.max_output_bytes:
         raise ValueError("selection artifact exceeds configured output size limit")
-    artifact = FeatureSelectionArtifact.model_validate(with_artifact_identity(payload))
+    normalized = FeatureSelectionArtifact.model_validate(
+        {**payload, "artifact_identity": "0" * 64}
+    ).model_dump(mode="json")
+    normalized.pop("artifact_identity")
+    artifact = FeatureSelectionArtifact.model_validate(
+        with_artifact_identity(normalized)
+    )
     if ledger is not None:
         ledger.record_many(
             [

@@ -60,6 +60,110 @@ class SelectionConfig(BaseModel):
         return self
 
 
+class FeatureSelectionResult(BaseModel):
+    """Evidence and advisory action for one transformed feature."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    feature_id: str = Field(min_length=1, max_length=128)
+    feature_name: str = Field(min_length=1, max_length=4096)
+    source_columns: list[str]
+    transformation_lineage: dict[str, Any]
+    variance: float = Field(allow_inf_nan=False)
+    dominant_value_prevalence: float = Field(ge=0.0, le=1.0)
+    non_finite_count: int = Field(ge=0)
+    binary_prevalence: float | None = Field(default=None, ge=0.0, le=1.0)
+    variance_threshold: float = Field(ge=0.0)
+    recommendation: Literal["retain", "remove", "review", "insufficient_evidence"]
+    confidence: float = Field(ge=0.0, le=1.0)
+    explanation: str
+    leakage_warnings: list[str]
+    estimated_feature_memory_bytes: int = Field(ge=0)
+    estimated_compute_operations: int = Field(ge=0)
+    variance_scale: str
+    univariate_score: float | None = None
+    score_method: str | None = None
+    importance_diagnostic: dict[str, Any] | None = None
+    redundant_with: list[str]
+    alternatives: list[str]
+    review_required: bool
+
+    @model_validator(mode="after")
+    def finite_evidence(self) -> FeatureSelectionResult:
+        for value in [
+            self.variance,
+            self.dominant_value_prevalence,
+            self.binary_prevalence,
+            self.variance_threshold,
+            self.confidence,
+            self.univariate_score,
+        ]:
+            if value is not None and not math.isfinite(value):
+                raise ValueError("feature selection evidence must be finite")
+        return self
+
+
+class RedundancyGroup(BaseModel):
+    """One bounded pairwise redundancy finding."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    features: list[str] = Field(min_length=2, max_length=2)
+    pearson: float = Field(ge=-1.0000001, le=1.0000001)
+    observations: int = Field(ge=2)
+    method: Literal["training_sample_pearson"]
+    relationship: Literal[
+        "exact_duplicate", "exact_negation", "binary_complement", "high_correlation"
+    ]
+    tie_breaker: str
+    evidence_quality: Literal["exact", "sampled"]
+
+    @model_validator(mode="after")
+    def finite_correlation(self) -> RedundancyGroup:
+        if not math.isfinite(self.pearson):
+            raise ValueError("Pearson correlation must be finite")
+        return self
+
+
+class SelectionMethodSkip(BaseModel):
+    """An ineligible, capped, or timed-out analysis step."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    method: str
+    reason: str
+
+
+class PermutationDiagnostic(BaseModel):
+    """Opt-in, explicitly partitioned fitted-estimator diagnostic."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    feature_name: str | None = None
+    status: Literal["completed", "failed"]
+    error: str | None = None
+    partition: Literal["training", "validation"] | None = None
+    metric: str | None = None
+    baseline_score: float | None = None
+    mean_score_drop: float | None = None
+    repeat_score_drops: list[float] = Field(default_factory=list)
+    repetitions: int | None = None
+    seed: int | None = None
+    automatic_selection_input: bool | None = None
+    label: str | None = None
+
+    @model_validator(mode="after")
+    def finite_scores(self) -> PermutationDiagnostic:
+        for value in [
+            self.baseline_score,
+            self.mean_score_drop,
+            *(self.repeat_score_drops),
+        ]:
+            if value is not None and not math.isfinite(value):
+                raise ValueError("permutation diagnostic scores must be finite")
+        return self
+
+
 class FeatureSelectionArtifact(BaseModel):
     """Bounded, integrity-checked selection evidence; never an execution plan."""
 
@@ -77,11 +181,11 @@ class FeatureSelectionArtifact(BaseModel):
     rows_evaluated: int = Field(ge=1)
     sampled: bool
     evaluated_features: list[str]
-    feature_results: list[dict[str, Any]]
-    redundancy_groups: list[dict[str, Any]]
-    skipped_methods: list[dict[str, str]]
-    diagnostics: list[dict[str, Any]]
-    resource_estimates: dict[str, Any]
+    feature_results: list[FeatureSelectionResult]
+    redundancy_groups: list[RedundancyGroup]
+    skipped_methods: list[SelectionMethodSkip]
+    diagnostics: list[PermutationDiagnostic]
+    resource_estimates: dict[str, int | float | bool | str]
     ledger_run_id: str | None = None
     artifact_identity: str = Field(pattern=r"^[0-9a-f]{64}$")
 

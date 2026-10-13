@@ -216,13 +216,15 @@ def run(rows: int = 7500, seed: int = 913) -> dict[str, Any]:
         "redundancy_groups": len(artifact.redundancy_groups),
         "evaluated_pairs": artifact.resource_estimates["evaluated_pairs"],
         "accepted_retain_count": sum(
-            result["recommendation"] == "retain" for result in artifact.feature_results
+            result.recommendation == "retain" for result in artifact.feature_results
         ),
         "advisory_review_or_remove_count": sum(
-            result["recommendation"] in {"review", "remove"}
+            result.recommendation in {"review", "remove"}
             for result in artifact.feature_results
         ),
-        "skipped_methods": artifact.skipped_methods,
+        "skipped_methods": [
+            item.model_dump(mode="json") for item in artifact.skipped_methods
+        ],
         "artifact_bytes": len(serialized.encode()),
         "artifact_restore_valid": (
             restored_artifact.artifact_identity == artifact.artifact_identity

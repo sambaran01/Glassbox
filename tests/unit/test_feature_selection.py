@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 import numpy as np
 import pytest
 from scipy import sparse
@@ -8,6 +10,7 @@ from sklearn.linear_model import LogisticRegression
 from glassbox.core.budget import ResourceBudget
 from glassbox.features import (
     SelectionConfig,
+    load_selection_artifact,
     select_features,
     verify_selection_artifact,
 )
@@ -73,10 +76,10 @@ def test_variance_redundancy_univariate_and_artifact_are_explainable() -> None:
         ledger=ledger,
         config=SelectionConfig(binary_prevalence_threshold=0.002),
     )
-    by_name = {item["feature_name"]: item for item in artifact.feature_results}
-    assert by_name["f0"]["recommendation"] == "remove"
-    assert by_name["f1"]["recommendation"] == "review"
-    assert by_name["f2"]["univariate_score"] > by_name["f4"]["univariate_score"]
+    by_name = {item.feature_name: item for item in artifact.feature_results}
+    assert by_name["f0"].recommendation == "remove"
+    assert by_name["f1"].recommendation == "review"
+    assert by_name["f2"].univariate_score > by_name["f4"].univariate_score
     assert artifact.redundancy_groups
     assert artifact.partition_identity == "split-identity-1"
     assert verify_selection_artifact(artifact)
@@ -130,11 +133,11 @@ def test_lineage_leakage_and_exclusion_cannot_be_overridden_by_score() -> None:
         problem_type="binary_classification",
         resource_budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
     )
-    result = {item["feature_name"]: item for item in artifact.feature_results}
-    assert result["leak"]["recommendation"] == "review"
-    assert result["leak"]["leakage_warnings"] == ["semantic_post_outcome"]
-    assert result["excluded"]["recommendation"] == "review"
-    assert result["excluded"]["univariate_score"] is None
+    result = {item.feature_name: item for item in artifact.feature_results}
+    assert result["leak"].recommendation == "review"
+    assert result["leak"].leakage_warnings == ["semantic_post_outcome"]
+    assert result["excluded"].recommendation == "review"
+    assert result["excluded"].univariate_score is None
     with pytest.raises(ValueError, match="target-derived"):
         select_features(
             matrix[:, :1],
@@ -197,15 +200,15 @@ def test_permutation_is_opt_in_and_labeled_validation_diagnostic() -> None:
         X_validation=valid_x,
         y_validation=valid_y,
     )
-    assert artifact.diagnostics[0]["partition"] == "validation"
-    assert artifact.diagnostics[0]["automatic_selection_input"] is False
-    assert artifact.diagnostics[0]["repetitions"] == 2
+    assert artifact.diagnostics[0].partition == "validation"
+    assert artifact.diagnostics[0].automatic_selection_input is False
+    assert artifact.diagnostics[0].repetitions == 2
     baseline_artifact = _case(train_x, y_train=train_y)
     assert [
-        (item["feature_name"], item["recommendation"], item["univariate_score"])
+        (item.feature_name, item.recommendation, item.univariate_score)
         for item in artifact.feature_results
     ] == [
-        (item["feature_name"], item["recommendation"], item["univariate_score"])
+        (item.feature_name, item.recommendation, item.univariate_score)
         for item in baseline_artifact.feature_results
     ]
     string_train_y = np.where(train_y == 1, "paid", "loss")
@@ -226,8 +229,8 @@ def test_permutation_is_opt_in_and_labeled_validation_diagnostic() -> None:
         X_validation=valid_x,
         y_validation=string_valid_y,
     )
-    assert average_precision.diagnostics[0]["status"] == "completed"
-    assert average_precision.diagnostics[0]["metric"] == "average_precision"
+    assert average_precision.diagnostics[0].status == "completed"
+    assert average_precision.diagnostics[0].metric == "average_precision"
 
 
 def test_multiclass_and_regression_association_methods() -> None:
@@ -249,7 +252,7 @@ def test_multiclass_and_regression_association_methods() -> None:
         config=SelectionConfig(univariate_method="f_score"),
         resource_budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
     )
-    assert multiclass.feature_results[0]["univariate_score"] is not None
+    assert multiclass.feature_results[0].univariate_score is not None
     numeric_target = 4 * values + rng.normal(0, 0.1, 360)
     regression = select_features(
         np.column_stack([values, rng.normal(size=360)]),
@@ -267,8 +270,8 @@ def test_multiclass_and_regression_association_methods() -> None:
         resource_budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
     )
     assert (
-        regression.feature_results[0]["univariate_score"]
-        > regression.feature_results[1]["univariate_score"]
+        regression.feature_results[0].univariate_score
+        > regression.feature_results[1].univariate_score
     )
     assert regression.problem_type == "regression"
 
@@ -284,3 +287,11 @@ def test_selection_config_is_strict_and_artifact_tampering_is_detected() -> None
         update={"rows_available": artifact.rows_available + 1}
     )
     assert not verify_selection_artifact(changed)
+    document = artifact.model_dump(mode="json")
+    document["rows_available"] += 1
+    with pytest.raises(ValueError, match="integrity"):
+        load_selection_artifact(json.dumps(document))
+    unknown = artifact.feature_results[0].model_dump(mode="json")
+    unknown["unreviewed_action"] = "drop"
+    with pytest.raises(ValueError):
+        type(artifact.feature_results[0]).model_validate(unknown)
