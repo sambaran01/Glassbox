@@ -432,6 +432,12 @@ def run_benchmarks(
                             if isinstance(item, dict)
                             and isinstance(item.get("est_peak_bytes"), int)
                         ]
+                        estimated_sampling_fractions = [
+                            float(item["sampling_fraction"])
+                            for item in analyzer_estimates
+                            if isinstance(item, dict)
+                            and isinstance(item.get("sampling_fraction"), (int, float))
+                        ]
                         analyzer_results = worker_result.get("analyzers", [])
                         if not isinstance(analyzer_results, list):
                             analyzer_results = []
@@ -516,7 +522,10 @@ def run_benchmarks(
                                 ),
                                 "analyzer_timings": analyzer_timings,
                                 "sampling_fraction": worker_result.get(
-                                    "sampling_fraction"
+                                    "sampling_fraction",
+                                    estimated_sampling_fractions[0]
+                                    if estimated_sampling_fractions
+                                    else None,
                                 ),
                                 "cache_hit": bool(
                                     any(

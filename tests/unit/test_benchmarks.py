@@ -283,6 +283,24 @@ def test_run_orchestration_records_split_measurements(tmp_path: Path) -> None:
     assert record["operation_seconds"] == record["worker"]["split_seconds"]
 
 
+def test_run_orchestration_records_eda_sampling_fraction(tmp_path: Path) -> None:
+    result_path = run_benchmarks(
+        [200],
+        [2.0],
+        1,
+        ["eda_leakage"],
+        tmp_path / "eda-results",
+        root=Path.cwd(),
+        dataset_dir=tmp_path / "eda-data",
+    )
+    record = json.loads(result_path.read_text(encoding="utf-8"))["results"][0]
+    assert record["status"] == "succeeded"
+    assert (
+        record["sampling_fraction"]
+        == record["worker"]["estimates"][0]["sampling_fraction"]
+    )
+
+
 @pytest.mark.parametrize("model", ["dummy", "logistic", "lightgbm"])
 def test_train_model_worker_reports_validation_metrics(
     tmp_path: Path, model: str
