@@ -1,0 +1,151 @@
+"""Strict safe-YAML and hash-bound plan approval tests."""
+
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from glassbox.core.budget import ResourceBudget
+from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
+from glassbox.modeling.preprocessing.spec import ExcludedColumn, PreprocessingSpec
+from glassbox.modeling.problem import ProblemSpec
+from glassbox.modeling.search import SearchSpec
+from glassbox.modeling.split import SplitSpec
+from glassbox.plans import (
+    PlanDataset,
+    PlanDocument,
+    approve_plan,
+    parse_plan,
+    plan_identity,
+    validate_approved_plan,
+)
+
+
+def _plan() -> PlanDocument:
+    config = ExperimentConfig(
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        problem=ProblemSpec(
+            target="y",
+            task="binary_classification",
+            classes=["no", "yes"],
+            positive_class="yes",
+            primary_metric="roc_auc",
+            metric_direction="maximize",
+            n_target_rows_dropped=0,
+        ),
+        split=SplitSpec(seed=7),
+        preprocessing=PreprocessingSpec(
+            model_family="linear",
+            included_columns=["x"],
+            excluded_columns=[],
+            numeric_columns=["x"],
+            boolean_columns=[],
+            categorical_low_columns=[],
+            categorical_high_columns=[],
+            datetime_columns=[],
+            gbdt_categorical_columns=[],
+            target="y",
+            numeric_impute_strategy="median",
+            scale_numeric=True,
+            log_transform_numeric=False,
+            min_frequency=10,
+            frequency_smoothing=1.0,
+            missing_indicator_columns=[],
+            nan_policy="impute_and_indicate",
+            low_cardinality_max=30,
+            gbdt_category_max_levels=5000,
+        ),
+        training_mode="IN_MEMORY",
+        sample_rows=60,
+        sample_seed=7,
+        model=ModelSpec(name="logistic", params={"task": "binary_classification"}),
+        search=SearchSpec(seed=7),
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=10),
+        seed=7,
+        primary_metric="roc_auc",
+    )
+    return PlanDocument(
+        schema_version=1,
+        dataset=PlanDataset(
+            reference="a" * 12,
+            fingerprint="a" * 64,
+            schema_fingerprint="b" * 64,
+            columns=["x", "y"],
+        ),
+        configurations={"logistic": config},
+    ).validate_consistency()
+
+
+def test_plan_round_trip_identity_and_approval() -> None:
+    plan = _plan()
+    restored = parse_plan(
+        __import__("yaml").safe_dump(plan.model_dump(mode="json"), sort_keys=True)
+    )
+    assert plan_identity(restored) == plan_identity(plan)
+    with pytest.raises(ValueError, match="pending"):
+        validate_approved_plan(plan)
+    approved = approve_plan(plan)
+    assert validate_approved_plan(approved) == plan_identity(plan)
+
+
+@pytest.mark.parametrize(
+    "edit",
+    [
+        lambda config: config.model_copy(update={"seed": 11}),
+        lambda config: config.model_copy(
+            update={"budget": config.budget.model_copy(update={"memory_gb": 3})}
+        ),
+        lambda config: config.model_copy(
+            update={"split": config.split.model_copy(update={"strategy": "random"})}
+        ),
+        lambda config: config.model_copy(
+            update={"search": config.search.model_copy(update={"max_rounds": 2})}
+        ),
+        lambda config: config.model_copy(
+            update={
+                "preprocessing": config.preprocessing.model_copy(
+                    update={
+                        "excluded_columns": [ExcludedColumn(name="x", reason="review")],
+                        "included_columns": [],
+                    }
+                )
+            }
+        ),
+    ],
+)
+def test_execution_edits_invalidate_approval(edit) -> None:
+    approved = approve_plan(_plan())
+    config = edit(approved.configurations["logistic"])
+    edited = approved.model_copy(update={"configurations": {"logistic": config}})
+    with pytest.raises(ValueError, match="stale"):
+        validate_approved_plan(edited)
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("schema_version: 1\nschema_version: 1\n", "duplicate key"),
+        (
+            "schema_version: !!python/object/apply:os.system ['whoami']",
+            "invalid safe YAML",
+        ),
+        ("schema_version: 1\ndataset: &d {}\ncopy: *d\n", "aliases"),
+        ("schema_version: 1\nunknown: true\n", "unknown fields"),
+    ],
+)
+def test_unsafe_ambiguous_and_unknown_yaml_is_rejected(text: str, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        parse_plan(text)
+
+
+def test_nonfinite_values_and_target_predictor_are_rejected() -> None:
+    raw = _plan().model_dump(mode="json")
+    raw["configurations"]["logistic"]["budget"]["time_minutes"] = float("nan")
+    with pytest.raises(ValueError, match="finite|non-finite"):
+        parse_plan(json.dumps(raw))
+    invalid = _plan().model_dump(mode="json")
+    invalid["configurations"]["logistic"]["preprocessing"]["included_columns"] = ["y"]
+    with pytest.raises(ValueError, match="target cannot"):
+        parse_plan(json.dumps(invalid))
