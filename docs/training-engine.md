@@ -226,3 +226,52 @@ Classification: accuracy, precision, recall, F1, ROC-AUC, PR-AUC, confusion matr
 ## Tracking
 
 Each run gets `EXP-YYYY-NNNNN` and records dataset id/hash, code version, config, hyperparameters, features, preprocessing, training time, CPU and memory, metrics and artifact location.
+
+## M2 Part 4: generated successive-halving search
+
+For a successive-halving experiment, the generated `source/search.py` is the
+coordinator Glassbox executes. It reads the frozen `source/search-plan.json`,
+launches each rung's generated `training.py`, ranks candidates on the same
+validation partition with the task's configured selection metric, and performs
+the selected candidate's one-use final test evaluation through its generated
+`evaluation.py`. The package retains the candidate scripts, plan, replayed
+search result, and experiment-level Decision Ledger records. No absolute
+dataset path is embedded; replay requires the external Parquet file whose
+dataset and schema fingerprints are in the plan.
+
+Replay a search package with:
+
+```text
+python source/search.py --data PATH --out OUTPUT --memory-gb GB --time-minutes MINUTES --threads N
+```
+
+Candidate subsets are nested deterministic prefixes; preprocessing is fitted
+independently on each candidate/rung's training rows. Candidate validation rows
+remain fixed, and test rows are opened only once after a winner is selected.
+Reproducibility checks compare rung decisions, subset identities, bootstrap
+validation metrics, selected model, final test metrics and prediction output.
+Floating-point artifacts may vary by numerical-library/platform versions; the
+fixture replay currently compares exact values on the same environment.
+
+Candidate outcomes use `FAILED`, `TIMED_OUT`, `SKIPPED_RESOURCE`, and
+`CANCELLED` states. Failed candidates are excluded from promotion while other
+successful candidates continue. Missing/non-finite metrics are categorized as
+`CORRUPT_OUTPUT`; if all candidates fail, the coordinator writes the structured
+round results before returning an actionable experiment failure. Timeout and
+85%-of-budget watchdog events kill and reap the candidate process tree. The
+70% estimate gate remains enabled. Hash verification is performed once per
+search execution and later candidate scripts receive the verified-hash skip
+flag; direct `training.py` execution still verifies by default.
+
+The Dummy model estimate was conservatively high in the prior 10K/50K/100K
+matrix (376.9–380.6 million bytes estimated versus 170.4–177.8 MiB measured
+candidate-process RSS). Those runner measurements report `hash_check` as
+`skipped_by_runner`, while the estimate includes generic featureless
+preprocessing overhead. On the same 3K replay fixture and 900-row Dummy rung,
+the standalone worker that verified the dataset peaked at 188.30 MiB; the
+original run's worker, which reused the runner's verified hash, peaked at
+172.25 MiB. The measured hash-phase difference was 16.05 MiB, and the
+hash-verified worker still peaked 1.91x below its 359.16 MiB estimate. This
+small measurement is insufficient to lower memory safety limits or extrapolate
+the estimate at scale. Reports therefore mark shared-hash worker comparisons
+as phase-mismatched rather than treating them as calibration passes.

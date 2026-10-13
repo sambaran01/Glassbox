@@ -5,6 +5,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added a portable generated `source/search.py` coordinator for successive-halving packages; Glassbox now executes that same script for the original search and packages its frozen search plan, all rung scripts, replay results, requirements, and candidate eligibility evidence.
+- Added isolated full-search replay coverage comparing candidate decisions, nested training subset identities, bootstrap validation results, winner, lockbox metrics, original string labels, and held-out predictions.
+- Added candidate-level failure classification and recovery coverage for invalid outputs, non-finite metrics, timeouts, resource rejection, exhausted overall budgets, later-round failures, and child-process cleanup.
 - Added deterministic resource-aware successive-halving experiments, bounded Random Forest and HistGradientBoosting trainers, percentile bootstrap confidence intervals for supported validation and final test metrics, CLI controls, and a 10K/50K/100K benchmark scenario.
 - Added M2 Part 3 review-only leakage screening with configured name patterns, train-partition statistical checks, validation-only single-feature probes, and explicit user exclusions.
 - Added deterministic temporal and group-aware split strategies to the shared split core and generated training/evaluation artifacts, including partition identities and package prediction coverage.
@@ -15,6 +18,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added independent and combined advanced EDA benchmark scenarios with cold/cache-hit measurements at 100K, 1M, and 2M rows and 2 GB / 3 GB budgets.
 
 ### Fixed
+- Corrected model-search memory calibration reporting to identify runner-shared source-hash phase mismatches instead of treating those Dummy worker rows as equivalent per-process comparisons; the 70% estimate gate and 85% watchdog remain unchanged.
 - Calibrated datetime planning time against the recorded M2 Part 2 measurements; leakage screening now prioritizes explicitly configured and target-derived feature names within its cap.
 - Corrected benchmark output mapping for split operation timing, processed rows, and leakage sample fractions.
 - Corrected bounded correlation evaluated-pair accounting and bumped advanced analyzer versions so stale cached results are invalidated.

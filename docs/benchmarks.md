@@ -57,14 +57,57 @@ training stages, measured Dummy/selected-model times were 3.6/6.85 s at 10K,
 search orchestration therefore dominate total operation time. Peak process
 tree RSS was 504.648–739.668 MiB (0.1656–0.3612 of configured budget).
 
-The benchmark's memory calibration summary is not an overall pass: all new
-trainer estimate checks were within the recorded calibration range, but the
-dummy estimate was 376,947,260–380,779,660 bytes while its measured worker RSS
-was 170.797–178.027 MiB. It was flagged `overestimate` because the estimate
-includes a source-hash scan already shared and verified once by the runner.
-This is a conservative overestimate, not a safety under-estimate. Results JSON
-is ignored at `benchmarks/results/audit/m2p4_searchmatrix/latest.json`.
+The original benchmark calibration did not pass: non-Dummy estimates were in
+the 1.0–1.6x envelope, while six Dummy estimates (376,947,260–380,779,660
+bytes) exceeded measured candidate-worker peaks (170.445–177.840 MiB). Those
+workers recorded `hash_check=skipped_by_runner`, so the compared runs did not
+execute the standalone hash phase. An early 3K replay compared two Dummy rungs
+using different row counts (188.45 MiB at 900 rows and 171.98 MiB at 1,800
+rows); that does not isolate hash-phase memory. The later same-rung comparison
+below measured the hash difference with identical 900-row inputs. Even the
+hash-verified child peaked far below the 359.16 MiB estimate. The 342 MiB
+generic preprocessing baseline for a featureless Dummy candidate is therefore
+the larger remaining overestimate; hash reuse is not the sole explanation.
+The estimates remain conservative, not safety underestimates. Updated harness
+reporting identifies shared-hash phase mismatches instead of treating them as
+normal calibration observations; no limits were lowered. Results JSON is ignored at
+`benchmarks/results/audit/m2p4_searchmatrix/latest.json`.
 No Lending Club model training or 1M+ scale claim is included.
+
+#### Complete generated-search replay and failure recovery (2026-10-13)
+
+The focused 3,000-row replay fixture was measured from base commit
+`658e190` with a dirty working tree (`working_tree_dirty=true`, because the
+search-coordinator changes and tests were in progress). It used two candidates
+(Dummy and Logistic), two nested rounds (900 and 1,800 train rows), fixed
+validation/test partitions, and ten bootstrap repetitions. Original experiment
+wall time was 19.024 s; standalone package replay took 16.084 s and peaked at
+248.473 MiB for the replay process tree. The original generated coordinator's
+own process-tree peak was 246.883 MiB. Candidate eligibility, decisions, subset
+identities, validation/bootstrap and final test metrics, selected model
+(`logistic`), and the 100-row held-out prediction sample were identical. The
+original and replay test AP was 0.276030; it was evaluated once in each
+independent experiment after candidate selection.
+
+The generated candidate-level estimate was 359.16–363.54 MiB. For the same
+900-row Dummy candidate and training subset, the standalone replay that verified
+the dataset fingerprint peaked at 188.30 MiB; the original run, whose runner
+had already verified the fingerprint and passed the skip flag, peaked at 172.25
+MiB. This measures a 16.05 MiB hash-phase difference on equivalent candidate
+inputs. The verified worker still peaked 1.91x below its 359.16 MiB estimate,
+identifying a conservative featureless preprocessing baseline in addition to
+the one-time hash phase. This does not calibrate the estimator for larger row
+counts, so the 70% planner and 85% process-tree watchdog limits remain
+unchanged.
+
+The harness now records the measured candidate-process-tree boundary and the
+generated worker's `hash_check` status separately from
+`hash_verified_by_runner`. A Dummy estimate compared with a worker that reports
+`skipped_by_runner` is labeled `phase_mismatch_shared_hash`; it does not count
+as a normal calibration pass. Direct hash-verified replay measurements remain
+subject to the existing 1.0–1.6x calibration envelope. The old 10K/50K/100K
+benchmark JSON and table are preserved with their original provenance; this
+focused fixture is not a replacement scale benchmark.
 
 ## H3 Lending Club model verification (2026-10-13)
 
