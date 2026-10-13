@@ -1,0 +1,175 @@
+"""Measure the reviewable-plan workflow on a deterministic small dataset."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+from typer.testing import CliRunner
+
+from benchmarks.harness import measure_subprocess
+
+
+def _elapsed(operation: Any) -> tuple[Any, float]:
+    started = time.perf_counter()
+    result = operation()
+    return result, time.perf_counter() - started
+
+
+def _worker() -> dict[str, Any]:
+    from glassbox.artifacts.package import verify_manifest
+    from glassbox.cli.main import app
+    from glassbox.plans import load_plan, plan_identity
+
+    with tempfile.TemporaryDirectory(prefix="glassbox-plan-bench-") as temp:
+        root = Path(temp)
+        source = root / "plan-fixture.parquet"
+        rng = np.random.default_rng(407)
+        feature = rng.normal(size=5_000).astype(np.float32)
+        target = (feature + rng.normal(scale=0.8, size=5_000) > 0).astype(np.int8)
+        pq.write_table(
+            pa.table(
+                {
+                    "feature": feature,
+                    "category": pa.array(np.where(feature > 0, "high", "low")),
+                    "churn": target,
+                }
+            ),
+            source,
+        )
+        home = root / "home"
+        os.environ.update(
+            {
+                "GLASSBOX_HOME": str(home),
+                "GLASSBOX_MEMORY_GB": "2",
+                "GLASSBOX_THREADS": "1",
+                "GLASSBOX_TIME_MINUTES": "15",
+            }
+        )
+        runner = CliRunner()
+        elapsed: dict[str, float] = {}
+
+        ingested, elapsed["ingest_seconds"] = _elapsed(
+            lambda: runner.invoke(app, ["ingest", str(source)])
+        )
+        if ingested.exit_code:
+            raise RuntimeError(f"ingest failed: {ingested.output}")
+        dataset_hash = json.loads(ingested.stdout)["dataset_hash"]
+        plan_path = root / "plan.yaml"
+        planned, elapsed["plan_generation_seconds"] = _elapsed(
+            lambda: runner.invoke(
+                app,
+                [
+                    "plan",
+                    dataset_hash[:12],
+                    "--target",
+                    "churn",
+                    "--family",
+                    "linear",
+                    "--memory-gb",
+                    "2",
+                    "--threads",
+                    "1",
+                    "--time-minutes",
+                    "15",
+                    "--output-yaml",
+                    str(plan_path),
+                    "--quiet",
+                ],
+            )
+        )
+        if planned.exit_code:
+            raise RuntimeError(f"plan generation failed: {planned.output}")
+        validated, elapsed["validation_seconds"] = _elapsed(
+            lambda: runner.invoke(app, ["plan-validate", str(plan_path), "--quiet"])
+        )
+        if validated.exit_code:
+            raise RuntimeError(f"plan validation failed: {validated.output}")
+        plan = load_plan(plan_path)
+        identity, elapsed["canonicalization_seconds"] = _elapsed(
+            lambda: plan_identity(plan)
+        )
+        # Exercise the CLI approval path, including its Ledger write and atomic update.
+        approval, elapsed["approval_seconds"] = _elapsed(
+            lambda: runner.invoke(app, ["plan-approve", str(plan_path)])
+        )
+        if approval.exit_code:
+            raise RuntimeError(f"plan approval failed: {approval.output}")
+        run, elapsed["approved_execution_seconds"] = _elapsed(
+            lambda: runner.invoke(app, ["run", "--plan", str(plan_path), "--yes"])
+        )
+        if run.exit_code:
+            raise RuntimeError(f"approved execution failed: {run.output}")
+        match = re.search(r"Artifact: (.+?) \(\d+ bytes;", run.stdout)
+        if match is None:
+            raise RuntimeError(f"run did not report its package path: {run.stdout}")
+        package = Path(match.group(1))
+        manifest_errors = verify_manifest(package)
+        if manifest_errors:
+            raise RuntimeError(f"manifest verification failed: {manifest_errors}")
+        plan_metadata = json.loads(
+            (package / "metadata" / "plan.json").read_text(encoding="utf-8")
+        )
+        return {
+            "rows": 5_000,
+            "columns": 3,
+            "plan_identity": identity,
+            "executed_plan_identity": plan_metadata["plan_identity"],
+            "plan_identity_matches": identity == plan_metadata["plan_identity"],
+            "manifest_verified": True,
+            "elapsed": elapsed,
+        }
+
+
+def _git_value(*args: str) -> str:
+    result = subprocess.run(
+        ["git", *args], capture_output=True, text=True, check=False, timeout=5
+    )
+    return result.stdout.strip() if result.returncode == 0 else "unknown"
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--worker", action="store_true")
+    args = parser.parse_args()
+    if args.worker:
+        print(json.dumps(_worker(), sort_keys=True))
+        return
+    measured = measure_subprocess(
+        [sys.executable, "-m", "benchmarks.plan_gate", "--worker"],
+        cwd=Path(__file__).resolve().parents[1],
+    )
+    if measured.exit_code:
+        raise SystemExit(
+            f"benchmark worker failed ({measured.exit_code}): "
+            f"{measured.stderr_tail}\n{measured.stdout_tail}"
+        )
+    worker = json.loads(measured.stdout_tail.strip().splitlines()[-1])
+    output = {
+        "commit": _git_value("rev-parse", "HEAD"),
+        "dirty": bool(_git_value("status", "--porcelain")),
+        "wall_seconds": measured.wall_seconds,
+        "peak_process_tree_rss_mb": measured.peak_rss_mb,
+        **worker,
+    }
+    destination = (
+        Path(__file__).resolve().parent / "results" / "audit" / "plan-gate.json"
+    )
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(json.dumps(output, indent=2, sort_keys=True) + "\n")
+    print(json.dumps(output, indent=2, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

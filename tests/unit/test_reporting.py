@@ -228,6 +228,26 @@ def test_experiment_report_uses_saved_package_and_manifest(tmp_path: Path) -> No
             "model.json": {"name": "dummy"},
             "features.json": {"input": ["x"], "output": ["x"]},
             "ledger.json": [],
+            "plan.json": {
+                "approval_status": "approved",
+                "plan_identity": "e" * 64,
+                "approval_identity": "f" * 64,
+                "resolved_configuration_hashes": {"dummy": "d" * 64},
+                "winner": "dummy",
+                "executed_winner_configuration_hash": "d" * 64,
+                "overrides": [
+                    {
+                        "field": "split.strategy",
+                        "previous_value": "stratified",
+                        "new_value": "random",
+                        "reason": "Reviewed fixture override",
+                        "ledger_run_id": "run-fixture",
+                        "ledger_sequence": 2,
+                    }
+                ],
+                "decisions": [],
+                "resolved_configurations": {"dummy": {"split": "random"}},
+            },
         },
         comparison={
             "selected_model": "dummy",
@@ -262,3 +282,6 @@ def test_experiment_report_uses_saved_package_and_manifest(tmp_path: Path) -> No
     assert "dummy" in html
     assert "source/training.py" in html
     assert "scikit-learn==" in html
+    assert "Review plan and approval" in html
+    assert "e" * 64 in html
+    assert "Reviewed fixture override" in html

@@ -54,6 +54,7 @@ def build_view_model(evidence: ReportEvidence) -> dict[str, Any]:
     model = _dict(payload.get("model"))
     manifest = _dict(payload.get("manifest"))
     search = _dict(payload.get("search"))
+    plan = _dict(payload.get("plan"))
     ledger = _list(payload.get("ledger"))
     runs = _list(payload.get("runs"))
     search_curve = _search_curve(search)
@@ -125,6 +126,7 @@ def build_view_model(evidence: ReportEvidence) -> dict[str, Any]:
         "features": _dict(payload.get("features")),
         "dataset": dataset,
         "experiment": experiment,
+        "plan": plan,
     }
 
 
@@ -273,6 +275,7 @@ def _eda_view(evidence: ReportEvidence) -> dict[str, Any]:
         "features": {},
         "dataset": {"dataset_hash": evidence.payload.get("dataset_hash"), **dataset},
         "experiment": {},
+        "plan": {},
     }
 
 

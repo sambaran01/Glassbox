@@ -41,10 +41,16 @@ from glassbox.modeling.preprocessing.spec import (
 )
 from glassbox.modeling.problem import ProblemConfig, detect_problem
 from glassbox.modeling.search import SearchSpec, training_fractions
-from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
+from glassbox.modeling.split import (
+    SplitResolution,
+    SplitSpec,
+    make_split,
+    resolve_split_strategy,
+)
 from glassbox.modeling.trainers import default_registry
 from glassbox.orchestration.columns import expand_exclusions
 from glassbox.orchestration.runner import RunnerFailure
+from glassbox.plans import PlanDocument, validate_approved_plan
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -302,10 +308,71 @@ def run_experiment(
     search_spec: SearchSpec | None = None,
     out: str | Path | None = None,
     on_progress: Progress | None = None,
+    approved_plan: PlanDocument | None = None,
 ) -> dict[str, Any]:
     """Execute generated model programs, compare validation scores and package."""
     started = time.perf_counter()
-    selected_search = search_spec or SearchSpec(seed=seed)
+    plan_identity: str | None = None
+    approved_configurations: dict[str, ExperimentConfig] = {}
+    if approved_plan is not None:
+        plan_identity = validate_approved_plan(approved_plan)
+        approved_configurations = approved_plan.configurations
+        first_config = next(iter(approved_configurations.values()))
+        if target != first_config.problem.target:
+            raise InvalidConfigError("run target differs from the approved plan")
+        if budget != first_config.budget:
+            raise InvalidConfigError("runtime budget differs from the approved plan")
+        if seed != first_config.seed:
+            raise InvalidConfigError("runtime seed differs from the approved plan")
+        if models is not None and set(models) != set(approved_configurations):
+            raise InvalidConfigError(
+                "runtime candidate selection differs from the approved plan"
+            )
+        if Path(path_or_prefix).is_file():
+            raise InvalidConfigError(
+                "approved plans require their registered dataset reference, "
+                "not a source file"
+            )
+        planned_budgets = {
+            config.budget.model_dump_json()
+            for config in approved_configurations.values()
+        }
+        planned_search = {
+            config.search.model_dump_json()
+            for config in approved_configurations.values()
+        }
+        planned_seeds = {config.seed for config in approved_configurations.values()}
+        if (
+            len(planned_budgets) != 1
+            or len(planned_search) != 1
+            or len(planned_seeds) != 1
+        ):
+            raise InvalidConfigError(
+                "approved candidate configurations disagree on shared settings"
+            )
+        budget = first_config.budget
+        approved_search = first_config.search
+        if search_spec is not None and approved_search != search_spec:
+            raise InvalidConfigError(
+                "runtime search settings differ from the approved plan"
+            )
+        selected_search = approved_search
+        seed = next(iter(planned_seeds))
+        planned_split = first_config.split
+        if any(
+            config.split != planned_split for config in approved_configurations.values()
+        ):
+            raise InvalidConfigError(
+                "approved candidates disagree on split configuration"
+            )
+        if split_spec is not None and split_spec != planned_split:
+            raise InvalidConfigError(
+                "runtime split settings differ from the approved plan"
+            )
+        split_spec = planned_split
+        models = list(approved_configurations)
+    else:
+        selected_search = search_spec or SearchSpec(seed=seed)
     timings: dict[str, float] = {}
     storage = LocalDatasetStorage(settings.home)
     candidate_path = Path(path_or_prefix)
@@ -335,8 +402,33 @@ def run_experiment(
         dataset_hash = str(version["dataset_hash"])
     version_id = str(version.get("id", version.get("dataset_version_id", "")))
     schema_identity = str(version["schema_hash"])
+    if approved_plan is not None:
+        if dataset_hash != approved_plan.dataset.fingerprint:
+            raise InvalidConfigError(
+                "registered dataset fingerprint differs from the approved plan"
+            )
+        if schema_identity != approved_plan.dataset.schema_fingerprint:
+            raise InvalidConfigError(
+                "registered dataset schema differs from the approved plan"
+            )
+        for name, config in approved_configurations.items():
+            if (
+                config.dataset_hash != dataset_hash
+                or config.schema_hash != schema_identity
+            ):
+                raise InvalidConfigError(
+                    f"approved {name} configuration belongs to another dataset"
+                )
     dataset = DatasetRef(path=storage.dataset_path(dataset_hash) / "data.parquet")
     code_version = _code_version()
+    if approved_plan is not None and any(
+        config.code_version != code_version
+        for config in approved_configurations.values()
+    ):
+        raise InvalidConfigError(
+            "approved plan was generated by a different code revision; "
+            "regenerate and reapprove"
+        )
     run_id = metadata.create_run(
         kind="experiment", dataset_version_id=version_id, code_version=code_version
     )
@@ -358,17 +450,20 @@ def run_experiment(
                 dataset_hash=dataset_hash,
                 schema_hash=schema_identity,
             )
-            classifications = classify_columns(
-                profile,
-                ClassifierConfig(),
-                target=target,
-                engine=engine,
-                dataset_ref=dataset,
-                storage=storage,
-            )
-            profile = write_classification_ledger(
-                ledger, profile, classifications, engine, dataset, storage=storage
-            )
+            if approved_plan is None:
+                classifications = classify_columns(
+                    profile,
+                    ClassifierConfig(),
+                    target=target,
+                    engine=engine,
+                    dataset_ref=dataset,
+                    storage=storage,
+                )
+                profile = write_classification_ledger(
+                    ledger, profile, classifications, engine, dataset, storage=storage
+                )
+            else:
+                classifications = []
             excludes, exclusion_warnings = expand_exclusions(
                 [column.name for column in profile.column_profiles],
                 explicit=excludes,
@@ -384,25 +479,31 @@ def run_experiment(
                     reasons=[warning],
                     evidence={"patterns": exclude_patterns or []},
                 )
-            counts = engine.aggregate(
-                dataset,
-                [AggSpec(func="count", column=target, alias="count")],
-                group_by=[target],
-            )
-            target_counts = {
-                (None if row[target] is None else str(row[target])): int(row["count"])
-                for row in counts.to_pylist()
-                if row[target] is None or str(row[target]).strip() != ""
-            }
-            problem = detect_problem(
-                profile,
-                classifications,
-                target,
-                ledger=ledger,
-                config=ProblemConfig(),
-                target_counts=target_counts,
-            )
-            selected_split = split_spec or SplitSpec(seed=seed)
+            if approved_plan is None:
+                counts = engine.aggregate(
+                    dataset,
+                    [AggSpec(func="count", column=target, alias="count")],
+                    group_by=[target],
+                )
+                target_counts = {
+                    (None if row[target] is None else str(row[target])): int(
+                        row["count"]
+                    )
+                    for row in counts.to_pylist()
+                    if row[target] is None or str(row[target]).strip() != ""
+                }
+                problem = detect_problem(
+                    profile,
+                    classifications,
+                    target,
+                    ledger=ledger,
+                    config=ProblemConfig(),
+                    target_counts=target_counts,
+                )
+                selected_split = split_spec or SplitSpec(seed=seed)
+            else:
+                problem = next(iter(approved_configurations.values())).problem
+                selected_split = next(iter(approved_configurations.values())).split
             split_columns = [target]
             if selected_split.timestamp_column:
                 split_columns.append(selected_split.timestamp_column)
@@ -426,9 +527,29 @@ def run_experiment(
                 if selected_split.group_column
                 else None
             )
-            split_resolution = resolve_split_strategy(
-                labels, selected_split, task=problem.task, ledger=ledger
-            )
+            if approved_plan is None:
+                split_resolution = resolve_split_strategy(
+                    labels, selected_split, task=problem.task, ledger=ledger
+                )
+            else:
+                split_resolution = SplitResolution(
+                    spec=selected_split,
+                    reasons=("Using the validated approved split configuration",),
+                )
+                ledger.record(
+                    stage="approved_plan",
+                    subject="split",
+                    decision=f"executed={selected_split.strategy}",
+                    reasons=[
+                        "Split strategy and parameters were read from the approved plan"
+                    ],
+                    evidence={
+                        "plan_identity": plan_identity,
+                        **selected_split.model_dump(mode="json"),
+                    },
+                    actor="system",
+                    overridable=False,
+                )
             split = make_split(
                 labels,
                 split_resolution.spec,
@@ -439,7 +560,11 @@ def run_experiment(
         timings["profile_and_problem_detection"] = time.perf_counter() - profile_started
         registry = default_registry()
         planning_started = time.perf_counter()
-        requested_names = models or ["dummy", "logistic", "lightgbm"]
+        requested_names = (
+            []
+            if approved_plan is not None
+            else (models or ["dummy", "logistic", "lightgbm"])
+        )
         candidates: list[dict[str, Any]] = []
         candidate_eligibility: dict[str, dict[str, Any]] = {}
         family_plan: dict[str, Any] = {}
@@ -549,9 +674,50 @@ def run_experiment(
                 reasons=eligibility.reasons,
                 evidence={"task": problem.task, "rows": profile.rows},
             )
+        if approved_plan is not None:
+            for name, config in approved_configurations.items():
+                trainer = registry.get(name)
+                eligibility = trainer.eligible(profile, problem, budget)
+                if not eligibility.ok:
+                    raise ResourceEstimateError(
+                        f"approved candidate {name!r} is no longer eligible: "
+                        + "; ".join(eligibility.reasons)
+                    )
+                if config.model.name != name:
+                    raise InvalidConfigError(
+                        f"approved candidate name does not match model config: {name}"
+                    )
+                candidates.append(
+                    {
+                        "trainer": trainer,
+                        "model": config.model,
+                        "preprocessing": config.preprocessing,
+                        "family": config.preprocessing.model_family,
+                    }
+                )
+                candidate_eligibility[name] = {
+                    "status": "eligible",
+                    "reasons": ["Validated against the approved candidate config"],
+                    "task": problem.task,
+                }
+                ledger.record(
+                    stage="approved_plan",
+                    subject=name,
+                    decision="executed=approved_candidate",
+                    reasons=["Candidate settings came from the approved plan"],
+                    evidence={
+                        "plan_identity": plan_identity,
+                        "config_hash": config.config_hash,
+                    },
+                    overridable=False,
+                )
         if not any(item["model"].name == "dummy" for item in candidates):
             raise InvalidConfigError("The dummy baseline must be selected and eligible")
         if len(candidates) > selected_search.max_candidates:
+            if approved_plan is not None:
+                raise InvalidConfigError(
+                    "approved candidate count exceeds its approved search cap"
+                )
             ordered = sorted(candidates, key=lambda item: item["model"].name)
             dummy = next(item for item in ordered if item["model"].name == "dummy")
             limited = [dummy] + [item for item in ordered if item is not dummy][
@@ -574,9 +740,61 @@ def run_experiment(
                     evidence={"max_candidates": selected_search.max_candidates},
                 )
             candidates = limited
-        rows_used, selected_mode = _select_shared_rows(
-            candidates, len(split.train_indices), budget, profile, ledger
-        )
+        if approved_plan is None:
+            rows_used, selected_mode = _select_shared_rows(
+                candidates, len(split.train_indices), budget, profile, ledger
+            )
+        else:
+            planned_rows = {
+                config.sample_rows for config in approved_configurations.values()
+            }
+            planned_modes = {
+                config.training_mode for config in approved_configurations.values()
+            }
+            if len(planned_rows) != 1 or len(planned_modes) != 1:
+                raise InvalidConfigError(
+                    "approved candidates disagree on sample rows or training mode"
+                )
+            planned_row_count = next(iter(planned_rows))
+            selected_mode = next(iter(planned_modes))
+            if (
+                planned_row_count is None
+                or planned_row_count < 1
+                or planned_row_count > len(split.train_indices)
+            ):
+                raise InvalidConfigError(
+                    "approved training row count is invalid for the resolved split"
+                )
+            rows_used = planned_row_count
+            allowed = int(budget.memory_gb * 1024**3 * 0.7)
+            for item in candidates:
+                estimate = _combined_memory(
+                    item["preprocessing"],
+                    item["trainer"],
+                    item["model"],
+                    rows_used,
+                    profile,
+                )
+                if estimate > allowed:
+                    raise ResourceEstimateError(
+                        f"approved candidate {item['model'].name!r} estimates "
+                        f"{estimate:,} bytes; allowed 70% is {allowed:,}; revise "
+                        "and reapprove the plan"
+                    )
+            ledger.record(
+                stage="approved_plan",
+                subject="training_rows",
+                decision=f"executed={rows_used}; mode={selected_mode}",
+                reasons=[
+                    "Approved sample size and mode passed current memory estimates"
+                ],
+                evidence={
+                    "plan_identity": plan_identity,
+                    "rows_used": rows_used,
+                    "estimated_allowed_bytes": allowed,
+                },
+                overridable=False,
+            )
         selected_candidate_names = {item["model"].name for item in candidates}
         for name in candidate_eligibility:
             if (
@@ -590,26 +808,29 @@ def run_experiment(
         training_mode = cast(TrainingMode, selected_mode)
         timings["planning"] = time.perf_counter() - planning_started
         configurations: dict[str, ExperimentConfig] = {}
-        for item in candidates:
-            configurations[item["model"].name] = ExperimentConfig(
-                dataset_hash=dataset_hash,
-                schema_hash=schema_identity,
-                problem=problem,
-                split=split_resolution.spec,
-                preprocessing=item["preprocessing"].model_copy(
-                    update={"training_mode": training_mode}
-                ),
-                training_mode=training_mode,
-                sample_rows=rows_used,
-                sample_seed=seed,
-                model=item["model"],
-                search=selected_search,
-                budget=budget,
-                seed=seed,
-                primary_metric=problem.primary_metric,
-                glassbox_version=__version__,
-                code_version=code_version,
-            )
+        if approved_plan is not None:
+            configurations = dict(approved_configurations)
+        else:
+            for item in candidates:
+                configurations[item["model"].name] = ExperimentConfig(
+                    dataset_hash=dataset_hash,
+                    schema_hash=schema_identity,
+                    problem=problem,
+                    split=split_resolution.spec,
+                    preprocessing=item["preprocessing"].model_copy(
+                        update={"training_mode": training_mode}
+                    ),
+                    training_mode=training_mode,
+                    sample_rows=rows_used,
+                    sample_seed=seed,
+                    model=item["model"],
+                    search=selected_search,
+                    budget=budget,
+                    seed=seed,
+                    primary_metric=problem.primary_metric,
+                    glassbox_version=__version__,
+                    code_version=code_version,
+                )
         parent_config = {
             name: config.model_dump(mode="json")
             for name, config in configurations.items()
@@ -642,6 +863,38 @@ def run_experiment(
                 "training_mode": training_mode,
             },
         )
+        if approved_plan is not None:
+            ledger.record(
+                stage="approved_plan",
+                subject=experiment_id,
+                decision="approval_accepted",
+                reasons=[
+                    "The canonical plan hash and registered dataset identity were "
+                    "validated before generated training subprocesses"
+                ],
+                evidence={
+                    "plan_identity": plan_identity,
+                    "approval_identity": approved_plan.approval.approval_identity,
+                    "dataset_fingerprint": dataset_hash,
+                    "schema_fingerprint": schema_identity,
+                },
+                overridable=False,
+            )
+            for override in approved_plan.overrides:
+                ledger.record(
+                    stage="plan_override",
+                    subject=override.field,
+                    decision="user_override_applied",
+                    reasons=[override.reason],
+                    evidence={
+                        "previous_value": override.previous_value,
+                        "new_value": override.new_value,
+                        "plan_identity": plan_identity,
+                    },
+                    actor="user",
+                    reason_for_override=override.reason,
+                    overridable=False,
+                )
         run_records: list[dict[str, Any]] = []
         work: dict[str, tuple[Path, Path, ExperimentConfig, int]] = {}
         search_execution: dict[str, Any] | None = None
@@ -650,11 +903,21 @@ def run_experiment(
         search_plan_json: str | None = None
         search_output_dir: Path | None = None
         verification_started = time.perf_counter()
-        actual_schema_hash = hash_schema(parquet_schema(dataset.path))
+        actual_schema = parquet_schema(dataset.path)
+        actual_schema_hash = hash_schema(actual_schema)
         actual_dataset_hash = hash_dataset(dataset.path)
         if actual_schema_hash != schema_identity or actual_dataset_hash != dataset_hash:
             raise DataError(
                 "Dataset hash or schema hash changed before model execution"
+            )
+        if (
+            approved_plan is not None
+            and [str(column["name"]) for column in actual_schema]
+            != approved_plan.dataset.columns
+        ):
+            raise DataError(
+                "Dataset columns differ from the approved plan; regenerate "
+                "and reapprove"
             )
         timings["dataset_hash_verification"] = (
             time.perf_counter() - verification_started
@@ -1322,6 +1585,33 @@ def run_experiment(
                 for entry in ledger.query(include_superseded=True)
             ],
         }
+        if approved_plan is not None:
+            metadata_files["plan.json"] = {
+                "schema_version": approved_plan.schema_version,
+                "plan_identity": plan_identity,
+                "approval_identity": approved_plan.approval.approval_identity,
+                "approval_status": approved_plan.approval.status,
+                "dataset_fingerprint": approved_plan.dataset.fingerprint,
+                "schema_fingerprint": approved_plan.dataset.schema_fingerprint,
+                "resolved_configurations": {
+                    name: config.model_dump(mode="json")
+                    for name, config in sorted(configurations.items())
+                },
+                "resolved_configuration_hashes": {
+                    name: config.config_hash
+                    for name, config in sorted(configurations.items())
+                },
+                "executed_winner_configuration_hash": winner_config.config_hash,
+                "winner": winner,
+                "overrides": [
+                    override.model_dump(mode="json")
+                    for override in approved_plan.overrides
+                ],
+                "decisions": [
+                    decision.model_dump(mode="json")
+                    for decision in approved_plan.decisions
+                ],
+            }
         package_environment = {
             "threads": budget.threads,
             "seed": seed,

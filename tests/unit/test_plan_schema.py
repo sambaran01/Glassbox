@@ -13,6 +13,7 @@ from glassbox.modeling.problem import ProblemSpec
 from glassbox.modeling.search import SearchSpec
 from glassbox.modeling.split import SplitSpec
 from glassbox.plans import (
+    MAX_PLAN_BYTES,
     PlanDataset,
     PlanDocument,
     apply_plan_override,
@@ -154,6 +155,33 @@ def test_execution_edits_invalidate_approval(edit) -> None:
 def test_unsafe_ambiguous_and_unknown_yaml_is_rejected(text: str, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         parse_plan(text)
+
+
+@pytest.mark.parametrize(
+    "text, message",
+    [
+        ("schema_version: 99\n", "schema_version"),
+        ("schema_version: 1\n", "dataset"),
+    ],
+)
+def test_unknown_version_and_missing_fields_are_rejected(
+    text: str, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        parse_plan(text)
+
+
+def test_oversized_plan_is_rejected() -> None:
+    with pytest.raises(ValueError, match="byte limit"):
+        parse_plan(" " * (MAX_PLAN_BYTES + 1))
+
+
+def test_changed_dataset_identity_invalidates_approval() -> None:
+    approved = approve_plan(_plan())
+    changed_dataset = approved.dataset.model_copy(update={"fingerprint": "f" * 64})
+    changed = approved.model_copy(update={"dataset": changed_dataset})
+    with pytest.raises(ValueError, match="stale"):
+        validate_approved_plan(changed)
 
 
 def test_nonfinite_values_and_target_predictor_are_rejected() -> None:

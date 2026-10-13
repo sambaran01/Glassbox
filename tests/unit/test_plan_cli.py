@@ -1,0 +1,132 @@
+"""Review, approval and generated execution integration for YAML plans."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from typer.testing import CliRunner
+
+from glassbox.artifacts.package import verify_manifest
+from glassbox.cli.main import app
+from glassbox.plans import load_plan, plan_identity
+
+
+@pytest.mark.slow
+def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) -> None:
+    source = tmp_path / "plan-fixture.parquet"
+    rng = np.random.default_rng(407)
+    feature = rng.normal(size=5_000).astype(np.float32)
+    target = (feature + rng.normal(scale=0.8, size=5_000) > 0).astype(np.int8)
+    pq.write_table(
+        pa.table(
+            {
+                "feature": feature,
+                "category": pa.array(np.where(feature > 0, "high", "low")),
+                "churn": target,
+            }
+        ),
+        source,
+    )
+    home = tmp_path / "home"
+    env = {
+        "GLASSBOX_HOME": str(home),
+        "GLASSBOX_MEMORY_GB": "2",
+        "GLASSBOX_THREADS": "1",
+        "GLASSBOX_TIME_MINUTES": "15",
+    }
+    runner = CliRunner()
+    ingested = runner.invoke(app, ["ingest", str(source)], env=env)
+    assert ingested.exit_code == 0, ingested.output
+    dataset_hash = json.loads(ingested.stdout)["dataset_hash"]
+    plan_path = tmp_path / "plan.yaml"
+    planned = runner.invoke(
+        app,
+        [
+            "plan",
+            dataset_hash[:12],
+            "--target",
+            "churn",
+            "--family",
+            "linear",
+            "--memory-gb",
+            "2",
+            "--threads",
+            "1",
+            "--time-minutes",
+            "15",
+            "--output-yaml",
+            str(plan_path),
+            "--quiet",
+        ],
+        env=env,
+    )
+    assert planned.exit_code == 0, planned.output + str(planned.exception)
+    plan = load_plan(plan_path)
+    assert plan.approval.status == "pending"
+    assert set(plan.configurations) == {"dummy", "logistic"}
+
+    pending_run = runner.invoke(
+        app, ["run", "--plan", str(plan_path), "--yes", "--quiet"], env=env
+    )
+    assert pending_run.exit_code != 0
+    assert "pending" in pending_run.output
+
+    for candidate in ("dummy", "logistic"):
+        changed = runner.invoke(
+            app,
+            [
+                "plan-override",
+                str(plan_path),
+                "--field",
+                f"configurations.{candidate}.split.strategy",
+                "--value",
+                '"random"',
+                "--reason",
+                "Reviewed random split for this synthetic fixture.",
+            ],
+            env=env,
+        )
+        assert changed.exit_code == 0, changed.output + str(changed.exception)
+    plan = load_plan(plan_path)
+    assert plan.approval.status == "pending"
+    assert plan.overrides[0].previous_value == "stratified"
+    assert plan.configurations["dummy"].split.strategy == "random"
+    assert plan.configurations["logistic"].split.strategy == "random"
+
+    approved_result = runner.invoke(app, ["plan-approve", str(plan_path)], env=env)
+    assert approved_result.exit_code == 0, approved_result.output
+    plan = load_plan(plan_path)
+    approved_identity = plan_identity(plan)
+    assert plan.approval.status == "approved"
+    assert plan.approval.ledger_run_id is not None
+    assert plan.overrides[0].ledger_sequence is not None
+
+    validated = runner.invoke(app, ["plan-validate", str(plan_path)], env=env)
+    assert validated.exit_code == 0, validated.output
+    assert json.loads(validated.stdout)["plan_identity"] == approved_identity
+
+    result = runner.invoke(app, ["run", "--plan", str(plan_path), "--yes"], env=env)
+    assert result.exit_code == 0, result.output + str(result.exception)
+    artifact = re.search(r"Artifact: (.+?) \(\d+ bytes;", result.stdout)
+    assert artifact is not None, result.stdout
+    package = Path(artifact.group(1))
+    assert verify_manifest(package) == []
+    plan_metadata = json.loads(
+        (package / "metadata" / "plan.json").read_text(encoding="utf-8")
+    )
+    assert plan_metadata["plan_identity"] == approved_identity
+    assert plan_metadata["approval_identity"] == plan.approval.approval_identity
+    assert {override["field"] for override in plan_metadata["overrides"]} == {
+        "configurations.dummy.split.strategy",
+        "configurations.logistic.split.strategy",
+    }
+    assert (
+        plan_metadata["executed_winner_configuration_hash"]
+        == (plan_metadata["resolved_configuration_hashes"][plan_metadata["winner"]])
+    )

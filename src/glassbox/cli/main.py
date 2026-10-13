@@ -34,6 +34,14 @@ from glassbox.orchestration.columns import expand_exclusions
 from glassbox.orchestration.derive import FilterSpec, compile_filters, parse_filter
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
+from glassbox.plans import (
+    apply_plan_override,
+    approve_plan,
+    load_plan,
+    plan_identity,
+    save_plan,
+    validate_approved_plan,
+)
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -95,11 +103,245 @@ def _plan_memory_explanation(
     return result
 
 
+def _validate_registered_plan(
+    plan: Any, metadata: SQLiteMetadataStore
+) -> dict[str, Any]:
+    """Check plan reference and registered fingerprint without training."""
+    reference = plan.dataset.reference.lower()
+    matches = metadata.find_versions_by_prefix(reference)
+    if len(matches) != 1:
+        raise InvalidConfigError("plan dataset reference is unknown or ambiguous")
+    version = matches[0]
+    if str(version["dataset_hash"]) != plan.dataset.fingerprint:
+        raise InvalidConfigError("plan fingerprint does not match registered dataset")
+    if str(version["schema_hash"]) != plan.dataset.schema_fingerprint:
+        raise InvalidConfigError(
+            "plan schema fingerprint does not match registered dataset"
+        )
+    storage = LocalDatasetStorage(Settings().home)
+    parquet_path = storage.dataset_path(plan.dataset.fingerprint) / "data.parquet"
+    if not parquet_path.is_file():
+        raise InvalidConfigError("plan dataset Parquet file is missing")
+    from glassbox.ingest.hashing import parquet_schema
+
+    if [
+        str(column["name"]) for column in parquet_schema(parquet_path)
+    ] != plan.dataset.columns:
+        raise InvalidConfigError(
+            "plan column list differs from registered dataset schema"
+        )
+    return version
+
+
+def _replace_plan_file(plan: Any, path: Path) -> None:
+    """Atomically replace an explicitly reviewed YAML plan."""
+    destination = path.expanduser().resolve()
+    if not destination.is_file():
+        raise InvalidConfigError(f"plan file does not exist: {destination}")
+    with tempfile.TemporaryDirectory(
+        prefix="glassbox-plan-", dir=destination.parent
+    ) as temp:
+        staged = Path(temp) / destination.name
+        save_plan(plan, staged)
+        staged.replace(destination)
+
+
+def _record_plan_decision(
+    metadata: SQLiteMetadataStore,
+    plan: Any,
+    *,
+    stage: str,
+    subject: str,
+    decision: str,
+    reason: str,
+    evidence: dict[str, Any],
+    actor: Literal["system", "user"] = "user",
+) -> Any:
+    if not plan.decisions:
+        raise InvalidConfigError("plan has no Decision Ledger lineage reference")
+    run_id = plan.decisions[0].ledger_run_id
+    entry = Ledger(metadata.ledger_store_for(run_id), run_id).record(
+        stage=stage,
+        subject=subject,
+        decision=decision,
+        reasons=[reason],
+        evidence=evidence,
+        actor=actor,
+        overridable=False,
+    )
+    return entry
+
+
 @app.command()
 def version(quiet: bool = typer.Option(False, "--quiet")) -> None:
     """Print the installed Glassbox version."""
     if not quiet:
         safe_echo(__version__)
+
+
+@app.command("plan-validate")
+def plan_validate_command(
+    plan_file: Path,
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Validate plan schema and its registered dataset reference."""
+    try:
+        plan = load_plan(plan_file)
+        settings = Settings()
+        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            _validate_registered_plan(plan, metadata)
+        approved_identity = (
+            validate_approved_plan(plan) if plan.approval.status == "approved" else None
+        )
+        if not quiet:
+            safe_echo(
+                json.dumps(
+                    {
+                        "valid": True,
+                        "plan_identity": plan_identity(plan),
+                        "approval_status": plan.approval.status,
+                        "approval_identity": approved_identity,
+                        "dataset_fingerprint": plan.dataset.fingerprint,
+                        "candidates": sorted(plan.configurations),
+                        "overrides": len(plan.overrides),
+                        "resource_validation": (
+                            "trainer estimates rechecked before execution"
+                        ),
+                    },
+                    ensure_ascii=True,
+                )
+            )
+    except Exception as exc:
+        safe_echo(f"plan validation failed: {exc}", err=True, quiet=quiet)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("plan-approve")
+def plan_approve_command(
+    plan_file: Path,
+    actor: Literal["user"] = typer.Option("user", "--actor"),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Approve a validated executable plan by its canonical hash."""
+    try:
+        plan = load_plan(plan_file)
+        if plan.approval.status != "pending":
+            raise InvalidConfigError("only a pending plan can be approved")
+        settings = Settings()
+        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            _validate_registered_plan(plan, metadata)
+            approved = approve_plan(plan, actor=actor)
+            entry = _record_plan_decision(
+                metadata,
+                plan,
+                stage="plan_approval",
+                subject=plan.dataset.fingerprint,
+                decision="approved=canonical_plan_hash",
+                reason="User approved the displayed executable plan identity",
+                evidence={
+                    "plan_identity": plan_identity(approved),
+                    "approval_identity": approved.approval.approval_identity,
+                    "dataset_fingerprint": plan.dataset.fingerprint,
+                },
+                actor=actor,
+            )
+        approved = approved.model_copy(
+            update={
+                "approval": approved.approval.model_copy(
+                    update={"ledger_run_id": entry.run_id, "ledger_sequence": entry.seq}
+                )
+            }
+        )
+        _replace_plan_file(approved, plan_file)
+        if not quiet:
+            safe_echo(
+                json.dumps(
+                    {
+                        "approval_status": approved.approval.status,
+                        "plan_identity": plan_identity(approved),
+                        "approval_identity": approved.approval.approval_identity,
+                        "approval_is_integrity_binding_not_authentication": True,
+                    },
+                    ensure_ascii=True,
+                )
+            )
+    except Exception as exc:
+        safe_echo(f"plan approval failed: {exc}", err=True, quiet=quiet)
+        raise typer.Exit(code=1) from exc
+
+
+@app.command("plan-override")
+def plan_override_command(
+    plan_file: Path,
+    field: str = typer.Option(..., "--field"),
+    value: str = typer.Option(..., "--value"),
+    reason: str = typer.Option(..., "--reason"),
+    actor: Literal["user"] = typer.Option("user", "--actor"),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Apply one typed JSON-valued override and invalidate prior approval."""
+    try:
+        plan = load_plan(plan_file)
+        try:
+            new_value = json.loads(
+                value,
+                parse_constant=lambda token: (_ for _ in ()).throw(ValueError(token)),
+            )
+        except (ValueError, json.JSONDecodeError) as exc:
+            raise InvalidConfigError("--value must be finite JSON") from exc
+        updated = apply_plan_override(
+            plan, field=field, new_value=new_value, reason=reason, actor=actor
+        )
+        settings = Settings()
+        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            _validate_registered_plan(updated, metadata)
+            override = updated.overrides[-1]
+            entry = _record_plan_decision(
+                metadata,
+                updated,
+                stage="plan_override",
+                subject=field,
+                decision="user_override_applied",
+                reason=reason,
+                evidence={
+                    "previous_value": override.previous_value,
+                    "new_value": override.new_value,
+                    "approval_invalidated": plan.approval.status == "approved",
+                },
+                actor=actor,
+            )
+        updated = updated.model_copy(
+            update={
+                "overrides": [
+                    item.model_copy(
+                        update={
+                            "ledger_run_id": entry.run_id,
+                            "ledger_sequence": entry.seq,
+                        }
+                    )
+                    if item.field == field
+                    else item
+                    for item in updated.overrides
+                ]
+            }
+        )
+        _replace_plan_file(updated, plan_file)
+        if not quiet:
+            safe_echo(
+                json.dumps(
+                    {
+                        "field": field,
+                        "plan_identity": plan_identity(updated),
+                        "approval_status": updated.approval.status,
+                        "ledger_run_id": entry.run_id,
+                        "ledger_sequence": entry.seq,
+                    },
+                    ensure_ascii=True,
+                )
+            )
+    except Exception as exc:
+        safe_echo(f"plan override failed: {exc}", err=True, quiet=quiet)
+        raise typer.Exit(code=1) from exc
 
 
 @app.command("report")
@@ -460,43 +702,109 @@ def derive(
 
 @app.command("run")
 def run_command(
-    path_or_prefix: str,
-    target: str = typer.Option(..., "--target"),
+    path_or_prefix: str | None = typer.Argument(None),
+    target: str | None = typer.Option(None, "--target"),
+    plan_file: Path | None = typer.Option(None, "--plan"),  # noqa: B008
     exclude: list[str] | None = typer.Option(None, "--exclude"),  # noqa: B008
     exclude_pattern: list[str] | None = typer.Option(None, "--exclude-pattern"),  # noqa: B008
     exclude_file: Path | None = typer.Option(None, "--exclude-file"),  # noqa: B008
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
-    models: str = typer.Option("dummy,logistic,lightgbm", "--models"),
-    search_strategy: str = typer.Option("existing", "--search-strategy"),
-    initial_fraction: float = typer.Option(0.05, "--initial-fraction"),
-    reduction_factor: int = typer.Option(4, "--reduction-factor"),
-    max_search_rounds: int = typer.Option(3, "--max-search-rounds"),
-    max_candidates: int = typer.Option(4, "--max-candidates"),
-    bootstrap_repetitions: int = typer.Option(0, "--bootstrap-repetitions"),
-    confidence_level: float = typer.Option(0.95, "--confidence-level"),
+    models: str | None = typer.Option(None, "--models"),
+    search_strategy: str | None = typer.Option(None, "--search-strategy"),
+    initial_fraction: float | None = typer.Option(None, "--initial-fraction"),
+    reduction_factor: int | None = typer.Option(None, "--reduction-factor"),
+    max_search_rounds: int | None = typer.Option(None, "--max-search-rounds"),
+    max_candidates: int | None = typer.Option(None, "--max-candidates"),
+    bootstrap_repetitions: int | None = typer.Option(None, "--bootstrap-repetitions"),
+    confidence_level: float | None = typer.Option(None, "--confidence-level"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
-    seed: int = typer.Option(42, "--seed"),
-    split_strategy: str = typer.Option("stratified", "--split-strategy"),
+    seed: int | None = typer.Option(None, "--seed"),
+    split_strategy: str | None = typer.Option(None, "--split-strategy"),
     timestamp_column: str | None = typer.Option(None, "--timestamp-column"),
-    temporal_gap_seconds: float = typer.Option(0.0, "--temporal-gap-seconds"),
+    temporal_gap_seconds: float | None = typer.Option(None, "--temporal-gap-seconds"),
     group_column: str | None = typer.Option(None, "--group-column"),
     out: Path | None = typer.Option(None, "--out"),  # noqa: B008
     yes: bool = typer.Option(False, "--yes"),
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
-    """Train, compare, evaluate once, and package a reproducible experiment."""
-    if not yes and not typer.confirm("Start Glassbox experiment?"):
-        raise typer.Exit(code=1)
+    """Train through the legacy path or a validated approved plan."""
     from glassbox.experiments.run_experiment import run_experiment
     from glassbox.modeling.search import SearchSpec
     from glassbox.orchestration.runner import run_subprocess
 
     settings = Settings()
+    approved_plan = None
+    if plan_file is not None:
+        if path_or_prefix is not None:
+            raise typer.BadParameter("omit the dataset argument when using --plan")
+        if (
+            any(
+                value is not None
+                for value in (
+                    target,
+                    exclude,
+                    exclude_pattern,
+                    exclude_file,
+                    include,
+                    models,
+                    search_strategy,
+                    initial_fraction,
+                    reduction_factor,
+                    max_search_rounds,
+                    max_candidates,
+                    bootstrap_repetitions,
+                    confidence_level,
+                    memory_gb,
+                    threads,
+                    time_minutes,
+                    seed,
+                    split_strategy,
+                    timestamp_column,
+                    group_column,
+                )
+            )
+            or temporal_gap_seconds is not None
+        ):
+            raise typer.BadParameter(
+                "--plan supplies all execution settings; remove conflicting run options"
+            )
+        try:
+            approved_plan = load_plan(plan_file)
+            validate_approved_plan(approved_plan)
+            with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+                _validate_registered_plan(approved_plan, metadata)
+            first_config = next(iter(approved_plan.configurations.values()))
+            target = first_config.problem.target
+            path_or_prefix = approved_plan.dataset.reference
+            models = ",".join(approved_plan.configurations)
+            memory_gb = first_config.budget.memory_gb
+            threads = first_config.budget.threads
+            time_minutes = first_config.budget.time_minutes
+            seed = first_config.seed
+            search_strategy = first_config.search.strategy
+            initial_fraction = first_config.search.initial_fraction
+            reduction_factor = first_config.search.reduction_factor
+            max_search_rounds = first_config.search.max_rounds
+            max_candidates = first_config.search.max_candidates
+            bootstrap_repetitions = first_config.search.bootstrap_repetitions
+            confidence_level = first_config.search.confidence_level
+            split_strategy = first_config.split.strategy
+            timestamp_column = first_config.split.timestamp_column
+            temporal_gap_seconds = first_config.split.temporal_gap_seconds
+            group_column = first_config.split.group_column
+        except Exception as exc:
+            safe_echo(f"approved plan rejected before training: {exc}", err=True)
+            raise typer.Exit(code=1) from exc
+    elif path_or_prefix is None or target is None:
+        raise typer.BadParameter("legacy run requires DATASET and --target")
+    if not yes and not typer.confirm("Start Glassbox experiment?"):
+        raise typer.Exit(code=1)
     if not quiet:
         safe_echo("stage start: run", err=True)
     try:
+        assert target is not None and path_or_prefix is not None
         budget = ResourceBudget(
             memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
             threads=threads if threads is not None else settings.threads,
@@ -515,32 +823,52 @@ def run_command(
                 register=lambda store, report, uri: register_ingested_dataset(
                     store, report, storage_uri=uri
                 ),
-                models=[name.strip() for name in models.split(",") if name.strip()],
+                models=[
+                    name.strip()
+                    for name in (models or "dummy,logistic,lightgbm").split(",")
+                    if name.strip()
+                ],
                 split_spec=SplitSpec(
-                    strategy=split_strategy,
-                    seed=seed,
+                    strategy=split_strategy or "stratified",
+                    seed=seed if seed is not None else 42,
                     timestamp_column=timestamp_column,
-                    temporal_gap_seconds=temporal_gap_seconds,
+                    temporal_gap_seconds=(
+                        temporal_gap_seconds
+                        if temporal_gap_seconds is not None
+                        else 0.0
+                    ),
                     group_column=group_column,
                 ),
                 excludes=exclude,
                 exclude_patterns=exclude_pattern,
                 exclude_file=exclude_file,
                 includes=include,
-                seed=seed,
+                seed=seed if seed is not None else 42,
                 search_spec=SearchSpec(
                     strategy=cast(
-                        Literal["existing", "successive_halving"], search_strategy
+                        Literal["existing", "successive_halving"],
+                        search_strategy or "existing",
                     ),
-                    initial_fraction=initial_fraction,
-                    reduction_factor=reduction_factor,
-                    max_rounds=max_search_rounds,
-                    max_candidates=max_candidates,
-                    bootstrap_repetitions=bootstrap_repetitions,
-                    confidence_level=confidence_level,
-                    seed=seed,
+                    initial_fraction=initial_fraction
+                    if initial_fraction is not None
+                    else 0.05,
+                    reduction_factor=reduction_factor
+                    if reduction_factor is not None
+                    else 4,
+                    max_rounds=max_search_rounds
+                    if max_search_rounds is not None
+                    else 3,
+                    max_candidates=max_candidates if max_candidates is not None else 4,
+                    bootstrap_repetitions=bootstrap_repetitions
+                    if bootstrap_repetitions is not None
+                    else 0,
+                    confidence_level=confidence_level
+                    if confidence_level is not None
+                    else 0.95,
+                    seed=seed if seed is not None else 42,
                 ),
                 out=out,
+                approved_plan=approved_plan,
                 on_progress=lambda item: safe_echo(
                     json.dumps(item, ensure_ascii=True), err=True, quiet=quiet
                 ),
@@ -926,6 +1254,8 @@ def plan(
     exclude_file: Path | None = typer.Option(None, "--exclude-file"),  # noqa: B008
     explain_memory: bool = typer.Option(False, "--explain-memory"),
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
+    seed: int = typer.Option(42, "--seed"),
+    output_yaml: Path | None = typer.Option(None, "--output-yaml"),  # noqa: B008
     limit: int = typer.Option(40, "--limit", min=0),
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
@@ -935,6 +1265,13 @@ def plan(
     if len(dataset_prefix) < 8 or re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix) is None:
         raise typer.BadParameter(
             "dataset prefix must be at least 8 hexadecimal characters"
+        )
+    yaml_destination = (
+        output_yaml.expanduser().resolve() if output_yaml is not None else None
+    )
+    if yaml_destination is not None and yaml_destination.exists():
+        raise typer.BadParameter(
+            "plan output exists; choose another path before planning"
         )
     started = time.perf_counter()
     if not quiet:
@@ -1030,6 +1367,7 @@ def plan(
                 )
                 split_spec = SplitSpec(
                     strategy=split_strategy,
+                    seed=seed,
                     timestamp_column=timestamp_column,
                     temporal_gap_seconds=temporal_gap_seconds,
                     group_column=group_column,
@@ -1068,6 +1406,7 @@ def plan(
                 split_result = make_split(
                     labels,
                     split_resolution.spec,
+                    run_id=run_id,
                     timestamps=timestamps,
                     groups=groups,
                 )
@@ -1148,10 +1487,50 @@ def plan(
                 ),
                 "warnings": warnings,
             }
+            review_plan = None
+            if yaml_destination is not None:
+                from glassbox.modeling.search import SearchSpec
+                from glassbox.plans import plan_from_configurations
+                from glassbox.plans.generate import build_candidate_configurations
+
+                selected_search = SearchSpec(seed=seed)
+                configurations = build_candidate_configurations(
+                    dataset_hash=dataset_hash,
+                    schema_hash=schema_hash,
+                    profile=profile_result,
+                    classifications=classifications,
+                    problem=problem,
+                    split=split_resolution.spec,
+                    train_rows=len(train_indices),
+                    family=family,
+                    budget=budget,
+                    seed=seed,
+                    search=selected_search,
+                    excludes=expanded_excludes,
+                    includes=include or [],
+                    ledger=ledger,
+                )
+                review_plan = plan_from_configurations(
+                    reference=dataset_hash,
+                    fingerprint=dataset_hash,
+                    schema_fingerprint=schema_hash,
+                    columns=[column.name for column in profile_result.column_profiles],
+                    configurations=configurations,
+                    ledger_entries=ledger.query(include_superseded=True),
+                )
+                document["review_plan"] = {
+                    "path": str(yaml_destination),
+                    "plan_identity": plan_identity(review_plan),
+                    "approval_status": review_plan.approval.status,
+                    "candidate_models": sorted(review_plan.configurations),
+                }
             (output_dir / "spec.json").write_text(
                 json.dumps(document, ensure_ascii=False, indent=2) + "\n",
                 encoding="utf-8",
             )
+            if review_plan is not None:
+                assert yaml_destination is not None
+                save_plan(review_plan, yaml_destination)
             metadata.finish_run(run_id, "succeeded")
         except KeyboardInterrupt as exc:
             metadata.finish_run(run_id, "cancelled")
