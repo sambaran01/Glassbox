@@ -120,6 +120,11 @@ class TransformOperation(BaseModel):
             raise ValueError("quantile_bins n_bins must be between 2 and 1000")
         if self.type == "one_hot" and not 1 <= p.get("max_categories", 100) <= 10000:
             raise ValueError("one_hot max_categories must be between 1 and 10000")
+        if self.type == "one_hot" and p.get("handle_unknown", "ignore") not in {
+            "ignore",
+            "error",
+        }:
+            raise ValueError("one_hot handle_unknown must be ignore or error")
         if self.type == "rare_group" and p.get("min_frequency", 2) < 1:
             raise ValueError("rare_group min_frequency must be positive")
         if self.type == "ordinal":
@@ -150,6 +155,8 @@ class TransformOperation(BaseModel):
                 raise ValueError("datetime_parts requires supported, non-empty parts")
             if p.get("timezone", "preserve") not in {"preserve", "utc", "naive"}:
                 raise ValueError("datetime timezone must be preserve, utc, or naive")
+            if p.get("invalid_policy", "coerce") not in {"coerce", "raise"}:
+                raise ValueError("datetime invalid_policy must be coerce or raise")
         return self
 
 

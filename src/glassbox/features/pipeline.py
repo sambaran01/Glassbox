@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+import time
 from collections.abc import Mapping
 from typing import Any
 
@@ -53,15 +54,32 @@ def _safe_token(value: str) -> str:
     return f"{slug}_{hashlib.sha256(value.encode()).hexdigest()[:8]}"
 
 
-def _categories(series: pd.Series) -> list[str]:
-    values = series.astype("string").fillna(_MISSING)
-    categories = sorted(set(values.tolist()))
-    return categories
+def _categories(
+    series: pd.Series, limit: int, missing_token: str = _MISSING
+) -> list[str]:
+    categories: set[str] = set()
+    for value in series:
+        category = missing_token if pd.isna(value) else str(value)
+        if len(category) > 4096:
+            raise ValueError("categorical value exceeds the 4096-character limit")
+        categories.add(category)
+        if len(categories) > limit:
+            raise ValueError(f"category vocabulary exceeds configured cap {limit}")
+    return sorted(categories)
 
 
-def _map_rare(value: Any, rare: set[str], known: set[str], token: str) -> str:
+def _missing_token(series: pd.Series) -> str:
+    token = _MISSING
+    while any(not pd.isna(value) and str(value) == token for value in series):
+        token += "_"
+    return token
+
+
+def _map_rare(
+    value: Any, rare: set[str], known: set[str], token: str, missing_token: str
+) -> str:
     if pd.isna(value):
-        return _MISSING
+        return missing_token
     text = str(value)
     return token if text in rare or text not in known else text
 
@@ -149,7 +167,10 @@ class FeaturePipeline:
             output_bytes = rows * dense_width * 4 + rows * 32 + width * 16
         else:
             output_bytes = rows * width * 4
-        return output_bytes + rows * max(1, len(self.spec.operations)) * 8
+        input_bytes = (
+            rows * max(1, len(self.input_dtypes) or len(self.spec.operations)) * 32
+        )
+        return input_bytes + output_bytes + rows * max(1, len(self.spec.operations)) * 8
 
     def _guard(self, rows: int, width: int, *, sparse_output: bool = False) -> int:
         if width > self.spec.max_output_features:
@@ -175,11 +196,13 @@ class FeaturePipeline:
                 "pipeline is already fitted; construct a new pipeline to refit"
             )
         self._validate_frame(X_train, fitting=True)
+        started = time.perf_counter()
         state: dict[str, Any] = {"schema_version": 1, "operations": {}}
         lineage: list[dict[str, Any]] = []
         names: list[str] = []
         sparse_output = False
         for op in self.spec.operations:
+            self._check_time(started)
             source = op.sources[0]
             series = X_train[source]
             p = op.params
@@ -280,6 +303,7 @@ class FeaturePipeline:
                     "n_features": int(p["n_features"]),
                     "seed": int(p.get("seed", 0)),
                     "alternate_sign": bool(p.get("alternate_sign", False)),
+                    "missing_token": _missing_token(series),
                 }
                 outputs = [
                     f"{_output_name(op)}__hash_{i:04d}"
@@ -287,7 +311,12 @@ class FeaturePipeline:
                 ]
                 sparse_output = True
             elif op.type in {"one_hot", "frequency", "rare_group", "ordinal"}:
-                cats = _categories(series)
+                missing_token = _missing_token(series)
+                cats = _categories(
+                    series,
+                    min(self.spec.max_categories, self.spec.max_output_features),
+                    missing_token,
+                )
                 if len(cats) > min(
                     self.spec.max_categories, self.spec.max_output_features
                 ):
@@ -302,19 +331,20 @@ class FeaturePipeline:
                             f"operation {op.operation_id}: one-hot vocabulary "
                             f"width {len(cats)} exceeds max_categories={maximum}"
                         )
-                    fitted = {"categories": cats}
+                    fitted = {"categories": cats, "missing_token": missing_token}
                     outputs = [
                         f"{_output_name(op)}__{_safe_token(cat)}" for cat in cats
                     ]
                     sparse_output = sparse_output or bool(p.get("sparse", True))
                 elif op.type == "frequency":
-                    frequency_values = series.astype("string").fillna(_MISSING)
+                    frequency_values = series.astype("string").fillna(missing_token)
                     counts = frequency_values.value_counts(dropna=False)
                     denom = len(series)
                     fitted = {
                         "frequencies": {
                             str(k): float(v / denom) for k, v in counts.items()
-                        }
+                        },
+                        "missing_token": missing_token,
                     }
                     outputs = [_output_name(op)]
                 elif op.type == "rare_group":
@@ -330,24 +360,32 @@ class FeaturePipeline:
                             f"operation {op.operation_id}: rare token collides "
                             "with training category"
                         )
-                    kept = sorted(set(cats) - set(rare) - {_MISSING})
-                    grouped = sorted([*kept, token, _MISSING])
+                    kept = sorted(set(cats) - set(rare) - {missing_token})
+                    grouped = sorted([*kept, token, missing_token])
                     fitted = {
                         "rare": rare,
                         "token": token,
                         "known": cats,
                         "grouped_categories": grouped,
+                        "missing_token": missing_token,
                     }
                     outputs = [_output_name(op)]
                 elif op.type == "ordinal":
                     fitted = {"categories": [str(x) for x in p["categories"]]}
                     outputs = [_output_name(op)]
             elif op.type == "datetime_parts":
+                datetime_input = pd.api.types.is_datetime64_any_dtype(series.dtype)
+                if not datetime_input and p.get("format") is None:
+                    raise ValueError(
+                        f"operation {op.operation_id}: string datetime sources "
+                        "require an explicit format"
+                    )
                 outputs = [f"{_output_name(op)}__{part}" for part in p["parts"]]
                 fitted = {
                     "format": p.get("format"),
                     "timezone": p.get("timezone", "preserve"),
                     "invalid_policy": p.get("invalid_policy", "coerce"),
+                    "datetime_input": datetime_input,
                 }
             elif op.type == "missing_indicator":
                 outputs = [str(p.get("output_name", _output_name(op)))]
@@ -372,11 +410,10 @@ class FeaturePipeline:
                             source, []
                         ),
                         "source_excluded": source in self.spec.excluded_columns,
-                        "output_dtype": "float32"
-                        if op.type != "missing_indicator"
-                        else "uint8",
+                        "output_dtype": "float32",
                     }
                 )
+            self._check_time(started)
         self._guard(len(X_train), len(names), sparse_output=sparse_output)
         state_json = _canonical(state).decode()
         if len(state_json.encode()) > self.spec.max_state_bytes:
@@ -416,9 +453,11 @@ class FeaturePipeline:
         self._guard(len(X), width, sparse_output=self._sparse)
         assert self._state_json is not None
         state = json.loads(self._state_json)["operations"]
+        started = time.perf_counter()
         components: list[np.ndarray[Any, Any] | sparse.spmatrix] = []
         names: list[str] = []
         for op in self.spec.operations:
+            self._check_time(started)
             source = op.sources[0]
             series = X[source]
             fitted = state[op.operation_id]
@@ -472,7 +511,11 @@ class FeaturePipeline:
                 components.append(np.asarray(out, dtype=np.float32))
                 names.append(_output_name(op))
             elif op.type == "one_hot":
-                values = series.astype("string").fillna(_MISSING).to_numpy(dtype=object)
+                values = (
+                    series.astype("string")
+                    .fillna(fitted["missing_token"])
+                    .to_numpy(dtype=object)
+                )
                 cats = fitted["categories"]
                 if p.get("handle_unknown", "ignore") == "error" and any(
                     str(value) not in cats for value in values
@@ -501,7 +544,7 @@ class FeaturePipeline:
                 mapping = fitted["frequencies"]
                 vals = (
                     series.astype("string")
-                    .fillna(_MISSING)
+                    .fillna(fitted["missing_token"])
                     .map(mapping)
                     .fillna(float(p.get("unknown_value", 0.0)))
                     .to_numpy(dtype=np.float32)
@@ -509,12 +552,12 @@ class FeaturePipeline:
                 components.append(vals)
                 names.append(_output_name(op))
             elif op.type == "rare_group":
-                category_values = series.astype("string").fillna(_MISSING)
+                category_values = series.astype("string")
                 known = set(fitted["known"])
                 rare = set(fitted["rare"])
                 token = str(fitted["token"])
                 mapped = [
-                    _map_rare(value, rare, known, token)
+                    _map_rare(value, rare, known, token, fitted["missing_token"])
                     for value in category_values.tolist()
                 ]
                 mapping = {
@@ -543,7 +586,7 @@ class FeaturePipeline:
                 indices: list[int] = []
                 data: list[float] = []
                 for row, value in enumerate(
-                    series.astype("string").fillna(_MISSING).tolist()
+                    series.astype("string").fillna(fitted["missing_token"]).tolist()
                 ):
                     digest = hashlib.blake2b(
                         f"{fitted['seed']}:{value}".encode(), digest_size=8
@@ -563,6 +606,11 @@ class FeaturePipeline:
                 )
                 names.extend(f"{_output_name(op)}__hash_{i:04d}" for i in range(n))
             elif op.type == "datetime_parts":
+                if not fitted["datetime_input"] and fitted["format"] is None:
+                    raise ValueError(
+                        f"operation {op.operation_id}: string datetime sources "
+                        "require an explicit format"
+                    )
                 parsed = pd.to_datetime(
                     series,
                     format=fitted["format"],
@@ -611,6 +659,7 @@ class FeaturePipeline:
             elif op.type == "missing_indicator":
                 components.append(series.isna().to_numpy(dtype=np.float32))
                 names.append(str(p.get("output_name", _output_name(op))))
+            self._check_time(started)
         if tuple(names) != self._output_names:
             raise RuntimeError("transformed output schema differs from fitted schema")
         if self._sparse:
@@ -638,6 +687,14 @@ class FeaturePipeline:
         if not self.fitted:
             raise RuntimeError(
                 "FeaturePipeline.fit(X_train) must be called before transform"
+            )
+
+    def _check_time(self, started: float) -> None:
+        limit = self.budget.time_minutes * 60
+        if time.perf_counter() - started > limit:
+            raise TimeoutError(
+                f"feature transformation exceeded configured time budget "
+                f"of {self.budget.time_minutes} minutes"
             )
 
     def state_document(self) -> dict[str, Any]:

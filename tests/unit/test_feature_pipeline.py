@@ -67,6 +67,18 @@ def test_categorical_unknowns_sparse_order_and_stable_names() -> None:
     assert pipeline.output_names[0] == "kind__frequency"
 
 
+def test_missing_token_does_not_collide_with_user_category() -> None:
+    value = "__GLASSBOX_MISSING__"
+    spec = TransformSpec(operations=[operation("one_hot", "kind", max_categories=5)])
+    frame = pd.DataFrame({"kind": [value, None]})
+    pipeline = FeaturePipeline(spec, resource_budget=budget()).fit(frame)
+    result = pipeline.transform(frame)
+    assert sparse.isspmatrix_csr(result)
+    assert result.shape[1] == 2
+    assert result[0].nnz == 1 and result[1].nnz == 1
+    assert (result[0] != result[1]).nnz == 2
+
+
 def test_hashing_is_stable_and_datetime_parts_are_bounded() -> None:
     spec = TransformSpec(
         operations=[
