@@ -9,10 +9,10 @@ import re
 from pathlib import Path
 from typing import Any, Literal, get_args, get_origin
 
-import yaml
+import yaml  # type: ignore[import-untyped]
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
-from yaml.events import AliasEvent
-from yaml.nodes import MappingNode
+from yaml.events import AliasEvent  # type: ignore[import-untyped]
+from yaml.nodes import MappingNode  # type: ignore[import-untyped]
 
 from glassbox.modeling.experiment import ExperimentConfig
 
@@ -149,7 +149,7 @@ class PlanDocument(BaseModel):
         return self
 
 
-class _UniqueKeyLoader(yaml.SafeLoader):
+class _UniqueKeyLoader(yaml.SafeLoader):  # type: ignore[misc]
     """SafeLoader variant rejecting duplicate mapping keys."""
 
     def construct_mapping(
