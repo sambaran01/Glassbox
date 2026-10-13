@@ -19,7 +19,9 @@ glassbox eda <dataset-hash-prefix> --target loan_status --analyzers target
 glassbox eda <dataset-hash-prefix> --analyzers quality --sentinels-json '{"dti":["999"]}'
 glassbox eda <dataset-hash-prefix> --analyzers correlation
 glassbox eda <dataset-hash-prefix> --target loan_status --analyzers leakage --leakage-pattern 'last_*'
-glassbox eda <dataset-hash-prefix> --target loan_status --analyzers leakage --leakage-pattern 'last_*'
+glassbox eda <dataset-hash-prefix> --target loan_status --analyzers leakage --leakage-pattern 'settlement_*'
+glassbox plan <dataset-hash-prefix> --target churn --split-strategy temporal --timestamp-column issued
+glassbox run <dataset-hash-prefix> --target churn --split-strategy group --group-column customer_id
 ```
 
 `--sentinels-json` accepts an object mapping column names to lists of scalar
@@ -49,6 +51,32 @@ are read and no warning removes a feature. Use `glassbox run --exclude` to
 apply and freeze an approved exclusion in generated preprocessing/config.
 These bounded screens provide suspicion evidence, not confirmation of temporal
 leakage; datetime features require prediction-time context review.
+Configured name-pattern matches and target-derived names are prioritized within
+the feature cap so requested audit fields are not displaced by ordinary
+columns. If more configured matches exist than the cap permits, run focused
+selections with narrower patterns; a name match remains review evidence, not
+proof. Approved exclusions are applied only through the experiment's explicit
+exclusion configuration and are recorded in its frozen preprocessing spec.
+
+## Target-aware split strategies
+
+Random and stratified splitting remain the default. Temporal splits require an
+explicit timestamp column and sort deterministically; equal timestamps remain
+together at partition boundaries. Naive values stay naive, aware values are
+normalized to UTC, and mixed aware/naive, null, or invalid values are rejected.
+An optional gap is an embargo before each later partition and omitted rows are
+recorded. Group splits require an explicit group column, reject missing group
+IDs, and keep every group in exactly one partition while approximating the
+requested fractions. Group assignment does not guarantee class stratification.
+The combined temporal-plus-group constraint is rejected because this version
+does not implement a bounded assignment that can guarantee both constraints.
+
+The selected split is frozen into the experiment config. Generated training and
+final evaluation use the shared splitter and the same target/split-column row
+filter; partition identity is stored in run metadata. Preprocessing fits on the
+training partition, model selection uses validation, and final evaluation
+claims the test lockbox once. See [training-engine.md](training-engine.md) for
+split edge cases and CLI details.
 
 ## Modes, determinism, and resource limits
 
@@ -148,7 +176,8 @@ recorded date evidence includes `%b-%Y`; datetime analysis honors that
 evidence. The classifier's candidate format evidence can contain several
 formats for a string column, so ambiguous evidence remains an explicit
 limitation. Structural missingness is sampled, and large correlation searches
-are intentionally incomplete under configured caps. Temporal splitting,
-leakage detection, HTML reporting, and later M2 parts are outside this
-implementation; the random split is not a defensible temporal credit-risk
-evaluation.
+are intentionally incomplete under configured caps. Leakage findings are
+advisory and bounded; they do not replace domain review. Temporal splits are
+available, but no Lending Club model was trained with `issue_d` in this task.
+A date-ordered split alone does not establish prediction-time feature validity.
+HTML reporting and the remaining M2 parts are still outside this implementation.

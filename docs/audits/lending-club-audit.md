@@ -891,3 +891,27 @@ The preserved full-data Parquet in the audit home measured 2,260,701 rows ×
 follow-up did not re-ingest, change, or reconcile the data. H3 remains partially
 verified and resource-blocked. The current bounded analysis report and clean
 synthetic matrix are in [the advanced model-free EDA benchmark section](../benchmarks.md#m2-part-2-advanced-eda-matrix-2026-10-13).
+
+### M2 Part 3: configured leakage screen
+
+The existing binary derivative was screened with the M2 Part 3 leakage analyzer
+on clean commit `2795084e68a6a42bea1ab41a6ebd0a93e2ceb38d`
+(`working_tree_dirty=false`). At a 2 GB budget, available RAM was
+2,444,570,624 bytes before and 2,448,269,312 after; swap use was
+815,255,552 bytes at both checks. The analyzer finished in 0.997 s over 20,220
+sampled rows, screened 30 features, ran 14 single-feature probes, and returned
+30 review findings. The probes fit on their training subset and were scored on
+validation rows only. No feature was automatically excluded.
+
+Configured post-outcome patterns prioritized repayment, recovery, servicing,
+hardship, and settlement columns within the 30-feature cap. `id` was flagged
+using identifier metadata; `issue_d` was identified as DATETIME and given
+prediction-time review evidence. The cached profiler evidence for `issue_d`
+records format `%b-%Y`, 1.0 parse coverage over a 10,000-value sample, and
+unambiguous format classification. The direct profile CLI invocation did not
+produce captured JSON; the evidence cited here comes from the recorded profile
+cache and the bounded EDA run. This is screening evidence only: no full
+Lending Club model matrix, temporal model evaluation, or test-set comparison
+was run. The raw measurement is the ignored
+`benchmarks/results/audit/lending_club_leakage_prioritized.json`; benchmark
+context and limitations are documented in [docs/benchmarks.md](../benchmarks.md#m2-part-3-leakage-and-split-measurements-2026-10-13).

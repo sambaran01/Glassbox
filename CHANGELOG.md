@@ -5,14 +5,21 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added M2 Part 3 review-only leakage screening with configured name patterns, train-partition statistical checks, validation-only single-feature probes, and explicit user exclusions.
+- Added deterministic temporal and group-aware split strategies to the shared split core and generated training/evaluation artifacts, including partition identities and package prediction coverage.
+- Added clean-tree lightweight leakage, temporal split, and group split benchmarks at 10K/50K/100K rows and 2 GB/3 GB budgets.
 - Added deterministic datetime, target, data-quality, and bounded cross-type association analyzers on the existing EDA scheduler and DataEngine, with Decision Ledger planning evidence and CLI analyzer selection.
 - Added CLI sentinel-value configuration (`--sentinels-json`) and projected deterministic `DataEngine.sample_columns` for bounded analyzer samples.
 - Added independent and combined advanced EDA benchmark scenarios with cold/cache-hit measurements at 100K, 1M, and 2M rows and 2 GB / 3 GB budgets.
 
 ### Fixed
+- Calibrated datetime planning time against the recorded M2 Part 2 measurements; leakage screening now prioritizes explicitly configured and target-derived feature names within its cap.
+- Corrected benchmark output mapping for split operation timing, processed rows, and leakage sample fractions.
 - Corrected bounded correlation evaluated-pair accounting and bumped advanced analyzer versions so stale cached results are invalidated.
 
 ### Audit
+- Recorded M2 Part 3 synthetic measurements on clean commit `cef661c71fc24435e503a2b51af74fd49483284`: all 36 lightweight operations succeeded; peak process-tree RSS was 245.5 MiB. Bounded Lending Club leakage screening completed at 2 GB without training, and `%b-%Y`/identifier metadata evidence is recorded. H3 training remains partially verified and resource-blocked.
+- Final M2 Part 3 verification: 314 passed, 2 skipped in 396.71 s; Ruff check/format and strict mypy passed. Generated temporal/group training replays preserved validation metrics and partition identities; package predictions matched exactly on 20 test-only rows per strategy.
 - Recorded the clean-tree M2 Part 2 synthetic benchmark grid and bounded Lending Club EDA findings; H3 remains partially verified and resource-blocked.
 - Final verification passed: 301 tests passed and 2 were skipped; Ruff check/format and strict mypy passed.
 

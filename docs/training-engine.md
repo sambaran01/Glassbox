@@ -172,9 +172,10 @@ uses macro F1 and regression uses RMSE.
 The split core is a pure NumPy/scikit-learn function. Classification defaults to
 stratified 60/20/20; regression uses random splitting because quantile
 stratification is not implemented. If a class cannot meet the minimum size in
-each partition, the split falls back to random and records the reason. Temporal
-and group splits are deferred until M2. The test indices are held by a run-scoped
-`TestSet`; its accessor exposes them once, preventing repeated test evaluation.
+each partition, the split falls back to random and records the reason. M2 Part 3
+adds explicit temporal and group strategies; neither is a fallback from random
+or stratified mode. The test indices are held by a run-scoped `TestSet`; its
+accessor exposes them once, preventing repeated test evaluation.
 
 For classification, `ProblemSpec.classes` is the sorted string form of the
 observed non-null labels. Generated and in-process trainer paths encode these

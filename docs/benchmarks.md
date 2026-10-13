@@ -696,3 +696,100 @@ Read-only analysis used the already-derived binary dataset in `data/lending-club
 Target counts were 1,076,751 `Fully Paid` (80.0374%) and 268,559 `Charged Off` (19.9626%), with zero missing targets in the 1,345,310-row binary subset. `issue_d` recorded `%b-%Y` evidence and the bounded result parsed 198,969 sampled values successfully. Quality analyzed 40 columns; the configured string sentinel `dti="999"` had zero occurrences in its 19,512-row sample. An independent exact projected DuckDB query (512 MB DuckDB memory limit, one thread) measured zero `dti="999"` occurrences among 1,345,310 rows in 0.917 s at 100.9 MiB process-tree RSS. Structural missingness reported sampled associations among `desc`, `member_id`, and `mths_since_last_record`; correlation selected 30 of 122 eligible columns and evaluated 100 pairs over 19,512 rows. Identifier evidence marked `id` and `url` as identifier-like. These are random row-order samples, not temporal validation.
 
 The complete rows, planner estimates, stage timings, sample sizes, analyzer outputs, and host metadata are retained in the ignored machine-readable artifact `benchmarks/results/audit/m2_part2/latest.json`; the Lending Club result payload is in `benchmarks/results/audit/m2_part2/lending-club-binary-eda.json`. No data or results JSON are committed.
+
+## M2 Part 3 leakage and split measurements (2026-10-13)
+
+These lightweight local measurements were run on clean commit
+`cef661c71fc24435e503a2b51af74fd49483284` (`working_tree_dirty=false`), Windows
+11, Python 3.12.10, DuckDB 1.5.6, scikit-learn 1.9.1, 10 physical / 12 logical
+cores, and 7.731 GiB host RAM. The generated Parquet workloads had 50 columns.
+Each analyzer/row-count/budget point ran twice in separate worker processes.
+First leakage invocations were cold, the second were cache hits. Split
+invocations are uncached deterministic helpers. All 36 operations succeeded.
+The final result is `benchmarks/results/audit/m2p3_lightweight_verified/latest.json`
+(ignored); it contains host details, full per-repeat process RSS, analyzer
+results, estimates, sampling fractions, cache state, and split partition counts.
+
+`worker s` is the analyzer/split operation timing; `process s` includes Python
+startup and worker setup. `RSS MB` is maximum process-tree RSS over both repeats.
+Leakage screening uses at most 20,000 rows, 30 features, and 20 probes. Planner
+estimates were 2.2 s / 390.9 MiB at 10K and 3.4 s / 397.7 MiB at 50K/100K.
+Actual cold analyzer operation was 0.778–0.797 s at 10K, 1.445–1.451 s at
+50K, and 1.465–1.511 s at 100K; warm cache operations were 0.019–0.029 s.
+Across cold runs, Tier 2 took 0.683–1.332 s and dominated; Tier 3 took
+0.053–0.082 s; Tier 1 took 0.0004–0.0005 s. Every leakage point screened 30
+features and executed 17 probes. At 10K the full dataset was sampled; at 50K
+and 100K the sample fractions were 0.3968 and 0.1989.
+
+| Rows | Scenario | Mode | Sample / retained rows | Worker s, 2 GB cold/warm | Worker s, 3 GB cold/warm | Process s, cold/warm range | Max RSS MB | Planner estimate s / MiB | Cache cold/warm |
+|---:|---|---|---:|---:|---:|---:|---:|---:|---|
+| 10,000 | leakage | SAMPLED | 10,000 / 10,000 | 0.797 / 0.019 | 0.778 / 0.021 | 6.977–7.828 | 245.0 | 2.2 / 390.9 | miss / hit |
+| 50,000 | leakage | SAMPLED | 19,840 / 50,000 | 1.445 / 0.026 | 1.451 / 0.029 | 3.362–4.874 | 239.2 | 3.4 / 397.7 | miss / hit |
+| 100,000 | leakage | SAMPLED | 19,890 / 100,000 | 1.465 / 0.019 | 1.511 / 0.020 | 3.343–4.870 | 240.2 | 3.4 / 397.7 | miss / hit |
+| 10,000 | temporal split | exact helper | 8,547 / 10,000 | 0.003 / 0.004 | 0.004 / 0.003 | 3.388–3.400 | 227.5 | not applicable | uncached |
+| 50,000 | temporal split | exact helper | 42,437 / 50,000 | 0.015 / 0.015 | 0.016 / 0.015 | 3.280–3.556 | 231.3 | not applicable | uncached |
+| 100,000 | temporal split | exact helper | 85,060 / 100,000 | 0.031 / 0.030 | 0.031 / 0.031 | 3.288–3.348 | 234.6 | not applicable | uncached |
+| 10,000 | group split | exact helper | 10,000 / 10,000 | 0.009 / 0.008 | 0.009 / 0.009 | 3.390–3.470 | 228.1 | not applicable | uncached |
+| 50,000 | group split | exact helper | 50,000 / 50,000 | 0.046 / 0.049 | 0.046 / 0.044 | 3.351–4.228 | 235.9 | not applicable | uncached |
+| 100,000 | group split | exact helper | 100,000 / 100,000 | 0.093 / 0.092 | 0.092 / 0.090 | 3.406–3.432 | 243.6 | not applicable | uncached |
+
+The temporal scenario omitted rows with missing synthetic timestamps before
+calling the strict splitter: 1,453 at 10K, 7,563 at 50K, and 14,940 at 100K.
+It retained full partitions of 5,129/1,709/1,709; 25,462/8,493/8,482; and
+51,047/17,002/17,011 for train/validation/test. Group scenarios assigned
+deterministic synthetic entities with no cross-partition overlap and produced
+the requested 60/20/20 row counts. Both budgets chose identical splits and
+sampling behavior. Peak RSS ranged from 227.3 to 245.0 MiB at 2 GB and 227.5 to
+245.5 MiB at 3 GB (at most 0.120 and 0.080 of configured budgets respectively).
+Direct split helpers are not planner-managed analyzer work, so they have no
+planner time or memory estimate; the harness records measured operation and
+process-tree RSS instead.
+
+### Bounded Lending Club leakage validation
+
+The existing registered binary derivative was read on clean commit
+`2795084e68a6a42bea1ab41a6ebd0a93e2ceb38d` (`working_tree_dirty=false`) from
+`data/lending-club-audit-home`, identity
+`477e1eca3bee5552c9a4c9dfac8af4c81ffe2e9bc0b8acdba78d31543d051b01`, with
+1,345,310 rows × 151 columns. The full registered dataset has 2,260,701 rows,
+33 more than the H4 ingest measurement of 2,260,668; this lineage difference
+remains unresolved. The measured EDA run used a 2 GB budget, 1 thread, and a
+10-minute time budget. Available RAM was 2,444,570,624 bytes before and
+2,448,269,312 bytes after; swap use was 815,255,552 bytes at both checks.
+It completed in 0.997 analyzer seconds at 20,220 sampled rows, screened 30
+features, ran 14 single-feature probes, and returned review warnings without
+excluding features. The configured pattern-priority screen selected
+`hardship_*`, `settlement_*`, `out_prncp`, `total_pymnt*`, `recoveries`,
+`collection_recovery_fee`, `last_pymnt*`, `next_pymnt*`, `id`, and `issue_d`.
+`id` was marked identifier-like; `issue_d` had DATETIME classifier evidence and
+the cached profiler evidence recorded `%b-%Y` coverage of 1.0 over a
+10,000-value sample. No model training, test evaluation, or predictive leakage
+comparison was run.
+
+The first CLI profile attempt did not yield captured JSON: while it was running,
+the output file remained 0 bytes and available RAM moved from 2,485,198,848 to
+1,907,687,424 bytes; swap use moved from 821,768,192 to 819,449,856 bytes. The
+process was no longer present at the next check, and its exit status was not
+captured. The bounded leakage run itself completed successfully. A 1 GB EDA
+invocation was rejected before dataset access with the exact validation error:
+`ValidationError: 1 validation error for ResourceBudget; memory_gb Input should
+be greater than or equal to 2`.
+
+The saved real-data analyzer payload is the ignored
+`benchmarks/results/audit/lending_club_leakage_prioritized.json`. The run does
+not establish that a time-ordered Lending Club model is leakage-free; `issue_d`
+requires domain review of which predictors would be available at loan issue.
+
+| ID | Severity | Category | Evidence | Suspected cause | Proposed follow-up | Milestone |
+|---|---|---|---|---|---|---|
+| M2P3-01 | Medium | Resource verification | The standalone full `glassbox profile` invocation did not yield captured JSON while available RAM moved below 2 GiB; the cached evidence and bounded leakage analyzer were available and the latter completed at 2 GB. | Full profile work and process setup compete with the host's limited free RAM; this attempt did not return a terminal result for inspection. | Retry standalone profile and model evaluation with monitored headroom on a stable cloud host. | H3 / M2 reliability |
+| M2P3-02 | Medium | Statistical coverage | The real-data analyzer screened the configured 27 matching names plus three metadata-priority columns within the 30-feature cap; statistical results are still sampled and advisory. | Deliberate fixed feature/sample/probe caps trade exhaustive coverage for bounded work. | Use narrower, explicitly reviewed patterns or raise caps only with planner and cloud measurements. | M2 Part 3 follow-up |
+| M2P3-03 | Low | Benchmark calibration | Direct split helper scenarios report measured operation/RSS but no planner estimate. | The split helper is a deterministic function, not a separately scheduled analyzer. | If split construction becomes planner-managed, add a measured row-scale cost estimate then. | M2 Part 4 integration |
+
+### Deferred cloud verification
+
+Do not extrapolate these workloads beyond 100K rows. Cloud measurements remain
+for 1M, 2M, 5M, and optionally 10M rows at 2/4/8/16 GB where applicable,
+Lending Club leakage screening, temporal/group split scaling, the resource-safe
+H3 Logistic/LightGBM matrix, and repeated full generated-artifact validation.
+H3 remains partially verified and resource-blocked; M2 remains in progress.
