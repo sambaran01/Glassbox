@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from glassbox.core.budget import ResourceBudget
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec, TrainingMode
 from glassbox.modeling.problem import ProblemSpec
+from glassbox.modeling.search import SearchSpec
 from glassbox.modeling.split import SplitSpec
 
 
@@ -49,6 +50,7 @@ class ExperimentConfig(BaseModel):
     sample_rows: int | None = None
     sample_seed: int | None = None
     model: ModelSpec
+    search: SearchSpec = Field(default_factory=SearchSpec)
     budget: ResourceBudget
     seed: int = 42
     primary_metric: str
