@@ -321,7 +321,7 @@ def main() -> None:
         **worker,
     }
     destination = (
-        Path(__file__).resolve().parent / "results" / "audit" / "plan-gate.json"
+        Path(__file__).resolve().parent / "results" / "audit" / "m2-reliability.json"
     )
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(json.dumps(output, indent=2, sort_keys=True) + "\n")
