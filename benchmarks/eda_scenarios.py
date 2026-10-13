@@ -13,6 +13,7 @@ from glassbox.eda.analyzers import (
     CategoricalAnalyzer,
     CorrelationAnalyzer,
     DatetimeAnalyzer,
+    LeakageAnalyzer,
     NumericalAnalyzer,
     QualityAnalyzer,
     TargetAnalyzer,
@@ -49,6 +50,7 @@ def run_eda_scenario(
         "target": TargetAnalyzer,
         "quality": QualityAnalyzer,
         "correlation": CorrelationAnalyzer,
+        "leakage": LeakageAnalyzer,
     }
     selections = {
         "eda_numerical": ["numerical"],
@@ -57,6 +59,7 @@ def run_eda_scenario(
         "eda_target": ["target"],
         "eda_quality": ["quality"],
         "eda_correlation": ["correlation"],
+        "eda_leakage": ["leakage"],
         "eda_advanced": ["datetime", "target", "quality", "correlation"],
         "eda_all": list(factories),
     }
@@ -101,7 +104,7 @@ def run_eda_scenario(
     analyzers = [factories[name]() for name in selected]
     target_problem = None
     target_problem_error = None
-    if target and "target" in selected:
+    if target and ("target" in selected or "leakage" in selected):
         try:
             target_profile = next(
                 item for item in profile.column_profiles if item.name == target
@@ -143,6 +146,8 @@ def run_eda_scenario(
             "force": False,
             "target_problem": target_problem,
             "target_problem_error": target_problem_error,
+            "leakage_seed": 42,
+            "leakage_patterns": ["post_*", "refund_*"],
         },
         deadline=time.monotonic() + 600,
         ledger=ledger,
@@ -226,6 +231,11 @@ def _sample_rows(result: object) -> int | None:
     if result is None:
         return None
     columns = getattr(result, "columns", {})
+    timings = getattr(result, "timings", {})
+    if isinstance(timings, dict) and isinstance(
+        timings.get("sample_rows"), (int, float)
+    ):
+        return int(timings["sample_rows"])
     if not isinstance(columns, dict):
         return None
     associations = columns.get("associations")

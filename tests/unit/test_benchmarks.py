@@ -18,6 +18,7 @@ from benchmarks.run import (
     validate_memory_estimates,
 )
 from benchmarks.scenarios import SCENARIOS
+from benchmarks.split_scenarios import run_split_scenario
 from benchmarks.validate import _correlation_violations, validate_dataset
 from benchmarks.worker import SpillMonitor
 from scripts.schema_oracle import _reason, run_oracle
@@ -49,6 +50,49 @@ def test_eda_scenarios_report_cost_modes_and_cache_hits(tmp_path: Path) -> None:
     }
     assert not any(first["cache_hits"].values())
     assert all(second["cache_hits"].values())
+
+
+def test_leakage_scenario_reports_tiers_sample_and_cache(tmp_path: Path) -> None:
+    dataset_path = tmp_path / "leakage-small.parquet"
+    generate(rows=1_000, cols=50, out=dataset_path, seed=42, chunk_rows=250)
+    dataset = DatasetRef(path=dataset_path)
+    budget = ResourceBudget(memory_gb=2, threads=1, time_minutes=2)
+    cache_dir = tmp_path / "leakage-cache"
+    with DuckDBEngine(budget, tmp_path / "leakage-temp") as engine:
+        first = run_eda_scenario(
+            "eda_leakage", engine, dataset, budget, cache_dir, target="churn"
+        )
+        second = run_eda_scenario(
+            "eda_leakage", engine, dataset, budget, cache_dir, target="churn"
+        )
+    measured = next(
+        item for item in first["estimates"] if item["analyzer"] == "leakage"
+    )
+    assert first["status"] == second["status"] == "succeeded"
+    assert measured["sample_rows"] == 1_000
+    assert measured["actual_wall_seconds"] is not None
+    assert not measured["cache_hit"]
+    assert next(item for item in second["estimates"] if item["analyzer"] == "leakage")[
+        "cache_hit"
+    ]
+    leakage = next(item for item in first["analyzers"] if item["analyzer"] == "leakage")
+    assert leakage["timings"]["tier_1_seconds"] >= 0
+    assert leakage["timings"]["tier_2_seconds"] >= 0
+    assert leakage["timings"]["tier_3_seconds"] >= 0
+
+
+def test_split_benchmark_scenarios_construct_disjoint_partitions(
+    tmp_path: Path,
+) -> None:
+    dataset = tmp_path / "split-small.parquet"
+    generate(rows=1_000, cols=50, out=dataset, seed=42, chunk_rows=250)
+    temporal = run_split_scenario("split_temporal", dataset)
+    grouped = run_split_scenario("split_group", dataset)
+    assert temporal["status"] == grouped["status"] == "succeeded"
+    assert temporal["sampling_fraction"] == grouped["sampling_fraction"] == 1.0
+    assert grouped["group_overlap"] is False
+    assert temporal["split_seconds"] >= 0
+    assert grouped["split_seconds"] >= 0
 
 
 def test_harness_measures_sleep_and_failure() -> None:

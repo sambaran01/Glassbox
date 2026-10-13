@@ -18,6 +18,7 @@ from benchmarks.eda_scenarios import run_eda_scenario
 from benchmarks.harness import SAMPLE_INTERVAL_SECONDS
 from benchmarks.modeling_scenarios import run_modeling_scenario
 from benchmarks.scenarios import SCENARIOS
+from benchmarks.split_scenarios import run_split_scenario
 from benchmarks.training_scenarios import run_train_model
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import GlassboxError
@@ -51,9 +52,11 @@ EDA_SCENARIOS = {
     "eda_target",
     "eda_quality",
     "eda_correlation",
+    "eda_leakage",
     "eda_advanced",
     "eda_all",
 }
+SPLIT_SCENARIOS = {"split_temporal", "split_group"}
 META_ROLE_TO_CLASSIFIER = {
     "identifier": "IDENTIFIER",
     "numerical": "NUMERICAL",
@@ -409,6 +412,7 @@ def _parse_args() -> argparse.Namespace:
             "train_model",
             "glassbox_run",
             *sorted(EDA_SCENARIOS),
+            *sorted(SPLIT_SCENARIOS),
             *sorted(INGEST_SCENARIOS),
         ),
         required=True,
@@ -470,6 +474,18 @@ def main() -> int:
                     result = run_eda_scenario(
                         args.scenario, engine, ref, budget, cache.home, target=None
                     )
+                    monitor.stop()
+                    result.update(
+                        {
+                            "spill_detected": monitor.spilled,
+                            "spill_bytes_peak": monitor.peak_bytes,
+                            "peak_temp_dir_mb": monitor.peak_temp_dir_mb,
+                        }
+                    )
+                    print(json.dumps(result, default=str, separators=(",", ":")))
+                    return 0
+                if args.scenario in SPLIT_SCENARIOS:
+                    result = run_split_scenario(args.scenario, ref.path)
                     monitor.stop()
                     result.update(
                         {

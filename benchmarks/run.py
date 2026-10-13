@@ -30,9 +30,11 @@ EDA_SCENARIOS = {
     "eda_target",
     "eda_quality",
     "eda_correlation",
+    "eda_leakage",
     "eda_advanced",
     "eda_all",
 }
+SPLIT_SCENARIOS = {"split_temporal", "split_group"}
 
 PACKAGE_VERSIONS = {
     "duckdb": "duckdb",
@@ -128,6 +130,7 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "all",
             *SCENARIOS,
             *sorted(EDA_SCENARIOS),
+            *sorted(SPLIT_SCENARIOS),
             "profile",
             "plan",
             "load_features",
@@ -136,6 +139,8 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
             "eda_numerical",
             "eda_categorical",
             "eda_all",
+            "split_temporal",
+            "split_group",
             "train_model",
             "glassbox_run",
             *sorted(INGEST_SCENARIOS),
@@ -185,7 +190,13 @@ def validate_memory_estimates(
 
 def _scenario_names(requested: list[str]) -> list[str]:
     return (
-        [*SCENARIOS, *sorted(EDA_SCENARIOS), "profile", *sorted(INGEST_SCENARIOS)]
+        [
+            *SCENARIOS,
+            *sorted(EDA_SCENARIOS),
+            *sorted(SPLIT_SCENARIOS),
+            "profile",
+            *sorted(INGEST_SCENARIOS),
+        ]
         if "all" in requested
         else requested
     )
@@ -424,6 +435,7 @@ def run_benchmarks(
                                 "fit_transform",
                                 "plan_end_to_end",
                                 *EDA_SCENARIOS,
+                                *SPLIT_SCENARIOS,
                                 "train_model",
                                 "glassbox_run",
                             }
