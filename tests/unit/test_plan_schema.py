@@ -7,6 +7,8 @@ import json
 import pytest
 
 from glassbox.core.budget import ResourceBudget
+from glassbox.features.execution import FeatureEngineeringConfig
+from glassbox.features.specs import TransformOperation, TransformSpec
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.preprocessing.spec import ExcludedColumn, PreprocessingSpec
 from glassbox.modeling.problem import ProblemSpec
@@ -106,6 +108,102 @@ def test_plan_round_trip_identity_and_approval() -> None:
         validate_approved_plan(plan)
     approved = approve_plan(plan)
     assert validate_approved_plan(approved) == plan_identity(plan)
+
+
+def test_feature_engineering_configuration_is_approval_bound() -> None:
+    plan = _plan()
+    feature_config = FeatureEngineeringConfig(
+        transformations=TransformSpec(
+            operations=[
+                TransformOperation(
+                    operation_id="scale_x",
+                    type="standard_scale",
+                    sources=["x"],
+                )
+            ],
+            target="y",
+            dataset_fingerprint="a" * 64,
+            schema_fingerprint="b" * 64,
+        )
+    )
+    enabled = apply_plan_override(
+        plan,
+        field="configurations.logistic.feature_engineering",
+        new_value=feature_config.model_dump(mode="json"),
+        reason="Approve the reviewed explicit feature program",
+    )
+    approved = approve_plan(enabled)
+    assert validate_approved_plan(approved) == plan_identity(enabled)
+
+    config = enabled.configurations["logistic"]
+    changed_transform = config.model_copy(
+        update={
+            "feature_engineering": {
+                **feature_config.model_dump(mode="json"),
+                "transformations": {
+                    **feature_config.transformations.model_dump(mode="json"),
+                    "operations": [
+                        {
+                            "operation_id": "scale_x",
+                            "type": "robust_scale",
+                            "sources": ["x"],
+                        }
+                    ],
+                },
+            }
+        }
+    )
+    stale = approved.model_copy(
+        update={
+            "configurations": {**approved.configurations, "logistic": changed_transform}
+        }
+    )
+    with pytest.raises(ValueError, match="stale"):
+        validate_approved_plan(stale)
+
+
+@pytest.mark.parametrize(
+    ("feature_config", "message"),
+    [
+        (
+            {
+                "schema_version": 1,
+                "transformations": {
+                    "schema_version": 1,
+                    "operations": [
+                        {"operation_id": "bad", "type": "no_such_op", "sources": ["x"]}
+                    ],
+                },
+            },
+            "type|invalid",
+        ),
+        (
+            {
+                "schema_version": 1,
+                "transformations": {
+                    "schema_version": 1,
+                    "operations": [
+                        {
+                            "operation_id": "target",
+                            "type": "standard_scale",
+                            "sources": ["y"],
+                        }
+                    ],
+                },
+            },
+            "target-derived",
+        ),
+    ],
+)
+def test_plan_rejects_invalid_feature_engineering(feature_config, message) -> None:
+    plan = _plan()
+    with pytest.raises(ValueError, match=message):
+        apply_plan_override(
+            plan,
+            field="configurations.logistic.feature_engineering",
+            new_value=feature_config,
+            reason="Test invalid feature configuration",
+        )
 
 
 @pytest.mark.parametrize(

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from yaml.events import AliasEvent  # type: ignore[import-untyped]
 from yaml.nodes import MappingNode  # type: ignore[import-untyped]
 
+from glassbox.features.execution import validate_feature_engineering_config
 from glassbox.ledger.models import LedgerEntry
 from glassbox.modeling.experiment import ExperimentConfig
 
@@ -171,6 +172,21 @@ class PlanDocument(BaseModel):
             unknown = sorted(referenced - columns)
             if unknown:
                 raise ValueError(f"{name}: unknown dataset columns: {unknown}")
+            if config.feature_engineering is not None:
+                if config.model.name == "dummy":
+                    raise ValueError(
+                        "feature engineering cannot be enabled for the dummy baseline"
+                    )
+                validate_feature_engineering_config(
+                    config.feature_engineering,
+                    target=config.problem.target,
+                    included_columns=config.preprocessing.included_columns,
+                    excluded_columns=[
+                        item.name for item in config.preprocessing.excluded_columns
+                    ],
+                    dataset_fingerprint=self.dataset.fingerprint,
+                    schema_fingerprint=self.dataset.schema_fingerprint,
+                )
             if config.model.name != "dummy":
                 represented = {
                     *config.preprocessing.numeric_columns,
@@ -353,13 +369,16 @@ def parse_plan(text: str) -> PlanDocument:
 
 def executable_payload(plan: PlanDocument) -> dict[str, Any]:
     """Return only schema and execution-affecting dataset/configuration data."""
+    configurations: dict[str, Any] = {}
+    for name, config in sorted(plan.configurations.items()):
+        payload = config.model_dump(mode="json")
+        if payload.get("feature_engineering") is None:
+            payload.pop("feature_engineering", None)
+        configurations[name] = payload
     return {
         "schema_version": plan.schema_version,
         "dataset": plan.dataset.model_dump(mode="json"),
-        "configurations": {
-            name: config.model_dump(mode="json")
-            for name, config in sorted(plan.configurations.items())
-        },
+        "configurations": configurations,
     }
 
 
@@ -399,6 +418,22 @@ def validate_executable_compatibility(plan: PlanDocument) -> None:
                     f"candidate {name!r} disagrees with {reference_name!r} on "
                     f"shared execution field {field_name!r}"
                 )
+    # The baseline intentionally has no predictors. Every model that can use
+    # features must share the same approval-bound feature program.
+    feature_configs = {
+        json.dumps(
+            config.feature_engineering,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        for name, config in configs
+        if name != "dummy"
+    }
+    if len(feature_configs) > 1:
+        raise ValueError(
+            "non-dummy candidates disagree on shared feature_engineering config"
+        )
 
 
 def apply_plan_override(
@@ -523,6 +558,7 @@ def apply_plan_override(
                 "sample_rows",
                 "sample_seed",
                 "training_mode",
+                "feature_engineering",
             }:
                 raise ValueError(f"override section {section!r} is not supported")
         elif len(override_path) != 4:
@@ -579,6 +615,7 @@ def apply_plan_override(
 
 def approve_plan(plan: PlanDocument, *, actor: str = "local_user") -> PlanDocument:
     """Bind approval to the current canonical executable plan hash."""
+    plan.validate_consistency()
     validate_executable_compatibility(plan)
     identity = plan_identity(plan)
     approval_id = hashlib.sha256(
@@ -599,7 +636,6 @@ def approve_plan(plan: PlanDocument, *, actor: str = "local_user") -> PlanDocume
 
 def validate_approved_plan(plan: PlanDocument) -> str:
     """Reject pending, stale, or malformed approval and return plan identity."""
-    validate_executable_compatibility(plan)
     identity = plan_identity(plan)
     approval = plan.approval
     if approval.status != "approved":
@@ -611,6 +647,8 @@ def validate_approved_plan(plan: PlanDocument) -> str:
     ).hexdigest()
     if approval.approval_identity != expected:
         raise ValueError("plan approval identity is invalid")
+    plan.validate_consistency()
+    validate_executable_compatibility(plan)
     return identity
 
 

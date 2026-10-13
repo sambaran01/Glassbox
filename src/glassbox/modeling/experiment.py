@@ -54,14 +54,22 @@ class ExperimentConfig(BaseModel):
     budget: ResourceBudget
     seed: int = 42
     primary_metric: str
+    # Kept as JSON at the modeling seam so the lower-level modeling package
+    # does not depend on the higher-level feature-engineering subsystem.
+    feature_engineering: dict[str, Any] | None = None
     glassbox_version: str = "0.0.1"
     code_version: str = "unknown"
 
     @property
     def config_hash(self) -> str:
         """SHA-256 of canonical JSON for all experiment-defining inputs."""
+        config = self.model_dump(mode="json")
+        # Omit the new optional field when absent so legacy config identities
+        # retain their pre-feature-engineering canonical payload.
+        if config.get("feature_engineering") is None:
+            config.pop("feature_engineering", None)
         payload = json.dumps(
-            self.model_dump(mode="json"),
+            config,
             sort_keys=True,
             separators=(",", ":"),
             ensure_ascii=False,
