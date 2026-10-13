@@ -167,6 +167,8 @@ def test_leakage_screen_is_bounded_review_only_and_ledgered(tmp_path: Path) -> N
     assert result.columns["post_outcome_status"]["eligible"] is True
     assert result.columns["post_outcome_status"]["suspicious"] is True
     assert result.columns["post_outcome_status"]["probe"]["validation_rows"] > 0
+    assert result.columns["post_outcome_status"]["probe"]["seed"] == 42
+    assert len(result.columns["post_outcome_status"]["probe"]["split_identity"]) == 64
     assert result.columns["ordinary"]["eligible"] is False
     assert any(
         signal["method"] == "predictive_missingness_pattern"

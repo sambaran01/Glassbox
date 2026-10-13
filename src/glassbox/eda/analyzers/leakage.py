@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 import time
 from typing import Any
 
@@ -41,7 +42,7 @@ class LeakageAnalyzer:
     """Detect suspicious signals without changing feature eligibility."""
 
     name = "leakage"
-    version = "1"
+    version = "2"
     requires = ("profile", "classification")
     roles = ()
 
@@ -156,11 +157,21 @@ class LeakageAnalyzer:
             valid = np.isfinite(y)
             sample = sample.loc[valid].reset_index(drop=True)
             y = y[valid]
-        order = np.random.default_rng(
-            int(context.config.get("leakage_seed", 42))
-        ).permutation(len(y))
+        seed = int(context.config.get("leakage_seed", 42))
+        order = np.random.default_rng(seed).permutation(len(y))
         train = order[: max(1, int(len(order) * 0.7))]
         valid = order[len(train) :]
+        split_digest = hashlib.sha256()
+        for identity_part in (
+            context.dataset_hash.encode("utf-8"),
+            target.encode("utf-8"),
+            str(seed).encode("ascii"),
+            len(sample).to_bytes(8, "big"),
+            train.astype(np.int64, copy=False).tobytes(),
+            valid.astype(np.int64, copy=False).tobytes(),
+        ):
+            split_digest.update(identity_part)
+        split_identity = split_digest.hexdigest()
         approved = {
             str(value) for value in context.config.get("approved_exclusions", [])
         }
@@ -444,7 +455,8 @@ class LeakageAnalyzer:
                         "lift": lift,
                         "train_rows": len(train_rows),
                         "validation_rows": len(valid_rows),
-                        "seed": int(context.config.get("leakage_seed", 42)),
+                        "seed": seed,
+                        "split_identity": split_identity,
                     }
                     probed += 1
                     if lift >= float(context.config.get("leakage_probe_lift", 0.15)):
@@ -525,6 +537,7 @@ class LeakageAnalyzer:
                     "sample_rows": len(sample),
                     "screened_train_rows": len(train),
                     "probe_rows": len(valid),
+                    "split_identity": split_identity,
                 },
             )
         return AnalysisResult(
