@@ -20,7 +20,9 @@ import psutil
 from benchmarks.generate import generate
 from benchmarks.harness import measure_subprocess
 from benchmarks.scenarios import SCENARIOS
-from glassbox.modeling.preprocessing.planner import memory_estimate_status
+from glassbox.modeling.preprocessing.planner import (  # type: ignore[import-untyped]
+    memory_estimate_status,
+)
 
 INGEST_SCENARIOS = {"ingest_csv", "ingest_csv_real", "dataset_hash"}
 EDA_SCENARIOS = {
@@ -86,6 +88,10 @@ def _git_dirty(root: Path) -> bool | None:
     except (OSError, subprocess.TimeoutExpired):
         return None
     return bool(result.stdout.strip()) if result.returncode == 0 else None
+
+
+def _number(value: object, default: float) -> float:
+    return float(value) if isinstance(value, (int, float)) else default
 
 
 def collect_environment(root: str | Path | None = None) -> dict[str, object]:
@@ -172,7 +178,9 @@ def validate_memory_estimates(
             estimate = run.get("estimated_peak_bytes", run.get("memory_estimate_bytes"))
             peak = run.get("peak_rss_mb")
             if peak is None:
-                peak = record.get("metrics", {}).get("peak_rss_mb")
+                metrics = record.get("metrics")
+                if isinstance(metrics, dict):
+                    peak = metrics.get("peak_rss_mb")
             if estimate is None or peak is None:
                 continue
             checks.append(
@@ -413,8 +421,11 @@ def run_benchmarks(
                         else:
                             status = "failed"
                         processed = int(
-                            worker_result.get(
-                                "rows_processed", worker_result.get("rows", 0)
+                            _number(
+                                worker_result.get(
+                                    "rows_processed", worker_result.get("rows", 0)
+                                ),
+                                0.0,
                             )
                         )
                         analyzer_estimates = worker_result.get("estimates", [])
@@ -446,19 +457,19 @@ def run_benchmarks(
                             for item in analyzer_results
                             if isinstance(item, dict) and "analyzer" in item
                         }
-                        operation_seconds = float(
-                            worker_result.get(
-                                "operation_seconds",
-                                worker_result.get(
-                                    "split_seconds",
-                                    worker_result.get(
-                                        "hash_seconds",
-                                        worker_result.get(
-                                            "profile_seconds", measured.wall_seconds
-                                        ),
-                                    ),
-                                ),
-                            )
+                        operation_value: object = measured.wall_seconds
+                        for key in (
+                            "operation_seconds",
+                            "split_seconds",
+                            "hash_seconds",
+                            "profile_seconds",
+                        ):
+                            value = worker_result.get(key)
+                            if isinstance(value, (int, float)):
+                                operation_value = value
+                                break
+                        operation_seconds = _number(
+                            operation_value, measured.wall_seconds
                         )
                         rate_seconds = (
                             operation_seconds
@@ -499,6 +510,7 @@ def run_benchmarks(
                                     "parquet_size_bytes",
                                     dataset.stat().st_size
                                     if scenario == "dataset_hash"
+                                    and dataset is not None
                                     else None,
                                 ),
                                 "rows_processed": processed,
@@ -514,18 +526,27 @@ def run_benchmarks(
                                 "estimated_peak_rss_mb": (
                                     max(estimate_peaks) / (1024 * 1024)
                                     if estimate_peaks
-                                    else float(worker_result["memory_estimate_bytes"])
+                                    else _number(
+                                        worker_result.get("memory_estimate_bytes"),
+                                        0.0,
+                                    )
                                     / (1024 * 1024)
-                                    if worker_result.get("memory_estimate_bytes")
-                                    is not None
+                                    if isinstance(
+                                        worker_result.get("memory_estimate_bytes"),
+                                        (int, float),
+                                    )
                                     else None
                                 ),
                                 "analyzer_timings": analyzer_timings,
-                                "sampling_fraction": worker_result.get(
-                                    "sampling_fraction",
-                                    estimated_sampling_fractions[0]
+                                "sampling_fraction": (
+                                    worker_result.get("sampling_fraction")
+                                    if isinstance(
+                                        worker_result.get("sampling_fraction"),
+                                        (int, float),
+                                    )
+                                    else estimated_sampling_fractions[0]
                                     if estimated_sampling_fractions
-                                    else None,
+                                    else None
                                 ),
                                 "cache_hit": bool(
                                     any(
@@ -535,19 +556,33 @@ def run_benchmarks(
                                     )
                                 ),
                                 "estimate_to_peak_rss_ratio": (
-                                    float(worker_result.get("memory_estimate_bytes", 0))
+                                    _number(
+                                        worker_result.get("memory_estimate_bytes"),
+                                        0.0,
+                                    )
                                     / (1024 * 1024 * measured.peak_rss_mb)
-                                    if worker_result.get("memory_estimate_bytes")
+                                    if _number(
+                                        worker_result.get("memory_estimate_bytes"), 0.0
+                                    )
                                     and measured.peak_rss_mb > 0
                                     else None
                                 ),
                                 "estimate_calibration": (
                                     memory_estimate_status(
-                                        int(worker_result["memory_estimate_bytes"]),
+                                        int(
+                                            _number(
+                                                worker_result.get(
+                                                    "memory_estimate_bytes"
+                                                ),
+                                                0.0,
+                                            )
+                                        ),
                                         measured.peak_rss_mb,
                                     )
                                     if scenario in {"fit_transform", "train_model"}
-                                    and worker_result.get("memory_estimate_bytes")
+                                    and _number(
+                                        worker_result.get("memory_estimate_bytes"), 0.0
+                                    )
                                     else "not_applicable"
                                 ),
                                 "rss_budget_ratio": (
@@ -641,24 +676,29 @@ def run_benchmarks(
             archived_payload = json.loads(archive.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError):
             continue
-        if isinstance(archived_payload, dict) and "profile" in archived_payload.get(
-            "scenarios", []
-        ):
+        archived_scenarios = (
+            archived_payload.get("scenarios", [])
+            if isinstance(archived_payload, dict)
+            else []
+        )
+        if isinstance(archived_scenarios, list) and "profile" in archived_scenarios:
             profile_archives.append((archive.stat().st_mtime, archived_payload))
     if profile_archives and "profile_measurement" not in payload:
         _, archived_profile = max(profile_archives, key=lambda item: item[0])
+        archived_results = archived_profile.get("results", [])
+        if not isinstance(archived_results, list):
+            archived_results = []
+        archived_environment = archived_profile.get("environment", {})
+        if not isinstance(archived_environment, dict):
+            archived_environment = {}
         payload["profile_measurement"] = {
             "results": [
                 item
-                for item in archived_profile.get("results", [])
+                for item in archived_results
                 if isinstance(item, dict) and item.get("scenario") == "profile"
             ],
-            "git_commit": archived_profile.get("environment", {}).get(
-                "git_commit", "unknown"
-            ),
-            "working_tree_dirty": archived_profile.get("environment", {}).get(
-                "working_tree_dirty"
-            ),
+            "git_commit": archived_environment.get("git_commit", "unknown"),
+            "working_tree_dirty": archived_environment.get("working_tree_dirty"),
         }
     filename = f"run-{timestamp.strftime('%Y%m%dT%H%M%S%fZ')}.json"
     result_path = output_dir / filename
