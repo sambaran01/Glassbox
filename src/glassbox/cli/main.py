@@ -42,6 +42,7 @@ from glassbox.profiling import (
 )
 from glassbox.profiling.ledgering import write_classification_ledger
 from glassbox.profiling.timing import StageTiming, measure_stage
+from glassbox.reporting import evidence_from_payload, load_evidence, render_report
 from glassbox.storage.local import LocalDatasetStorage
 
 app = typer.Typer(no_args_is_help=True)
@@ -99,6 +100,126 @@ def version(quiet: bool = typer.Option(False, "--quiet")) -> None:
     """Print the installed Glassbox version."""
     if not quiet:
         safe_echo(__version__)
+
+
+@app.command("report")
+def report_command(
+    evidence_path: Path | None = typer.Option(None, "--evidence"),  # noqa: B008
+    experiment_id: str | None = typer.Option(None, "--experiment"),  # noqa: B008
+    output: Path = typer.Option(..., "--output"),  # noqa: B008
+    force: bool = typer.Option(False, "--force"),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Render a standalone report from saved EDA evidence or experiment records."""
+    if (evidence_path is None) == (experiment_id is None):
+        raise typer.BadParameter("provide exactly one of --evidence or --experiment")
+    destination = output.expanduser().resolve()
+    if destination.exists() and not force:
+        raise typer.BadParameter("output exists; pass --force to overwrite")
+    if evidence_path is not None:
+        evidence = load_evidence(evidence_path)
+    else:
+        assert experiment_id is not None
+        settings = Settings()
+        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            experiment = metadata.get_experiment(experiment_id)
+            if experiment is None:
+                raise typer.BadParameter(f"unknown experiment {experiment_id!r}")
+            run_id = str(experiment["run_id"])
+            experiment_json = json.loads(json.dumps(experiment, default=str))
+            ledger_entries = [
+                entry.model_dump(mode="json")
+                for entry in Ledger(metadata.ledger_store_for(run_id), run_id).query(
+                    include_superseded=True
+                )
+            ]
+            records = metadata.list_runs(experiment_id)
+            runs: list[dict[str, Any]] = []
+            for record in records:
+                parsed = dict(record)
+                parsed["validation_metrics"] = json.loads(
+                    str(record.get("metrics_json", "{}"))
+                )
+                runs.append(json.loads(json.dumps(parsed, default=str)))
+            package_dir = (
+                settings.home / "experiments" / experiment_id / "package"
+            ).resolve()
+            experiment_root = (settings.home / "experiments").resolve()
+            if not package_dir.is_relative_to(experiment_root):
+                raise typer.BadParameter("experiment package path is invalid")
+            if package_dir.is_dir():
+                loaded = load_evidence(package_dir)
+                package_manifest_status = "package present; not verified"
+                try:
+                    from glassbox.artifacts.package import verify_manifest
+
+                    manifest_errors = verify_manifest(package_dir)
+                    package_manifest_status = (
+                        "verified"
+                        if not manifest_errors
+                        else "failed: " + ", ".join(manifest_errors)
+                    )
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    package_manifest_status = (
+                        f"verification failed: {type(exc).__name__}: {exc}"
+                    )
+                payload = {
+                    **loaded.payload,
+                    "experiment": {
+                        **loaded.payload.get("experiment", {}),
+                        **experiment_json,
+                    },
+                    "runs": runs,
+                    "ledger": ledger_entries,
+                }
+                evidence = evidence_from_payload(
+                    payload,
+                    kind="experiment",
+                    manifest_status=package_manifest_status,
+                )
+            else:
+                dataset_version = next(
+                    (
+                        row
+                        for row in metadata.list_datasets()
+                        if row.get("id") == experiment.get("dataset_version_id")
+                    ),
+                    None,
+                )
+                config_json = json.loads(str(experiment.get("config_json", "{}")))
+                evidence = evidence_from_payload(
+                    {
+                        "experiment": experiment_json,
+                        "dataset": {
+                            "dataset_hash": (dataset_version or {}).get("dataset_hash"),
+                            "rows": (dataset_version or {}).get("rows"),
+                            "columns": (dataset_version or {}).get("columns"),
+                        },
+                        "config": config_json,
+                        "runs": runs,
+                        "ledger": ledger_entries,
+                    },
+                    kind="experiment",
+                    manifest_status="package unavailable; using persisted metadata",
+                )
+    rendered = render_report(evidence)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    destination.write_text(rendered, encoding="utf-8", newline="\n")
+    if not quiet:
+        digest = hashlib.sha256(rendered.encode("utf-8")).hexdigest()
+        safe_echo(
+            json.dumps(
+                {
+                    "output": str(destination),
+                    "kind": evidence.kind,
+                    "evidence_sha256": evidence.source_identity,
+                    "report_sha256": digest,
+                    "bytes": len(rendered.encode("utf-8")),
+                    "manifest_status": evidence.manifest_status,
+                },
+                ensure_ascii=True,
+            )
+        )
 
 
 @app.command()
@@ -1331,6 +1452,7 @@ def eda(
     time_minutes: float | None = typer.Option(None, "--time-minutes"),
     force: bool = typer.Option(False, "--force"),
     output_format: str = typer.Option("text", "--format"),
+    save_evidence: Path | None = typer.Option(None, "--save-evidence"),  # noqa: B008
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Run the selected budgeted EDA analyzers."""
@@ -1352,6 +1474,13 @@ def eda(
 
     if output_format not in {"text", "json"}:
         raise typer.BadParameter("format must be text or json")
+    evidence_output_path = (
+        save_evidence.expanduser().resolve() if save_evidence is not None else None
+    )
+    if evidence_output_path is not None and evidence_output_path.exists():
+        raise typer.BadParameter(
+            "evidence output exists; choose another path before running EDA"
+        )
     selected = [item.strip() for item in analyzers.split(",") if item.strip()]
     available: dict[str, Any] = {
         "numerical": NumericalAnalyzer,
@@ -1524,6 +1653,20 @@ def eda(
                     time_budget_seconds=min(600.0, budget.time_minutes * 60.0),
                 )
                 bundle = run_analyses(plan, context)
+                if save_evidence is not None:
+                    evidence_payload = bundle.model_dump(mode="json")
+                    evidence_payload["ledger"] = [
+                        entry.model_dump(mode="json")
+                        for entry in ledger.query(include_superseded=True)
+                    ]
+                    evidence_payload["dataset_profile"] = {
+                        "rows": profile_result.rows,
+                        "columns": profile_result.columns,
+                    }
+                    evidence_payload["classifications"] = {
+                        item.name: item.model_dump(mode="json")
+                        for item in classification
+                    }
                 metadata.finish_run(run_id, "succeeded")
             elapsed = clock.perf_counter() - started
         except KeyboardInterrupt as exc:
@@ -1532,6 +1675,22 @@ def eda(
         except Exception:
             metadata.finish_run(run_id, "failed")
             raise
+    if save_evidence is not None:
+        assert evidence_output_path is not None
+        evidence_path = evidence_output_path
+        evidence_path.parent.mkdir(parents=True, exist_ok=True)
+        evidence_path.write_text(
+            json.dumps(
+                evidence_payload,
+                ensure_ascii=False,
+                sort_keys=True,
+                indent=2,
+                allow_nan=False,
+            )
+            + "\n",
+            encoding="utf-8",
+            newline="\n",
+        )
     if quiet:
         return
     if output_format == "json":
