@@ -2502,3 +2502,123 @@ def discover_feature_recommendations(
             f"{len(artifact.rejected_candidates)}; artifact: {destination}; "
             f"identity: {artifact.artifact_identity}; elapsed: {elapsed:.3f}s"
         )
+
+
+@features_app.command("transform")
+@_coordinate_cli("feature_transform")
+def transform_feature_partitions(
+    spec_file: Path = typer.Option(..., "--spec", exists=True, dir_okay=False),  # noqa: B008
+    train_partition: Path = typer.Option(..., "--train", exists=True, dir_okay=False),  # noqa: B008
+    validation_partition: Path = typer.Option(  # noqa: B008
+        ..., "--validation", exists=True, dir_okay=False
+    ),  # noqa: B008
+    output_dir: Path = typer.Option(..., "--output", file_okay=False),  # noqa: B008
+    test_partition: Path | None = typer.Option(  # noqa: B008
+        None, "--test", exists=True, dir_okay=False
+    ),  # noqa: B008
+    memory_gb: float | None = typer.Option(None, "--memory-gb"),
+    threads: int | None = typer.Option(None, "--threads"),
+    time_minutes: float | None = typer.Option(None, "--time-minutes"),
+) -> None:
+    """Fit a transform spec on explicit Parquet train rows and apply to heldouts."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    from scipy import sparse  # type: ignore[import-untyped]
+
+    from glassbox.core.staging import create_staging_directory, remove_staging_metadata
+    from glassbox.features import FeaturePipeline, TransformSpec
+
+    settings = Settings()
+    budget = ResourceBudget(
+        memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
+        threads=threads if threads is not None else settings.threads,
+        time_minutes=time_minutes
+        if time_minutes is not None
+        else settings.time_minutes,
+    )
+    spec_path = spec_file.expanduser().resolve()
+    if spec_path.stat().st_size > 1024 * 1024:
+        raise typer.BadParameter("transformation spec exceeds 1 MiB")
+    try:
+        raw_spec = json.loads(spec_path.read_text(encoding="utf-8"))
+        spec = TransformSpec.model_validate(raw_spec)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise typer.BadParameter(f"invalid transformation spec: {exc}") from exc
+    sources = sorted({name for op in spec.operations for name in op.sources})
+    if not sources:
+        raise typer.BadParameter("transformation spec must include an operation")
+    destination = output_dir.expanduser().resolve()
+    if destination.exists():
+        raise typer.BadParameter("output directory already exists")
+    partition_paths = {"train": train_partition, "validation": validation_partition}
+    if test_partition is not None:
+        partition_paths["test"] = test_partition
+    for name, path in partition_paths.items():
+        resolved = path.expanduser().resolve()
+        try:
+            parquet = pq.ParquetFile(resolved, pre_buffer=False)
+            missing = sorted(set(sources) - set(parquet.schema_arrow.names))
+        except (OSError, ValueError, pa.ArrowException) as exc:
+            raise typer.BadParameter(
+                f"cannot inspect {name} Parquet partition: {exc}"
+            ) from exc
+        if missing:
+            raise typer.BadParameter(f"{name} partition is missing sources: {missing}")
+        estimate = max(
+            resolved.stat().st_size * 4, parquet.metadata.num_rows * len(sources) * 32
+        )
+        if estimate > budget.memory_gb * 1024**3 * 0.70:
+            raise typer.BadParameter(
+                f"{name} partition projected memory estimate {estimate} bytes "
+                "exceeds 70% of the configured budget"
+            )
+
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    stage = create_staging_directory(
+        destination.parent,
+        kind="feature-transform",
+        destination=destination,
+    )
+    try:
+        train = pq.read_table(
+            train_partition.expanduser().resolve(), columns=sources
+        ).to_pandas()
+        pipeline = FeaturePipeline(spec, resource_budget=budget).fit(train)
+        transformed = pipeline.transform(train)
+        if sparse.issparse(transformed):
+            sparse.save_npz(stage / "train.npz", cast(Any, transformed))
+        else:
+            transformed.to_parquet(stage / "train.parquet", index=False)
+        del transformed, train
+        for name, path in list(partition_paths.items())[1:]:
+            frame = pq.read_table(
+                path.expanduser().resolve(), columns=sources
+            ).to_pandas()
+            transformed = pipeline.transform(frame)
+            if sparse.issparse(transformed):
+                sparse.save_npz(stage / f"{name}.npz", cast(Any, transformed))
+            else:
+                transformed.to_parquet(stage / f"{name}.parquet", index=False)
+            del transformed, frame
+        state = pipeline.state_document()
+        (stage / "fitted_state.json").write_text(
+            json.dumps(
+                state, sort_keys=True, ensure_ascii=False, indent=2, allow_nan=False
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        os.rename(stage, destination)
+        remove_staging_metadata(stage)
+    except Exception:
+        import shutil
+
+        shutil.rmtree(stage, ignore_errors=True)
+        remove_staging_metadata(stage)
+        raise
+    safe_echo(
+        f"Transformed explicit partitions: train, validation"
+        f"{', test' if test_partition is not None else ''}; "
+        f"features={len(pipeline.output_names)}; "
+        f"estimated_peak_bytes={pipeline.estimated_peak_bytes}; output={destination}"
+    )

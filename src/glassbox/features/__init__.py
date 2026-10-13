@@ -8,13 +8,18 @@ from glassbox.features.models import (
     Recommendation,
     RecommendationStatus,
 )
+from glassbox.features.pipeline import FeaturePipeline
+from glassbox.features.specs import TransformOperation, TransformSpec
 
 __all__ = [
     "DiscoveryConfig",
     "FeatureRecommendationArtifact",
+    "FeaturePipeline",
     "LeakageRisk",
     "Recommendation",
     "RecommendationStatus",
+    "TransformOperation",
+    "TransformSpec",
     "discover_features",
     "verify_artifact_identity",
 ]
