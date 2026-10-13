@@ -51,7 +51,9 @@ def test_eda_export_then_feature_discovery_cli(tmp_path: Path) -> None:
             "--target",
             "label",
             "--analyzers",
-            "numerical,categorical,datetime,quality,correlation",
+            "numerical,categorical,datetime,quality,correlation,leakage",
+            "--leakage-pattern",
+            "post_outcome",
             "--save-evidence",
             str(evidence_path),
             "--quiet",
@@ -86,6 +88,13 @@ def test_eda_export_then_feature_discovery_cli(tmp_path: Path) -> None:
     assert "label" not in {
         name for rec in artifact["recommendations"] for name in rec["source_columns"]
     }
+    suspected = [
+        rec
+        for rec in artifact["recommendations"]
+        if "post_outcome" in rec["source_columns"]
+    ]
+    assert suspected
+    assert all(rec["leakage_risk"] == "inherited" for rec in suspected)
     repeat_path = tmp_path / "repeat.json"
     repeated = runner.invoke(
         app,
