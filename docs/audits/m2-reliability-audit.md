@@ -149,6 +149,19 @@ manifest or dataset files. Package manifests are checked before publication.
 | Package manifest generation/write failure | `tests/unit/test_experiment_core.py` package fault tests | No incomplete final package is published; manifest must verify before rename. |
 | Nested generated training process | `tests/unit/test_cli.py::test_run_cli_executes_generated_dummy` | CLI training completes with the parent owning the lock; child does not reacquire it. |
 
+The post-change clean-tree workflow was measured at commit
+`8e35d02b3b150408412927ab57dd5b59adcd80d2` (`dirty=false`). It used the
+deterministic 5K fixture at 2 GB / 1 thread on Windows 11 with 8,301,043,712
+bytes physical RAM. Lock acquisition was recorded as 0.0 s, resource admission
+as 0.014999999999417923 s, abandoned-stage recovery as 0.02430669999739621 s,
+and the complete EDA/approved training/replay/search workflow as
+37.7149666999976 s. Peak process-tree RSS was 445.0859375 MiB and sampled
+temporary disk use was 30,722 bytes. Available RAM was 1,939,906,560 bytes
+before and 1,877,725,184 bytes after; swap used was 735,862,784 / 730,357,760
+bytes. The standard package was 145,798 bytes; manifest verification passed,
+and replay validation metrics, predictions and partition identity matched.
+Full stage detail is in [benchmarks](../benchmarks.md#m2-part-71-coordination-and-crash-recovery-workflow).
+
 Windows 11 process locking and process termination were exercised locally.
 The POSIX `flock` branch is implemented but was not executed on this Windows
 host. The reparse-point test uses a controlled platform-flag simulation rather

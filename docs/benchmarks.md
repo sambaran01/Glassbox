@@ -1042,3 +1042,38 @@ shorter-lived files between samples may not be observed. This
 5K fixture does not calibrate scale resource use. See the [M2 reliability
 audit](audits/m2-reliability-audit.md) for coverage, failure boundaries and the
 deferred cloud checklist.
+
+### M2 Part 7.1 coordination and crash-recovery workflow
+
+Measured from a clean tree at commit `8e35d02b3b150408412927ab57dd5b59adcd80d2`
+(`dirty=false`) using the updated `benchmarks/plan_gate.py`. Environment was
+Windows 11 (`Windows-11-10.0.26300-SP0`), Python 3.12.10, 12 logical CPUs,
+8,301,043,712 bytes total RAM. The fixture was 5,000 rows × 3 columns, seed
+407, with 2 GB / 1 thread / 15-minute settings. It exercised an abandoned
+staging recovery, preset EDA, report, approved plan, generated training,
+manifest verification, isolated replay, and a separate two-model,
+two-round successive-halving run. No external dataset or Lending Club training
+was involved.
+
+| Measurement | Recorded result |
+|---|---:|
+| Available RAM before / after | 1,939,906,560 / 1,877,725,184 bytes |
+| Swap used before / after | 735,862,784 / 730,357,760 bytes |
+| Lock acquisition duration | 0.0 s, as recorded by the lock timer |
+| Resource admission duration | 0.014999999999417923 s |
+| Abandoned-stage recovery duration | 0.02430669999739621 s; owned stage removed |
+| Ingest / EDA / EDA report | 0.35335249999479856 / 1.0233197000052314 / 0.10371990000567166 s |
+| Plan generation / validation / approval | 0.7667699000012362 / 0.2201241000002483 / 0.2602292000010493 s |
+| Approved generated training | 9.748913999996148 s |
+| Isolated generated `training.py` replay | 2.805311199997959 s; 172.63671875 MiB peak RSS |
+| Separate successive-halving run | 18.119403900003817 s; completed |
+| Whole workflow wall time / process-tree peak RSS | 37.7149666999976 s / 445.0859375 MiB |
+| Sampled peak temporary disk / standard package size | 30,722 / 145,798 bytes |
+| EDA report size | 39,136 bytes |
+| Plan identity / manifest / replay | identities matched; manifest passed; validation metrics, partition identity and validation predictions identical |
+
+Available RAM and swap values are reported as the measured before/after
+snapshots above; this run recorded no swap growth. Temporary disk was sampled
+by the existing harness at 50 ms intervals. The measurement is a
+functional resource snapshot on one Windows host, not a host-pressure or scale
+guarantee. Raw JSON is ignored at `benchmarks/results/audit/m2-reliability.json`.
