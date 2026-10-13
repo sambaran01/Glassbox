@@ -231,6 +231,30 @@ def test_staging_is_cleaned_after_storage_failure(
     assert list((settings.home / "tmp").iterdir()) == []
 
 
+def test_interrupted_conversion_cleans_staging_without_dataset_registration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import glassbox.ingest.registry as registry
+
+    source = tmp_path / "interrupted.csv"
+    source.write_text("a,b\n1,x\n2,y\n", encoding="utf-8")
+    settings = _settings(tmp_path)
+    storage = LocalDatasetStorage(settings.home)
+
+    def interrupt_conversion(*args: object, **kwargs: object) -> object:
+        output_path = args[1]
+        assert isinstance(output_path, Path)
+        output_path.write_bytes(b"partial parquet")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(registry, "convert_csv_to_parquet", interrupt_conversion)
+    with pytest.raises(KeyboardInterrupt):
+        ingest_dataset(source, storage, settings, _budget())
+
+    assert list((settings.home / "tmp").iterdir()) == []
+    assert storage.list() == []
+
+
 def test_preflight_reports_required_and_available_bytes(tmp_path: Path) -> None:
     with pytest.raises(DiskFullError, match="required .* available"):
         check_disk_space(1, tmp_path, factor=10**20)
