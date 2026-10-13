@@ -371,3 +371,25 @@ def test_generated_run_executes_target_aware_split_and_lockbox(
         "omitted": 0,
     }
     assert result["test_metrics"]
+    test_input = tmp_path / f"{strategy}-test-input.parquet"
+    pq.write_table(table.take(pa.array(test[:20])), test_input)
+    predictions = tmp_path / f"{strategy}-test-predictions.parquet"
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(package / "source" / "predict.py"),
+            "--input",
+            str(test_input),
+            "--model",
+            str(package / "model" / "model.joblib"),
+            "--output",
+            str(predictions),
+        ],
+        check=False,
+        capture_output=True,
+        text=True,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    predicted = pq.read_table(predictions)
+    assert predicted.num_rows == 20
+    assert set(predicted["prediction"].to_pylist()) <= {"paid", "charged"}
