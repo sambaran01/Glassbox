@@ -122,7 +122,18 @@ def _write_owner(path: Path, owner: dict[str, object]) -> None:
             stream.write("\n")
             stream.flush()
             os.fsync(stream.fileno())
-        os.replace(temp_name, path)
+        # On Windows, a contender may briefly have the diagnostic JSON open
+        # while reporting lock contention. The kernel lock remains the source
+        # of truth; retry the atomic metadata replacement while that reader
+        # closes its handle instead of failing an otherwise admitted run.
+        for attempt in range(5):
+            try:
+                os.replace(temp_name, path)
+                break
+            except PermissionError:
+                if attempt == 4:
+                    raise
+                time.sleep(0.01 * (attempt + 1))
     finally:
         with contextlib.suppress(FileNotFoundError):
             os.unlink(temp_name)

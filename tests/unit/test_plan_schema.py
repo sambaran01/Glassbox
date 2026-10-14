@@ -2,12 +2,21 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from pathlib import Path
 
 import pytest
 
 from glassbox.core.budget import ResourceBudget
+from glassbox.eda.models import (
+    AnalysisBundle,
+    AnalysisMode,
+    AnalysisResult,
+    AnalysisStatus,
+)
 from glassbox.features.cleaning import CleaningConfig, ColumnCleaningPolicy
+from glassbox.features.discovery import discover_features
 from glassbox.features.execution import (
     FeatureEngineeringConfig,
     validate_feature_engineering_config,
@@ -29,6 +38,13 @@ from glassbox.plans import (
     validate_approved_plan,
     validate_executable_compatibility,
 )
+from glassbox.plans.recommendations import (
+    import_recommendations,
+    load_recommendation_inputs,
+    publish_pending_plan,
+    review_recommendations,
+)
+from glassbox.profiling.models import ColumnClassification, ColumnRole
 
 
 def _plan() -> PlanDocument:
@@ -100,6 +116,77 @@ def _plan() -> PlanDocument:
         configurations={"dummy": dummy_config, "logistic": config},
         suggested_configurations={"dummy": dummy_config, "logistic": config},
     ).validate_consistency()
+
+
+def _recommendation_inputs(tmp_path: Path) -> tuple[PlanDocument, Path, Path, object]:
+    plan = _plan()
+    bundle = AnalysisBundle(
+        dataset_hash=plan.dataset.fingerprint,
+        config_hash="c" * 64,
+        results=[
+            AnalysisResult(
+                analyzer="numerical",
+                version="1",
+                status=AnalysisStatus.SUCCESS,
+                mode=AnalysisMode.EXACT,
+                columns={"x": {"skewness": 0.2, "null_pct": 0.0}},
+            )
+        ],
+    )
+    classification = ColumnClassification(
+        name="x",
+        role=ColumnRole.NUMERICAL,
+        confidence=0.9,
+        reasons=["fixture"],
+        evidence={"dtype": "DOUBLE"},
+    )
+    target = ColumnClassification(
+        name="y",
+        role=ColumnRole.TARGET,
+        confidence=1.0,
+        reasons=["fixture target"],
+        evidence={"dtype": "VARCHAR"},
+    )
+    evidence = {
+        **bundle.model_dump(mode="json"),
+        "schema_fingerprint": plan.dataset.schema_fingerprint,
+        "target": "y",
+        "dataset_profile": {"rows": 100, "columns": 2},
+        "classifications": {
+            "x": classification.model_dump(mode="json"),
+            "y": target.model_dump(mode="json"),
+        },
+        "ledger": [],
+    }
+    artifact = discover_features(
+        evidence,
+        dataset_fingerprint=plan.dataset.fingerprint,
+        schema_fingerprint=plan.dataset.schema_fingerprint,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=5),
+    )
+    evidence_path = tmp_path / "evidence.json"
+    artifact_path = tmp_path / "recommendations.json"
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+    artifact_path.write_text(artifact.model_dump_json(), encoding="utf-8")
+    return plan, artifact_path, evidence_path, artifact
+
+
+def _rehash_recommendation_artifact(artifact: object) -> object:
+    from glassbox.features.models import FeatureRecommendationArtifact
+
+    assert isinstance(artifact, FeatureRecommendationArtifact)
+    payload = artifact.model_dump(mode="json")
+    payload.pop("artifact_identity")
+    canonical = json.dumps(
+        payload,
+        ensure_ascii=False,
+        allow_nan=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return artifact.model_copy(
+        update={"artifact_identity": hashlib.sha256(canonical).hexdigest()}
+    )
 
 
 def test_plan_round_trip_identity_and_approval() -> None:
@@ -505,3 +592,265 @@ def test_candidate_selection_override_keeps_dummy_and_requires_reapproval() -> N
             new_value=[],
             reason="test",
         )
+
+
+def test_recommendation_import_is_explicit_pending_and_deterministic(
+    tmp_path: Path,
+) -> None:
+    plan, artifact_path, evidence_path, artifact = _recommendation_inputs(tmp_path)
+    loaded, _bundle, evidence = load_recommendation_inputs(artifact_path, evidence_path)
+    assert loaded.artifact_identity == artifact.artifact_identity
+    reviews = review_recommendations(
+        loaded,
+        evidence,
+        plan=plan,
+        schema_types={"x": "DOUBLE", "y": "VARCHAR"},
+    )
+    recommended = next(
+        item
+        for item in loaded.recommendations
+        if item.transformation == "standard_scaling"
+    )
+    review = next(
+        item
+        for item in reviews
+        if item.recommendation_id == recommended.recommendation_id
+    )
+    assert review.importability == "importable"
+
+    draft, summary = import_recommendations(
+        plan,
+        loaded,
+        selection=[review.recommendation_id],
+        reviews=reviews,
+    )
+    repeated, repeated_summary = import_recommendations(
+        plan,
+        loaded,
+        selection=[review.recommendation_id],
+        reviews=reviews,
+    )
+    assert plan.configurations["logistic"].feature_engineering is None
+    assert plan.approval.status == "pending"
+    assert draft.approval.status == "pending"
+    assert plan_identity(draft) == plan_identity(repeated)
+    assert summary["imported_operations"] == repeated_summary["imported_operations"]
+    feature_config = draft.configurations["logistic"].feature_engineering
+    assert feature_config is not None
+    assert feature_config["provenance"]["recommendation_ids"] == [
+        review.recommendation_id
+    ]
+
+    approved = approve_plan(draft)
+    validate_approved_plan(approved)
+    changed = approved.model_copy(
+        update={
+            "configurations": {
+                **approved.configurations,
+                "logistic": approved.configurations["logistic"].model_copy(
+                    update={
+                        "feature_engineering": {
+                            **feature_config,
+                            "transformations": {
+                                **feature_config["transformations"],
+                                "operations": [
+                                    {
+                                        **feature_config["transformations"][
+                                            "operations"
+                                        ][0],
+                                        "type": "robust_scale",
+                                    }
+                                ],
+                            },
+                        }
+                    }
+                ),
+            }
+        }
+    )
+    with pytest.raises(ValueError, match="approval"):
+        validate_approved_plan(changed)
+
+
+def test_recommendation_import_rejects_tampering_and_empty_selection(
+    tmp_path: Path,
+) -> None:
+    plan, artifact_path, evidence_path, artifact = _recommendation_inputs(tmp_path)
+    raw = json.loads(artifact_path.read_text(encoding="utf-8"))
+    raw["rows"] += 1
+    artifact_path.write_text(json.dumps(raw), encoding="utf-8")
+    with pytest.raises(ValueError, match="integrity hash"):
+        load_recommendation_inputs(artifact_path, evidence_path)
+
+    with pytest.raises(ValueError, match="select at least one"):
+        import_recommendations(plan, artifact, selection=[], reviews=[])
+
+
+def test_recommendation_import_rejects_excluded_and_incompatible_sources(
+    tmp_path: Path,
+) -> None:
+    from glassbox.modeling.preprocessing.spec import ExcludedColumn
+
+    plan, artifact_path, evidence_path, artifact = _recommendation_inputs(tmp_path)
+    _, _bundle, evidence = load_recommendation_inputs(artifact_path, evidence_path)
+    configs = dict(plan.configurations)
+    logistic = configs["logistic"]
+    preprocessing = logistic.preprocessing.model_copy(
+        update={
+            "included_columns": [],
+            "numeric_columns": [],
+            "excluded_columns": [ExcludedColumn(name="x", reason="reviewed exclusion")],
+        }
+    )
+    configs["logistic"] = logistic.model_copy(update={"preprocessing": preprocessing})
+    excluded_plan = plan.model_copy(update={"configurations": configs})
+    reviews = review_recommendations(
+        artifact,
+        evidence,
+        plan=excluded_plan,
+        schema_types={"x": "DOUBLE", "y": "VARCHAR"},
+    )
+    scaling = next(
+        item for item in reviews if item.transformation == "standard_scaling"
+    )
+    assert scaling.importability == "rejected"
+    assert "excluded" in scaling.reason or "included predictors" in scaling.reason
+
+    incompatible = review_recommendations(
+        artifact,
+        evidence,
+        plan=plan,
+        schema_types={"x": "VARCHAR", "y": "VARCHAR"},
+    )
+    scaling = next(
+        item for item in incompatible if item.transformation == "standard_scaling"
+    )
+    assert scaling.importability == "rejected"
+    assert "dtype" in scaling.reason
+
+
+def test_recommendation_review_keeps_unsupported_and_rejects_bad_provenance(
+    tmp_path: Path,
+) -> None:
+    plan, artifact_path, evidence_path, artifact = _recommendation_inputs(tmp_path)
+    _, _bundle, evidence = load_recommendation_inputs(artifact_path, evidence_path)
+    recommendation = artifact.recommendations[0]
+
+    unsupported_recommendation = recommendation.model_copy(
+        update={"transformation": "numeric_product_interaction"}
+    )
+    unsupported_artifact = _rehash_recommendation_artifact(
+        artifact.model_copy(update={"recommendations": [unsupported_recommendation]})
+    )
+    unsupported_reviews = review_recommendations(
+        unsupported_artifact,
+        evidence,
+        plan=plan,
+        schema_types={"x": "DOUBLE", "y": "VARCHAR"},
+    )
+    assert unsupported_reviews[0].importability == "unsupported"
+    assert "no equivalent" in unsupported_reviews[0].reason
+
+    missing_reference_recommendation = recommendation.model_copy(
+        update={"evidence_references": ["eda:numerical:not_a_column"]}
+    )
+    missing_reference_artifact = _rehash_recommendation_artifact(
+        artifact.model_copy(
+            update={"recommendations": [missing_reference_recommendation]}
+        )
+    )
+    missing_reference_reviews = review_recommendations(
+        missing_reference_artifact,
+        evidence,
+        plan=plan,
+        schema_types={"x": "DOUBLE", "y": "VARCHAR"},
+    )
+    assert missing_reference_reviews[0].importability == "rejected"
+    assert "evidence references are missing" in missing_reference_reviews[0].reason
+
+    target_recommendation = recommendation.model_copy(update={"source_columns": ["y"]})
+    target_artifact = _rehash_recommendation_artifact(
+        artifact.model_copy(update={"recommendations": [target_recommendation]})
+    )
+    target_reviews = review_recommendations(
+        target_artifact,
+        evidence,
+        plan=plan,
+        schema_types={"x": "DOUBLE", "y": "VARCHAR"},
+    )
+    assert target_reviews[0].importability == "rejected"
+    assert "target" in target_reviews[0].reason
+
+
+def test_recommendation_import_conflict_and_atomic_publish_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    plan, artifact_path, evidence_path, artifact = _recommendation_inputs(tmp_path)
+    _, _bundle, evidence = load_recommendation_inputs(artifact_path, evidence_path)
+    reviews = review_recommendations(
+        artifact,
+        evidence,
+        plan=plan,
+        schema_types={"x": "DOUBLE", "y": "VARCHAR"},
+    )
+    scaling = next(
+        item for item in reviews if item.transformation == "standard_scaling"
+    )
+    existing = FeatureEngineeringConfig(
+        transformations=TransformSpec(
+            operations=[
+                TransformOperation(
+                    operation_id="already_scale_x",
+                    type="standard_scale",
+                    sources=["x"],
+                )
+            ]
+        )
+    )
+    configs = dict(plan.configurations)
+    configs["logistic"] = configs["logistic"].model_copy(
+        update={"feature_engineering": existing.model_dump(mode="json")}
+    )
+    conflict_plan = plan.model_copy(update={"configurations": configs})
+    with pytest.raises(ValueError, match="conflicting operation"):
+        import_recommendations(
+            conflict_plan,
+            artifact,
+            selection=[scaling.recommendation_id],
+            reviews=reviews,
+        )
+
+    def fail_link(_source: Path, _target: Path) -> None:
+        raise OSError("injected atomic publication failure")
+
+    monkeypatch.setattr("glassbox.plans.recommendations.os.link", fail_link)
+    destination = tmp_path / "failed-draft.yaml"
+    with pytest.raises(OSError, match="injected"):
+        publish_pending_plan(plan, destination)
+    assert not destination.exists()
+
+
+def test_pending_recommendation_plan_publication_is_no_overwrite(
+    tmp_path: Path,
+) -> None:
+    plan, artifact_path, evidence_path, artifact = _recommendation_inputs(tmp_path)
+    _, _bundle, evidence = load_recommendation_inputs(artifact_path, evidence_path)
+    reviews = review_recommendations(
+        artifact,
+        evidence,
+        plan=plan,
+        schema_types={"x": "DOUBLE", "y": "VARCHAR"},
+    )
+    scaling = next(
+        item for item in reviews if item.transformation == "standard_scaling"
+    )
+    draft, _ = import_recommendations(
+        plan,
+        artifact,
+        selection=[scaling.recommendation_id],
+        reviews=reviews,
+    )
+    destination = tmp_path / "draft.yaml"
+    publish_pending_plan(draft, destination)
+    with pytest.raises(ValueError, match="already exists"):
+        publish_pending_plan(draft, destination)

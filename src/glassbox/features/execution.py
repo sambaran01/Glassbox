@@ -35,6 +35,9 @@ class FeatureEngineeringProvenance(BaseModel):
     discovery_artifact_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     selection_artifact_hash: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     recommendation_ids: list[str] = Field(default_factory=list, max_length=10_000)
+    recommendation_evidence_references: dict[str, list[str]] = Field(
+        default_factory=dict, max_length=10_000
+    )
     manual_modifications: list[str] = Field(default_factory=list, max_length=1_000)
 
     @field_validator("recommendation_ids", "manual_modifications")
@@ -44,6 +47,20 @@ class FeatureEngineeringProvenance(BaseModel):
             raise ValueError(
                 "provenance strings must be non-empty and at most 4096 chars"
             )
+        return value
+
+    @field_validator("recommendation_evidence_references")
+    @classmethod
+    def bounded_evidence_references(
+        cls, value: dict[str, list[str]]
+    ) -> dict[str, list[str]]:
+        if any(
+            not recommendation_id
+            or len(references) > 20
+            or any(not reference or len(reference) > 4096 for reference in references)
+            for recommendation_id, references in value.items()
+        ):
+            raise ValueError("recommendation evidence references exceed limits")
         return value
 
 

@@ -123,11 +123,13 @@ except CoordinationError:
     first = _python(code, home)
     second = _python(code, home)
     go.write_text("go", encoding="utf-8")
-    outputs = [
-        first.communicate(timeout=10)[0].strip(),
-        second.communicate(timeout=10)[0].strip(),
+    results = [first.communicate(timeout=10), second.communicate(timeout=10)]
+    outputs = [stdout.strip() for stdout, _stderr in results]
+    diagnostics = [
+        f"returncode={process.returncode}, stderr={stderr.strip()!r}"
+        for process, (_stdout, stderr) in zip((first, second), results, strict=True)
     ]
-    assert sorted(outputs) == ["ACQUIRED", "BUSY"]
+    assert sorted(outputs) == ["ACQUIRED", "BUSY"], diagnostics
 
 
 def test_forced_termination_leaves_recoverable_owned_staging(tmp_path: Path) -> None:
@@ -203,6 +205,31 @@ def test_normal_and_exception_release_lock(tmp_path: Path) -> None:
         "operation_admitted",
         "operation_completed",
     ]
+
+
+def test_owner_metadata_retries_transient_windows_replace_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    owner_path = tmp_path / "operation.json"
+    real_replace = os.replace
+    attempts = 0
+
+    def replace_with_transient_sharing_error(source: str, destination: Path) -> None:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise PermissionError("simulated transient Windows sharing violation")
+        real_replace(source, destination)
+
+    monkeypatch.setattr(
+        coordinator_module.os, "replace", replace_with_transient_sharing_error
+    )
+    coordinator_module._write_owner(owner_path, {"operation_id": "test"})
+
+    assert attempts == 2
+    assert json.loads(owner_path.read_text(encoding="utf-8")) == {
+        "operation_id": "test"
+    }
 
 
 def test_resource_admission_rejects_low_headroom_and_releases_lock(

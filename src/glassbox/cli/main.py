@@ -52,6 +52,7 @@ from glassbox.plans import (
     validate_approved_plan,
     validate_executable_compatibility,
 )
+from glassbox.plans.schema import PlanDecision
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -69,11 +70,13 @@ ledger_app = typer.Typer(no_args_is_help=True)
 models_app = typer.Typer(no_args_is_help=True)
 experiments_app = typer.Typer(no_args_is_help=True)
 features_app = typer.Typer(no_args_is_help=True)
+recommendations_app = typer.Typer(no_args_is_help=True)
 app.add_typer(datasets_app, name="datasets")
 app.add_typer(ledger_app, name="ledger")
 app.add_typer(models_app, name="models")
 app.add_typer(experiments_app, name="experiments")
 app.add_typer(features_app, name="features")
+features_app.add_typer(recommendations_app, name="recommendations")
 
 
 def _format_null_share(value: float | None) -> str:
@@ -2427,6 +2430,308 @@ def eda(
     for finding in findings[:10]:
         safe_echo(f"{finding.severity.value} {finding.code}: {finding.message}")
     safe_echo(f"Elapsed: {elapsed:.3f}s")
+
+
+def _recommendation_review_context(
+    *, recommendation_file: Path, evidence_file: Path, plan_file: Path
+) -> tuple[Any, Any, Any, dict[str, str], Any]:
+    from glassbox.plans.recommendations import load_recommendation_inputs
+
+    plan = load_plan(plan_file)
+    artifact, evidence_bundle, evidence_payload = load_recommendation_inputs(
+        recommendation_file, evidence_file
+    )
+    settings = Settings()
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    try:
+        version = _validate_registered_plan(plan, metadata)
+        if str(version["dataset_hash"]) != artifact.dataset_fingerprint:
+            raise InvalidConfigError(
+                "recommendation fingerprint differs from registered dataset"
+            )
+        if str(version["schema_hash"]) != artifact.schema_fingerprint:
+            raise InvalidConfigError(
+                "recommendation schema differs from registered dataset"
+            )
+        schema_path = (
+            LocalDatasetStorage(settings.home).dataset_path(
+                artifact.dataset_fingerprint
+            )
+            / "schema.json"
+        )
+        schema_document = json.loads(schema_path.read_text(encoding="utf-8"))
+        schema_columns = (
+            schema_document.get("columns")
+            if isinstance(schema_document, dict)
+            else None
+        )
+        if not isinstance(schema_columns, list):
+            raise InvalidConfigError("registered dataset schema is invalid")
+        schema_types = {
+            str(item["name"]): str(item["logical_type"])
+            for item in schema_columns
+            if isinstance(item, dict)
+            and isinstance(item.get("name"), str)
+            and isinstance(item.get("logical_type"), str)
+        }
+        if set(schema_types) != set(plan.dataset.columns):
+            raise InvalidConfigError("registered schema columns differ from plan")
+        return artifact, evidence_bundle, evidence_payload, schema_types, metadata
+    except Exception:
+        metadata.close()
+        raise
+
+
+@recommendations_app.command("list")
+def list_feature_recommendations(
+    recommendation_file: Path = typer.Option(  # noqa: B008
+        ..., "--recommendations", exists=True, dir_okay=False
+    ),  # noqa: B008
+    evidence_file: Path = typer.Option(  # noqa: B008
+        ..., "--evidence", exists=True, dir_okay=False
+    ),
+    plan_file: Path = typer.Option(..., "--plan", exists=True, dir_okay=False),  # noqa: B008
+    parameters_file: Path | None = typer.Option(  # noqa: B008
+        None, "--parameters-json", exists=True, dir_okay=False
+    ),  # noqa: B008
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Inspect recommendation importability without changing a plan."""
+    from glassbox.plans.recommendations import (
+        read_json_object,
+        review_recommendations,
+    )
+
+    metadata: SQLiteMetadataStore | None = None
+    try:
+        artifact, _bundle, evidence, schema_types, metadata = (
+            _recommendation_review_context(
+                recommendation_file=recommendation_file,
+                evidence_file=evidence_file,
+                plan_file=plan_file,
+            )
+        )
+        plan = load_plan(plan_file)
+        parameters = (
+            read_json_object(parameters_file, max_bytes=1024 * 1024)
+            if parameters_file is not None
+            else {}
+        )
+        if any(not isinstance(value, dict) for value in parameters.values()):
+            raise ValueError("parameters JSON must map recommendation IDs to objects")
+        reviews = review_recommendations(
+            artifact,
+            evidence,
+            plan=plan,
+            schema_types=schema_types,
+            parameters_by_id=parameters,
+        )
+        recommendations_by_id = {
+            item.recommendation_id: item
+            for item in [*artifact.recommendations, *artifact.rejected_candidates]
+        }
+        reviewed_candidates: list[dict[str, Any]] = []
+        for review in reviews:
+            candidate = review.model_dump(mode="json")
+            recommendation = recommendations_by_id[review.recommendation_id]
+            candidate.update(
+                {
+                    "explanation": recommendation.explanation,
+                    "expected_benefit_hypothesis": (
+                        recommendation.expected_benefit_hypothesis
+                    ),
+                    "confidence": recommendation.confidence,
+                    "evidence_quality": recommendation.evidence_quality,
+                    "evidence_sample_size": recommendation.evidence_sample_size,
+                    "evidence_references": recommendation.evidence_references,
+                    "leakage_risk": recommendation.leakage_risk.value,
+                    "leakage_evidence": recommendation.leakage_evidence,
+                    "alternatives": recommendation.alternatives,
+                    "status": recommendation.status.value,
+                }
+            )
+            reviewed_candidates.append(candidate)
+        result = {
+            "recommendation_artifact_identity": artifact.artifact_identity,
+            "dataset_fingerprint": artifact.dataset_fingerprint,
+            "source_analysis_identity": artifact.source_analysis_identity,
+            "recommendations": reviewed_candidates,
+            "selection_required": True,
+            "approval_status": "not changed",
+        }
+        if not quiet:
+            safe_echo(json.dumps(result, ensure_ascii=True, sort_keys=True))
+    except Exception as exc:
+        safe_echo(f"recommendation review failed: {exc}", err=True, quiet=quiet)
+        raise typer.Exit(code=1) from exc
+    finally:
+        if metadata is not None:
+            metadata.close()
+
+
+@recommendations_app.command("import")
+@_coordinate_cli("recommendation_import")
+def import_feature_recommendations(
+    recommendation_file: Path = typer.Option(  # noqa: B008
+        ..., "--recommendations", exists=True, dir_okay=False
+    ),  # noqa: B008
+    evidence_file: Path = typer.Option(  # noqa: B008
+        ..., "--evidence", exists=True, dir_okay=False
+    ),
+    plan_file: Path = typer.Option(..., "--plan", exists=True, dir_okay=False),  # noqa: B008
+    selection: str = typer.Option("", "--select"),
+    output: Path = typer.Option(..., "--output"),  # noqa: B008
+    parameters_file: Path | None = typer.Option(  # noqa: B008
+        None, "--parameters-json", exists=True, dir_okay=False
+    ),  # noqa: B008
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Import only selected recommendations into a new pending plan draft."""
+    from glassbox.plans.recommendations import (
+        import_recommendations,
+        publish_pending_plan,
+        read_json_object,
+        review_recommendations,
+    )
+
+    metadata: SQLiteMetadataStore | None = None
+    ledger_run_id: str | None = None
+    owns_run = False
+    run_finished = False
+    try:
+        source_plan = load_plan(plan_file)
+        resolved_output = output.expanduser().resolve()
+        if resolved_output == plan_file.expanduser().resolve():
+            raise ValueError("draft output must not overwrite the source plan")
+        if resolved_output.exists():
+            raise ValueError(f"draft output already exists: {resolved_output}")
+        artifact, _bundle, evidence, schema_types, metadata = (
+            _recommendation_review_context(
+                recommendation_file=recommendation_file,
+                evidence_file=evidence_file,
+                plan_file=plan_file,
+            )
+        )
+        selected_ids = [item.strip() for item in selection.split(",") if item.strip()]
+        parameters = (
+            read_json_object(parameters_file, max_bytes=1024 * 1024)
+            if parameters_file is not None
+            else {}
+        )
+        if any(not isinstance(value, dict) for value in parameters.values()):
+            raise ValueError("parameters JSON must map recommendation IDs to objects")
+        reviews = review_recommendations(
+            artifact,
+            evidence,
+            plan=source_plan,
+            schema_types=schema_types,
+            parameters_by_id=parameters,
+        )
+        draft, summary = import_recommendations(
+            source_plan,
+            artifact,
+            selection=selected_ids,
+            reviews=reviews,
+            parameters_by_id=parameters,
+        )
+        if draft.approval.status != "pending":
+            raise InvalidConfigError("imported draft must remain pending approval")
+
+        version = metadata.get_dataset_version(artifact.dataset_fingerprint)
+        if version is None:
+            raise InvalidConfigError("registered dataset version disappeared")
+        if source_plan.decisions:
+            ledger_run_id = source_plan.decisions[0].ledger_run_id
+        else:
+            ledger_run_id = metadata.create_run(
+                kind="recommendation_import",
+                dataset_version_id=str(version["id"]),
+                code_version=__version__,
+            )
+            owns_run = True
+        ledger_entry = Ledger(
+            metadata.ledger_store_for(ledger_run_id), ledger_run_id
+        ).record(
+            stage="feature_recommendation_import",
+            subject=artifact.artifact_identity,
+            decision="imported_selected_recommendations_to_pending_plan",
+            reasons=[
+                "User explicitly selected recommendation IDs; this operation does "
+                "not approve or execute them."
+            ],
+            evidence={
+                "recommendation_artifact_identity": artifact.artifact_identity,
+                "source_analysis_identity": artifact.source_analysis_identity,
+                "source_plan_identity": summary["source_plan_identity"],
+                "draft_plan_identity": summary["draft_plan_identity"],
+                "selected_recommendation_ids": selected_ids,
+                "imported_operations": summary["imported_operations"],
+                "evidence_references": {
+                    item.recommendation_id: next(
+                        recommendation.evidence_references
+                        for recommendation in [
+                            *artifact.recommendations,
+                            *artifact.rejected_candidates,
+                        ]
+                        if recommendation.recommendation_id == item.recommendation_id
+                    )
+                    for item in reviews
+                    if item.recommendation_id in selected_ids
+                },
+            },
+            confidence=1.0,
+            alternatives=[
+                "leave source plan unchanged",
+                "reject selected recommendations",
+            ],
+            overridable=False,
+            actor="user",
+        )
+        decision = PlanDecision(
+            decision_id=ledger_entry.display_id,
+            ledger_run_id=ledger_entry.run_id,
+            ledger_sequence=ledger_entry.seq,
+            evidence_reference=f"ledger:{ledger_entry.run_id}:{ledger_entry.seq}",
+            action=ledger_entry.decision,
+            explanation=(
+                "Explicitly selected advisory recommendations were copied into "
+                "an unapproved draft."
+            ),
+            evidence_summary={
+                "recommendation_artifact_identity": artifact.artifact_identity,
+                "selected_count": len(selected_ids),
+                "approval_status": "pending",
+            },
+            confidence=ledger_entry.confidence,
+            alternatives=ledger_entry.alternatives,
+            override_eligible=False,
+        )
+        draft = draft.model_copy(update={"decisions": [*draft.decisions, decision]})
+        published = publish_pending_plan(draft, output)
+        summary["draft_plan_identity"] = plan_identity(draft)
+        summary["draft_path"] = str(published)
+        summary["decision_ledger"] = {
+            "run_id": ledger_entry.run_id,
+            "sequence": ledger_entry.seq,
+            "decision_id": decision.decision_id,
+        }
+        summary["approval_status"] = "pending"
+        if not quiet:
+            safe_echo(json.dumps(summary, ensure_ascii=True, sort_keys=True))
+        if owns_run:
+            metadata.finish_run(ledger_run_id, "succeeded")
+            run_finished = True
+    except Exception as exc:
+        if metadata is not None and owns_run and ledger_run_id and not run_finished:
+            try:
+                metadata.finish_run(ledger_run_id, "failed")
+            except Exception:
+                pass
+        safe_echo(f"recommendation import failed: {exc}", err=True, quiet=quiet)
+        raise typer.Exit(code=1) from exc
+    finally:
+        if metadata is not None:
+            metadata.close()
 
 
 @features_app.command("discover")
