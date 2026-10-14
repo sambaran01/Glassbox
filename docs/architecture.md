@@ -91,12 +91,19 @@ training artifact in M1 part 4.
 | `DataEngine` | `scan`, `aggregate`, `sample`, `to_arrow` |
 | `Analyzer` | `name`, `requires`, `estimate(profile, budget)`, `run(ctx)` |
 | `Trainer` | `name`, `task`, `eligible`, `default_params`, `render_code`, `supports_out_of_core` |
-| `BatchSource` | yields model-ready batches from Parquet shards in fixed order |
+| `BatchSource` | exposes immutable partition schema/count/identity and repeatable projected Arrow `RecordBatch` scans over verified Parquet shards |
 | `DatasetStorage` / `ArtifactStorage` | `put`, `get`, `exists`, `list`, `uri` |
 | `MetadataStore` | CRUD for datasets, runs, ledger, experiments, artifacts, jobs |
 | `JobQueue` | `submit`, `claim`, `heartbeat`, `complete`, `fail`, `cancel` |
 
 ## Process model
+
+M4 Part 1 implements `engine.batches.BatchSource` and an atomic Parquet shard
+writer. The writer consumes the registered Parquet file in source-row order;
+split-aware callers provide the existing split identity and row indices. The
+CLI currently publishes the full registered dataset as the explicit `all`
+partition because reusable split indices are not persisted. See
+[M4 Part 1](milestones/M4.md) for identity and memory boundaries.
 
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
 

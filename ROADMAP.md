@@ -16,7 +16,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M1 | Walking skeleton | 2-4 | Done |
 | M2 | Intelligence | 5-7 | In progress |
 | M3 | Data products (clean, features) | 8-9 | Done |
-| M4 | Out-of-core training | 10-12 | Not started |
+| M4 | Out-of-core training | 10-12 | In progress |
 | M5 | Reproducibility and plugins | 13-14 | Not started |
 | M6 | Service layer (API, jobs, UI) | 15-17 | Not started |
 | M7 | Cloud and operations | 18-20 | Not started |
@@ -49,6 +49,7 @@ Details: [docs/milestones/M3.md](docs/milestones/M3.md).
 
 Scope: shard writer, `BatchSource`, LightGBM `Sequence`, XGBoost external memory, SGD models, batched evaluation, planner mode selection.
 Exit criterion: a 2M-row run completes under a tight memory cap with metrics within tolerance of the in-memory run.
+Part 1 implementation status and limits: [docs/milestones/M4.md](docs/milestones/M4.md). The shard writer and `BatchSource` are locally implemented and verified; trainer adapters and the milestone exit criterion remain outstanding.
 
 ### M5 Reproducibility and plugins
 

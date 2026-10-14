@@ -5,6 +5,10 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added M4 Part 1 bounded Parquet shard writing and repeatable Arrow `BatchSource`
+  reads, with dataset/split/partition identities, per-shard integrity checks,
+  resource caps, full-dataset CLI sharding, and conservative owned-stage
+  recovery. Out-of-core trainer adapters remain unimplemented.
 - Added `glassbox features recommendations list/import` to validate discovery
   artifact integrity and exact EDA provenance, review mapping eligibility, and
   import only explicit recommendation IDs into a new pending plan draft.

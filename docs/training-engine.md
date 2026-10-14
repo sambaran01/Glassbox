@@ -98,7 +98,7 @@ for the package contract.
 |---|---|---|
 | IN_MEMORY | features fit the budget | load selected columns as float32 |
 | SAMPLED | model needs memory and data does not fit (Random Forest, HistGB) | deterministic stratified sample; ledger records it |
-| OUT_OF_CORE | data does not fit and the trainer supports batches | stream shards through `BatchSource` |
+| OUT_OF_CORE | data does not fit and the trainer supports batches | planned: stream shards through `BatchSource` |
 
 For the currently implemented in-memory planning path, `SAMPLED` uses the
 largest deterministic nested train sample that the calibrated peak-RSS estimate
@@ -125,7 +125,7 @@ host-memory reservation. The operating-system available-memory check is
 repeated against the largest candidate's planner estimate before training, with
 measured current availability recorded in the coordination event log.
 
-## Out-of-core design
+## Out-of-core design (M4 in progress)
 
 ```text
 cleaned Parquet
@@ -141,6 +141,16 @@ cleaned Parquet
 - **Evaluation**: batch scoring; ROC-AUC/PR-AUC from predictions written to Parquet and computed in DuckDB, or streaming histogram estimates.
 - Fixed shard order and seeds keep runs deterministic where the library allows.
 - Results can differ slightly from in-memory runs; the ledger records the mode and any comparison on a held-out slice.
+
+M4 Part 1 now provides the shard writer and `BatchSource` only. The CLI command
+`glassbox data shard DATASET_PREFIX --output DIR` shards all rows from a
+registered dataset. Split-aware Python callers pass the already-generated row
+indices and identity; the writer never recomputes a split. Readers verify the
+manifest and every shard before each independent pass and yield projected Arrow
+RecordBatches in shard/source-row order. LightGBM `Sequence`, XGBoost external
+memory, SGD, batched evaluation, and planner mode selection remain unimplemented.
+The byte cap is checked against decoded batches, and variable-width cell sizes
+are not a hard process-memory guarantee; the watchdog remains necessary.
 
 ## Successive halving
 

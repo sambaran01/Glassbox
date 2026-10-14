@@ -1339,3 +1339,35 @@ unverified. Dense and sparse exports are both value/schema checked, but sparse
 output is capped assembled CSR, not streaming. This 5K run makes no 1M+ row
 performance or production reliability claim.
 
+## M4 Part 1 bounded shards and BatchSource
+
+The clean-tree shard benchmark ran on commit
+`c7e39992ba3e7c6e2e1c6265c1f779bfb47adbd2` (`dirty=false`), Windows 11 build
+`10.0.26300`, Python `3.12.10`, with a 2 GB configured budget, one thread, and
+seed 512. It created a deterministic 10,000-row, six-column Parquet fixture
+(dataset fingerprint `e783d107ab8d65207a8783bea353e35e8275eff6847807e7532479cbaf9662da`)
+and measured shard writing plus full, projected, repeated and different-sized
+scans. Exact command: `.venv\Scripts\python.exe -m
+benchmarks.out_of_core_shards --rows 10000`.
+
+| Measurement | Result |
+|---|---:|
+| Outer process-tree wall / peak RSS | 1.4284 s / 104.09 MiB |
+| Shard write / input throughput | 0.1623 s / 0.81 MiB/s |
+| Output Parquet bytes / shard count | 163,440 / 5 |
+| Manifest bytes | 2,483 |
+| Full scan / output throughput | 0.0150 s / 10.42 MiB/s |
+| Projected scan (`row_id`, `target`) | 0.0091 s |
+| Repeat full scan | 0.0169 s |
+| Batch size 16 / 512 full scans | 0.0440 / 0.0119 s |
+| Configured row / byte cap | 512 rows / 4 MiB |
+| Full/projected/repeated rows observed | 10,000 / 10,000 / 10,000 |
+
+The benchmark script is `benchmarks/out_of_core_shards.py`. It measures a
+synthetic Parquet source directly; registration and public CLI behavior are
+covered by `tests/unit/test_batch_source.py::test_cli_shard_and_verify_registered_dataset`.
+The benchmark reports shard-output throughput, not end-to-end registration
+throughput. The configured byte cap is checked after Arrow decodes a batch, so
+a very large single variable-width cell can transiently exceed the cap before
+the writer rejects it. No 2M-row workload was run; this measurement does not
+establish out-of-core training, bounded total RSS, or the M4 exit criterion.

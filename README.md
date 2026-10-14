@@ -2,9 +2,13 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models (in memory or out-of-core), and ships a portable package whose `training.py` is the exact script that produced the model.
+Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory, and ships a portable package whose `training.py` is the exact script that produced the model. Out-of-core training infrastructure is in progress; shard access is implemented, but out-of-core trainers are not yet available.
 
 > **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. See [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
+
+M4 Part 1 provides deterministic Parquet shard writing and a manifest-verified
+Arrow `BatchSource`. It does not add out-of-core trainers or establish the M4
+2M-row exit criterion. See [M4 status](docs/milestones/M4.md).
 
 ## Why Glassbox
 

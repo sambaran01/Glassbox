@@ -3,12 +3,12 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-14
-**Current milestone:** M4 Out-of-core training (not started)
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 is defined in `ROADMAP.md` and has not started.
+**Current milestone:** M4 Out-of-core training (in progress)
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Part 1 implements bounded Parquet shards and a deterministic manifest-verified `BatchSource`; no out-of-core model adapters are implemented and the 2M-row exit criterion is not verified.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is the next development milestone and has not started.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with shard writing and batch reading; trainer adapters and large-scale validation remain future work.
 
 ## Done
 
@@ -80,12 +80,14 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M3 recommendation review/import: `glassbox features recommendations list` validates and explains importability; `import` requires selected IDs, creates a separate pending plan, verifies recommendation/EDA/dataset/schema identities, records Ledger provenance, and preserves the source plan. Explicit approval is required before generated training/search can execute imported transforms. The public CLI lifecycle verifies package lineage/manifest, raw prediction and generated replay.
 - [x] M3 local acceptance closure: see [final acceptance audit](docs/audits/m3-final-acceptance.md). M3 is Done within locally verified Windows fixtures. Mode B, automatic deduplication, full-record test overlap auditing and sparse streaming export remain deferred or unsupported; M2 cloud/Linux/H3/data-lineage items remain open.
 - [x] M3 final verification after the last source change: 462 passed, 2 skipped, 2 sklearn fixture warnings in 559.73 s; `ruff check .` passed; `ruff format --check .` confirmed 239 files formatted; strict mypy passed on seven affected source files. The Windows cross-process coordinator race had a transient `PermissionError` replacing diagnostic owner metadata; a bounded retry plus regression test now passes, and 30 focused simultaneous-start runs passed.
+- [x] M4 Part 1: versioned `BatchSource` over verified Parquet shard collections; bounded Arrow shard writing for full registered datasets or caller-supplied existing split row indices; stable source-row ordering, manifest hashes, no-overwrite atomic sibling publication, and existing coordinator-based abandoned-stage recovery. CLI shards/verifies full registered datasets (`all`); split membership must be supplied through the Python API because Glassbox does not persist reusable split indices for the CLI.
+- [x] M4 Part 1 verification: 470 passed, 2 skipped, 2 warnings in 573.80 s after the final source change; `ruff check .`, `ruff format --check .`, strict mypy on affected `core`, `engine`, `ingest`, `orchestration`, and artifact-generator modules passed. Focused BatchSource, split-membership, CLI, corruption, resource-cap, staging-recovery, and generated-script portability tests passed. Clean-tree Windows 11 10K benchmark on `c7e39992ba3e7c6e2e1c6265c1f779bfb47adbd2` (`dirty=false`) measured 104.09 MiB process-tree RSS; full details and caveats are in [docs/benchmarks.md](docs/benchmarks.md#m4-part-1-bounded-shards-and-batchsource).
 
 ## In progress
 
 - M2 remains in progress for the unresolved cloud-scale, POSIX lock, Lending Club H3, and 33-row lineage items. See [M2 reliability audit](docs/audits/m2-reliability-audit.md).
 
-### M4 readiness (not started)
+### M4 implementation status
 
 The roadmap defines **M4 Out-of-core training** as: “Scope: shard writer,
 `BatchSource`, LightGBM `Sequence`, XGBoost external memory, SGD models,
@@ -93,10 +95,10 @@ batched evaluation, planner mode selection. Exit criterion: a 2M-row run
 completes under a tight memory cap with metrics within tolerance of the
 in-memory run.” Existing DataEngine/Parquet, resource-budget, planner,
 generated-training, and reproducibility components are foundations, not proof
-of the M4 exit criterion. Proposed first deliverable: define and test the
+of the M4 exit criterion. Part 1 has implemented and locally verified the
 `BatchSource` contract and bounded shard writer with deterministic row order
-and identity, before trainer adapters. This is readiness guidance only; M4
-implementation has not started.
+and identity. Trainer adapters, batched evaluation, planner mode selection,
+and the 2M-row comparison remain outstanding.
 
 ## Deferred and unresolved backlog
 

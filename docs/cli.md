@@ -23,6 +23,8 @@ glassbox predict PACKAGE_DIR --input FILE --output FILE [--quiet]
 glassbox features discover DATASET_PREFIX --evidence EDA.json --output recommendations.json [--memory-gb N] [--max-recommendations N] [--max-interactions N]
 glassbox features recommendations list --recommendations FILE --evidence EDA.json --plan PLAN.yaml [--parameters-json FILE]
 glassbox features recommendations import --recommendations FILE --evidence EDA.json --plan PLAN.yaml --select ID[,ID...] --output DRAFT.yaml [--parameters-json FILE]
+glassbox data shard DATASET_PREFIX --output DIR [--rows-per-shard N] [--batch-rows N] [--max-batch-mb MB] [--memory-gb GB] [--threads N]
+glassbox data verify-shards SHARD_DIR [--dataset-fingerprint SHA256] [--split-identity ID]
 ```
 
 `--limit` bounds text tables (default 40 rows); `--limit 0` shows all text
@@ -41,6 +43,15 @@ exactly one dataset version. `profile` ingests and registers a path before
 profiling, or profiles an existing registered dataset prefix; `--force` skips
 the profile cache. Ledger display defaults to the latest run for the dataset;
 `--all` selects every run, while `--run` selects one run explicitly.
+
+`data shard` writes the full registered dataset as an `all` partition into a
+new sibling-staged shard directory, verifies it, then publishes without
+overwriting an existing destination. `data verify-shards` checks manifest,
+schema, counts, file set, and SHA-256 values. The CLI does not create a new
+train/validation/test split. Existing split callers use the Python writer API
+with their existing split identity and row indices; partition rows are stored
+in ascending source-row order, matching the current indexed training loader.
+See [M4 Part 1](milestones/M4.md) for memory and recovery limitations.
 
 `plan` resolves a registered dataset, reuses profiling and classification
 evidence, freezes the selected split, features, preprocessing, model candidates
