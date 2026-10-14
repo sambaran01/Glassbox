@@ -481,3 +481,21 @@ causality. Full-record comparisons involving test labels are not performed.
 The default 100,000-row, 200-column, 256-MiB canonical-fingerprint caps may
 produce an explicit skipped result; estimates are admission screens and not
 physical-memory reservations.
+
+### M3 Part 5.2 adversarial verification
+
+On clean Windows commit `26b44e698fdd3075b018b2d6327427c0081c38d4`, a fixed
+seed-512 5K lifecycle exercised approved generated training/search, package
+inference, export, utility, contamination audit and isolated replay. Serialized
+cleaning and feature state was checked against independent training-subset
+statistics; each search rung's own subset and representative medians were
+inspected. The fixture also confirms held-out category and missing-value
+patterns do not change the fitted schema. Full measurements and exact test
+command are in [benchmarks.md](benchmarks.md#m3-part-52-adversarial-lifecycle).
+
+The validation comparison measured ROC-AUC 0.865471 baseline and 0.866055
+engineered (delta +0.000584) for that fixture only. This is not a significance
+test, does not select a plan, and did not inspect test labels. The run is not a
+large-scale resource guarantee. The final suite was 454 passed, 2 skipped in
+558.79 seconds; its process-tree peak RSS was 1,213.53 MiB, distinct from the
+single lifecycle's 535.41 MiB.

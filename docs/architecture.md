@@ -238,3 +238,12 @@ collisions are resolved by canonical row-byte equality. The audit neither
 reads test labels nor changes split membership; predictor-value overlap is not
 reported as proof of record identity or leakage. Full-record comparison and
 automatic deduplication remain unsupported.
+
+M3 Part 5.2 additionally verifies mixed-offset datetime cleaning and package
+export/replay paths. When an explicitly offset datetime format is configured,
+the fitted cleaner normalizes instants to UTC; naive inputs stay naive and do
+not inherit a machine timezone. Package export verifies the manifest before
+loading the package's bundled preprocessing module. Export staging recovery is
+performed under the existing home coordination lock and requires valid
+Glassbox ownership metadata; uncertain paths are preserved. This does not
+verify POSIX behavior or disk-full recovery.

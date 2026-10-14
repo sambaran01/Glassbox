@@ -3,7 +3,7 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-14
-**Current milestone:** M3 Data Products — Part 5.1 Reliability Hardening
+**Current milestone:** M3 Data Products — Part 5.2 Adversarial Lifecycle Verification
 **Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation, POSIX lock verification, Lending Club H3 and the 33-row lineage discrepancy remain pending. M3 Parts 1–5.1 have local fixture evidence, but M3 remains in progress: Mode B selection, recommendation import/apply, dataset-wide duplicate/deduplication behavior, full-record overlap audit under lockbox authorization, and broad integrated edge-case/scale verification remain open.
 
 ## Summary
@@ -83,12 +83,13 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - M3 Part 5.1 added an integrity-hashed, bounded predictor-only partition duplicate/overlap diagnostic and focused fault/isolation tests. It does not mutate partition membership or establish record identity. Final full suite: 453 passed, 2 skipped in 521.96 s; Ruff check/format and strict mypy on seven affected files passed. Clean-tree 5K lifecycle rerun on `82e995f6d4db24bbccfa03831b80a85ce216c6a5`: 49.6563369 s outer process-tree, 489,984,000 B peak RSS; the new audit is covered separately, not in that lifecycle. See [Part 5.1 acceptance audit](docs/audits/m3-part5.1-gap-matrix.md) and [benchmarks](docs/benchmarks.md).
 
 - M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
-- M3 remains in progress: Parts 1–3 recommendations remain advisory; Part 4 executes only explicitly approved transforms and output names. Mode B selection, recommendation import/apply, dataset-wide duplicate/cross-partition checks, sparse streaming export, and broader fault/scale verification remain open.
+- M3 Part 5.2: adversarial 5K lifecycle now covers approved plan → generated training and two-round search → package inference, dense/sparse export, contamination audit, utility comparison, report, and isolated replay. Clean-tree commit `26b44e698fdd3075b018b2d6327427c0081c38d4` measured 1 lifecycle test in 63.23 s (test-reported workflow 59.86 s; outer process-tree 64.97 s; peak RSS 535.41 MiB). Full suite after the final source change: 454 passed, 2 skipped in 558.79 s. Ruff and strict mypy passed. The audit is in [the Part 5.2 acceptance report](docs/audits/m3-part5.2-acceptance.md); M3 remains in progress because Mode B selection, recommendation import/apply and other documented limitations remain.
+- M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
 
 ## Next up (ordered)
 
 1. Add M3 training-only selection policy (Mode B) and an explicit recommendation import/apply workflow that requires chosen IDs and records provenance.
-2. Complete duplicate/cross-partition diagnostics and export/utility fault tests; validate sparse export under pressure without claiming out-of-core support.
+2. Expand remaining M3 fault/recovery and report-evidence coverage; retain sparse-export in-memory cap unless a separately scoped streaming design is justified.
 3. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
 4. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; real-data Logistic and LightGBM remain unrun. Continue POSIX lock and host-pressure checks and defer 1M+ feature/resource calibration to cloud infrastructure.
 

@@ -1291,3 +1291,51 @@ documentation-only benchmark record): `453 passed, 2 skipped, 1 warning in
 521.96 s`. No full-suite process-tree RSS was captured. The warning is the
 existing sklearn single-label confusion-matrix warning described above.
 
+### M3 Part 5.2 adversarial lifecycle (2026-10-14)
+
+This is a clean-tree functional measurement, not a scale claim. It ran on
+commit `26b44e698fdd3075b018b2d6327427c0081c38d4` with `dirty=false` before and
+after. Environment: Windows 11 Home build `10.0.26300`, Python `3.12.10`,
+8,301,043,712 bytes physical RAM, 2 GB configured Glassbox budget, one thread.
+The 5,000-row fixture used seed 512, dataset fingerprint
+`6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f`, and
+partition identity
+`4f6aaf1bacbbdde3678eb72a025900d6666964a97c726dae25d1a98e0805837d`.
+Available RAM was 1,764,864,000 bytes before and 1,761,902,592 bytes after;
+pagefile use was 643 MB before and 642 MB after. These are point samples, not
+peak swap measurements.
+
+The exact lifecycle command was
+`pytest -s -q tests/unit/test_plan_cli.py::test_plan_lifecycle_executes_exact_approved_configuration`.
+It runs the public CLI through registration, EDA, discovery, approval, generated
+training/search, package verification, raw prediction, sparse export, partition
+audit, utility comparison, reports and isolated replay. Dense Parquet export is
+verified in the generated feature-engineering package integration test, as the
+package representation is fixed by the approved configuration.
+
+| Measurement | Result |
+|---|---:|
+| Test result / pytest-reported test duration | 1 passed / 63.23 s |
+| Test-internal complete workflow duration | 59.86 s |
+| Outer process-tree wall time / peak RSS | 64.97 s / 535.41 MiB |
+| Full pytest result / pytest duration | 454 passed, 2 skipped / 558.79 s |
+| Full-suite outer process-tree wall / peak RSS | 560.60 s / 1,213.53 MiB |
+| Generated training / training replay / search replay | 3.27 / 3.14 / 14.82 s |
+| Utility comparison / export | 7.11 / 4.38 s |
+| Cleaning fit / train transform | 0.0051 / 0.0222 s |
+| Feature fit / transform | 0.0887 / 0.0420 s |
+| Package / experiment workspace / export / report | 1,063,025 / 1,895,085 / 92,629 / 575,938 bytes |
+| Fitted state / output width / selected width | 34,248 bytes / 18 / 13 |
+| Contamination cross-partition duplicate groups | 3 |
+| Validation ROC-AUC, baseline / engineered / delta | 0.865471 / 0.866055 / +0.000584 |
+| Replay metric identity / manifest verification | identical / passed |
+
+The validation metric difference is one measured point comparison, not a
+significance result. Workflow and full-suite process-tree measurements are
+reported separately. Peak temporary disk usage was not measured. Forced
+termination was tested at the sparse staging-write barrier; disk-full, every
+possible publish instruction boundary, Linux, and cloud-scale behavior remain
+unverified. Dense and sparse exports are both value/schema checked, but sparse
+output is capped assembled CSR, not streaming. This 5K run makes no 1M+ row
+performance or production reliability claim.
+

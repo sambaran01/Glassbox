@@ -498,3 +498,27 @@ The Part 5 timing record is clarified in
 pytest lifecycle test, not the full suite. The separate pytest summary was
 437 passed, 2 skipped in 543.42 seconds; no full-suite process-tree RSS was
 recorded.
+
+## Part 5.2 adversarial lifecycle and datetime policy
+
+The seed-512 5K lifecycle exercises the public CLI and generated execution with
+missing/outlier numeric values, high-cardinality and held-out categories,
+Unicode labels, mixed-offset and invalid datetimes, explicit exclusions,
+duplicates, sparse/dense exports, contamination audit, utility comparison,
+reports, and isolated replay. See the [acceptance audit](audits/m3-part5.2-acceptance.md)
+for test names and coverage boundaries.
+
+Cleaning of datetimes with an explicit `%z` offset normalizes instants to UTC.
+Naive values remain naive; Glassbox does not infer a timezone from the host.
+Invalid and missing values follow the approved cleaning policy. The lifecycle
+independently checks fitted statistics against permitted training rows and
+confirms validation/test-only categories and missingness do not expand the
+fitted schema. These fixture results are functional evidence, not production
+scale or generalization claims.
+
+Export recovery only scavenges staging directories carrying valid Glassbox
+ownership metadata under the per-home operation lock. A test terminates export
+at a deterministic sparse-write barrier and verifies restart recovery. Ambiguous
+stages are retained; existing published exports are not overwritten. Sparse
+output remains capped assembled CSR, not streaming. Disk-full and POSIX
+termination behavior remain unverified.

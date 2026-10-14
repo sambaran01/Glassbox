@@ -301,3 +301,10 @@ glassbox report --experiment EXP-2026-00001 \
   --utility-comparison feature_utility_comparison.json \
   --feature-export transformed/ --output report.html
 ```
+
+An interrupted `features export` may leave an owned staging directory beside
+the requested output. The next coordinated CLI operation that uses that output
+root checks for abandoned Glassbox stages while holding the per-home lock and
+recovers only entries with valid ownership and destination-boundary metadata.
+Ambiguous directories are left for review. Export refuses to overwrite an
+existing valid destination; recovery is not an overwrite mechanism.

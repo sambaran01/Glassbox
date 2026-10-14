@@ -4,7 +4,7 @@
 
 Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models (in memory or out-of-core), and ships a portable package whose `training.py` is the exact script that produced the model.
 
-> **Status:** M3 feature discovery and train-fitted transformation execution are in progress. M2 local functional checks are verified; cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain open. See [STATE.md](STATE.md) for evidence and limits.
+> **Status:** M3 remains in progress. A clean-tree 5K adversarial lifecycle covers approved cleaning/features, generated training and search, exports, contamination evidence, inference, reporting, and isolated replay; Mode B selection, recommendation import/apply, and additional scope remain open. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy also remain open. See [STATE.md](STATE.md) and the [M3 acceptance audit](docs/audits/m3-part5.2-acceptance.md) for evidence and limits.
 
 ## Why Glassbox
 

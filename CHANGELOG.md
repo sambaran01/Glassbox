@@ -5,6 +5,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added M3 Part 5.2 adversarial lifecycle coverage across approved generated
+  training/search, package inference, dense/sparse export, contamination audit,
+  validation utility, offline reports and isolated replay.
+- Normalized explicitly offset datetime strings to UTC in fitted cleaning state;
+  naive datetime inputs remain naive and do not acquire a machine timezone.
+- Fixed packaged export model loading to resolve the package's bundled
+  preprocessing module after manifest verification. Utility evaluation now
+  consumes generated `run_info` instead of loading the estimator in the host.
+- Added owned staging recovery under the existing per-home coordination lock
+  for interrupted feature exports; ambiguous directories remain untouched.
 - Added bounded `glassbox features audit-partitions` for exact predictor-row duplicate/overlap groups across caller-supplied existing partitions, with collision confirmation, resource preflight, stable partition provenance, integrity-hashed no-overwrite artifact, and aggregate Decision Ledger evidence. The audit is diagnostic only and never changes row membership or reads targets.
 - Added M3 Part 5.1 adversarial coverage for train-only cleaning/search-rung statistics, datetime and categorical edge handling, exclusions, sparse export integrity/failure paths, utility-comparison fairness boundaries, approval invalidation, and bounded partition contamination.
 - Added strict approval-bound M3 cleaning with train-only imputation, explicit invalid/infinity/bounds handling, frozen JSON fitted state, search-rung isolation, raw-input inference, and Decision Ledger evidence. Cleaning preserves rows; deduplication and target cleaning are unsupported.
