@@ -2,13 +2,17 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import os
 import re
+import subprocess
 import sys
 import time
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -23,6 +27,7 @@ from glassbox.features.execution import (
     FeatureEngineeringConfig,
 )
 from glassbox.features.specs import TransformOperation, TransformSpec
+from glassbox.modeling.split import split_indices
 from glassbox.orchestration.runner import run_subprocess
 from glassbox.plans import load_plan, plan_identity
 
@@ -31,19 +36,113 @@ from glassbox.plans import load_plan, plan_identity
 def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) -> None:
     workflow_started = time.perf_counter()
     source = tmp_path / "plan-fixture.parquet"
-    rng = np.random.default_rng(407)
-    feature = rng.normal(size=5_000).astype(np.float32)
-    target = (feature + rng.normal(scale=0.8, size=5_000) > 0).astype(np.int8)
-    pq.write_table(
-        pa.table(
-            {
-                "feature": feature,
-                "category": pa.array(np.where(feature > 0, "high", "low")),
-                "churn": target,
-            }
-        ),
-        source,
+    seed = 512
+    row_count = 5_000
+    rng = np.random.default_rng(seed)
+    feature = rng.normal(size=row_count).astype(np.float64)
+    target = (feature + rng.normal(scale=0.8, size=row_count) > 0).astype(np.int8)
+    feature[np.arange(11, row_count, 97)] = np.nan
+    skewed = rng.lognormal(mean=0.4, sigma=1.1, size=row_count).astype(np.float64)
+    skewed[np.arange(9, row_count, 113)] = np.nan
+    negative = rng.normal(loc=-0.25, scale=3.0, size=row_count).astype(np.float64)
+    constant = np.full(row_count, 3.25, dtype=np.float64)
+    near_constant = np.zeros(row_count, dtype=np.float64)
+    near_constant[np.arange(4, row_count, 83)] = 1.0
+    missing_numeric = rng.normal(size=row_count).astype(np.float64)
+    missing_numeric[np.arange(3, row_count, 61)] = np.nan
+    infinite_numeric = rng.normal(size=row_count).astype(np.float64)
+    infinite_numeric[[22, 23]] = [np.inf, -np.inf]
+    test_only_missing = rng.normal(size=row_count).astype(np.float64)
+    low_category = np.asarray(
+        ["alpha", "beta", "gamma", "café/β", "rare !"] * (row_count // 5),
+        dtype=object,
     )
+    low_category[np.arange(5, row_count, 41)] = None
+    high_category = np.asarray(
+        [f"acct-{index:05d}-ü;!" for index in range(row_count)], dtype=object
+    )
+    high_category[17] = "<img src=x onerror=alert(1)>"
+    dates = pd.date_range("2022-01-01", periods=row_count, freq="h", tz="UTC")
+    issue_date = dates.strftime("%Y-%m-%dT%H:%M:%S%z").astype(object).to_numpy().copy()
+    issue_date[:6] = [
+        "2024-03-10T01:30:00-0500",
+        "2024-03-10T03:30:00-0400",
+        "2024-11-03T01:30:00-0400",
+        "2024-11-03T01:30:00-0500",
+        "1970-01-01T00:00:00+0000",
+        "2024-02-29T23:59:59+0000",
+    ]
+    invalid_dates = issue_date.copy()
+    invalid_dates[np.arange(13, row_count, 173)] = "invalid-date"
+    invalid_dates[np.arange(15, row_count, 191)] = None
+    frame = pd.DataFrame(
+        {
+            "row_id": np.arange(row_count, dtype=np.int64),
+            "feature": feature,
+            "skewed": skewed,
+            "negative": negative,
+            "constant": constant,
+            "near_constant": near_constant,
+            "missing_numeric": missing_numeric,
+            "infinite_numeric": infinite_numeric,
+            "test_only_missing": test_only_missing,
+            "category": np.where(np.nan_to_num(feature, nan=0.0) > 0, "high", "low"),
+            "low_category": low_category,
+            "high_category": high_category,
+            "issue_date": issue_date,
+            "invalid_date": invalid_dates,
+            "target_shadow": target.copy(),
+            "excluded_feature": rng.normal(size=row_count),
+            "post_outcome_timestamp": np.asarray(
+                ["2099-12-31T23:59:59+0000"] * row_count, dtype=object
+            ),
+            "churn": target,
+        }
+    )
+    # Use the exact plan split contract to place validation/test-only values and
+    # predictor duplicates; the generated training script still makes this split.
+    train_indices, validation_indices, test_indices, fallback = split_indices(
+        target, row_count, seed, "random", (0.6, 0.2, 0.2)
+    )
+    assert fallback is None
+    assert all(
+        np.unique(target[part]).size == 2
+        for part in (train_indices, validation_indices, test_indices)
+    )
+    frame.loc[validation_indices[-1], "high_category"] = "validation-only-猫"
+    frame.loc[test_indices[-1], "high_category"] = "test-only-\u2603"
+    frame.loc[validation_indices[-1], "low_category"] = "validation-only-猫"
+    frame.loc[test_indices[-1], "low_category"] = "test-only-\u2603"
+    frame.loc[validation_indices[-2], "feature"] = 1.0e9
+    frame.loc[validation_indices[-1], "issue_date"] = "2099-12-31T23:59:59+0000"
+    frame.loc[test_indices[-1], "issue_date"] = "1900-01-01T00:00:00+0000"
+    frame.loc[test_indices[-2], "test_only_missing"] = np.nan
+
+    # Six deterministic duplicate groups: three within-partition and three
+    # across train/validation, train/test and validation/test.
+    copied_columns = [column for column in frame.columns if column != "row_id"]
+    duplicate_pairs = [
+        (train_indices[0], train_indices[1]),
+        (validation_indices[0], validation_indices[1]),
+        (test_indices[0], test_indices[1]),
+        (train_indices[2], validation_indices[2]),
+        (train_indices[3], test_indices[2]),
+        (validation_indices[3], test_indices[3]),
+    ]
+    for source_index, destination_index in duplicate_pairs:
+        frame.loc[destination_index, copied_columns] = frame.loc[
+            source_index, copied_columns
+        ].to_numpy()
+    frame["target_shadow"] = frame["churn"].to_numpy()
+    assert frame.loc[train_indices[0], copied_columns].equals(
+        frame.loc[train_indices[1], copied_columns]
+    )
+    assert "validation-only-猫" in set(frame.loc[validation_indices, "high_category"])
+    assert "validation-only-猫" not in set(frame.loc[train_indices, "high_category"])
+    assert "test-only-\u2603" in set(frame.loc[test_indices, "high_category"])
+    assert "validation-only-猫" not in set(frame.loc[train_indices, "low_category"])
+    assert "test-only-\u2603" not in set(frame.loc[train_indices, "low_category"])
+    pq.write_table(pa.Table.from_pandas(frame, preserve_index=False), source)
     home = tmp_path / "home"
     env = {
         "GLASSBOX_HOME": str(home),
@@ -101,6 +200,27 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     )
     assert eda_report.exit_code == 0, eda_report.output + str(eda_report.exception)
     assert "suspicious_leakage_signal" in eda_report_path.read_text(encoding="utf-8")
+    recommendations_path = tmp_path / "feature-recommendations.json"
+    discovered = runner.invoke(
+        app,
+        [
+            "features",
+            "discover",
+            dataset_hash[:12],
+            "--evidence",
+            str(eda_evidence),
+            "--output",
+            str(recommendations_path),
+            "--memory-gb",
+            "2",
+            "--threads",
+            "1",
+        ],
+        env=env,
+    )
+    assert discovered.exit_code == 0, discovered.output + str(discovered.exception)
+    recommendations = json.loads(recommendations_path.read_text(encoding="utf-8"))
+    assert recommendations["dataset_fingerprint"] == dataset_hash
     plan_path = tmp_path / "plan.yaml"
     planned = runner.invoke(
         app,
@@ -117,6 +237,26 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
             "1",
             "--time-minutes",
             "15",
+            "--seed",
+            str(seed),
+            "--exclude",
+            "target_shadow",
+            "--exclude",
+            "excluded_feature",
+            "--exclude",
+            "post_outcome_timestamp",
+            "--exclude",
+            "row_id",
+            "--exclude",
+            "infinite_numeric",
+            "--include",
+            "high_category",
+            "--include",
+            "issue_date",
+            "--include",
+            "invalid_date",
+            "--include",
+            "test_only_missing",
             "--output-yaml",
             str(plan_path),
             "--quiet",
@@ -163,17 +303,162 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         transformations=TransformSpec(
             operations=[
                 TransformOperation(
-                    operation_id="feature_signed_log",
+                    operation_id="scale_feature",
                     type="standard_scale",
                     sources=["feature"],
-                )
+                ),
+                TransformOperation(
+                    operation_id="clip_skewed",
+                    type="quantile_clip",
+                    sources=["skewed"],
+                    output="skewed__clipped",
+                    params={"lower_quantile": 0.1, "upper_quantile": 0.9},
+                ),
+                TransformOperation(
+                    operation_id="signed_negative",
+                    type="signed_log1p",
+                    sources=["negative"],
+                ),
+                TransformOperation(
+                    operation_id="frequency_category",
+                    type="frequency",
+                    sources=["low_category"],
+                    output="low_category__frequency",
+                ),
+                TransformOperation(
+                    operation_id="rare_category",
+                    type="rare_group",
+                    sources=["low_category"],
+                    params={"min_frequency": 4},
+                ),
+                TransformOperation(
+                    operation_id="hash_high_cardinality",
+                    type="hashing",
+                    sources=["high_category"],
+                    output="high_category__hash",
+                    params={"n_features": 4, "seed": seed},
+                ),
+                TransformOperation(
+                    operation_id="calendar_parts",
+                    type="datetime_parts",
+                    sources=["issue_date"],
+                    output="issue_calendar",
+                    params={
+                        "parts": ["year", "month", "hour_sin"],
+                        "format": "%Y-%m-%dT%H:%M:%S%z",
+                        "timezone": "utc",
+                        "invalid_policy": "raise",
+                    },
+                ),
+                TransformOperation(
+                    operation_id="invalid_calendar",
+                    type="datetime_parts",
+                    sources=["invalid_date"],
+                    output="invalid_calendar",
+                    params={
+                        "parts": ["month"],
+                        "format": "%Y-%m-%dT%H:%M:%S%z",
+                        "timezone": "utc",
+                        "invalid_policy": "coerce",
+                    },
+                ),
+                TransformOperation(
+                    operation_id="missing_numeric_flag",
+                    type="missing_indicator",
+                    sources=["missing_numeric"],
+                    params={"output_name": "missing_numeric__was_missing"},
+                ),
+                TransformOperation(
+                    operation_id="test_missing_flag",
+                    type="missing_indicator",
+                    sources=["test_only_missing"],
+                    params={"output_name": "test_only_missing__was_missing"},
+                ),
             ],
             target="churn",
+            excluded_columns=[
+                "target_shadow",
+                "excluded_feature",
+                "post_outcome_timestamp",
+                "row_id",
+                "infinite_numeric",
+            ],
+            known_leakage={"target_shadow": ["target_derived"]},
+            max_output_features=64,
         ),
         selection=ExplicitFeatureSelection(
-            mode="explicit", retained_features=["feature__standard_scale"]
+            mode="explicit",
+            retained_features=[
+                "feature__standard_scale",
+                "skewed__clipped",
+                "negative__signed_log1p",
+                "low_category__frequency",
+                "low_category__rare_group",
+                *[f"high_category__hash__hash_{index:04d}" for index in range(4)],
+                "issue_calendar__year",
+                "issue_calendar__month",
+                "issue_calendar__hour_sin",
+                "missing_numeric__was_missing",
+            ],
         ),
     )
+    from glassbox.features.execution import validate_feature_engineering_config
+
+    planned_logistic = plan.configurations["logistic"]
+    planned_included = planned_logistic.preprocessing.included_columns
+    planned_excluded = [
+        item.name for item in planned_logistic.preprocessing.excluded_columns
+    ]
+    target_source = feature_config.model_copy(
+        update={
+            "transformations": feature_config.transformations.model_copy(
+                update={
+                    "operations": [
+                        *feature_config.transformations.operations,
+                        TransformOperation(
+                            operation_id="target_as_feature",
+                            type="standard_scale",
+                            sources=["churn"],
+                        ),
+                    ]
+                }
+            )
+        }
+    )
+    with pytest.raises(ValueError, match="target-derived predictors"):
+        validate_feature_engineering_config(
+            target_source,
+            target="churn",
+            included_columns=planned_included,
+            excluded_columns=planned_excluded,
+            dataset_fingerprint=dataset_hash,
+            schema_fingerprint=plan.dataset.schema_fingerprint,
+        )
+    excluded_source = feature_config.model_copy(
+        update={
+            "transformations": feature_config.transformations.model_copy(
+                update={
+                    "operations": [
+                        *feature_config.transformations.operations,
+                        TransformOperation(
+                            operation_id="excluded_as_feature",
+                            type="standard_scale",
+                            sources=["excluded_feature"],
+                        ),
+                    ]
+                }
+            )
+        }
+    )
+    with pytest.raises(ValueError, match="excluded sources"):
+        validate_feature_engineering_config(
+            excluded_source,
+            target="churn",
+            included_columns=planned_included,
+            excluded_columns=planned_excluded,
+            dataset_fingerprint=dataset_hash,
+            schema_fingerprint=plan.dataset.schema_fingerprint,
+        )
     feature_override = runner.invoke(
         app,
         [
@@ -192,8 +477,31 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     cleaning_config = CleaningConfig(
         columns=[
             ColumnCleaningPolicy(
-                column="feature", kind="numeric", imputation="numeric_median"
-            )
+                column="feature",
+                kind="numeric",
+                imputation="numeric_median",
+                infinity="as_missing",
+            ),
+            ColumnCleaningPolicy(
+                column="skewed", kind="numeric", imputation="numeric_mean"
+            ),
+            ColumnCleaningPolicy(
+                column="low_category",
+                kind="categorical",
+                imputation="categorical_most_frequent",
+            ),
+            ColumnCleaningPolicy(
+                column="issue_date",
+                kind="datetime",
+                invalid="reject",
+                datetime_format="%Y-%m-%dT%H:%M:%S%z",
+            ),
+            ColumnCleaningPolicy(
+                column="invalid_date",
+                kind="datetime",
+                invalid="as_missing",
+                datetime_format="%Y-%m-%dT%H:%M:%S%z",
+            ),
         ]
     )
     cleaning_override = runner.invoke(
@@ -244,6 +552,297 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     validated = runner.invoke(app, ["plan-validate", str(plan_path)], env=env)
     assert validated.exit_code == 0, validated.output
     assert json.loads(validated.stdout)["plan_identity"] == approved_identity
+
+    # Run the public train-only transform and selection commands on partitions
+    # derived from the same registered rows and the approved split identity.
+    registered_data = home / "datasets" / dataset_hash / "data.parquet"
+    registered_frame = pq.read_table(registered_data).to_pandas()
+    assert registered_frame["row_id"].tolist() == list(range(row_count))
+    partition_paths = {
+        "train": tmp_path / "partition-train.parquet",
+        "validation": tmp_path / "partition-validation.parquet",
+        "test": tmp_path / "partition-test.parquet",
+    }
+    for name, indices in (
+        ("train", train_indices),
+        ("validation", validation_indices),
+        ("test", test_indices),
+    ):
+        pq.write_table(
+            pa.Table.from_pandas(
+                registered_frame.iloc[indices].reset_index(drop=True),
+                preserve_index=False,
+            ),
+            partition_paths[name],
+        )
+    split_spec = plan.configurations["logistic"].split.model_dump(mode="json")
+    split_digest = hashlib.sha256()
+    split_digest.update(dataset_hash.encode("utf-8"))
+    split_digest.update(
+        json.dumps(split_spec, sort_keys=True, separators=(",", ":")).encode()
+    )
+    for name, indices in (
+        ("train", train_indices),
+        ("validation", validation_indices),
+        ("test", test_indices),
+    ):
+        split_digest.update(name.encode())
+        split_digest.update(np.asarray(indices, dtype=np.int64).tobytes())
+    partition_identity = split_digest.hexdigest()
+
+    audit_columns = [
+        "feature",
+        "skewed",
+        "negative",
+        "constant",
+        "near_constant",
+        "missing_numeric",
+        "category",
+        "low_category",
+        "high_category",
+        "issue_date",
+        "invalid_date",
+        "excluded_feature",
+    ]
+    audit_columns_path = tmp_path / "audit-columns.json"
+    audit_columns_path.write_text(json.dumps(audit_columns), encoding="utf-8")
+    partition_identities = {
+        name: hashlib.sha256(
+            name.encode() + np.asarray(indices, dtype=np.int64).tobytes()
+        ).hexdigest()
+        for name, indices in (
+            ("train", train_indices),
+            ("validation", validation_indices),
+            ("test", test_indices),
+        )
+    }
+    partition_identities_path = tmp_path / "partition-identities.json"
+    partition_identities_path.write_text(
+        json.dumps(partition_identities), encoding="utf-8"
+    )
+    contamination_path = tmp_path / "partition-contamination.json"
+    contamination = runner.invoke(
+        app,
+        [
+            "features",
+            "audit-partitions",
+            "--train",
+            str(partition_paths["train"]),
+            "--validation",
+            str(partition_paths["validation"]),
+            "--test",
+            str(partition_paths["test"]),
+            "--columns-json",
+            str(audit_columns_path),
+            "--partition-identities-json",
+            str(partition_identities_path),
+            "--target",
+            "churn",
+            "--dataset-fingerprint",
+            dataset_hash,
+            "--split-identity",
+            partition_identity,
+            "--output",
+            str(contamination_path),
+        ],
+        env=env,
+    )
+    assert contamination.exit_code == 0, contamination.output + str(
+        contamination.exception
+    )
+    contamination_result = json.loads(contamination_path.read_text(encoding="utf-8"))
+    assert contamination_result["within_partition"]["train"]["duplicate_groups"] == 1
+    assert (
+        contamination_result["within_partition"]["validation"]["duplicate_groups"] == 1
+    )
+    assert contamination_result["within_partition"]["test"]["duplicate_groups"] == 1
+    assert contamination_result["cross_partition"]["duplicate_groups"] == 3
+    assert contamination_result["cross_partition"]["affected_rows"] == {
+        "train": 2,
+        "validation": 2,
+        "test": 2,
+    }
+    assert "churn" not in contamination_result["feature_columns"]
+    assert "acct-00000-ü;!" not in contamination_path.read_text(encoding="utf-8")
+    from glassbox.features.contamination import verify_contamination_audit
+
+    assert verify_contamination_audit(contamination_path) == []
+
+    transform_spec = feature_config.transformations.model_copy(
+        update={
+            "dataset_fingerprint": dataset_hash,
+            "schema_fingerprint": plan.dataset.schema_fingerprint,
+            "split_identity": partition_identity,
+        }
+    )
+    transform_spec_path = tmp_path / "adversarial-transform-spec.json"
+    transform_spec_path.write_text(
+        json.dumps(transform_spec.model_dump(mode="json"), sort_keys=True),
+        encoding="utf-8",
+    )
+    transformed_dir = tmp_path / "adversarial-transformed"
+    transformed = runner.invoke(
+        app,
+        [
+            "features",
+            "transform",
+            "--spec",
+            str(transform_spec_path),
+            "--train",
+            str(partition_paths["train"]),
+            "--validation",
+            str(partition_paths["validation"]),
+            "--test",
+            str(partition_paths["test"]),
+            "--output",
+            str(transformed_dir),
+            "--memory-gb",
+            "2",
+            "--threads",
+            "1",
+        ],
+        env=env,
+    )
+    assert transformed.exit_code == 0, transformed.output + str(transformed.exception)
+    standalone_state = json.loads(
+        (transformed_dir / "fitted_state.json").read_text(encoding="utf-8")
+    )
+    assert standalone_state["spec"]["split_identity"] == partition_identity
+    assert standalone_state["output_names"] == [
+        "feature__standard_scale",
+        "skewed__clipped",
+        "negative__signed_log1p",
+        "low_category__frequency",
+        "low_category__rare_group",
+        *[f"high_category__hash__hash_{index:04d}" for index in range(4)],
+        "issue_calendar__year",
+        "issue_calendar__month",
+        "issue_calendar__hour_sin",
+        "invalid_calendar__month",
+        "missing_numeric__was_missing",
+        "test_only_missing__was_missing",
+    ]
+    from glassbox.features.selection_models import SelectionConfig
+
+    selection_config_path = tmp_path / "selection-config.json"
+    selection_config_path.write_text(
+        json.dumps(
+            SelectionConfig(
+                non_finite_policy="zero",
+                max_samples=1000,
+                max_features=64,
+                random_seed=seed,
+            ).model_dump(mode="json")
+        ),
+        encoding="utf-8",
+    )
+    selection_path = tmp_path / "adversarial-selection.json"
+    selection = runner.invoke(
+        app,
+        [
+            "features",
+            "select",
+            "--train",
+            str(partition_paths["train"]),
+            "--state",
+            str(transformed_dir / "fitted_state.json"),
+            "--config",
+            str(selection_config_path),
+            "--target",
+            "churn",
+            "--dataset-fingerprint",
+            dataset_hash,
+            "--partition-identity",
+            partition_identity,
+            "--problem-type",
+            "binary_classification",
+            "--output",
+            str(selection_path),
+            "--memory-gb",
+            "2",
+            "--threads",
+            "1",
+        ],
+        env=env,
+    )
+    assert selection.exit_code == 0, selection.output + str(selection.exception)
+    selection_artifact = json.loads(selection_path.read_text(encoding="utf-8"))
+    assert selection_artifact["partition_identity"] == partition_identity
+    assert "churn" not in selection_artifact["evaluated_features"]
+
+    from glassbox.plans import validate_approved_plan
+
+    original_logistic = plan.configurations["logistic"]
+    changed_feature = feature_config.model_copy(
+        update={
+            "selection": feature_config.selection.model_copy(
+                update={"retained_features": ["skewed__clipped"]}
+            )
+        }
+    )
+    changed_cleaning = cleaning_config.model_copy(
+        update={
+            "columns": [
+                policy.model_copy(update={"imputation": "numeric_mean"})
+                if policy.column == "feature"
+                else policy
+                for policy in cleaning_config.columns
+            ]
+        }
+    )
+    changed_operation = feature_config.model_copy(
+        update={
+            "transformations": feature_config.transformations.model_copy(
+                update={
+                    "operations": [
+                        operation.model_copy(
+                            update={
+                                "params": {"lower_quantile": 0.2, "upper_quantile": 0.9}
+                            }
+                        )
+                        if operation.operation_id == "clip_skewed"
+                        else operation
+                        for operation in feature_config.transformations.operations
+                    ]
+                }
+            )
+        }
+    )
+    changed_exclusions = feature_config.model_copy(
+        update={
+            "transformations": feature_config.transformations.model_copy(
+                update={
+                    "excluded_columns": ["target_shadow", "excluded_feature", "row_id"]
+                }
+            )
+        }
+    )
+    mutations = [
+        original_logistic.model_copy(
+            update={"cleaning": changed_cleaning.model_dump(mode="json")}
+        ),
+        original_logistic.model_copy(
+            update={"feature_engineering": changed_feature.model_dump(mode="json")}
+        ),
+        original_logistic.model_copy(
+            update={"feature_engineering": changed_operation.model_dump(mode="json")}
+        ),
+        original_logistic.model_copy(
+            update={"feature_engineering": changed_exclusions.model_dump(mode="json")}
+        ),
+        original_logistic.model_copy(
+            update={
+                "budget": original_logistic.budget.model_copy(update={"memory_gb": 3.0})
+            }
+        ),
+    ]
+    for tampered_config in mutations:
+        configurations = dict(plan.configurations)
+        configurations["logistic"] = tampered_config
+        with pytest.raises(ValueError, match="stale|approval|identity"):
+            validate_approved_plan(
+                plan.model_copy(update={"configurations": configurations})
+            )
 
     utility_path = tmp_path / "feature-utility.json"
     utility = runner.invoke(
@@ -324,11 +923,6 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         mode="json"
     )
     assert executed_config["cleaning"] == cleaning_config.model_dump(mode="json")
-    feature_state = json.loads(
-        (package / "metadata" / "feature-engineering.json").read_text(encoding="utf-8")
-    )
-    assert feature_state["approved_config_identity"] == feature_config.identity
-    assert feature_state["selected_feature_names"] == ["feature__standard_scale"]
     search_results = json.loads(
         (package / "metadata" / "search-results.json").read_text(encoding="utf-8")
     )
@@ -339,6 +933,67 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     logistic_outcomes = [
         item["candidates"]["logistic"] for item in search_results["rounds"]
     ]
+    assert all(
+        item["run_info"]["partition_identity"] == partition_identity
+        for item in logistic_outcomes
+    )
+    feature_state = json.loads(
+        (package / "metadata" / "feature-engineering.json").read_text(encoding="utf-8")
+    )
+    assert feature_state["approved_config_identity"] == feature_config.identity
+    assert feature_state["selected_feature_names"] == (
+        feature_config.selection.retained_features
+    )
+    assert (
+        feature_state["training_subset_identity"]
+        == logistic_outcomes[-1]["run_info"]["training_subset_identity"]
+    )
+    assert "target_shadow" not in feature_state["generated_feature_names"]
+    assert "excluded_feature" not in feature_state["generated_feature_names"]
+    assert "post_outcome_timestamp" not in feature_state["generated_feature_names"]
+    final_rung_rows = int(logistic_outcomes[-1]["run_info"]["rows_used"])
+    final_rung_indices = train_indices[
+        np.random.default_rng(seed).permutation(len(train_indices))[:final_rung_rows]
+    ]
+    final_training = registered_frame.iloc[final_rung_indices]
+    finite_feature = final_training["feature"].to_numpy(dtype=np.float64)
+    finite_feature = finite_feature[np.isfinite(finite_feature)]
+    expected_feature_median = float(np.median(finite_feature))
+    assert feature_state["cleaning_state"]["state"]["columns"]["feature"][
+        "imputation_value"
+    ] == pytest.approx(expected_feature_median)
+    filled_feature = np.where(
+        np.isfinite(final_training["feature"].to_numpy(dtype=np.float64)),
+        final_training["feature"].to_numpy(dtype=np.float64),
+        expected_feature_median,
+    )
+    fitted_operations = feature_state["fitted_state"]["fitted_state"]["operations"]
+    assert fitted_operations["scale_feature"]["center"] == pytest.approx(
+        float(filled_feature.mean())
+    )
+    assert fitted_operations["scale_feature"]["scale"] == pytest.approx(
+        float(filled_feature.std(ddof=0))
+    )
+    raw_skewed = final_training["skewed"].to_numpy(dtype=np.float64)
+    imputed_skewed = np.where(
+        np.isfinite(raw_skewed),
+        raw_skewed,
+        float(final_training["skewed"].mean()),
+    )
+    assert fitted_operations["clip_skewed"]["lower"] == pytest.approx(
+        float(np.quantile(imputed_skewed, 0.1))
+    )
+    assert fitted_operations["clip_skewed"]["upper"] == pytest.approx(
+        float(np.quantile(imputed_skewed, 0.9))
+    )
+    learned_frequencies = fitted_operations["frequency_category"]["frequencies"]
+    training_categories = set(final_training["low_category"].dropna().astype(str))
+    assert set(learned_frequencies) == training_categories
+    assert "validation-only-猫" not in learned_frequencies
+    assert "test-only-\u2603" not in learned_frequencies
+    assert fitted_operations["calendar_parts"]["timezone"] == "utc"
+    assert fitted_operations["invalid_calendar"]["invalid_policy"] == "coerce"
+    assert fitted_operations["test_missing_flag"]["training_has_missing"] is False
     assert (
         len(
             {item["run_info"]["training_subset_identity"] for item in logistic_outcomes}
@@ -380,6 +1035,20 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
                 "imputation_value"
             ]
         )
+        # Independently reconstruct the permitted training subset using the
+        # fixture's known random split and search sampler contract.
+        rung_rows = int(outcome["run_info"]["rows_used"])
+        rung_indices = train_indices[
+            np.random.default_rng(seed).permutation(len(train_indices))[:rung_rows]
+        ]
+        raw_training_feature = registered_frame.iloc[rung_indices]["feature"]
+        expected_median = float(raw_training_feature.median())
+        assert fitted_cleaning_values[-1] == pytest.approx(expected_median)
+        fitted_skew_mean = rung_state["cleaning_state"]["state"]["columns"]["skewed"][
+            "imputation_value"
+        ]
+        expected_skew_mean = float(registered_frame.iloc[rung_indices]["skewed"].mean())
+        assert fitted_skew_mean == pytest.approx(expected_skew_mean)
     # Each rung learned its median from its own nested training subset.
     assert len(set(fitted_cleaning_values)) == 2
     package_ledger = json.loads(
@@ -507,6 +1176,30 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     assert "Feature engineering execution" in rendered
     assert feature_config.identity in rendered
     assert "feature__standard_scale" in rendered
+    prediction_path = tmp_path / "raw-input-predictions.parquet"
+    prediction = run_subprocess(
+        [
+            sys.executable,
+            "-B",
+            str(package / "source" / "predict.py"),
+            "--input",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--model",
+            str(package / "model" / "model.joblib"),
+            "--output",
+            str(prediction_path),
+            "--chunk-rows",
+            "500",
+        ],
+        cwd=package / "source",
+        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=60,
+        budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=15),
+    )
+    assert prediction.exit_code == 0, prediction.stdout_tail + prediction.stderr_tail
+    prediction_table = pq.read_table(prediction_path)
+    assert prediction_table.num_rows == row_count
+    assert "churn" not in prediction_table.column_names
     export_dir = tmp_path / "transformed-export"
     export_started = time.perf_counter()
     exported = runner.invoke(
@@ -529,6 +1222,191 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     from glassbox.artifacts.feature_export import verify_export
 
     assert verify_export(export_dir) == []
+    export_manifest = json.loads(
+        (export_dir / "export-manifest.json").read_text(encoding="utf-8")
+    )
+    assert export_manifest["representation"] == "sparse_npz"
+    assert export_manifest["row_count"] == row_count
+    assert export_manifest["column_count"] == len(
+        feature_state["selected_feature_names"]
+    )
+    assert (
+        export_manifest["output_feature_names"]
+        == feature_state["selected_feature_names"]
+    )
+    assert (
+        export_manifest["feature_state_hash"]
+        == hashlib.sha256(
+            (package / "metadata" / "feature-engineering.json").read_bytes()
+        ).hexdigest()
+    )
+    from scipy import sparse
+
+    exported_matrix = sparse.load_npz(export_dir / "features.npz")
+    assert sparse.isspmatrix_csr(exported_matrix)
+    assert exported_matrix.shape == (
+        row_count,
+        len(feature_state["selected_feature_names"]),
+    )
+    assert np.isfinite(exported_matrix.data).all()
+    first_export_row = exported_matrix.getrow(0)
+    expected_first_timestamp = pd.to_datetime(
+        registered_frame.loc[0, "issue_date"],
+        format="%Y-%m-%dT%H:%M:%S%z",
+        utc=True,
+    )
+    selected_names = feature_state["selected_feature_names"]
+    for component, expected in (
+        ("year", expected_first_timestamp.year),
+        ("month", expected_first_timestamp.month),
+    ):
+        assert (
+            first_export_row[0, selected_names.index(f"issue_calendar__{component}")]
+            == expected
+        )
+    assert first_export_row[
+        0, selected_names.index("issue_calendar__hour_sin")
+    ] == pytest.approx(np.sin(2 * np.pi * expected_first_timestamp.hour / 24))
+    from glassbox.artifacts.feature_export import _load_packaged_model
+
+    packaged_model = _load_packaged_model(package, package / "model" / "model.joblib")
+    required_inputs = executed_config["preprocessing"]["included_columns"]
+    raw_head = (
+        pq.read_table(
+            home / "datasets" / dataset_hash / "data.parquet",
+            columns=required_inputs,
+        )
+        .slice(0, 16)
+        .to_pandas()
+    )
+    expected_head = packaged_model.named_steps["preprocessor"].transform(raw_head)
+    assert sparse.issparse(expected_head)
+    assert (exported_matrix[:16] != expected_head).nnz == 0
+    exported_feature_names = feature_state["selected_feature_names"]
+    first_export_row = exported_matrix.getrow(0)
+    issue_timestamp = pd.to_datetime(
+        registered_frame.loc[0, "issue_date"],
+        format="%Y-%m-%dT%H:%M:%S%z",
+        utc=True,
+    )
+    assert first_export_row[
+        0, exported_feature_names.index("issue_calendar__year")
+    ] == (issue_timestamp.year)
+    assert first_export_row[
+        0, exported_feature_names.index("issue_calendar__month")
+    ] == (issue_timestamp.month)
+    expected_hour_sin = np.sin(2 * np.pi * issue_timestamp.hour / 24)
+    assert first_export_row[
+        0, exported_feature_names.index("issue_calendar__hour_sin")
+    ] == pytest.approx(expected_hour_sin)
+    # The package export is non-overwriting. A rejected repeat must preserve
+    # the already verified artifact byte-for-byte.
+    prior_export_hash = hashlib.sha256(
+        (export_dir / "features.npz").read_bytes()
+    ).hexdigest()
+    repeat_export = runner.invoke(
+        app,
+        [
+            "features",
+            "export",
+            "--package",
+            str(package),
+            "--input",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--output",
+            str(export_dir),
+            "--chunk-rows",
+            "1000",
+        ],
+        env=env,
+    )
+    assert repeat_export.exit_code != 0
+    assert verify_export(export_dir) == []
+    assert hashlib.sha256((export_dir / "features.npz").read_bytes()).hexdigest() == (
+        prior_export_hash
+    )
+
+    # Kill a real export subprocess after its owned sibling stage exists but
+    # before sparse output/manifest publication, then prove restart scavenges
+    # only that owned stage and completes a fresh export.
+    hook_dir = tmp_path / "python-hook"
+    hook_dir.mkdir()
+    (hook_dir / "sitecustomize.py").write_text(
+        "import os, time\n"
+        "from pathlib import Path\n"
+        "from scipy import sparse\n"
+        "_save = sparse.save_npz\n"
+        "def _blocked_save(*args, **kwargs):\n"
+        "    Path(os.environ['GLASSBOX_EXPORT_BARRIER']).write_text('ready')\n"
+        "    while True: time.sleep(0.01)\n"
+        "sparse.save_npz = _blocked_save\n",
+        encoding="utf-8",
+    )
+    interrupted_dir = tmp_path / "interrupted-export"
+    barrier = tmp_path / "export-barrier"
+    child_env = os.environ.copy()
+    child_env.update(env)
+    child_env["PYTHONPATH"] = (
+        str(hook_dir) + os.pathsep + child_env.get("PYTHONPATH", "")
+    )
+    child_env["GLASSBOX_EXPORT_BARRIER"] = str(barrier)
+    child = subprocess.Popen(
+        [
+            sys.executable,
+            "-c",
+            "from glassbox.cli.main import app; app()",
+            "features",
+            "export",
+            "--package",
+            str(package),
+            "--input",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--output",
+            str(interrupted_dir),
+            "--chunk-rows",
+            "1000",
+        ],
+        cwd=Path.cwd(),
+        env=child_env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    barrier_deadline = time.monotonic() + 60
+    while (
+        not barrier.exists()
+        and child.poll() is None
+        and time.monotonic() < barrier_deadline
+    ):
+        time.sleep(0.01)
+    if child.poll() is None:
+        child.terminate()
+    child_stdout, child_stderr = child.communicate(timeout=15)
+    assert barrier.exists(), child_stdout + child_stderr
+    assert not interrupted_dir.exists()
+    abandoned_stages = list(tmp_path.glob(".glassbox-stage-*-feature-export-*"))
+    assert abandoned_stages
+    recovered_export = runner.invoke(
+        app,
+        [
+            "features",
+            "export",
+            "--package",
+            str(package),
+            "--input",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--output",
+            str(interrupted_dir),
+            "--chunk-rows",
+            "1000",
+        ],
+        env=env,
+    )
+    assert recovered_export.exit_code == 0, recovered_export.output + str(
+        recovered_export.exception
+    )
+    assert verify_export(interrupted_dir) == []
+    assert not list(tmp_path.glob(".glassbox-stage-*-feature-export-*"))
     export_seconds = time.perf_counter() - export_started
     integrated_report_path = tmp_path / "feature-evidence-report.html"
     integrated_report = runner.invoke(
@@ -554,6 +1432,9 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         integrated_html
     )
     assert "Transformed-data export" in integrated_html
+    assert "validation-only-猫" not in integrated_html
+    assert "<img src=x onerror=alert(1)>" not in integrated_html
+    assert "target_derived" in integrated_html
     final_logistic_info = logistic_outcomes[-1]["run_info"]
     experiment_workspace = package.parent
     workspace_bytes = sum(
@@ -562,6 +1443,9 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         if path.is_file()
     )
     measured = {
+        "seed": seed,
+        "dataset_fingerprint": dataset_hash,
+        "partition_identity": partition_identity,
         "dataset_rows": 5000,
         "budget_gb": 2,
         "threads": 1,
@@ -583,6 +1467,16 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         "search_replay_seconds": search_replay_seconds,
         "utility_comparison_seconds": utility_seconds,
         "utility_metric_delta": utility_delta,
+        "utility_baseline_metric": utility_result["arms"]["baseline"][
+            "validation_metrics"
+        ][utility_result["metric"]],
+        "utility_engineered_metric": utility_result["arms"]["engineered"][
+            "validation_metrics"
+        ][utility_result["metric"]],
+        "prediction_rows": prediction_table.num_rows,
+        "contamination_cross_partition_groups": contamination_result["cross_partition"][
+            "duplicate_groups"
+        ],
         "export_seconds": export_seconds,
         "export_bytes": sum(
             path.stat().st_size for path in export_dir.rglob("*") if path.is_file()
@@ -593,4 +1487,4 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         "metric_replay_identical": True,
         "manifest_valid": True,
     }
-    print("M3_PART4_APPROVED_FEATURE_RUN " + json.dumps(measured, sort_keys=True))
+    print("M3_PART5_2_ADVERSARIAL_LIFECYCLE " + json.dumps(measured, sort_keys=True))

@@ -130,6 +130,34 @@ def test_datetime_string_cleaning_requires_explicit_format() -> None:
     assert result["when"].isna().all()
 
 
+def test_explicit_offset_datetime_format_normalizes_mixed_offsets_to_utc() -> None:
+    config = CleaningConfig(
+        columns=[
+            ColumnCleaningPolicy(
+                column="when",
+                kind="datetime",
+                datetime_format="%Y-%m-%dT%H:%M:%S%z",
+            )
+        ]
+    )
+    train = pd.DataFrame(
+        {
+            "when": [
+                "2024-03-10T01:30:00-0500",
+                "2024-03-10T03:30:00-0400",
+                "2024-11-03T01:30:00-0400",
+                "2024-11-03T01:30:00-0500",
+            ]
+        }
+    )
+    result = CleaningPipeline(config).fit(train).transform(train)
+    assert str(result["when"].dtype).startswith("datetime64[")
+    assert str(result["when"].dtype).endswith(", UTC]")
+    assert result["when"].iloc[0] == pd.Timestamp("2024-03-10T06:30:00Z")
+    assert result["when"].iloc[1] == pd.Timestamp("2024-03-10T07:30:00Z")
+    assert result["when"].iloc[2] != result["when"].iloc[3]
+
+
 def test_mean_mode_and_invalid_policies_use_only_training_values() -> None:
     config = CleaningConfig(
         columns=[

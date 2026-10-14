@@ -318,7 +318,11 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
     import pyarrow as pa
     import pyarrow.parquet as pq
 
-    from glassbox.artifacts.feature_export import export_package_features, verify_export
+    from glassbox.artifacts.feature_export import (
+        _load_packaged_model,
+        export_package_features,
+        verify_export,
+    )
     from glassbox.artifacts.generator import generate_sources
     from glassbox.artifacts.package import build_package, verify_manifest
     from glassbox.features.cleaning import CleaningConfig, ColumnCleaningPolicy
@@ -483,6 +487,87 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
     )
     assert schema["shape"] == [rows, 9]
     assert schema["feature_names"] == executed["selected_feature_names"]
+
+    # A package with no sparse-producing operation exercises the dense Parquet
+    # export path against a separately fitted but otherwise identical fixture.
+    dense_feature_config = FeatureEngineeringConfig(
+        transformations=TransformSpec(operations=[operation], target="y"),
+        selection=ExplicitFeatureSelection(
+            mode="explicit", retained_features=["x__standard_scale"]
+        ),
+    )
+    dense_config = config.model_copy(
+        update={"feature_engineering": dense_feature_config.model_dump(mode="json")}
+    )
+    dense_trainer = default_registry().get("logistic")
+    dense_sources, dense_config_json = generate_sources(
+        dense_config, dense_config.model, dense_trainer
+    )
+    dense_source_dir = tmp_path / "dense-source"
+    dense_source_dir.mkdir()
+    for filename, source_text in dense_sources.items():
+        destination = dense_source_dir / filename
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(source_text, encoding="utf-8")
+    dense_updated = json.loads(dense_config_json)
+    dense_updated["dataset_hash"] = dataset_hash(dataset)
+    dense_updated["schema_hash"] = schema_hash(parquet_schema(dataset))
+    (dense_source_dir / "config.json").write_text(
+        json.dumps(dense_updated), encoding="utf-8"
+    )
+    dense_output = tmp_path / "dense-output"
+    dense_run = subprocess.run(
+        [
+            sys.executable,
+            str(dense_source_dir / "training.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(dense_output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert dense_run.returncode == 0, dense_run.stdout + dense_run.stderr
+    dense_package = tmp_path / "dense-package"
+    dense_state = json.loads(
+        (dense_output / "feature_engineering_state.json").read_text(encoding="utf-8")
+    )
+    build_package(
+        dense_package,
+        source_files=dense_sources,
+        config_json=json.dumps(dense_updated),
+        model_dir=dense_output / "model",
+        metadata_files={"feature-engineering.json": dense_state},
+        comparison={"selected_model": "logistic"},
+        metrics=json.loads((dense_output / "metrics.json").read_text()),
+        environment={"threads": 2},
+        model_name="logistic",
+    )
+    dense_export_dir = tmp_path / "dense-export"
+    dense_export = export_package_features(
+        dense_package, dataset, dense_export_dir, chunk_rows=31
+    )
+    assert dense_export["representation"] == "dense_parquet"
+    assert verify_export(dense_export_dir) == []
+    dense_table = pq.read_table(dense_export_dir / "features.parquet")
+    assert dense_table.num_rows == rows
+    assert dense_table.column_names == ["x__standard_scale", "_glassbox_row_index"]
+    assert dense_table["_glassbox_row_index"].to_pylist() == list(range(rows))
+    assert "y" not in dense_table.column_names
+    dense_model = _load_packaged_model(
+        dense_package, dense_package / "model" / "model.joblib"
+    )
+    dense_expected = dense_model.named_steps["preprocessor"].transform(
+        pq.read_table(dataset, columns=["x"]).to_pandas()
+    )
+    np.testing.assert_allclose(
+        dense_table["x__standard_scale"].to_numpy(),
+        np.asarray(dense_expected).reshape(-1),
+        rtol=0,
+        atol=0,
+    )
     capped_export = tmp_path / "capped-sparse-export"
     with pytest.raises(MemoryError, match="over cap"):
         export_package_features(
