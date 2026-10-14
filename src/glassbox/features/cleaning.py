@@ -298,7 +298,15 @@ class CleaningPipeline:
                     source,
                     format=policy.datetime_format,
                     errors="coerce" if policy.invalid == "as_missing" else "raise",
-                    utc=False,
+                    # An explicit %z format declares that source values carry
+                    # offsets. Normalize those instants to UTC so mixed offsets
+                    # across DST transitions remain one stable datetime dtype.
+                    # Formats without %z remain naive; no local timezone is
+                    # inferred or applied.
+                    utc=(
+                        policy.datetime_format is not None
+                        and "%z" in policy.datetime_format
+                    ),
                 )
                 invalid = source.notna() & parsed.isna()
                 if invalid.any() and policy.invalid == "reject":

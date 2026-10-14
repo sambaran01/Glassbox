@@ -441,6 +441,7 @@ def main() -> int:
     else:
         train_matrix = transformer.transform(X_train)
         valid_matrix = None
+    model_input_features = int(train_matrix.shape[1])
     transform_seconds = time.perf_counter() - timer
     if not is_dummy:
         object_sizes["raw_train_frame_bytes"] = int(
@@ -785,6 +786,7 @@ def main() -> int:
         },
         "threads": args.threads or model_spec["threads"],
         "rows_used": len(y_train),
+        "model_input_features": model_input_features,
         "training_mode": config["training_mode"],
         "split_fallback": fallback,
         "hash_verified_by_runner": args.runner_hash_verified,

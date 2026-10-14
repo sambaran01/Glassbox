@@ -148,8 +148,17 @@ def _coordinate_cli(
                 with coordinated_operation(
                     settings.home, operation_type, budget
                 ) as owner:
+                    recovery_roots: list[Path] = []
+                    if operation_type == "feature_export":
+                        output_dir = command_kwargs.get("output_dir")
+                        if isinstance(output_dir, Path):
+                            recovery_roots.append(
+                                output_dir.expanduser().absolute().parent
+                            )
                     for action in recover_staging(
-                        settings.home, str(owner["operation_id"])
+                        settings.home,
+                        str(owner["operation_id"]),
+                        additional_roots=recovery_roots,
                     ):
                         if action["action"] in {"removed", "ambiguous", "error"}:
                             safe_echo(

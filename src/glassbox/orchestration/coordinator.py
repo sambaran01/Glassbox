@@ -328,10 +328,17 @@ def coordinated_operation(
         stream.close()
 
 
-def recover_staging(home: Path, operation_id: str) -> list[dict[str, str]]:
-    """Remove only owned abandoned stages from Glassbox's fixed home roots."""
+def recover_staging(
+    home: Path,
+    operation_id: str,
+    *,
+    additional_roots: list[Path] | None = None,
+) -> list[dict[str, str]]:
+    """Remove owned abandoned stages from Glassbox and approved caller roots."""
     actions: list[dict[str, str]] = []
     roots = [home / "tmp", home / "datasets", home / "experiments"]
+    roots.extend(additional_roots or [])
+    roots = list(dict.fromkeys(root.expanduser().absolute() for root in roots))
     for root in roots:
         if not root.exists():
             continue

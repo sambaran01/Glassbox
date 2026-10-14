@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import hashlib
+import importlib
 import json
 import os
 import shutil
+import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -59,6 +61,40 @@ def _feature_names(preprocessor: Any) -> list[str]:
     return names
 
 
+def _load_packaged_model(package: Path, model_path: Path) -> Any:
+    """Load a trusted generated model with its packaged preprocessing module.
+
+    Generated estimators may pickle classes from ``preprocessing.py``.  The
+    export command runs inside the Glassbox process, whose import path does not
+    include the package's source directory, so resolve that module from the
+    manifest-verified package while loading the model.
+    """
+    source = package / "source"
+    preprocessing = source / "preprocessing.py"
+    if not preprocessing.is_file():
+        raise ValueError("package is missing its generated preprocessing runtime")
+    source_text = str(source)
+    previous = sys.modules.get("preprocessing")
+    previous_file = getattr(previous, "__file__", None)
+    replace_module = previous is not None and (
+        previous_file is None
+        or Path(previous_file).resolve() != preprocessing.resolve()
+    )
+    if replace_module:
+        del sys.modules["preprocessing"]
+    sys.path.insert(0, source_text)
+    try:
+        importlib.import_module("preprocessing")
+        return joblib.load(model_path)
+    finally:
+        if sys.path and sys.path[0] == source_text:
+            sys.path.pop(0)
+        if replace_module:
+            sys.modules.pop("preprocessing", None)
+            assert previous is not None
+            sys.modules["preprocessing"] = previous
+
+
 def export_package_features(
     package_dir: str | Path,
     input_path: str | Path,
@@ -97,7 +133,7 @@ def export_package_features(
     allowed = min(max_output_bytes, budget_cap)
     model_path = package / "model" / "model.joblib"
     # Explicitly trusted model-package boundary, consistent with predict.py.
-    model = joblib.load(model_path)
+    model = _load_packaged_model(package, model_path)
     estimator = model.named_steps["preprocessor"]
     names = _feature_names(estimator)
     if len(names) > int(

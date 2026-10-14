@@ -11,8 +11,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-import joblib  # type: ignore[import-untyped]
-
 from glassbox.artifacts.generator import generate_sources
 from glassbox.artifacts.package import build_package, verify_manifest
 from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
@@ -76,8 +74,7 @@ def _arm(
     )
     metrics = json.loads((output / "metrics.json").read_text(encoding="utf-8"))
     info = json.loads((output / "run_info.json").read_text(encoding="utf-8"))
-    fitted = joblib.load(output / "model" / "model.joblib")
-    feature_count = len(fitted.named_steps["preprocessor"].get_feature_names_out())
+    feature_count = int(info["model_input_features"])
     package = work / "package"
     build_package(
         package,
