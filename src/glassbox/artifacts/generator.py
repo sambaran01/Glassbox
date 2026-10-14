@@ -11,6 +11,7 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from glassbox.core import budget as resource_budget
+from glassbox.engine import fingerprints as hashing
 from glassbox.experiments import search_runtime
 from glassbox.features import cleaning as feature_cleaning
 from glassbox.features import (
@@ -25,7 +26,6 @@ from glassbox.features import (
 from glassbox.features import (
     specs as feature_specs,
 )
-from glassbox.ingest import hashing
 from glassbox.modeling import evaluation, labels
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.preprocessing import builder, portable, transformers
