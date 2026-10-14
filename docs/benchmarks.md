@@ -1253,3 +1253,41 @@ high-cardinality expansion, sparse export pressure, duplicate contamination,
 all cleaning policies, or large-scale behavior. The sparse export path
 assembles a capped CSR matrix in memory; it is not a streaming benchmark.
 
+#### M3 Part 5.1 clean-tree lifecycle rerun (2026-10-14)
+
+After committing the Part 5.1 source/tests/docs, the established lifecycle
+pytest case was rerun on clean commit
+`82e995f6d4db24bbccfa03831b80a85ce216c6a5` (`dirty=false`). Environment:
+Windows 11 build `10.0.26300`, Python `3.12.10`, total RAM 8,301,043,712 B,
+one thread, 2 GB configured budget. The existing deterministic fixture had
+5,000 rows. Available RAM immediately before the test was 2,104,483,840 B;
+swap used was 762,249,216 B before and 759,672,832 B after.
+
+| Measurement | Result |
+|---|---:|
+| Command | `pytest -s -q tests/unit/test_plan_cli.py::test_plan_lifecycle_executes_exact_approved_configuration` |
+| Pytest result | 1 passed in 48.02 s |
+| Test-reported workflow wall time | 43.4287458 s |
+| Outer process-tree wall time | 49.6563369 s |
+| Outer process-tree peak RSS | 489,984,000 B |
+| Cleaning/feature fit time | included in generated test; feature fit 0.0359631 s |
+| Feature transform time | 0.0073762 s |
+| Training / isolated training replay | 2.9210000 / 2.7613600 s |
+| Isolated search replay | 13.5140436 s; 2 rounds; Logistic winner |
+| Export time / bytes | 0.2240209 s / 58,426 B |
+| Package bytes / report bytes | 803,680 / 293,689 B |
+| Feature width / selected width | 3 / 1 |
+| Manifest / metric replay | valid / identical |
+
+The ignored measurement is `benchmarks/results/audit/m3-part5.1-lifecycle.json`.
+It samples the lifecycle pytest command's descendant process RSS every 0.1 s;
+it is not the full-suite RSS. The command does not incorporate the new
+contamination CLI into the 5K lifecycle; contamination and export fault paths
+are independently tested in focused fixtures. This measurement is a clean
+functional smoke run, not an end-to-end adversarial or scale benchmark.
+
+The final full test suite was run after the final source change (before the
+documentation-only benchmark record): `453 passed, 2 skipped, 1 warning in
+521.96 s`. No full-suite process-tree RSS was captured. The warning is the
+existing sklearn single-label confusion-matrix warning described above.
+

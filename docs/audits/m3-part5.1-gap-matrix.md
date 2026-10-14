@@ -19,8 +19,9 @@ No Lending Club data or model run is part of this audit.
 
 ## Part 5.1 verification result
 
-Final tracked source commit for the current verification is recorded in Git
-after commit. The full suite ran after the final source change:
+Final tracked source commit: `82e995f6d4db24bbccfa03831b80a85ce216c6a5`
+(`working_tree_dirty=false` at the clean-tree lifecycle run). The full suite ran
+after the final source change:
 `453 passed, 2 skipped, 1 warning in 521.96 s`. Ruff check and format passed
 (236 files); strict mypy passed on `cli/main.py`, `features/__init__.py`,
 `features/contamination.py`, `features/cleaning.py`, `features/pipeline.py`,
@@ -39,6 +40,14 @@ after commit. The full suite ran after the final source change:
 | Resource safety | CLI contamination pre-read estimate and `require_estimated_headroom`; cap tests | Passed at focused-test level. Estimate is not process RSS; low-RAM host rejection is not measured under real pressure |
 | Timing correction | `docs/benchmarks.md` historical Part 5 section | Corrected: 50.3975157 s / 488,996,864 B was one lifecycle pytest command; the 437-pass full suite was 543.42 s, with no full-suite RSS measurement |
 | Final suite | `pytest -q` after last source change | 453 passed, 2 skipped, 1 existing sklearn warning in 521.96 s |
+
+The clean-tree lifecycle rerun passed on the same commit: 1 test in 48.02 s;
+test-internal workflow 43.4287458 s; outer process-tree wall 49.6563369 s and
+peak RSS 489,984,000 B. It used 5,000 rows, 2 GB configured budget and one
+thread. It verifies the established lifecycle smoke, not every new adversarial
+case. The ignored output is
+`benchmarks/results/audit/m3-part5.1-lifecycle.json`; detailed measurements
+and the historical timing correction are in `docs/benchmarks.md`.
 
 Part 5.1 does not close M3. Mode B policy selection, recommendation
 import/apply, row removal/deduplication, full-record test overlap requiring
