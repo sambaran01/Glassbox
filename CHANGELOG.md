@@ -15,6 +15,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   integrity-bound package inference, and a clean-tree 10K reference benchmark.
   LightGBM/XGBoost, out-of-core search, automatic mode selection, and the 2M
   exit criterion remain outstanding.
+- Added M4 Part 3 explicitly approved out-of-core LightGBM binary/regression
+  training through verified shard-backed `Sequence`, bounded deterministic
+  row-group caching, conservative native Dataset/histogram admission, frozen
+  incremental preprocessing, batched validation metrics, portable inference,
+  and isolated generated replay. LightGBM Dataset construction is not claimed
+  to be fully streaming; XGBoost, search integration, and the 2M-row criterion
+  remain outstanding.
 - Added `glassbox features recommendations list/import` to validate discovery
   artifact integrity and exact EDA provenance, review mapping eligibility, and
   import only explicit recommendation IDs into a new pending plan draft.

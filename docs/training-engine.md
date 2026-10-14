@@ -4,8 +4,8 @@
 
 | Task | Models | Out-of-core |
 |---|---|---|
-| Classification | Dummy, Logistic Regression (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Logistic (SGD), LightGBM, XGBoost |
-| Regression | Dummy, Linear/Ridge (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Linear (SGD), LightGBM, XGBoost |
+| Classification | Dummy, Logistic Regression (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Logistic (SGD), LightGBM Sequence (binary only) |
+| Regression | Dummy, Linear/Ridge (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Linear (SGD), LightGBM Sequence |
 
 The in-memory trainers are Dummy, `LogisticRegression`/Ridge, LightGBM,
 Random Forest and HistGradientBoosting. Random Forest and HistGradientBoosting
@@ -137,7 +137,7 @@ cleaned Parquet
  -> BatchSource -> trainer
 ```
 
-- **LightGBM**: build `Dataset` incrementally with `lightgbm.Sequence`; binned storage keeps memory small.
+- **LightGBM (M4 Part 3)**: verified shard-backed reads use LightGBM's public `Sequence` interface. This bounds Python-side input access only: Dataset construction creates native binned storage and training allocates histogram/native workspaces, so memory may grow substantially with rows/features and is not guaranteed to remain bounded by the Sequence cache.
 - **XGBoost**: `DataIter` with `ExtMemQuantileDMatrix` (histogram method, external memory).
 - **Linear**: `SGDClassifier`/`SGDRegressor` with `partial_fit`, incremental scaling, hashing or frequency encoding.
 - **Evaluation**: batch scoring; ROC-AUC/PR-AUC from predictions written to Parquet and computed in DuckDB, or streaming histogram estimates.
@@ -170,6 +170,55 @@ labels the absence of a baseline rather than implying one was measured.
 The byte cap is checked against decoded Arrow batches and is not a hard RSS
 guarantee; the existing watchdog remains necessary. Ordered passes deliberately
 do not shuffle rows, and their results need not equal ordinary sklearn `.fit()`.
+
+### Explicit out-of-core LightGBM (M4 Part 3)
+
+Select this backend explicitly while drafting the approved plan:
+
+```text
+glassbox plan DATASET_PREFIX --target TARGET --model lightgbm --out-of-core \\
+  --memory-gb 2 --threads 1 --output-yaml PLAN.yaml
+glassbox plan-validate PLAN.yaml
+glassbox plan-approve PLAN.yaml
+glassbox run --plan PLAN.yaml
+```
+
+The generated `training.py` uses the existing split identities to publish
+verified train and validation shard collections, then constructs LightGBM
+Datasets from the public `Sequence` input interface. `ShardSequence` resolves
+global row positions against the ordered manifest row-group index and reads
+projected Parquet row groups through a deterministic LRU with explicit cache,
+batch, and row-group byte caps. LightGBM 4.7.0 was observed to require integer
+rows for sampling and contiguous slice reads for construction; returned arrays
+are `float64`, as its Sequence sampling implementation expects. Labels are
+scanned in source order and train/validation vectors are aligned to their
+corresponding manifest rows.
+
+The approved initial subset accepts numeric and boolean predictors,
+binary-classification or regression tasks, the existing training-only mean
+imputation/optional standard scale/missingness indicator state, and a bounded
+explicit LightGBM parameter set. It rejects multiclass, categorical/datetime
+features, unsupported M3 cleaning or feature operations, early stopping,
+custom objectives, GPU options, successive halving, and unrecognized parameter
+fields. It does not fall back to in-memory LightGBM. A single explicit
+candidate is executed; test labels are not used for fitting or tuning.
+
+Resource admission estimates cache and row-group temporaries, native training
+and validation Dataset storage, histogram workspace, validation arrays, and a
+native/runtime margin before fitting. Estimates are checked against 70% of the
+configured budget; this does not reserve physical RAM or bound all native
+LightGBM allocations. The existing process-tree watchdog remains active and
+observed RSS must be reported separately. Validation predictions are batched,
+while exact ROC-AUC/AP and other metrics retain bounded vectors admitted under
+the plan's score-memory limit. Packages contain the LightGBM version, approved
+parameters, frozen preprocessing state and generated source. Raw-input package
+prediction applies frozen preprocessing and invokes the packaged model without
+experiment-home access.
+
+This path establishes deterministic small-fixture behavior, not strict
+out-of-core LightGBM training or the M4 2M-row exit criterion. See
+[M4 Part 3](milestones/M4.md) and the measured
+[10K benchmark](benchmarks.md#m4-part-3-lightgbm-sequence).
 
 ## Successive halving
 

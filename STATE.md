@@ -4,11 +4,11 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-14
 **Current milestone:** M4 Out-of-core training (in progress)
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–2 implement bounded Parquet shards/`BatchSource` and approved generated incremental binary SGD training. The 2M-row exit criterion, Linux/POSIX verification, LightGBM/XGBoost adapters, out-of-core search, and planner auto-selection are not verified or implemented.
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–3 implement verified Parquet shards/`BatchSource`, approved generated incremental SGD, and an explicitly selected LightGBM Sequence path. LightGBM native Dataset/histogram memory remains an estimate, not a streaming guarantee. The 2M-row exit criterion, Linux/POSIX verification, XGBoost, out-of-core search, and general planner auto-selection remain pending.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with shard writing, batch reading, and the first generated incremental SGD backend; other adapters and large-scale validation remain future work.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD, and a generated LightGBM Sequence backend; XGBoost and large-scale validation remain future work.
 
 ## Done
 
@@ -84,6 +84,9 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M4 Part 1 verification: 470 passed, 2 skipped, 2 warnings in 573.80 s after the final source change; `ruff check .`, `ruff format --check .`, strict mypy on affected `core`, `engine`, `ingest`, `orchestration`, and artifact-generator modules passed. Focused BatchSource, split-membership, CLI, corruption, resource-cap, staging-recovery, and generated-script portability tests passed. Clean-tree Windows 11 10K benchmark on `c7e39992ba3e7c6e2e1c6265c1f779bfb47adbd2` (`dirty=false`) measured 104.09 MiB process-tree RSS; full details and caveats are in [docs/benchmarks.md](docs/benchmarks.md#m4-part-1-bounded-shards-and-batchsource).
 - [x] M4 Part 2: approved plan selects binary incremental `SGDClassifier` or `SGDRegressor`; generated `training.py` consumes verified training/validation `BatchSource`s, fits streaming mean imputation/standard scaling/missingness state only on training, performs deterministic ordered multi-epoch `partial_fit`, batches validation predictions, and packages frozen preprocessing state for raw-input inference. Unsupported preprocessing, multiclass, M3 feature/cleaning operations, and out-of-core search are rejected rather than silently falling back.
 - [x] M4 Part 2 final full-suite verification after all source changes: 483 passed, 2 skipped, 2 existing scikit-learn warnings in 578.52 s. `ruff check .`, `ruff format --check .`, and strict mypy on 16 affected source modules passed; focused OOC/plan/comparison integration coverage passed. Clean-tree Windows 11/Python 3.12.10 10K benchmark on `ea48864cede2a0cec696a9f68cd385e4f8384d03` (`dirty=false`), 2 GB/one thread: outer wall 30.12 s, peak RSS 428.31 MiB. Ordered `partial_fit` reference coefficient, prediction, and metric differences were zero. See [the benchmark record](docs/benchmarks.md#m4-part-2-incremental-sgd).
+- [x] M4 Part 3: explicit approved `OUT_OF_CORE` LightGBM binary/regression plans use LightGBM 4.7.0's public `Sequence` interface over verified train/validation shards. A bounded deterministic row-group index/cache feeds numeric/boolean projections; train-only mean/scale/missingness state, exact admitted validation metrics, package inference, and isolated generated replay are integrated. Unsupported categorical/datetime/M3 transforms, multiclass, search, and unsupported params reject; no in-memory fallback is allowed.
+- [x] M4 Part 3 final full-suite verification: 489 passed, 2 skipped, 2 existing warnings in 619.20 s. Ruff check/format and strict mypy on 10 affected source modules passed. The run initially found an SGD import-scope regression; it was fixed, and the final full-suite rerun passed.
+- [x] M4 Part 3 clean-tree Windows 11/Python 3.12.10/LightGBM 4.7.0 benchmark on `b886d46509ebbbf4074b9a0a599eb9c255d7ab98` (`dirty=false`): separate 10K binary and regression CLI workflows, 2 GB and one thread. Both used 6K train / 2K validation rows; process-tree outer wall 31.49 s and sampled peak RSS 443.15 MiB (Windows aggregate peak working set 1,700.72 MiB). In-memory reference predictions differed by 0.0 under predeclared `rtol=1e-8, atol=1e-8`; package manifests and isolated replay state identities verified. See [the benchmark record](docs/benchmarks.md#m4-part-3-lightgbm-sequence).
 
 ## In progress
 
@@ -97,11 +100,13 @@ batched evaluation, planner mode selection. Exit criterion: a 2M-row run
 completes under a tight memory cap with metrics within tolerance of the
 in-memory run.” Existing DataEngine/Parquet, resource-budget, planner,
 generated-training, and reproducibility components are foundations, not proof
-of the M4 exit criterion. Parts 1–2 implement bounded Parquet shards/
-`BatchSource` and the first generated incremental binary SGD path. The clean
-10K benchmark establishes small-fixture behavior only; it is not evidence for
-the 2M-row exit criterion. LightGBM, XGBoost, out-of-core search, planner
-auto-selection, and scale calibration remain outstanding.
+of the M4 exit criterion. Parts 1–3 implement verified Parquet shards/
+`BatchSource`, generated incremental SGD, and explicitly selected generated
+LightGBM Sequence training. The latter bounds Python-side reads but native
+Dataset/bin/histogram storage can still be substantial. The clean 10K benchmark
+establishes small-fixture behavior only; it is not evidence for the 2M-row exit
+criterion. XGBoost, out-of-core search, general planner auto-selection, Linux
+verification, and scale calibration remain outstanding.
 
 ## Deferred and unresolved backlog
 

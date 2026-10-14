@@ -62,6 +62,24 @@ combinations fail explicitly; the ordinary in-memory workflow does not switch
 to SGD implicitly. The explicit OOC plan contains only that SGD candidate and
 reports that no in-memory dummy baseline was run. See [M4 Part 2](milestones/M4.md).
 
+The explicitly selected LightGBM Sequence path uses the same approval flow:
+
+```text
+glassbox plan DATASET_PREFIX --target TARGET --model lightgbm --out-of-core \\
+  --memory-gb 2 --threads 1 --output-yaml PLAN.yaml
+glassbox plan-validate PLAN.yaml
+glassbox plan-approve PLAN.yaml
+glassbox run --plan PLAN.yaml
+```
+
+It accepts binary classification or regression over numeric/boolean columns
+with the supported train-only incremental preprocessing subset. Unsupported
+features, parameters, M3 transforms, and search are rejected; there is no
+silent in-memory fallback. The Sequence adapter bounds Python shard reads,
+but LightGBM constructs native binned Dataset and histogram storage, so this
+path is not a strict memory-bounded trainer. See
+[M4 Part 3](milestones/M4.md) for behavior and measured limits.
+
 `plan` resolves a registered dataset, reuses profiling and classification
 evidence, freezes the selected split, features, preprocessing, model candidates
 and resource settings, and writes its legacy `spec.json` preview. With
