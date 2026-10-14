@@ -10,11 +10,13 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from sklearn.linear_model import SGDClassifier, SGDRegressor
+from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 
 from glassbox.core.budget import ResourceBudget
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.incremental import (
     IncrementalPreprocessor,
+    _RegressionMetricAccumulator,
     incremental_memory_estimate,
     train_incremental,
 )
@@ -50,6 +52,34 @@ class MemoryBatchSource:
         yield from self.table.select(columns or self.table.column_names).to_batches(
             max_chunksize=batch_size
         )
+
+
+def test_regression_metric_accumulator_merges_batches() -> None:
+    actual = np.asarray([1.2, -2.0, 3.1, 0.4, 8.0])
+    predicted = np.asarray([1.0, -1.7, 2.7, 0.2, 7.0])
+    accumulator = _RegressionMetricAccumulator()
+    accumulator.update(actual[:2], predicted[:2])
+    accumulator.update(actual[2:], predicted[2:])
+    metrics = accumulator.metrics()
+    assert metrics["mae"] == pytest.approx(mean_absolute_error(actual, predicted))
+    assert metrics["mse"] == pytest.approx(mean_squared_error(actual, predicted))
+    assert metrics["rmse"] == pytest.approx(
+        np.sqrt(mean_squared_error(actual, predicted))
+    )
+    assert metrics["r2"] == pytest.approx(r2_score(actual, predicted))
+    assert metrics["mape"] == pytest.approx(
+        float(np.mean(np.abs((predicted - actual) / actual)))
+    )
+
+
+def test_regression_metric_accumulator_preserves_undefined_metric_reasons() -> None:
+    accumulator = _RegressionMetricAccumulator()
+    accumulator.update(np.asarray([0.0]), np.asarray([1.0]))
+    metrics = accumulator.metrics()
+    assert metrics["r2"] is None
+    assert metrics["r2_reason"] == "R2 requires at least two observations"
+    assert metrics["mape"] is None
+    assert metrics["mape_reason"] == "MAPE is undefined when y_true contains zero"
 
 
 def _preprocessing(*, imputation: str = "mean") -> PreprocessingSpec:
@@ -247,6 +277,20 @@ def test_out_of_core_approval_identity_binds_incremental_settings() -> None:
         }
     )
     assert config.config_hash != changed.config_hash
+
+
+def test_out_of_core_rejects_bootstrap_over_sampled_validation_payload() -> None:
+    config = _experiment()
+    with pytest.raises(ValueError, match="bootstrap intervals"):
+        ExperimentConfig.model_validate(
+            {
+                **config.model_dump(),
+                "search": {
+                    **config.search.model_dump(),
+                    "bootstrap_repetitions": 10,
+                },
+            }
+        )
 
 
 def test_unsupported_median_or_categorical_preprocessing_is_rejected() -> None:

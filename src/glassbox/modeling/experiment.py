@@ -110,6 +110,10 @@ class ExperimentConfig(BaseModel):
                 raise ValueError(
                     "OUT_OF_CORE successive-halving search is not supported yet"
                 )
+            if self.search.bootstrap_repetitions:
+                raise ValueError(
+                    "OUT_OF_CORE bootstrap intervals are not supported yet"
+                )
             if self.feature_engineering is not None or self.cleaning is not None:
                 raise ValueError(
                     "OUT_OF_CORE mode does not yet support approved cleaning or "

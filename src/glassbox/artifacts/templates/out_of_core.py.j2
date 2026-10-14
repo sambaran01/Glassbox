@@ -280,7 +280,15 @@ def evaluate_test_batches(
         config.problem.task,
         y_test,
         predictions,
-        scores,
+        (
+            np.column_stack((1.0 - scores, scores))
+            if config.problem.classes.index(
+                config.problem.positive_class or config.problem.classes[-1]
+            ) == 1
+            else np.column_stack((scores, 1.0 - scores))
+        )
+        if scores is not None
+        else None,
         positive_class=(
             config.problem.classes.index(
                 config.problem.positive_class or config.problem.classes[-1]

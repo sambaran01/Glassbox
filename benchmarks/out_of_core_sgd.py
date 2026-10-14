@@ -429,7 +429,7 @@ def _in_memory_reference(
             "binary_classification",
             y_valid,
             predictions,
-            scores,
+            estimator.predict_proba(x_valid),
             positive_class=positive_index,
             threshold=threshold,
         )

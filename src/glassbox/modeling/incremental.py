@@ -368,6 +368,83 @@ def _target_values(
     return np.asarray([mapping[value] for value in labels], dtype=np.int64)
 
 
+def _class_probability_matrix(
+    positive_scores: np.ndarray[Any, Any], positive_index: int
+) -> np.ndarray[Any, Any]:
+    """Return probabilities in the estimator's stable encoded class order."""
+    if positive_index == 1:
+        return np.column_stack((1.0 - positive_scores, positive_scores))
+    return np.column_stack((positive_scores, 1.0 - positive_scores))
+
+
+class _RegressionMetricAccumulator:
+    """Mergeable regression metric state for batched validation."""
+
+    def __init__(self) -> None:
+        self.count = 0
+        self.absolute_error = 0.0
+        self.squared_error = 0.0
+        self.absolute_percentage_error = 0.0
+        self.has_zero_target = False
+        self.target_mean = 0.0
+        self.target_m2 = 0.0
+
+    def update(
+        self, actual: np.ndarray[Any, Any], predicted: np.ndarray[Any, Any]
+    ) -> None:
+        actual_values = np.asarray(actual, dtype=np.float64)
+        predicted_values = np.asarray(predicted, dtype=np.float64)
+        errors = predicted_values - actual_values
+        size = len(actual_values)
+        if size == 0:
+            return
+        batch_mean = float(np.mean(actual_values))
+        batch_m2 = float(np.sum(np.square(actual_values - batch_mean)))
+        combined_count = self.count + size
+        delta = batch_mean - self.target_mean
+        self.target_m2 += batch_m2 + delta * delta * self.count * size / combined_count
+        self.target_mean += delta * size / combined_count
+        self.count = combined_count
+        self.absolute_error += float(np.sum(np.abs(errors)))
+        self.squared_error += float(np.sum(np.square(errors)))
+        if np.any(actual_values == 0):
+            self.has_zero_target = True
+        elif not self.has_zero_target:
+            self.absolute_percentage_error += float(
+                np.sum(np.abs(errors / actual_values))
+            )
+
+    def metrics(self) -> dict[str, Any]:
+        if self.count == 0:
+            raise ValueError("validation partition is empty")
+        mse = self.squared_error / self.count
+        if self.count <= 1:
+            r2: float | None = None
+            r2_reason = "R2 requires at least two observations"
+        elif self.target_m2 == 0:
+            r2 = 1.0 if self.squared_error == 0 else 0.0
+            r2_reason = None
+        else:
+            r2 = 1.0 - self.squared_error / self.target_m2
+            r2_reason = None
+        result: dict[str, Any] = {
+            "mae": self.absolute_error / self.count,
+            "mse": mse,
+            "rmse": float(np.sqrt(mse)),
+            "r2": r2,
+            "mape": (
+                None
+                if self.has_zero_target
+                else self.absolute_percentage_error / self.count
+            ),
+        }
+        if r2_reason:
+            result["r2_reason"] = r2_reason
+        if self.has_zero_target:
+            result["mape_reason"] = "MAPE is undefined when y_true contains zero"
+        return result
+
+
 def train_incremental(
     train_source: BatchSource,
     validation_source: BatchSource,
@@ -533,8 +610,14 @@ def train_incremental(
             )
     fit_model_seconds = time.perf_counter() - fit_model_started
     y_parts: list[np.ndarray[Any, Any]] = []
-    pred_parts: list[np.ndarray[Any, Any]] = []
     score_parts: list[np.ndarray[Any, Any]] = []
+    sample_targets: list[np.ndarray[Any, Any]] = []
+    sample_predictions: list[np.ndarray[Any, Any]] = []
+    sample_scores: list[np.ndarray[Any, Any]] = []
+    sample_count = 0
+    validation_rows = 0
+    regression_metrics = _RegressionMetricAccumulator()
+    classification_log_loss_sum = 0.0
     validation_started = time.perf_counter()
     for batch in validation_source.iter_batches(
         settings.batch_rows, columns=train_columns
@@ -547,8 +630,13 @@ def train_incremental(
         prediction = estimator.predict(X)
         if not np.all(np.isfinite(np.asarray(prediction, dtype=float))):
             raise ValueError("model generated non-finite validation predictions")
-        y_parts.append(y)
-        pred_parts.append(np.asarray(prediction))
+        prediction_values = np.asarray(prediction)
+        take = min(1000 - sample_count, len(y))
+        if take > 0:
+            sample_targets.append(y[:take])
+            sample_predictions.append(prediction_values[:take])
+            sample_count += take
+        validation_rows += len(y)
         if task == "binary_classification":
             positive_index = experiment.problem.classes.index(
                 experiment.problem.positive_class or experiment.problem.classes[-1]
@@ -556,16 +644,30 @@ def train_incremental(
             scores = estimator.predict_proba(X)[:, positive_index]
             if not np.all(np.isfinite(scores)):
                 raise ValueError("model generated non-finite validation scores")
+            positive_targets = (y == positive_index).astype(np.float64)
+            clipped_scores = np.clip(
+                scores, np.finfo(np.float64).eps, 1.0 - np.finfo(np.float64).eps
+            )
+            classification_log_loss_sum += float(
+                np.sum(
+                    -positive_targets * np.log(clipped_scores)
+                    - (1.0 - positive_targets) * np.log1p(-clipped_scores)
+                )
+            )
+            if take > 0:
+                sample_scores.append(scores[:take])
+            y_parts.append(y)
             score_parts.append(scores)
-    if not y_parts:
+        else:
+            regression_metrics.update(y, prediction_values)
+    if validation_rows == 0:
         raise ValueError("validation partition is empty")
-    y_valid = np.concatenate(y_parts)
-    predictions = np.concatenate(pred_parts)
-    scores = np.concatenate(score_parts) if score_parts else None
-    if len(y_valid) != validation_source.row_count:
+    if validation_rows != validation_source.row_count:
         raise ValueError("validation row count changed during batched evaluation")
     threshold = None
     if task == "binary_classification":
+        y_valid = np.concatenate(y_parts)
+        scores = np.concatenate(score_parts)
         if len(np.unique(y_valid)) != 2:
             raise ValueError("binary validation metrics require both approved classes")
         positive_index = experiment.problem.classes.index(
@@ -575,31 +677,32 @@ def train_incremental(
             raise ValueError("binary validation scores are unavailable")
         threshold = tune_threshold((y_valid == positive_index).astype(np.int64), scores)
         predicted = np.where(scores >= threshold, positive_index, 1 - positive_index)
+        metrics = compute_metrics(
+            task,
+            y_valid,
+            predicted,
+            _class_probability_matrix(scores, positive_index),
+            positive_class=positive_index,
+            threshold=threshold,
+        )
+        metrics["log_loss"] = classification_log_loss_sum / validation_rows
+        sampled_targets = np.concatenate(sample_targets)
+        sampled_predictions = np.concatenate(sample_predictions)
+        sampled_scores = np.concatenate(sample_scores) if sample_scores else None
     else:
-        predicted = predictions
-    metrics = compute_metrics(
-        task,
-        y_valid,
-        predicted,
-        scores,
-        positive_class=(
-            experiment.problem.classes.index(
-                experiment.problem.positive_class or experiment.problem.classes[-1]
-            )
-            if task == "binary_classification"
-            else None
-        ),
-        threshold=threshold,
-    )
+        metrics = regression_metrics.metrics()
+        sampled_targets = np.concatenate(sample_targets)
+        sampled_predictions = np.concatenate(sample_predictions)
+        sampled_scores = None
     validation_seconds = time.perf_counter() - validation_started
     return {
         "estimator": estimator,
         "preprocessor": preprocessor,
         "state": state,
         "metrics": metrics,
-        "y_validation": y_valid,
-        "predictions_validation": predicted,
-        "scores_validation": scores,
+        "y_validation": sampled_targets,
+        "predictions_validation": sampled_predictions,
+        "scores_validation": sampled_scores,
         "timings": {
             "fit_preprocessing": fit_preprocessing_seconds,
             "validate_training_target": target_validation_seconds,
