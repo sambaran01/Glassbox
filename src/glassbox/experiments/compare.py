@@ -34,11 +34,14 @@ def compare_runs(
     direction: str,
     *,
     ledger: Ledger | None = None,
+    require_dummy_baseline: bool = True,
 ) -> Comparison:
     """Rank validation metrics only; stable ties favor model name alphabetically."""
     if direction not in {"maximize", "minimize"}:
         raise ValueError("direction must be maximize or minimize")
-    if not any(str(run.get("model", "")).lower() == "dummy" for run in runs):
+    if require_dummy_baseline and not any(
+        str(run.get("model", "")).lower() == "dummy" for run in runs
+    ):
         raise ValueError("comparison requires a dummy baseline run")
     records: list[tuple[str, float | None, dict[str, Any]]] = []
     for run in runs:
@@ -84,11 +87,16 @@ def compare_runs(
         for index, (name, score, secondary) in enumerate(records)
     ]
     selected = next((row for row in ranking if row.validation_score is not None), None)
-    dummy = next(row for row in ranking if row.model.lower() == "dummy")
-    warning = None
+    dummy = next((row for row in ranking if row.model.lower() == "dummy"), None)
+    warning = (
+        "No dummy baseline was run; ranking covers only the explicitly "
+        "approved candidates"
+        if dummy is None
+        else None
+    )
     selected_score = selected.validation_score if selected is not None else None
-    dummy_score = dummy.validation_score
-    if selected_score is not None and dummy_score is not None:
+    dummy_score = dummy.validation_score if dummy is not None else None
+    if dummy is not None and selected_score is not None and dummy_score is not None:
         better = (
             selected_score > dummy_score
             if direction == "maximize"

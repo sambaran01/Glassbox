@@ -293,6 +293,14 @@ def test_out_of_core_rejects_bootstrap_over_sampled_validation_payload() -> None
         )
 
 
+def test_out_of_core_rejects_non_incremental_dummy_candidate() -> None:
+    config = _experiment()
+    invalid = config.model_dump()
+    invalid["model"]["name"] = "dummy"
+    with pytest.raises(ValueError, match="only SGD classifier and regressor"):
+        ExperimentConfig.model_validate(invalid)
+
+
 def test_unsupported_median_or_categorical_preprocessing_is_rejected() -> None:
     with pytest.raises(ValueError, match="numeric_impute_strategy='mean'"):
         IncrementalPreprocessor.validate_supported(_preprocessing(imputation="median"))

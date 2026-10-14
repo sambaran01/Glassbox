@@ -230,7 +230,10 @@ class PlanDocument(BaseModel):
                     )
         if set(self.configurations) - set(self.suggested_configurations):
             raise ValueError("a candidate cannot be added without a planner proposal")
-        if "dummy" not in self.configurations:
+        if "dummy" not in self.configurations and any(
+            config.training_mode != "OUT_OF_CORE"
+            for config in self.configurations.values()
+        ):
             raise ValueError("the dummy baseline must remain a plan candidate")
         changes: dict[str, tuple[Any, Any]] = {}
         before_models = sorted(self.suggested_configurations)
@@ -490,7 +493,10 @@ def apply_plan_override(
         ):
             raise ValueError("candidate_models override must be a list of model names")
         selected = list(dict.fromkeys(new_value))
-        if "dummy" not in selected:
+        if "dummy" not in selected and any(
+            config.training_mode != "OUT_OF_CORE"
+            for config in plan.configurations.values()
+        ):
             raise ValueError("the dummy baseline cannot be removed")
         if set(selected) - set(plan.configurations):
             raise ValueError(

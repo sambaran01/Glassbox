@@ -82,10 +82,10 @@ class ExperimentConfig(BaseModel):
                 raise ValueError("sgd_classifier requires binary classification")
             if self.model.name == "sgd_regressor" and self.problem.task != "regression":
                 raise ValueError("sgd_regressor requires a regression problem")
-            if self.model.name not in {"sgd_classifier", "sgd_regressor", "dummy"}:
+            if self.model.name not in {"sgd_classifier", "sgd_regressor"}:
                 raise ValueError(
-                    "OUT_OF_CORE mode currently supports SGD models and the "
-                    "dummy baseline"
+                    "OUT_OF_CORE mode currently supports only SGD classifier "
+                    "and regressor models"
                 )
             if self.model.name in {"sgd_classifier", "sgd_regressor"}:
                 expected_loss = (

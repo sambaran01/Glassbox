@@ -863,7 +863,11 @@ def run_experiment(
                     },
                     overridable=False,
                 )
-        if not any(item["model"].name == "dummy" for item in candidates):
+        has_dummy = any(item["model"].name == "dummy" for item in candidates)
+        incremental_only = bool(candidates) and all(
+            item["config"].training_mode == "OUT_OF_CORE" for item in candidates
+        )
+        if not has_dummy and not incremental_only:
             raise InvalidConfigError("The dummy baseline must be selected and eligible")
         if len(candidates) > selected_search.max_candidates:
             if approved_plan is not None:
@@ -1939,7 +1943,11 @@ def run_experiment(
         if not run_records:
             raise DataError("Every candidate failed or was ineligible")
         comparison = compare_runs(
-            run_records, problem.primary_metric, problem.metric_direction, ledger=ledger
+            run_records,
+            problem.primary_metric,
+            problem.metric_direction,
+            ledger=ledger,
+            require_dummy_baseline=not incremental_only,
         )
         winner = comparison.selected_model
         if winner is None or winner not in work:

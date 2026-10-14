@@ -970,6 +970,14 @@ def test_comparison_uses_validation_and_requires_dummy() -> None:
     assert compared.selected_model == "logistic"
     with pytest.raises(ValueError, match="dummy"):
         compare_runs([], "rmse", "minimize")
+    single_candidate = compare_runs(
+        [{"model": "sgd_regressor", "validation_metrics": {"rmse": 0.5}}],
+        "rmse",
+        "minimize",
+        require_dummy_baseline=False,
+    )
+    assert single_candidate.selected_model == "sgd_regressor"
+    assert single_candidate.warning is not None
 
 
 def test_registry_duplicates_and_dummy_warning() -> None:

@@ -144,7 +144,7 @@ def main() -> int:
     hash_check = "skipped_by_runner" if args.skip_hash_check else "verified"
     _progress("hash_verification", status=hash_check, seconds=hash_seconds)
 {% if out_of_core_enabled %}
-    if config.get("training_mode") == "OUT_OF_CORE" and config["model"]["name"] != "dummy":
+    if config.get("training_mode") == "OUT_OF_CORE":
         required = (
             args.train_shards,
             args.validation_shards,

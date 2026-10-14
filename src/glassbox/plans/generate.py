@@ -60,12 +60,14 @@ def build_candidate_configurations(
         raise ValueError("sgd_classifier requires a binary classification target")
     if model_name == "sgd_regressor" and problem.task != "regression":
         raise ValueError("sgd_regressor requires a numeric regression target")
+    out_of_core = model_name in {"sgd_classifier", "sgd_regressor"}
     candidate_names = (
-        ["dummy", model_name]
+        [model_name]
+        if out_of_core and model_name is not None
+        else ["dummy", model_name]
         if model_name is not None
         else ["dummy", "logistic" if family == "linear" else "lightgbm"]
     )
-    out_of_core = model_name in {"sgd_classifier", "sgd_regressor"}
     family_plans: dict[ModelFamily, Any] = {}
     candidates: list[dict[str, Any]] = []
     for name in candidate_names:

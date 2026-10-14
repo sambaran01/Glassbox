@@ -69,7 +69,7 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
     assert planned.exit_code == 0, planned.output + str(planned.exception)
     draft = load_plan(plan_path)
     assert draft.approval.status == "pending"
-    assert set(draft.configurations) == {"dummy", "sgd_classifier"}
+    assert set(draft.configurations) == {"sgd_classifier"}
     assert all(
         config.training_mode == "OUT_OF_CORE"
         for config in draft.configurations.values()
@@ -80,10 +80,11 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
     assert approved.exit_code == 0, approved.output + str(approved.exception)
     approved_plan = load_plan(plan_path)
     assert approved_plan.approval.status == "approved"
+    assert list(approved_plan.configurations) == ["sgd_classifier"]
 
     executed = runner.invoke(
         app,
-        ["run", "--plan", str(plan_path), "--yes", "--quiet"],
+        ["run", "--plan", str(plan_path), "--yes"],
         env=env,
     )
     assert executed.exit_code == 0, executed.output + str(executed.exception)
