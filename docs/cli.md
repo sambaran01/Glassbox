@@ -59,7 +59,8 @@ For the explicitly out-of-core binary SGD path, create a reviewable plan with
 that plan. The generated training script performs fitting over approved train
 shards and batch-evaluates validation. Unsupported preprocessing and search
 combinations fail explicitly; the ordinary in-memory workflow does not switch
-to SGD implicitly. See [M4 Part 2](milestones/M4.md).
+to SGD implicitly. The explicit OOC plan contains only that SGD candidate and
+reports that no in-memory dummy baseline was run. See [M4 Part 2](milestones/M4.md).
 
 `plan` resolves a registered dataset, reuses profiling and classification
 evidence, freezes the selected split, features, preprocessing, model candidates

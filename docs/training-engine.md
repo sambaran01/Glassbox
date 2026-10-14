@@ -164,6 +164,9 @@ The initial supported planner route is selected explicitly with an approved
 plan (`glassbox plan ... --model sgd_classifier|sgd_regressor --output-yaml
 PATH`); an in-memory plan cannot silently switch modes. See [M4 Part 2](milestones/M4.md)
 for supported configuration, metric memory estimates, and reference evidence.
+The explicit OOC plan contains only the selected SGD model; Glassbox does not
+add the in-memory Dummy baseline to this bounded workflow. Comparison metadata
+labels the absence of a baseline rather than implying one was measured.
 The byte cap is checked against decoded Arrow batches and is not a hard RSS
 guarantee; the existing watchdog remains necessary. Ordered passes deliberately
 do not shuffle rows, and their results need not equal ordinary sklearn `.fit()`.

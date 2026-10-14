@@ -1374,39 +1374,8 @@ establish out-of-core training, bounded total RSS, or the M4 exit criterion.
 
 ## M4 Part 2 incremental SGD
 
-Clean-tree benchmark provenance: commit
-`7cc36caa23063dba00102d43158f71e5a7571382`, `dirty=false`, Windows 11
-build `10.0.26300`, Python `3.12.10`, seed 512, 2 GB configured budget, one
-thread. Exact command: `.venv\Scripts\python.exe -m
-benchmarks.out_of_core_sgd --rows 10000`. The public workflow registered each
-synthetic dataset, approved and ran explicit plans, verified manifests,
-predicted from raw input, and replayed generated training in isolation. A
-bounded reference used the same ordered batch boundaries and `partial_fit`
-updates. It materialized the 6,000 training and 2,000 validation rows for the
-reference, not test rows. This tests implementation equivalence to the declared
-schedule, not equivalence to sklearn `.fit()` or a model-quality improvement.
-
-| Measurement | Binary classification | Regression |
-|---|---:|---:|
-| Dataset / train / validation rows | 10,000 / 6,000 / 2,000 | 10,000 / 6,000 / 2,000 |
-| Dataset fingerprint | `aa8693840eaf0451af84f6ac70a95cd1e1e254a355a7f0e7e36e5fad353ec12c` | `e00f60250090c183935fb62107399892e63020e090313f25498802fee5a15038` |
-| Split identity | `7528f7d470a91ad78bd5cf6b2b7fe38a0ca3f5da3c63e58ae22e0bf2734b4908` | `0c925ef13b1ff006ced90b8cc143c1897dd04c81aa792373cad87b05e8692641` |
-| Batch size / epochs / updates | 4,096 / 10 / 20 | 4,096 / 10 / 20 |
-| Preprocessing fit / model fit | 0.0102 s / 0.1197 s | 0.0123 s / 0.0690 s |
-| Effective processed train rows per fit-second | 501,213 | 869,961 |
-| Generated CLI training | 10.1609 s | 9.9095 s |
-| Raw package prediction (10K rows) | 2.7235 s | 2.6868 s |
-| Isolated generated replay | 2.7395 s | 2.7073 s |
-| Package bytes | 333,745 | 330,378 |
-| Validation metrics | ROC-AUC 1.0; AP 1.0; log loss 0.06755; accuracy 1.0 | RMSE 0.15343; MAE 0.12151; R² 0.99203 |
-| Reference coefficient difference / predictions / metrics | 0 / equal / all differences 0 | 0 / equal / all differences 0 |
-| Manifest / fitted-state replay | verified / equal | verified / equal |
-
-The two-task worker workflow took 33.9545 s; outer process-tree wall time was
-36.4353 s and peak process-tree RSS was 429.60 MiB. Temporary workspace bytes
-were 4,296,769. Classification validation retains score/label vectors within
-the preflight memory estimate for threshold tuning and global ROC-AUC/AP;
-regression metrics use mergeable accumulators and retain only the 1,000-row
-prediction sample. Bootstrap intervals are rejected for this mode. These
-measurements establish behavior only on the 10K fixture; they do not establish
-large-scale capacity, hard RSS bounds, or the M4 2M-row exit criterion.
+The final clean-tree benchmark is being rerun on the completed candidate
+admission fix. Record the exact commit, dirty status, Windows/Python versions,
+fixture identities, measurements, and matched ordered `partial_fit` reference
+results here after the run. Earlier 10K measurements are superseded for final
+acceptance.
