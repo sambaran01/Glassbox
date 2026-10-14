@@ -63,3 +63,60 @@ test overlap, and sparse streaming export remain unsupported or incomplete.
 No broad cloud/scale or Linux verification is claimed. M2's cloud validation,
 Linux/POSIX lock verification, Lending Club H3 model matrix, and 33-row dataset
 lineage discrepancy remain unresolved.
+
+## Final M3 closure reconciliation
+
+The original roadmap M3 objective is “`glassbox clean`, explainable feature
+discovery/recommendations, opt-in approved feature engineering, cleaned and
+model-ready dataset export.” Its exit criterion is: “feature steps appear in
+the ledger and in generated `preprocessing.py`; exports are reproducible.”
+Those exit behaviors have local evidence in the Part 5.2 lifecycle and the
+tests below. The more detailed active milestone still has one unchecked work
+item, so the milestone is not closed absent a governance-approved amendment.
+
+| Original requirement | Current implementation | Verification evidence | Limitation | Disposition |
+|---|---|---|---|---|
+| Explainable feature discovery and recommendation artifacts | Saved-evidence discovery, deterministic recommendation artifacts and Ledger decisions | Existing feature discovery CLI/unit tests; `test_plan_lifecycle_executes_exact_approved_configuration` | Recommendations remain advisory | **Accepted** |
+| Train-fitted transforms with deterministic state and lineage | `FeaturePipeline`, structured fitted state, generated training/search execution | Feature pipeline tests; lifecycle independent fit checks and replay | Verified on deterministic fixtures, not large/wide data | **Accepted** |
+| Advisory selection and redundancy evidence | Training-only Part 3 analysis; explicit Mode A output retention in plans | Selection tests; lifecycle explicit-selection assertions | Automatic training-time Mode B not delivered; original Part 4 permits deferral if semantics are not ready | **Deferred** |
+| Recommendation import/apply requiring chosen IDs and provenance | No explicit import/apply operation in CLI | Identified in `docs/milestones/M3.md` Remaining M3 work, still unchecked | Original milestone work item remains open; no amendment authorizes removal | **Incomplete** |
+| Approved feature configuration bound to plan identity | Transform, cleaning, exclusions and retained schema participate in approval identity | Plan mutation tests and lifecycle edits to execution fields | No digital-signature/authentication claim | **Accepted** |
+| Generated training executes approved transformations and selection | Generated script fits and applies frozen configuration | Lifecycle generated training, output schema, state identity, package inference | Trusted local estimator artifact remains joblib | **Accepted** |
+| Generated search refits per candidate/rung on its allowed rows | Rung-specific cleaning and transform state | Lifecycle validates permitted subset identities and representative learned values | Bounded candidate/sample fixture only | **Accepted** |
+| Portable raw-input inference/replay | Package runs frozen cleaning, transforms, selection and model | Generated package tests and isolated lifecycle replay; manifests and numerical results match | Tested environment/dependencies only | **Accepted** |
+| Reproducible cleaned/model-ready exports | Dense batched Parquet and capped sparse CSR NPZ | Dense/sparse package tests; lifecycle export value and manifest checks | Sparse export is in-memory and capped; not streaming | **Accepted** |
+| Validation-only baseline utility comparison | Matched generated-script arms; does not inspect test lockbox | Utility tests and lifecycle matching identities/metrics | Single fixture metric delta is not significance or universal utility | **Accepted** |
+| Partition contamination diagnostic | Bounded predictor-only fingerprint audit | `tests/unit/test_contamination_audit.py`; lifecycle expected overlap counts | Does not establish record identity; no full-record test-label audit | **Accepted** for predictor-only diagnostic |
+| Automatic row deduplication | Not implemented; pipeline preserves membership | Explicit scope and tests assert partitions/membership stay fixed | No approved dedup semantics | **Deferred** |
+| Full-record cross-partition audit using test labels | Not implemented | Audit schema and test-label-free path verified | Requires separate lockbox authorization and policy | **Deferred** |
+| Sparse streaming export | Not implemented | Capped CSR representation and width/resource rejection tests | Sparse export must assemble bounded matrix | **Deferred** |
+| Export crash recovery and atomic publication | Owned staging cleanup under coordination lock; forced termination at sparse-write barrier | Lifecycle termination/restart test and export integrity assertions | Disk-full and every publication boundary are not tested | **Pending verification** for broader failure modes |
+| Local Windows M3 acceptance | 5K seed-512 full public lifecycle, 2 GB/one thread | Clean-tree command and full-suite results in benchmark section above | Does not prove scale, Linux or cloud operation | **Accepted** within local fixture scope |
+| 1M–10M scale, Linux/POSIX, cloud deployment | Not verified in this milestone run | No corresponding run recorded | M2 cloud/Linux/H3/data-lineage open items persist | **Deferred** to cloud/host validation |
+
+### Closure decision
+
+**M3 remains In progress.** The roadmap exit criterion has strong local fixture
+evidence, and the implementation is ready for the next development phase.
+However, the active M3 milestone lists recommendation import/apply as
+unchecked work, and no previously approved amendment deferring that requirement
+was found in the repository. This audit does not approve such an amendment.
+Close M3 only after that item is delivered or governance explicitly amends the
+milestone scope. Do not restart M3 implementation automatically; the next
+development phase may proceed subject to that governance decision.
+
+### M4 readiness (not started)
+
+The roadmap's exact definition is:
+
+> **M4 Out-of-core training** — Scope: shard writer, `BatchSource`, LightGBM
+> `Sequence`, XGBoost external memory, SGD models, batched evaluation, planner
+> mode selection. Exit criterion: a 2M-row run completes under a tight memory
+> cap with metrics within tolerance of the in-memory run.
+
+Existing DataEngine/Parquet, resource budgets, planning, generated execution,
+and replay provide foundations; they do not satisfy M4. Deferred recommendation
+import/apply does not block out-of-core data-source design. A suitable first
+deliverable is the `BatchSource` contract plus a bounded shard writer with
+deterministic ordering/identity and small correctness tests, before trainer
+adapters. This is a recommendation, not M4 implementation.
