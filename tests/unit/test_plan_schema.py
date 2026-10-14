@@ -7,6 +7,7 @@ import json
 import pytest
 
 from glassbox.core.budget import ResourceBudget
+from glassbox.features.cleaning import CleaningConfig, ColumnCleaningPolicy
 from glassbox.features.execution import (
     FeatureEngineeringConfig,
     validate_feature_engineering_config,
@@ -160,6 +161,70 @@ def test_feature_engineering_configuration_is_approval_bound() -> None:
         update={
             "configurations": {**approved.configurations, "logistic": changed_transform}
         }
+    )
+    with pytest.raises(ValueError, match="stale"):
+        validate_approved_plan(stale)
+
+
+def test_cleaning_configuration_is_approval_bound() -> None:
+    plan = _plan()
+    cleaning = CleaningConfig(
+        columns=[
+            ColumnCleaningPolicy(
+                column="x", kind="numeric", imputation="numeric_median"
+            )
+        ]
+    )
+    cleaning_only = apply_plan_override(
+        plan,
+        field="configurations.logistic.cleaning",
+        new_value=cleaning.model_dump(mode="json"),
+        reason="Impute missing numeric values from training rows only",
+    )
+    cleaning_approved = approve_plan(cleaning_only)
+    assert validate_approved_plan(cleaning_approved) == plan_identity(cleaning_only)
+
+    feature_config = FeatureEngineeringConfig(
+        transformations=TransformSpec(
+            operations=[
+                TransformOperation(
+                    operation_id="scale_x",
+                    type="standard_scale",
+                    sources=["x"],
+                )
+            ],
+            target="y",
+        )
+    )
+    plan = apply_plan_override(
+        plan,
+        field="configurations.logistic.feature_engineering",
+        new_value=feature_config.model_dump(mode="json"),
+        reason="Enable the reviewed feature adapter for cleaning",
+    )
+    plan = apply_plan_override(
+        plan,
+        field="configurations.logistic.cleaning",
+        new_value=cleaning.model_dump(mode="json"),
+        reason="Fit the approved imputation policy on train only",
+    )
+    approved = approve_plan(plan)
+    changed = approved.configurations["logistic"].model_copy(
+        update={
+            "cleaning": CleaningConfig(
+                columns=[
+                    ColumnCleaningPolicy(
+                        column="x",
+                        kind="numeric",
+                        imputation="numeric_constant",
+                        value=0.0,
+                    )
+                ]
+            ).model_dump(mode="json")
+        }
+    )
+    stale = approved.model_copy(
+        update={"configurations": {**approved.configurations, "logistic": changed}}
     )
     with pytest.raises(ValueError, match="stale"):
         validate_approved_plan(stale)

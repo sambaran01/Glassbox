@@ -125,6 +125,8 @@ def build_view_model(evidence: ReportEvidence) -> dict[str, Any]:
         "dependencies": payload.get("requirements", "Evidence unavailable"),
         "features": _dict(payload.get("features")),
         "feature_engineering": _dict(payload.get("feature_engineering")),
+        "feature_utility_comparison": _dict(payload.get("feature_utility_comparison")),
+        "feature_export": _dict(payload.get("feature_export")),
         "dataset": dataset,
         "experiment": experiment,
         "plan": plan,
@@ -275,6 +277,10 @@ def _eda_view(evidence: ReportEvidence) -> dict[str, Any]:
         "dependencies": "Evidence unavailable",
         "features": {},
         "feature_engineering": {},
+        "feature_utility_comparison": _dict(
+            evidence.payload.get("feature_utility_comparison")
+        ),
+        "feature_export": _dict(evidence.payload.get("feature_export")),
         "dataset": {"dataset_hash": evidence.payload.get("dataset_hash"), **dataset},
         "experiment": {},
         "plan": {},

@@ -17,6 +17,7 @@ from typer.testing import CliRunner
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.core.budget import ResourceBudget
+from glassbox.features.cleaning import CleaningConfig, ColumnCleaningPolicy
 from glassbox.features.execution import (
     ExplicitFeatureSelection,
     FeatureEngineeringConfig,
@@ -188,6 +189,28 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         env=env,
     )
     assert feature_override.exit_code == 0, feature_override.output
+    cleaning_config = CleaningConfig(
+        columns=[
+            ColumnCleaningPolicy(
+                column="feature", kind="numeric", imputation="numeric_median"
+            )
+        ]
+    )
+    cleaning_override = runner.invoke(
+        app,
+        [
+            "plan-override",
+            str(plan_path),
+            "--field",
+            "configurations.logistic.cleaning",
+            "--value",
+            json.dumps(cleaning_config.model_dump(mode="json")),
+            "--reason",
+            "Fit explicit numeric imputation on each permitted training subset.",
+        ],
+        env=env,
+    )
+    assert cleaning_override.exit_code == 0, cleaning_override.output
     for field, value in (
         ("search.strategy", '"successive_halving"'),
         ("search.initial_fraction", "0.5"),
@@ -222,6 +245,39 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     assert validated.exit_code == 0, validated.output
     assert json.loads(validated.stdout)["plan_identity"] == approved_identity
 
+    utility_path = tmp_path / "feature-utility.json"
+    utility = runner.invoke(
+        app,
+        [
+            "features",
+            "evaluate",
+            "--plan",
+            str(plan_path),
+            "--dataset",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--model",
+            "logistic",
+            "--output",
+            str(utility_path),
+        ],
+        env=env,
+    )
+    assert utility.exit_code == 0, utility.output + str(utility.exception)
+    utility_result = json.loads(utility_path.read_text(encoding="utf-8"))
+    assert utility_result["comparable"] is True
+    assert utility_result["test_partition_accessed"] is False
+    assert (
+        utility_result["arms"]["baseline"]["partition_identity"]
+        == (utility_result["arms"]["engineered"]["partition_identity"])
+    )
+    assert utility_result["arms"]["baseline"]["manifest_verified"] is True
+    assert utility_result["arms"]["engineered"]["manifest_verified"] is True
+    from glassbox.experiments.feature_utility import verify_utility_comparison
+
+    assert verify_utility_comparison(utility_path) == []
+    utility_seconds = utility_result["elapsed_seconds"]
+    utility_delta = utility_result["metric_difference_engineered_minus_baseline"]
+
     result = runner.invoke(app, ["run", "--plan", str(plan_path), "--yes"], env=env)
     assert result.exit_code == 0, result.output + str(result.exception)
     artifact = re.search(r"Artifact: (.+?) \(\d+ bytes;", result.stdout)
@@ -237,6 +293,7 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         "configurations.dummy.split.strategy",
         "configurations.logistic.split.strategy",
         "configurations.logistic.feature_engineering",
+        "configurations.logistic.cleaning",
         "configurations.dummy.search.strategy",
         "configurations.logistic.search.strategy",
         "configurations.dummy.search.initial_fraction",
@@ -266,6 +323,7 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     assert executed_config["feature_engineering"] == feature_config.model_dump(
         mode="json"
     )
+    assert executed_config["cleaning"] == cleaning_config.model_dump(mode="json")
     feature_state = json.loads(
         (package / "metadata" / "feature-engineering.json").read_text(encoding="utf-8")
     )
@@ -296,6 +354,18 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         )
         == 2
     )
+    assert all(
+        item["run_info"]["cleaning"]["state_identity"] for item in logistic_outcomes
+    )
+    assert (
+        len(
+            {
+                item["run_info"]["cleaning"]["state_identity"]
+                for item in logistic_outcomes
+            }
+        )
+        == 2
+    )
     package_ledger = json.loads(
         (package / "metadata" / "ledger.json").read_text(encoding="utf-8")
     )
@@ -306,6 +376,7 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         "logistic:round_1",
         "logistic:round_2",
     }
+    assert any(item["stage"] == "cleaning" for item in package_ledger)
     replay_dir = tmp_path / "isolated-replay"
     replay_started = time.perf_counter()
     replay = run_subprocess(
@@ -420,6 +491,53 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
     assert "Feature engineering execution" in rendered
     assert feature_config.identity in rendered
     assert "feature__standard_scale" in rendered
+    export_dir = tmp_path / "transformed-export"
+    export_started = time.perf_counter()
+    exported = runner.invoke(
+        app,
+        [
+            "features",
+            "export",
+            "--package",
+            str(package),
+            "--input",
+            str(home / "datasets" / dataset_hash / "data.parquet"),
+            "--output",
+            str(export_dir),
+            "--chunk-rows",
+            "1000",
+        ],
+        env=env,
+    )
+    assert exported.exit_code == 0, exported.output + str(exported.exception)
+    from glassbox.artifacts.feature_export import verify_export
+
+    assert verify_export(export_dir) == []
+    export_seconds = time.perf_counter() - export_started
+    integrated_report_path = tmp_path / "feature-evidence-report.html"
+    integrated_report = runner.invoke(
+        app,
+        [
+            "report",
+            "--experiment",
+            package.parent.name,
+            "--utility-comparison",
+            str(utility_path),
+            "--feature-export",
+            str(export_dir),
+            "--output",
+            str(integrated_report_path),
+        ],
+        env=env,
+    )
+    assert integrated_report.exit_code == 0, integrated_report.output + str(
+        integrated_report.exception
+    )
+    integrated_html = integrated_report_path.read_text(encoding="utf-8")
+    assert "Recorded baseline versus engineered validation comparison" in (
+        integrated_html
+    )
+    assert "Transformed-data export" in integrated_html
     final_logistic_info = logistic_outcomes[-1]["run_info"]
     experiment_workspace = package.parent
     workspace_bytes = sum(
@@ -447,6 +565,13 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         "experiment_workspace_bytes": workspace_bytes,
         "training_replay_seconds": replay_seconds,
         "search_replay_seconds": search_replay_seconds,
+        "utility_comparison_seconds": utility_seconds,
+        "utility_metric_delta": utility_delta,
+        "export_seconds": export_seconds,
+        "export_bytes": sum(
+            path.stat().st_size for path in export_dir.rglob("*") if path.is_file()
+        ),
+        "feature_evidence_report_bytes": integrated_report_path.stat().st_size,
         "search_round_count": len(search_results["rounds"]),
         "winner": search_results["selected_candidate"],
         "metric_replay_identical": True,

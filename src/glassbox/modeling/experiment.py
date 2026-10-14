@@ -57,6 +57,9 @@ class ExperimentConfig(BaseModel):
     # Kept as JSON at the modeling seam so the lower-level modeling package
     # does not depend on the higher-level feature-engineering subsystem.
     feature_engineering: dict[str, Any] | None = None
+    # JSON-safe approved cleaning policy; kept at this seam to avoid a modeling
+    # dependency on the feature-engineering layer.
+    cleaning: dict[str, Any] | None = None
     glassbox_version: str = "0.0.1"
     code_version: str = "unknown"
 
@@ -68,6 +71,8 @@ class ExperimentConfig(BaseModel):
         # retain their pre-feature-engineering canonical payload.
         if config.get("feature_engineering") is None:
             config.pop("feature_engineering", None)
+        if config.get("cleaning") is None:
+            config.pop("cleaning", None)
         payload = json.dumps(
             config,
             sort_keys=True,

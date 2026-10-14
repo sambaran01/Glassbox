@@ -158,7 +158,7 @@ class FeaturePipeline:
         excluded = sorted(required & set(self._spec.excluded_columns))
         if excluded:
             raise ValueError(f"excluded columns cannot be transformed: {excluded}")
-        if fitting and frame.empty:
+        if fitting and len(frame) == 0:
             raise ValueError(
                 "cannot fit transformations on an empty training partition"
             )

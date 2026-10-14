@@ -318,8 +318,10 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
     import pyarrow as pa
     import pyarrow.parquet as pq
 
+    from glassbox.artifacts.feature_export import export_package_features, verify_export
     from glassbox.artifacts.generator import generate_sources
     from glassbox.artifacts.package import build_package, verify_manifest
+    from glassbox.features.cleaning import CleaningConfig, ColumnCleaningPolicy
     from glassbox.features.execution import (
         ExplicitFeatureSelection,
         FeatureEngineeringConfig,
@@ -340,7 +342,18 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
         ),
     )
     config = config.model_copy(
-        update={"feature_engineering": feature_config.model_dump(mode="json")}
+        update={
+            "feature_engineering": feature_config.model_dump(mode="json"),
+            "cleaning": CleaningConfig(
+                columns=[
+                    ColumnCleaningPolicy(
+                        column="x",
+                        kind="numeric",
+                        imputation="numeric_median",
+                    )
+                ]
+            ).model_dump(mode="json"),
+        }
     )
     trainer = default_registry().get("logistic")
     sources, config_json = generate_sources(config, config.model, trainer)
@@ -355,7 +368,11 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
     pq.write_table(
         pa.table(
             {
-                "x": np.arange(rows, dtype=np.float32),
+                "x": np.where(
+                    np.arange(rows) % 17 == 0,
+                    np.nan,
+                    np.arange(rows, dtype=np.float32),
+                ),
                 "y": ["1" if i % 2 else "0" for i in range(rows)],
             }
         ),
@@ -384,8 +401,13 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
     executed = run_info["feature_engineering"]
     assert executed["operation_order"] == ["scale_x"]
     assert executed["selected_feature_names"] == ["x__standard_scale"]
+    assert run_info["cleaning"]["fitted_columns"] == ["x"]
     state = json.loads((output / "feature_engineering_state.json").read_text())
     assert state["training_subset_identity"] == run_info["training_subset_identity"]
+    assert (
+        state["cleaning_state"]["state_identity"]
+        == run_info["cleaning"]["state_identity"]
+    )
 
     package = tmp_path / "package"
     build_package(
@@ -403,6 +425,7 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
         model_name="logistic",
     )
     assert verify_manifest(package) == []
+
     predictions = tmp_path / "predictions.parquet"
     prediction = subprocess.run(
         [
@@ -423,6 +446,119 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
     )
     assert prediction.returncode == 0, prediction.stdout + prediction.stderr
     assert pq.read_table(predictions).num_rows == rows
+    assert verify_manifest(package) == []
+    exported_dir = tmp_path / "transformed-export"
+    export_result = export_package_features(
+        package, dataset, exported_dir, chunk_rows=31
+    )
+    assert export_result["row_count"] == rows
+    assert export_result["column_count"] == 1
+    assert export_result["representation"] == "dense_parquet"
+    assert verify_export(exported_dir) == []
+    transformed = pq.read_table(exported_dir / "features.parquet")
+    assert transformed.num_rows == rows
+    assert transformed.column_names == ["x__standard_scale", "_glassbox_row_index"]
+    assert verify_manifest(package) == []
+
+
+def test_generated_cleaning_without_m3_transforms_is_portable(tmp_path: Path) -> None:
+    import json
+    import subprocess
+    import sys
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from glassbox.artifacts.generator import generate_sources
+    from glassbox.artifacts.package import build_package, verify_manifest
+    from glassbox.features.cleaning import CleaningConfig, ColumnCleaningPolicy
+    from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
+
+    config = _config()
+    cleaning = CleaningConfig(
+        columns=[
+            ColumnCleaningPolicy(
+                column="x", kind="numeric", imputation="numeric_median"
+            )
+        ]
+    )
+    config = config.model_copy(update={"cleaning": cleaning.model_dump(mode="json")})
+    sources, config_json = generate_sources(
+        config, config.model, default_registry().get("logistic")
+    )
+    source_dir = tmp_path / "source"
+    source_dir.mkdir()
+    for filename, contents in sources.items():
+        target_path = source_dir / filename
+        target_path.parent.mkdir(parents=True, exist_ok=True)
+        target_path.write_text(contents, encoding="utf-8")
+    dataset = tmp_path / "raw.parquet"
+    values = np.arange(180, dtype=np.float32)
+    values[::13] = np.nan
+    pq.write_table(
+        pa.table({"x": values, "y": [str(i % 2) for i in range(len(values))]}),
+        dataset,
+    )
+    generated_config = json.loads(config_json)
+    generated_config["dataset_hash"] = dataset_hash(dataset)
+    generated_config["schema_hash"] = schema_hash(parquet_schema(dataset))
+    (source_dir / "config.json").write_text(
+        json.dumps(generated_config), encoding="utf-8"
+    )
+    output = tmp_path / "training-output"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(source_dir / "training.py"),
+            "--data",
+            str(dataset),
+            "--out",
+            str(output),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    run_info = json.loads((output / "run_info.json").read_text(encoding="utf-8"))
+    assert run_info["cleaning"]["fitted_columns"] == ["x"]
+    assert run_info["feature_engineering"]["operation_order"] == []
+    feature_state = json.loads(
+        (output / "feature_engineering_state.json").read_text(encoding="utf-8")
+    )
+    assert feature_state["approved_config_identity"] is None
+    assert feature_state["cleaning_state"] is not None
+    package = tmp_path / "package"
+    build_package(
+        package,
+        source_files=sources,
+        config_json=json.dumps(generated_config),
+        model_dir=output / "model",
+        metadata_files={"feature-engineering.json": feature_state},
+        comparison={"selected_model": "logistic"},
+        metrics=json.loads((output / "metrics.json").read_text()),
+        environment={"threads": 1},
+        model_name="logistic",
+    )
+    assert verify_manifest(package) == []
+    prediction_path = tmp_path / "predictions.parquet"
+    prediction = subprocess.run(
+        [
+            sys.executable,
+            str(package / "source" / "predict.py"),
+            "--input",
+            str(dataset),
+            "--model",
+            str(package / "model" / "model.joblib"),
+            "--output",
+            str(prediction_path),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert prediction.returncode == 0, prediction.stdout + prediction.stderr
+    assert pq.read_table(prediction_path).num_rows == len(values)
     assert verify_manifest(package) == []
 
 

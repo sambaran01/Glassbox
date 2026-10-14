@@ -1295,6 +1295,39 @@ def run_experiment(
                             confidence=1.0,
                             overridable=False,
                         )
+                    if succeeded and config.cleaning is not None:
+                        run_info = outcome.get("run_info")
+                        cleaning_execution = (
+                            run_info.get("cleaning")
+                            if isinstance(run_info, dict)
+                            else None
+                        )
+                        from glassbox.features.cleaning import CleaningConfig
+
+                        approved_cleaning = CleaningConfig.model_validate(
+                            config.cleaning
+                        )
+                        if (
+                            not isinstance(cleaning_execution, dict)
+                            or cleaning_execution.get("approved_config_identity")
+                            != approved_cleaning.identity
+                        ):
+                            raise DataError(
+                                "generated search candidate did not execute the "
+                                "approved cleaning configuration"
+                            )
+                        ledger.record(
+                            stage="cleaning",
+                            subject=f"{name}:round_{rung + 1}",
+                            decision="executed=approved_training_fitted_cleaning",
+                            reasons=[
+                                "Candidate/rung cleaning was fitted on its exact "
+                                "training subset and preserved row membership"
+                            ],
+                            evidence=cleaning_execution,
+                            confidence=1.0,
+                            overridable=False,
+                        )
                     failure_reason = (
                         str(outcome.get("error")) if not succeeded else None
                     )
@@ -1569,6 +1602,53 @@ def run_experiment(
                         confidence=1.0,
                         overridable=False,
                     )
+                    cleaning_execution = run_info.get("cleaning")
+                    if isinstance(cleaning_execution, dict):
+                        if config.cleaning is None:
+                            raise DataError(
+                                "generated training executed unapproved cleaning"
+                            )
+                        ledger.record(
+                            stage="cleaning",
+                            subject=name,
+                            decision="executed=approved_training_fitted_cleaning",
+                            reasons=[
+                                "Generated training fitted only on the exact train "
+                                "subset and preserved row membership"
+                            ],
+                            evidence=cleaning_execution,
+                            confidence=1.0,
+                            overridable=False,
+                        )
+                    elif config.cleaning is not None:
+                        raise DataError(
+                            "generated training did not record approved cleaning"
+                        )
+                elif config.cleaning is not None:
+                    from glassbox.features.cleaning import CleaningConfig
+
+                    cleaning_execution = run_info.get("cleaning")
+                    approved_cleaning = CleaningConfig.model_validate(config.cleaning)
+                    if (
+                        not isinstance(cleaning_execution, dict)
+                        or cleaning_execution.get("approved_config_identity")
+                        != approved_cleaning.identity
+                    ):
+                        raise DataError(
+                            "generated training did not execute approved cleaning"
+                        )
+                    ledger.record(
+                        stage="cleaning",
+                        subject=name,
+                        decision="executed=approved_training_fitted_cleaning",
+                        reasons=[
+                            "Generated training fitted cleaning on its exact train "
+                            "subset and preserved row membership"
+                        ],
+                        evidence=cleaning_execution,
+                        confidence=1.0,
+                        overridable=False,
+                    )
                 if validation_metrics.get("converged") is False:
                     ledger.record(
                         stage="training",
@@ -1802,7 +1882,10 @@ def run_experiment(
             ],
         }
         feature_state_path = winner_output / "feature_engineering_state.json"
-        if winner_config.feature_engineering is not None:
+        if (
+            winner_config.feature_engineering is not None
+            or winner_config.cleaning is not None
+        ):
             if not feature_state_path.is_file():
                 raise DataError(
                     "generated winner omitted approved feature-engineering state"

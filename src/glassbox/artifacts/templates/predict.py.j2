@@ -60,10 +60,14 @@ def main() -> int:
         raise SystemExit("Missing required columns: " + ", ".join(missing))
     feature_state = None
     restored_feature_pipeline = None
-    if config.get("feature_engineering") is not None:
+    if (
+        config.get("feature_engineering") is not None
+        or config.get("cleaning") is not None
+    ):
 {% if feature_engineering_enabled %}
         from glassbox.core.budget import ResourceBudget
         from glassbox.features.execution import FeatureEngineeringConfig
+        from glassbox.features.cleaning import CleaningConfig, CleaningPipeline
         from glassbox.features.pipeline import FeaturePipeline
         from glassbox.features.runtime import verify_feature_state_document
 {% else %}
@@ -76,9 +80,14 @@ def main() -> int:
         feature_state = json.loads(state_path.read_text(encoding="utf-8"))
         if not verify_feature_state_document(feature_state):
             raise SystemExit("Feature-engineering state integrity check failed")
-        approved = FeatureEngineeringConfig.model_validate(config["feature_engineering"])
-        if feature_state.get("approved_config_identity") != approved.identity:
-            raise SystemExit("Package feature state does not match approved config")
+        if config.get("feature_engineering") is not None:
+            approved = FeatureEngineeringConfig.model_validate(
+                config["feature_engineering"]
+            )
+            if feature_state.get("approved_config_identity") != approved.identity:
+                raise SystemExit("Package feature state does not match approved config")
+        elif feature_state.get("approved_config_identity") is not None:
+            raise SystemExit("Package contains an unexpected feature-engineering identity")
         if feature_state.get("dataset_fingerprint") != config.get("dataset_hash"):
             raise SystemExit("Feature state belongs to a different dataset")
         if feature_state.get("schema_fingerprint") != config.get("schema_hash"):
@@ -89,9 +98,22 @@ def main() -> int:
         )
         if (
             restored_feature_pipeline.state_identity
-            != feature_state.get("transformation_state_identity")
+            != feature_state.get("feature_pipeline_state_identity")
         ):
             raise SystemExit("Restored feature state identity differs from package metadata")
+        if feature_state.get("cleaning_state") is not None:
+            cleaning_config = CleaningConfig.model_validate(config.get("cleaning"))
+            if cleaning_config.identity != feature_state.get(
+                "cleaning_config_identity"
+            ):
+                raise SystemExit("Package cleaning config does not match fitted state")
+            restored_cleaning = CleaningPipeline.from_state_document(
+                feature_state["cleaning_state"]
+            )
+            if restored_cleaning.state_identity != feature_state.get(
+                "cleaning_state_identity"
+            ):
+                raise SystemExit("Restored cleaning state identity differs from package metadata")
     model = joblib.load(model_path)
     if feature_state is not None:
         preprocessor = getattr(model, "named_steps", {}).get("preprocessor")
@@ -105,6 +127,10 @@ def main() -> int:
             "selected_feature_names"
         ):
             raise SystemExit("Model selected feature schema differs from feature metadata")
+        if preprocessor.state_identity != feature_state.get(
+            "transformation_state_identity"
+        ):
+            raise SystemExit("Model transformation state identity differs from package metadata")
     if is_dummy:
         print("Note: this dummy model requires no input features; input is checked for non-empty rows.")
     output = args.output

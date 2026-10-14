@@ -1,5 +1,10 @@
 """Explainable, advisory feature discovery."""
 
+from glassbox.features.cleaning import (
+    CleaningConfig,
+    CleaningPipeline,
+    ColumnCleaningPolicy,
+)
 from glassbox.features.discovery import discover_features, verify_artifact_identity
 from glassbox.features.models import (
     DiscoveryConfig,
@@ -21,6 +26,9 @@ from glassbox.features.specs import TransformOperation, TransformSpec
 
 __all__ = [
     "DiscoveryConfig",
+    "CleaningConfig",
+    "CleaningPipeline",
+    "ColumnCleaningPolicy",
     "FeatureRecommendationArtifact",
     "FeaturePipeline",
     "FeatureSelectionArtifact",

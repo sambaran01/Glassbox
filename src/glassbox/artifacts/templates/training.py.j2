@@ -43,7 +43,13 @@ from glassbox.features.execution import (
     FeatureEngineeringConfig,
     validate_feature_engineering_config,
 )
+from glassbox.features.cleaning import (
+    CleaningConfig,
+    CleaningPipeline,
+    validate_cleaning_config,
+)
 from glassbox.features.pipeline import FeaturePipeline
+from glassbox.features.specs import TransformSpec
 from glassbox.features.runtime import (
     FeatureEngineeringAdapter,
     feature_state_document,
@@ -220,6 +226,19 @@ def main() -> int:
             raise ValueError(
                 "approved transformation split identity differs from generated split"
             )
+    cleaning_pipeline = None
+    cleaning_config = None
+    if config.get("cleaning") is not None:
+        cleaning_config = validate_cleaning_config(
+            config["cleaning"],
+            columns=list(preprocessing["included_columns"])
+            + [str(item["name"]) for item in preprocessing["excluded_columns"]]
+            + [target_name],
+            target=target_name,
+            excluded_columns=[
+                str(item["name"]) for item in preprocessing["excluded_columns"]
+            ],
+        )
     sample_rows = config.get("sample_rows") or len(train_indices)
     train_selection = nested_training_sample(
         train_indices,
@@ -274,10 +293,35 @@ def main() -> int:
     timer = time.perf_counter()
     feature_adapter = None
     feature_pipeline = None
+    cleaning_fit_seconds = 0.0
+    cleaning_prepare_seconds = 0.0
     if is_dummy:
         transformer = None
-    elif feature_config is not None:
-        transform_spec = feature_config.transformations
+    elif feature_config is not None or cleaning_config is not None:
+        if cleaning_config is not None:
+            cleaning_started = time.perf_counter()
+            cleaning_pipeline = CleaningPipeline(
+                cleaning_config,
+                max_working_bytes=int(config["budget"]["memory_gb"] * 1024**3 * 0.70),
+            ).fit(X_train)
+            cleaning_fit_seconds = time.perf_counter() - cleaning_started
+            cleaning_started = time.perf_counter()
+            cleaned_train = cleaning_pipeline.transform(X_train)
+            cleaning_prepare_seconds = time.perf_counter() - cleaning_started
+        else:
+            cleaned_train = X_train
+        transform_spec = (
+            feature_config.transformations
+            if feature_config is not None
+            else TransformSpec(
+                operations=[],
+                target=target_name,
+                excluded_columns=[
+                    str(item["name"])
+                    for item in preprocessing["excluded_columns"]
+                ],
+            )
+        )
         feature_sources = list(
             dict.fromkeys(
                 source
@@ -313,15 +357,15 @@ def main() -> int:
         if legacy_transformer is not None:
             fit_preprocessor_in_groups(
                 legacy_transformer,
-                X_train.loc[:, legacy_columns],
+                cleaned_train.loc[:, legacy_columns],
                 y_train,
                 stage_callback=lambda stage: _progress(stage),
             )
         feature_pipeline = FeaturePipeline(
             transform_spec,
             resource_budget=ResourceBudget(**config["budget"]),
-            input_dtypes={name: str(X_train[name].dtype) for name in feature_sources},
-        ).fit(X_train.loc[:, feature_sources])
+            input_dtypes={name: str(cleaned_train[name].dtype) for name in feature_sources},
+        ).fit(cleaned_train.loc[:, feature_sources])
         legacy_output_names = (
             []
             if legacy_transformer is None
@@ -329,7 +373,7 @@ def main() -> int:
         )
         retained_features = (
             None
-            if feature_config.selection is None
+            if feature_config is None or feature_config.selection is None
             else feature_config.selection.retained_features
         )
         max_matrix_bytes = int(
@@ -347,6 +391,7 @@ def main() -> int:
             retained_features=retained_features,
             max_feature_count=transform_spec.max_output_features,
             max_matrix_bytes=max_matrix_bytes,
+            cleaning_pipeline=cleaning_pipeline,
         )
         transformer = feature_adapter
     else:
@@ -632,9 +677,13 @@ def main() -> int:
     (out_dir / "features.json").write_text(
         json.dumps(feature_info, ensure_ascii=False, indent=2), encoding="utf-8"
     )
-    if feature_adapter is not None and feature_config is not None:
+    if feature_adapter is not None:
         state_document = feature_state_document(
-            approved_config=feature_config.model_dump(mode="json"),
+            approved_config=(
+                None
+                if feature_config is None
+                else feature_config.model_dump(mode="json")
+            ),
             approved_identity=feature_config_identity,
             adapter=feature_adapter,
             dataset_fingerprint=str(config["dataset_hash"]),
@@ -703,6 +752,8 @@ def main() -> int:
         "seconds": {
             "load": load_seconds,
             "fit_preprocessor": fit_preprocessor_seconds,
+            "cleaning_fit": cleaning_fit_seconds,
+            "cleaning_train_transform": cleaning_prepare_seconds,
             "transform": transform_seconds,
             "fit_model": fit_model_seconds,
             "predict_validation": predict_seconds,
@@ -750,18 +801,31 @@ def main() -> int:
         },
         "date_parse_failures": date_parse_failures,
     }
-    if feature_adapter is not None and feature_config is not None:
+    if feature_adapter is not None:
         run_info["feature_engineering"] = {
             "approved_config_identity": feature_config_identity,
             "transformation_state_identity": feature_adapter.state_identity,
             "operation_order": [
                 operation.operation_id
-                for operation in feature_config.transformations.operations
+                for operation in (
+                    []
+                    if feature_config is None
+                    else feature_config.transformations.operations
+                )
             ],
             "generated_feature_names": list(feature_adapter.output_names),
             "selected_feature_names": list(feature_adapter.selected_names),
             "feature_lineage": feature_adapter.feature_lineage,
         }
+        if cleaning_pipeline is not None:
+            run_info["cleaning"] = {
+                "approved_config_identity": cleaning_config.identity,
+                "state_identity": cleaning_pipeline.state_identity,
+                "operation_count": len(cleaning_config.columns),
+                "fitted_columns": [
+                    policy.column for policy in cleaning_pipeline.config.columns
+                ],
+            }
     if logistic_diagnostics is not None:
         run_info["logistic_diagnostics"] = logistic_diagnostics
     run_info["hash_check"] = hash_check
@@ -776,6 +840,8 @@ def main() -> int:
         "target_load_and_split": split_seconds,
         "feature_load": load_seconds,
         "preprocessor_fit": fit_preprocessor_seconds,
+        "cleaning_fit": cleaning_fit_seconds,
+        "cleaning_train_transform": cleaning_prepare_seconds,
         "transform": transform_seconds,
         "model_fit": fit_model_seconds,
         "validation_prediction": predict_seconds,

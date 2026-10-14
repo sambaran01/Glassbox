@@ -53,12 +53,14 @@ class FeatureEngineeringAdapter:
         retained_features: Sequence[str] | None,
         max_feature_count: int,
         max_matrix_bytes: int,
+        cleaning_pipeline: Any | None = None,
     ) -> None:
         if not feature_pipeline.fitted:
             raise ValueError(
                 "approved feature pipeline must be fitted on training rows"
             )
         self.feature_pipeline = feature_pipeline
+        self.cleaning_pipeline = cleaning_pipeline
         self.legacy_transformer = legacy_transformer
         self.legacy_columns = tuple(legacy_columns)
         self.legacy_output_names = tuple(str(name) for name in legacy_output_names)
@@ -140,7 +142,15 @@ class FeatureEngineeringAdapter:
 
     @property
     def state_identity(self) -> str:
-        return str(self.feature_pipeline.state_identity)
+        payload = {
+            "feature": str(self.feature_pipeline.state_identity),
+            "cleaning": (
+                None
+                if self.cleaning_pipeline is None
+                else str(self.cleaning_pipeline.state_identity)
+            ),
+        }
+        return hashlib.sha256(_canonical(payload)).hexdigest()
 
     def state_document(self) -> dict[str, Any]:
         return cast(dict[str, Any], self.feature_pipeline.state_document())
@@ -164,6 +174,8 @@ class FeatureEngineeringAdapter:
         return rows * nnz_per_row * 8 + (rows + 1) * 4
 
     def transform(self, frame: pd.DataFrame) -> Any:
+        if self.cleaning_pipeline is not None:
+            frame = self.cleaning_pipeline.transform(frame)
         required = set(self.engineered_sources) | set(self.legacy_columns)
         missing = sorted(required - set(frame.columns))
         if missing:
@@ -254,8 +266,8 @@ class FeatureEngineeringAdapter:
 
 def feature_state_document(
     *,
-    approved_config: dict[str, Any],
-    approved_identity: str,
+    approved_config: dict[str, Any] | None,
+    approved_identity: str | None,
     adapter: FeatureEngineeringAdapter,
     dataset_fingerprint: str,
     schema_fingerprint: str,
@@ -273,7 +285,36 @@ def feature_state_document(
         "partition_identity": partition_identity,
         "training_subset_identity": training_subset_identity,
         "transformation_state_identity": adapter.state_identity,
+        "feature_pipeline_state_identity": adapter.feature_pipeline.state_identity,
+        "cleaning_state_identity": (
+            None
+            if adapter.cleaning_pipeline is None
+            else adapter.cleaning_pipeline.state_identity
+        ),
+        "cleaning_config_identity": (
+            None
+            if adapter.cleaning_pipeline is None
+            else adapter.cleaning_pipeline.config.identity
+        ),
+        "cleaning_lineage": (
+            []
+            if adapter.cleaning_pipeline is None
+            else [
+                {
+                    "source_column": policy.column,
+                    "output_column": policy.column,
+                    "policy": policy.model_dump(mode="json"),
+                    "cleaning_state_identity": adapter.cleaning_pipeline.state_identity,
+                }
+                for policy in adapter.cleaning_pipeline.config.columns
+            ]
+        ),
         "fitted_state": adapter.state_document(),
+        "cleaning_state": (
+            None
+            if adapter.cleaning_pipeline is None
+            else adapter.cleaning_pipeline.state_document()
+        ),
         "generated_feature_names": list(adapter.output_names),
         "selected_feature_names": list(adapter.selected_names),
         "feature_lineage": adapter.feature_lineage,

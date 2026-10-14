@@ -462,6 +462,8 @@ def report_command(
     evidence_path: Path | None = typer.Option(None, "--evidence"),  # noqa: B008
     experiment_id: str | None = typer.Option(None, "--experiment"),  # noqa: B008
     output: Path = typer.Option(..., "--output"),  # noqa: B008
+    utility_comparison: Path | None = typer.Option(None, "--utility-comparison"),  # noqa: B008
+    feature_export: Path | None = typer.Option(None, "--feature-export"),  # noqa: B008
     force: bool = typer.Option(False, "--force"),
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
@@ -557,6 +559,52 @@ def report_command(
                     kind="experiment",
                     manifest_status="package unavailable; using persisted metadata",
                 )
+    if utility_comparison is not None or feature_export is not None:
+        attached = dict(evidence.payload)
+        from glassbox.artifacts.feature_export import verify_export
+        from glassbox.experiments.feature_utility import verify_utility_comparison
+
+        expected_fingerprint = (
+            (
+                attached.get("dataset", {}).get("dataset_hash")
+                if isinstance(attached.get("dataset"), dict)
+                else None
+            )
+            or attached.get("dataset_hash")
+            or attached.get("config", {}).get("dataset_hash")
+        )
+        if utility_comparison is not None:
+            utility_path = utility_comparison.expanduser().resolve()
+            errors = verify_utility_comparison(utility_path)
+            if errors:
+                raise typer.BadParameter(
+                    "utility comparison integrity failed: " + ", ".join(errors)
+                )
+            utility_payload = json.loads(utility_path.read_text(encoding="utf-8"))
+            if utility_payload.get("dataset_fingerprint") != expected_fingerprint:
+                raise typer.BadParameter(
+                    "utility comparison dataset fingerprint does not match report"
+                )
+            attached["feature_utility_comparison"] = utility_payload
+        if feature_export is not None:
+            export_path = feature_export.expanduser().resolve()
+            errors = verify_export(export_path)
+            if errors:
+                raise typer.BadParameter(
+                    "feature export integrity failed: " + ", ".join(errors)
+                )
+            export_manifest = export_path / "export-manifest.json"
+            export_payload = json.loads(export_manifest.read_text(encoding="utf-8"))
+            if export_payload.get("dataset_fingerprint") != expected_fingerprint:
+                raise typer.BadParameter(
+                    "feature export dataset fingerprint does not match report"
+                )
+            attached["feature_export"] = export_payload
+        evidence = evidence_from_payload(
+            attached,
+            kind=evidence.kind,
+            manifest_status=evidence.manifest_status,
+        )
     rendered = render_report(evidence)
     destination.parent.mkdir(parents=True, exist_ok=True)
     destination.write_text(rendered, encoding="utf-8", newline="\n")
@@ -2621,6 +2669,165 @@ def transform_feature_partitions(
         f"{', test' if test_partition is not None else ''}; "
         f"features={len(pipeline.output_names)}; "
         f"estimated_peak_bytes={pipeline.estimated_peak_bytes}; output={destination}"
+    )
+
+
+@features_app.command("export")
+@_coordinate_cli("feature_export")
+def export_package_features_command(
+    package_dir: Path = typer.Option(..., "--package", exists=True, file_okay=False),  # noqa: B008
+    input_path: Path = typer.Option(..., "--input", exists=True, dir_okay=False),  # noqa: B008
+    output_dir: Path = typer.Option(..., "--output", file_okay=False),  # noqa: B008
+    chunk_rows: int = typer.Option(10_000, "--chunk-rows", min=1),
+    max_output_mb: int = typer.Option(512, "--max-output-mb", min=1),
+) -> None:
+    """Export frozen package features; no fitting or labels are involved."""
+    from glassbox.artifacts.feature_export import export_package_features
+
+    settings = Settings()
+    package = package_dir.expanduser().resolve()
+    try:
+        package_config = json.loads(
+            (package / "config" / "config.json").read_text(encoding="utf-8")
+        )
+        fingerprint = str(package_config["dataset_hash"])
+    except (OSError, ValueError, KeyError, json.JSONDecodeError) as exc:
+        raise typer.BadParameter(
+            f"cannot read package dataset identity: {exc}"
+        ) from exc
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        versions = metadata.find_versions_by_prefix(fingerprint)
+        version_id = str(versions[0]["id"]) if len(versions) == 1 else None
+        run_id = metadata.create_run(
+            kind="feature_export",
+            dataset_version_id=version_id,
+            code_version=__version__,
+        )
+        ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+        try:
+            result = export_package_features(
+                package_dir,
+                input_path,
+                output_dir,
+                chunk_rows=chunk_rows,
+                max_output_bytes=max_output_mb * 1024**2,
+            )
+            ledger.record(
+                stage="feature_export",
+                subject="transformed_data",
+                decision=f"exported={result['representation']}",
+                reasons=["Applied verified package-frozen cleaning and transforms"],
+                evidence={
+                    "source_package_manifest_sha256": result[
+                        "source_package_manifest_sha256"
+                    ],
+                    "source_input_sha256": result["source_input_sha256"],
+                    "integrity_sha256": result["integrity_sha256"],
+                    "row_count": result["row_count"],
+                    "column_count": result["column_count"],
+                    "output_size_bytes": result["output_size_bytes"],
+                    "representation": result["representation"],
+                },
+                confidence=1.0,
+                overridable=False,
+            )
+            metadata.finish_run(run_id, "succeeded")
+        except (OSError, ValueError, MemoryError) as exc:
+            ledger.record(
+                stage="feature_export",
+                subject="transformed_data",
+                decision="failed=export",
+                reasons=[str(exc)],
+                evidence={"package_dataset_fingerprint": fingerprint},
+                confidence=1.0,
+                overridable=False,
+            )
+            metadata.finish_run(run_id, "failed")
+            raise typer.BadParameter(f"feature export failed: {exc}") from exc
+    safe_echo(
+        f"Exported {result['row_count']} rows × {result['column_count']} features "
+        f"as {result['representation']} ({result['output_size_bytes']} bytes); "
+        f"manifest: {output_dir.expanduser().resolve() / 'export-manifest.json'}"
+    )
+
+
+@features_app.command("evaluate")
+@_coordinate_cli("feature_utility_evaluation")
+def evaluate_feature_utility_command(
+    plan_path: Path = typer.Option(..., "--plan", exists=True, dir_okay=False),  # noqa: B008
+    dataset_path: Path = typer.Option(..., "--dataset", exists=True, dir_okay=False),  # noqa: B008
+    model: str = typer.Option(..., "--model"),
+    output_path: Path = typer.Option(..., "--output", file_okay=True, dir_okay=False),  # noqa: B008
+) -> None:
+    """Compare approved feature engineering with the same model baseline.
+
+    Both arms execute generated training scripts and use validation metrics;
+    the test lockbox is not evaluated by this command.
+    """
+    from glassbox.experiments.feature_utility import compare_approved_feature_utility
+    from glassbox.plans import load_plan
+
+    plan = load_plan(plan_path)
+    settings = Settings()
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        versions = metadata.find_versions_by_prefix(plan.dataset.fingerprint)
+        version_id = str(versions[0]["id"]) if len(versions) == 1 else None
+        run_id = metadata.create_run(
+            kind="feature_utility",
+            dataset_version_id=version_id,
+            code_version=__version__,
+        )
+        ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+        try:
+            result = compare_approved_feature_utility(
+                plan, model, dataset_path, output_path
+            )
+            for arm, values in result["arms"].items():
+                ledger.record(
+                    stage="feature_utility",
+                    subject=str(arm),
+                    decision=f"{values.get('status', 'failed')}=validation_only",
+                    reasons=(
+                        [str(values["failure_reason"])]
+                        if values.get("failure_reason")
+                        else [
+                            "Generated training evaluated the approved fixed "
+                            "validation partition; test lockbox was not evaluated"
+                        ]
+                    ),
+                    evidence={
+                        "plan_identity": result["plan_identity"],
+                        "config_identity": values.get("config_identity"),
+                        "validation_metrics": values.get("validation_metrics"),
+                        "partition_identity": values.get("partition_identity"),
+                        "peak_process_tree_rss_mb": values.get(
+                            "peak_process_tree_rss_mb"
+                        ),
+                    },
+                    confidence=1.0 if values.get("status") == "succeeded" else 0.0,
+                    overridable=False,
+                )
+            metadata.finish_run(run_id, "succeeded")
+        except Exception as exc:
+            ledger.record(
+                stage="feature_utility",
+                subject="comparison",
+                decision="failed=execution",
+                reasons=[str(exc)],
+                evidence={"model": model, "plan_fingerprint": plan.dataset.fingerprint},
+                confidence=1.0,
+                overridable=False,
+            )
+            metadata.finish_run(run_id, "failed")
+            raise typer.BadParameter(
+                f"feature utility evaluation failed: {exc}"
+            ) from exc
+    safe_echo(
+        f"Feature utility evaluation: {result['metric']}; "
+        f"comparable={result['comparable']}; "
+        f"delta={result['metric_difference_engineered_minus_baseline']}; "
+        f"test_partition_accessed={result['test_partition_accessed']}; "
+        f"artifact={output_path.expanduser().resolve()}"
     )
 
 

@@ -12,6 +12,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from glassbox.core import budget as resource_budget
 from glassbox.experiments import search_runtime
+from glassbox.features import cleaning as feature_cleaning
 from glassbox.features import (
     execution,
 )
@@ -144,9 +145,13 @@ def generate_sources(
     """
     spec = experiment_config.model_copy(update={"model": model_spec})
     config = spec.model_dump(mode="json")
-    feature_engineering_enabled = spec.feature_engineering is not None
-    if not feature_engineering_enabled:
+    feature_engineering_enabled = (
+        spec.feature_engineering is not None or spec.cleaning is not None
+    )
+    if spec.feature_engineering is None:
         config.pop("feature_engineering", None)
+    if config.get("cleaning") is None:
+        config.pop("cleaning", None)
     config["validation_threshold"] = None
     config_json = (
         json.dumps(
@@ -230,6 +235,9 @@ def generate_sources(
                     feature_pipeline
                 ),
                 "glassbox/features/execution.py": _portable_module_source(execution),
+                "glassbox/features/cleaning.py": _portable_module_source(
+                    feature_cleaning
+                ),
                 "glassbox/features/runtime.py": _portable_module_source(
                     feature_runtime
                 ),

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from yaml.events import AliasEvent  # type: ignore[import-untyped]
 from yaml.nodes import MappingNode  # type: ignore[import-untyped]
 
+from glassbox.features.cleaning import validate_cleaning_config
 from glassbox.features.execution import validate_feature_engineering_config
 from glassbox.ledger.models import LedgerEntry
 from glassbox.modeling.experiment import ExperimentConfig
@@ -187,6 +188,29 @@ class PlanDocument(BaseModel):
                     dataset_fingerprint=self.dataset.fingerprint,
                     schema_fingerprint=self.dataset.schema_fingerprint,
                     model_name=config.model.name,
+                )
+            if config.cleaning is not None:
+                if config.model.name == "dummy":
+                    raise ValueError(
+                        "cleaning cannot be enabled for the dummy baseline"
+                    )
+                cleaning_sources = set(config.preprocessing.included_columns)
+                if config.feature_engineering is not None:
+                    feature_payload = config.feature_engineering
+                    transformations = feature_payload.get("transformations", {})
+                    operations = transformations.get("operations", [])
+                    cleaning_sources.update(
+                        source
+                        for operation in operations
+                        for source in operation.get("sources", [])
+                    )
+                validate_cleaning_config(
+                    config.cleaning,
+                    columns=sorted(cleaning_sources),
+                    target=config.problem.target,
+                    excluded_columns=[
+                        item.name for item in config.preprocessing.excluded_columns
+                    ],
                 )
             if config.model.name != "dummy":
                 represented = {
@@ -375,6 +399,8 @@ def executable_payload(plan: PlanDocument) -> dict[str, Any]:
         payload = config.model_dump(mode="json")
         if payload.get("feature_engineering") is None:
             payload.pop("feature_engineering", None)
+        if payload.get("cleaning") is None:
+            payload.pop("cleaning", None)
         configurations[name] = payload
     return {
         "schema_version": plan.schema_version,
@@ -423,7 +449,10 @@ def validate_executable_compatibility(plan: PlanDocument) -> None:
     # features must share the same approval-bound feature program.
     feature_configs = {
         json.dumps(
-            config.feature_engineering,
+            {
+                "feature_engineering": config.feature_engineering,
+                "cleaning": config.cleaning,
+            },
             sort_keys=True,
             separators=(",", ":"),
             allow_nan=False,
@@ -433,7 +462,7 @@ def validate_executable_compatibility(plan: PlanDocument) -> None:
     }
     if len(feature_configs) > 1:
         raise ValueError(
-            "non-dummy candidates disagree on shared feature_engineering config"
+            "non-dummy candidates disagree on shared cleaning/feature config"
         )
 
 
@@ -560,6 +589,7 @@ def apply_plan_override(
                 "sample_seed",
                 "training_mode",
                 "feature_engineering",
+                "cleaning",
             }:
                 raise ValueError(f"override section {section!r} is not supported")
         elif len(override_path) != 4:
