@@ -130,7 +130,7 @@ def test_approved_lightgbm_sequence_plan_runs_generated_training_and_prediction(
         approved_plan.approval.executable_hash
     )
     assert run_info["lightgbm_sequence"]["sequence_cache_peak_bytes"] <= (
-        config.lightgbm_sequence.sequence_cache_mb * 1024**2
+        2 * config.lightgbm_sequence.sequence_cache_mb * 1024**2
     )
     assert run_info["lightgbm_sequence"]["model_params"]["num_threads"] == 1
     assert run_info["libraries"]["lightgbm"] == lgb.__version__

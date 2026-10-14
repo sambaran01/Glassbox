@@ -501,7 +501,7 @@ def train_lightgbm_sequence(
         predicted_labels = np.asarray(predictions)
         scores = None
         metrics = regression_metrics
-    cache_peak = max(train_seq.cache_peak_bytes, valid_seq.cache_peak_bytes)
+    cache_peak = train_seq.cache_peak_bytes + valid_seq.cache_peak_bytes
     train_seq.clear_cache()
     valid_seq.clear_cache()
     return {
