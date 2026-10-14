@@ -95,6 +95,16 @@ def test_cleaning_rejects_target_and_excluded_columns() -> None:
             target="target",
             excluded_columns=["excluded"],
         )
+    excluded_config = CleaningConfig(
+        columns=[ColumnCleaningPolicy(column="excluded", kind="numeric")]
+    )
+    with pytest.raises(ValueError, match="excluded"):
+        validate_cleaning_config(
+            excluded_config,
+            columns=["target", "excluded"],
+            target="target",
+            excluded_columns=["excluded"],
+        )
 
 
 def test_datetime_string_cleaning_requires_explicit_format() -> None:
@@ -118,3 +128,71 @@ def test_datetime_string_cleaning_requires_explicit_format() -> None:
     fitted = CleaningPipeline(explicit).fit(pd.DataFrame({"when": ["2024-01-01"]}))
     result = fitted.transform(pd.DataFrame({"when": ["not-a-date"]}))
     assert result["when"].isna().all()
+
+
+def test_mean_mode_and_invalid_policies_use_only_training_values() -> None:
+    config = CleaningConfig(
+        columns=[
+            ColumnCleaningPolicy(
+                column="amount",
+                kind="numeric",
+                imputation="numeric_mean",
+                invalid="as_missing",
+                infinity="as_missing",
+            ),
+            ColumnCleaningPolicy(
+                column="region",
+                kind="categorical",
+                imputation="categorical_most_frequent",
+            ),
+            ColumnCleaningPolicy(
+                column="constant",
+                kind="numeric",
+                imputation="numeric_constant",
+                value=-7.0,
+                invalid="as_missing",
+                infinity="as_missing",
+            ),
+        ]
+    )
+    train = pd.DataFrame(
+        {
+            "amount": [1.0, "bad", 5.0, float("inf")],
+            "region": ["z", "a", "z", None],
+            "constant": [None, "bad", 3.0, 4.0],
+        }
+    )
+    pipeline = CleaningPipeline(config).fit(train)
+    before = pipeline.state_document()
+    assert before["state"]["columns"]["amount"]["imputation_value"] == 3.0
+    assert before["state"]["columns"]["region"]["imputation_value"] == "z"
+
+    heldout = pd.DataFrame(
+        {
+            "amount": [1_000_000.0, "invalid", None],
+            "region": ["validation-only", None, "test-only"],
+            "constant": [float("inf"), None, 9.0],
+        },
+        index=[13, 4, 21],
+    )
+    result = pipeline.transform(heldout)
+    assert result["amount"].tolist() == [1_000_000.0, 3.0, 3.0]
+    assert result["region"].tolist() == ["validation-only", "z", "test-only"]
+    assert result["constant"].tolist() == [-7.0, -7.0, 9.0]
+    assert result.index.tolist() == [13, 4, 21]
+    assert pipeline.state_document() == before
+    restored = CleaningPipeline.from_state_document(json.loads(json.dumps(before)))
+    pd.testing.assert_frame_equal(restored.transform(heldout), result)
+
+
+def test_cleaning_rejects_missing_required_and_unexpected_null_values() -> None:
+    policy = ColumnCleaningPolicy(
+        column="x", kind="numeric", nullable=False, invalid="as_missing"
+    )
+    pipeline = CleaningPipeline(CleaningConfig(columns=[policy])).fit(
+        pd.DataFrame({"x": [1.0, 2.0]})
+    )
+    with pytest.raises(ValueError, match="missing columns"):
+        pipeline.transform(pd.DataFrame({"other": [1.0]}))
+    with pytest.raises(ValueError, match="unexpected null"):
+        pipeline.transform(pd.DataFrame({"x": [None]}))

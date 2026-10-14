@@ -246,6 +246,36 @@ the executable plan hash. It is never enabled by default. See the strict
 cleaning policy and supported operations in
 [feature engineering documentation](feature-engineering.md#approved-cleaning-frozen-export-and-utility-comparison-m3-part-5).
 
+### Partition contamination audit (M3 Part 5.1)
+
+Audit exact predictor-value repeats in already-created train, validation and
+test Parquet partitions. The command requires the existing split and partition
+identities; it never computes a split, reads the target column, removes rows,
+or declares predictor equality to prove record overlap.
+
+```text
+glassbox features audit-partitions \
+  --train partitions/train.parquet \
+  --validation partitions/validation.parquet \
+  --test partitions/test.parquet \
+  --columns-json predictor-columns.json \
+  --partition-identities-json partition-identities.json \
+  --target churn \
+  --dataset-fingerprint <sha256> \
+  --split-identity <sha256> \
+  --output partition_contamination.json
+```
+
+`predictor-columns.json` is a JSON array of unique column names and must omit
+the target. `partition-identities.json` is an object with `train`,
+`validation`, and `test` identity strings. Optional `--config` accepts the
+strict version-1 JSON caps. Defaults cap the audit at 100,000 total rows, 200
+columns, and 256 MiB of canonical fingerprints. Exceeding a cap records a
+skipped audit rather than partial duplicate counts. The artifact is hash
+checked and the aggregate result is recorded in the Decision Ledger. Raw row
+values and labels are not written. Full-record comparison is intentionally
+skipped because this audit does not request lockbox labels.
+
 Export applies only the verified package's frozen state to Parquet input:
 
 ```text

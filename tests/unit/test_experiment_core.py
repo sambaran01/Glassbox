@@ -309,7 +309,7 @@ def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
 
 
 def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     import json
     import subprocess
@@ -331,14 +331,22 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
 
     config = _config()
     operation = TransformOperation(
-        operation_id="scale_x",
-        type="standard_scale",
+        operation_id="scale_x", type="standard_scale", sources=["x"]
+    )
+    hashing = TransformOperation(
+        operation_id="hash_x",
+        type="hashing",
         sources=["x"],
+        params={"n_features": 8, "seed": 29},
     )
     feature_config = FeatureEngineeringConfig(
-        transformations=TransformSpec(operations=[operation], target="y"),
+        transformations=TransformSpec(operations=[operation, hashing], target="y"),
         selection=ExplicitFeatureSelection(
-            mode="explicit", retained_features=["x__standard_scale"]
+            mode="explicit",
+            retained_features=[
+                "x__standard_scale",
+                *[f"x__hashing__hash_{index:04d}" for index in range(8)],
+            ],
         ),
     )
     config = config.model_copy(
@@ -399,8 +407,8 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
     assert result.returncode == 0, result.stdout + result.stderr
     run_info = json.loads((output / "run_info.json").read_text(encoding="utf-8"))
     executed = run_info["feature_engineering"]
-    assert executed["operation_order"] == ["scale_x"]
-    assert executed["selected_feature_names"] == ["x__standard_scale"]
+    assert executed["operation_order"] == ["scale_x", "hash_x"]
+    assert len(executed["selected_feature_names"]) == 9
     assert run_info["cleaning"]["fitted_columns"] == ["x"]
     state = json.loads((output / "feature_engineering_state.json").read_text())
     assert state["training_subset_identity"] == run_info["training_subset_identity"]
@@ -452,12 +460,74 @@ def test_generated_feature_engineering_trains_and_predicts_from_raw_package(
         package, dataset, exported_dir, chunk_rows=31
     )
     assert export_result["row_count"] == rows
-    assert export_result["column_count"] == 1
-    assert export_result["representation"] == "dense_parquet"
+    assert export_result["column_count"] == 9
+    assert export_result["representation"] == "sparse_npz"
     assert verify_export(exported_dir) == []
-    transformed = pq.read_table(exported_dir / "features.parquet")
-    assert transformed.num_rows == rows
-    assert transformed.column_names == ["x__standard_scale", "_glassbox_row_index"]
+    from scipy import sparse
+
+    transformed = sparse.load_npz(exported_dir / "features.npz")
+    assert transformed.shape == (rows, 9)
+    assert sparse.isspmatrix_csr(transformed)
+    import joblib
+
+    exported_input = pq.read_table(dataset, columns=["x"]).to_pandas()
+    expected_matrix = (
+        joblib.load(package / "model" / "model.joblib")
+        .named_steps["preprocessor"]
+        .transform(exported_input)
+    )
+    assert sparse.issparse(expected_matrix)
+    assert (transformed != expected_matrix).nnz == 0
+    schema = json.loads(
+        (exported_dir / "sparse-schema.json").read_text(encoding="utf-8")
+    )
+    assert schema["shape"] == [rows, 9]
+    assert schema["feature_names"] == executed["selected_feature_names"]
+    capped_export = tmp_path / "capped-sparse-export"
+    with pytest.raises(MemoryError, match="over cap"):
+        export_package_features(
+            package,
+            dataset,
+            capped_export,
+            chunk_rows=31,
+            max_output_bytes=1024,
+        )
+    assert not capped_export.exists()
+    # The failed stage must be removed without publishing an incomplete export.
+    original_save = sparse.save_npz
+
+    def interrupted_save(*args, **kwargs):
+        raise OSError("injected interrupted sparse export")
+
+    monkeypatch.setattr(sparse, "save_npz", interrupted_save)
+    failed_export = tmp_path / "failed-sparse-export"
+    with pytest.raises(OSError, match="injected interrupted"):
+        export_package_features(package, dataset, failed_export, chunk_rows=31)
+    assert not failed_export.exists()
+    monkeypatch.setattr(sparse, "save_npz", original_save)
+
+    original_write_text = Path.write_text
+
+    def interrupted_manifest(self, data, *args, **kwargs):
+        if self.name == "export-manifest.json":
+            raise OSError("injected manifest publication failure")
+        return original_write_text(self, data, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "write_text", interrupted_manifest)
+    failed_manifest = tmp_path / "failed-manifest-export"
+    with pytest.raises(OSError, match="manifest publication"):
+        export_package_features(package, dataset, failed_manifest, chunk_rows=31)
+    assert not failed_manifest.exists()
+    assert not list(tmp_path.glob(".glassbox-stage-*-feature-export-*"))
+    assert not list(tmp_path.glob(".glassbox-stage-*-feature-export-*.owner.json"))
+    monkeypatch.setattr(Path, "write_text", original_write_text)
+    with pytest.raises(FileExistsError, match="already exists"):
+        export_package_features(package, dataset, exported_dir, chunk_rows=31)
+    export_manifest_path = exported_dir / "export-manifest.json"
+    export_manifest = json.loads(export_manifest_path.read_text(encoding="utf-8"))
+    export_manifest["column_count"] += 1
+    export_manifest_path.write_text(json.dumps(export_manifest), encoding="utf-8")
+    assert verify_export(exported_dir) == ["export manifest integrity check failed"]
     assert verify_manifest(package) == []
 
 

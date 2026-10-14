@@ -220,3 +220,88 @@ def test_transform_before_fit_and_all_null_numeric() -> None:
     fitted = pipeline.fit(frame)
     result = fitted.transform(frame)
     assert result.isna().all().all()
+
+
+def test_datetime_dst_timezone_invalids_and_schema_are_frozen() -> None:
+    spec = TransformSpec(
+        operations=[
+            operation(
+                "datetime_parts",
+                "when",
+                parts=["year", "month", "hour", "hour_sin", "weekend"],
+                format="%Y-%m-%dT%H:%M:%S%z",
+                timezone="utc",
+                invalid_policy="coerce",
+            ),
+            operation("missing_indicator", "when"),
+        ]
+    )
+    train = pd.DataFrame(
+        {
+            "when": [
+                "2024-03-10T01:30:00-0500",
+                "2024-03-10T03:30:00-0400",
+                None,
+            ]
+        }
+    )
+    pipeline = FeaturePipeline(spec, resource_budget=budget()).fit(train)
+    state_before = pipeline.state_document()
+    heldout = pd.DataFrame({"when": ["2024-11-03T01:30:00-0400", "invalid", None]})
+    first = pipeline.transform(heldout)
+    second = pipeline.transform(heldout)
+    np.testing.assert_allclose(first.to_numpy(), second.to_numpy(), equal_nan=True)
+    # UTC normalization preserves the instant across the DST offset change.
+    assert first.iloc[0, 2] == 5.0
+    assert first.iloc[0, 4] == 1.0
+    assert first.iloc[1, 0:4].isna().all()
+    assert first.iloc[:, 5].tolist() == [0.0, 0.0, 1.0]
+    assert pipeline.state_document() == state_before
+    restored = FeaturePipeline.from_state_document(
+        state_before, resource_budget=budget()
+    )
+    pd.testing.assert_frame_equal(first, restored.transform(heldout))
+
+
+def test_categorical_encodings_bound_unknowns_unicode_and_lineage() -> None:
+    spec = TransformSpec(
+        operations=[
+            operation("frequency", "category"),
+            operation("rare_group", "category", min_frequency=2),
+            operation("one_hot", "category", max_categories=5, sparse=True),
+            operation("hashing", "category", n_features=8, seed=23),
+        ]
+    )
+    values = ["north", "north", "🌨/west", "rare!", None]
+    pipeline = FeaturePipeline(spec, resource_budget=budget()).fit(
+        pd.DataFrame({"category": values})
+    )
+    state_before = pipeline.state_document()
+    heldout = pd.DataFrame({"category": ["validation-only", "test-only", "🌨/west"]})
+    first = pipeline.transform(heldout)
+    second = pipeline.transform(heldout)
+    assert sparse.isspmatrix_csr(first)
+    assert first.shape[1] == len(pipeline.output_names)
+    assert pipeline.output_names == tuple(pipeline.output_names)
+    assert first.shape == second.shape
+    assert (first != second).nnz == 0
+    assert pipeline.state_document() == state_before
+    assert len(pipeline.lineage) == len(pipeline.output_names)
+    assert {entry["source_columns"][0] for entry in pipeline.lineage} == {"category"}
+    assert (
+        pipeline.state_identity
+        == FeaturePipeline.from_state_document(
+            state_before, resource_budget=budget()
+        ).state_identity
+    )
+
+
+def test_excluded_column_cannot_reenter_through_a_derived_feature() -> None:
+    spec = TransformSpec(
+        operations=[operation("log1p", "post_outcome")],
+        excluded_columns=["post_outcome"],
+        known_leakage={"post_outcome": ["post_outcome_suspected"]},
+    )
+    pipeline = FeaturePipeline(spec, resource_budget=budget())
+    with pytest.raises(ValueError, match="excluded"):
+        pipeline.fit(pd.DataFrame({"post_outcome": [1.0, 2.0]}))

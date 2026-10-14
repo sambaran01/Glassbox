@@ -3,8 +3,8 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-14
-**Current milestone:** M3 Data Products — Part 5 Cleaning, Export and Utility Evidence
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation, POSIX lock verification, Lending Club H3 and the 33-row lineage discrepancy remain pending. M3 Parts 1–5 have local fixture evidence, but M3 remains in progress: Mode B selection, recommendation import/apply, dataset-wide duplicate handling, and broader failure/scale verification remain open.
+**Current milestone:** M3 Data Products — Part 5.1 Reliability Hardening
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation, POSIX lock verification, Lending Club H3 and the 33-row lineage discrepancy remain pending. M3 Parts 1–5.1 have local fixture evidence, but M3 remains in progress: Mode B selection, recommendation import/apply, dataset-wide duplicate/deduplication behavior, full-record overlap audit under lockbox authorization, and broad integrated edge-case/scale verification remain open.
 
 ## Summary
 
@@ -79,6 +79,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M3 Part 5 final full pytest after source changes: 437 passed, 2 skipped, one existing scikit-learn single-label confusion-matrix warning in 543.42 s. Ruff check and format passed; strict mypy passed on 21 affected source files.
 
 ## In progress
+
+- M3 Part 5.1 added an integrity-hashed, bounded predictor-only partition duplicate/overlap diagnostic and focused fault/isolation tests. It does not mutate partition membership or establish record identity. Final full suite: 453 passed, 2 skipped in 521.96 s; Ruff check/format and strict mypy on seven affected files passed. See [Part 5.1 acceptance audit](docs/audits/m3-part5.1-gap-matrix.md).
 
 - M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
 - M3 remains in progress: Parts 1–3 recommendations remain advisory; Part 4 executes only explicitly approved transforms and output names. Mode B selection, recommendation import/apply, dataset-wide duplicate/cross-partition checks, sparse streaming export, and broader fault/scale verification remain open.

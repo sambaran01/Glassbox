@@ -229,3 +229,12 @@ The 5K Windows fixture shows functional agreement and a zero primary ROC-AUC
 difference on one synthetic run; it is not evidence of statistical
 significance or scale behavior. Cleaning and export memory estimates are
 bounded screens, while process-tree watchdogs remain authoritative.
+
+M3 Part 5.1 adds a bounded predictor-only audit over caller-supplied existing
+partitions. The CLI projects explicitly selected columns, rejects target
+inclusion, records the existing split/partition identities, applies resource
+admission, and stores only aggregate counts and truncated fingerprints. Digest
+collisions are resolved by canonical row-byte equality. The audit neither
+reads test labels nor changes split membership; predictor-value overlap is not
+reported as proof of record identity or leakage. Full-record comparison and
+automatic deduplication remain unsupported.

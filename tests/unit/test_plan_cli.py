@@ -366,6 +366,22 @@ def test_plan_lifecycle_executes_exact_approved_configuration(tmp_path: Path) ->
         )
         == 2
     )
+    fitted_cleaning_values = []
+    for outcome in logistic_outcomes:
+        rung_output = (
+            package.parent
+            / "search_output"
+            / outcome["output_directory"]
+            / "feature_engineering_state.json"
+        )
+        rung_state = json.loads(rung_output.read_text(encoding="utf-8"))
+        fitted_cleaning_values.append(
+            rung_state["cleaning_state"]["state"]["columns"]["feature"][
+                "imputation_value"
+            ]
+        )
+    # Each rung learned its median from its own nested training subset.
+    assert len(set(fitted_cleaning_values)) == 2
     package_ledger = json.loads(
         (package / "metadata" / "ledger.json").read_text(encoding="utf-8")
     )

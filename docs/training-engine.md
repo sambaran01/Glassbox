@@ -468,3 +468,16 @@ preprocessing to Parquet batches, exports no labels, and atomically publishes
 an integrity manifest. Dense output is batched Parquet. Sparse output is a
 memory-capped assembled CSR NPZ, not an out-of-core path. The existing
 trusted-joblib package boundary still applies.
+
+## Partition contamination diagnostics (M3 Part 5.1)
+
+`glassbox features audit-partitions` compares selected predictor rows across
+caller-supplied fixed partitions. It is separate from model training and
+selection: no labels are accepted as fingerprint input, no duplicate is
+removed, and the command records but does not recompute split identities. The
+versioned integrity artifact reports exact feature-value repeats, which are
+only possible overlap evidence and do not establish record identity or
+causality. Full-record comparisons involving test labels are not performed.
+The default 100,000-row, 200-column, 256-MiB canonical-fingerprint caps may
+produce an explicit skipped result; estimates are admission screens and not
+physical-memory reservations.

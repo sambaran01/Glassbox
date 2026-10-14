@@ -1202,8 +1202,9 @@ The ignored raw result is `benchmarks/results/audit/m3-part5-lifecycle.json`.
 | Measurement | Result |
 |---|---:|
 | Lifecycle test wall time | 44.9999061 s |
-| Full pytest process-tree wall time | 50.3975157 s |
-| Full pytest process-tree peak RSS | 488,996,864 bytes |
+| Single lifecycle-test command process-tree wall time | 50.3975157 s |
+| Single lifecycle-test command process-tree peak RSS | 488,996,864 bytes |
+| Full pytest suite duration (pytest summary) | 543.42 s |
 | Terminal candidate peak RSS | 178.88671875 MiB |
 | Terminal rung cleaning fit / train transform | 0.0016554 / 0.0009655 s |
 | Training feature fit / transform | 0.0352734 / 0.0080913 s |
@@ -1215,6 +1216,17 @@ The ignored raw result is `benchmarks/results/audit/m3-part5-lifecycle.json`.
 | Attached offline report size | 293,631 bytes |
 | Generated / selected feature width | 3 / 1 |
 | Manifest / exact replay metric check | valid / passed |
+
+**Timing correction:** `50.3975157 s` and `488,996,864 bytes` came from an
+external process-tree sampler around
+`pytest -s -q tests/unit/test_plan_cli.py::test_plan_lifecycle_executes_exact_approved_configuration`.
+They describe that one integration test, including its nested CLI and replay
+processes, not the complete test suite. The separately recorded full-suite
+pytest summary was `437 passed, 2 skipped in 543.42 s`; no process-tree RSS for
+that full-suite invocation was captured. The lifecycle test itself reported
+`44.9999061 s` in its JSON measurement. The earlier table heading incorrectly
+called the outer single-test sample “Full pytest”; this correction preserves
+the observed measurements and separates their scopes.
 
 The same approved Logistic model was executed twice through generated
 `training.py`, with only cleaning and feature engineering removed for the

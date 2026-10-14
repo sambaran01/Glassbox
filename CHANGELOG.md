@@ -5,6 +5,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added bounded `glassbox features audit-partitions` for exact predictor-row duplicate/overlap groups across caller-supplied existing partitions, with collision confirmation, resource preflight, stable partition provenance, integrity-hashed no-overwrite artifact, and aggregate Decision Ledger evidence. The audit is diagnostic only and never changes row membership or reads targets.
+- Added M3 Part 5.1 adversarial coverage for train-only cleaning/search-rung statistics, datetime and categorical edge handling, exclusions, sparse export integrity/failure paths, utility-comparison fairness boundaries, approval invalidation, and bounded partition contamination.
 - Added strict approval-bound M3 cleaning with train-only imputation, explicit invalid/infinity/bounds handling, frozen JSON fitted state, search-rung isolation, raw-input inference, and Decision Ledger evidence. Cleaning preserves rows; deduplication and target cleaning are unsupported.
 - Added `glassbox features export` for manifest-verified portable packages, with chunked dense Parquet or capped assembled sparse CSR NPZ, preserved row order, schema/lineage sidecar, integrity verification, atomic publication, and Ledger records.
 - Added validation-only `glassbox features evaluate`, running baseline and approved engineered arms through isolated generated training scripts on the same plan split/model settings. Added integrity-hashed comparison artifacts, per-arm failures/measurements, Ledger evidence, and offline report attachments for utility and export artifacts.
@@ -40,6 +42,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added independent and combined advanced EDA benchmark scenarios with cold/cache-hit measurements at 100K, 1M, and 2M rows and 2 GB / 3 GB budgets.
 
 ### Fixed
+- Corrected M3 Part 5 benchmark labeling: the 50.3975157-second / 488,996,864-byte process-tree measurement covers one lifecycle pytest command, not the full suite. The original full suite summary was 437 passed, 2 skipped in 543.42 seconds; it had no captured whole-suite RSS.
 - Corrected model-search memory calibration reporting to identify runner-shared source-hash phase mismatches instead of treating those Dummy worker rows as equivalent per-process comparisons; the 70% estimate gate and 85% watchdog remain unchanged.
 - Calibrated datetime planning time against the recorded M2 Part 2 measurements; leakage screening now prioritizes explicitly configured and target-derived feature names within its cap.
 - Corrected benchmark output mapping for split operation timing, processed rows, and leakage sample fractions.

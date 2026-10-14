@@ -230,6 +230,54 @@ def test_cleaning_configuration_is_approval_bound() -> None:
         validate_approved_plan(stale)
 
 
+def test_selected_output_schema_edit_invalidates_approved_plan() -> None:
+    from glassbox.features.execution import ExplicitFeatureSelection
+
+    plan = _plan()
+    feature_config = FeatureEngineeringConfig(
+        transformations=TransformSpec(
+            operations=[
+                TransformOperation(
+                    operation_id="scale_x",
+                    type="standard_scale",
+                    sources=["x"],
+                )
+            ],
+            target="y",
+        ),
+        selection=ExplicitFeatureSelection(
+            mode="explicit", retained_features=["x__standard_scale"]
+        ),
+    )
+    plan = apply_plan_override(
+        plan,
+        field="configurations.logistic.feature_engineering",
+        new_value=feature_config.model_dump(mode="json"),
+        reason="Approve the exact selected transformed schema",
+    )
+    approved = approve_plan(plan)
+    edited_feature_config = feature_config.model_copy(
+        update={
+            "selection": ExplicitFeatureSelection(
+                mode="explicit", retained_features=["x__other"]
+            )
+        }
+    )
+    edited_config = approved.configurations["logistic"].model_copy(
+        update={"feature_engineering": edited_feature_config.model_dump(mode="json")}
+    )
+    stale = approved.model_copy(
+        update={
+            "configurations": {
+                **approved.configurations,
+                "logistic": edited_config,
+            }
+        }
+    )
+    with pytest.raises(ValueError, match="stale"):
+        validate_approved_plan(stale)
+
+
 @pytest.mark.parametrize(
     ("feature_config", "message"),
     [

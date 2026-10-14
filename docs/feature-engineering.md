@@ -452,3 +452,49 @@ significance or general benefit is inferred from one comparison.
 The clean-tree 5,000-row result is in
 [docs/benchmarks.md](benchmarks.md#m3-part-5-cleaning-export-and-utility).
 Mode B training-time selection and recommendation import/apply remain deferred.
+
+## Partition contamination audit (M3 Part 5.1)
+
+`glassbox features audit-partitions` compares exact predictor rows in the
+existing train, validation and test Parquet files. The supplied split identity
+and all three partition identities bind the audit to the caller's frozen split;
+the command does not recompute or modify membership. Only columns listed in
+`predictor-columns.json` are read, and the target is explicitly forbidden from
+that list. Consequently, this is a predictor-only comparison and does not read
+test labels.
+
+Each selected row is encoded canonically and hashed with SHA-256. Hash digest
+buckets retain canonical bytes and compare those bytes before counting a match,
+so a digest collision is not treated as duplicate evidence. The version-1
+`partition_contamination.json` reports within-partition repeated groups and
+rows, cross-partition repeated predictor groups and affected rows, bounded
+truncated digest examples, schema/split provenance, configured limits, runtime,
+and integrity identity. It contains no raw predictor values. Exact repeated
+predictor values show row-value overlap only; they do not prove record identity,
+a leakage mechanism, or contaminated evaluation. Full-record comparison is
+skipped because target/test labels are not part of the audit input. Findings
+are advisory and ledgered; no rows or approved plans are changed.
+
+The strict configuration defaults to 100,000 total rows, 200 columns, and
+256 MiB for canonical fingerprint storage, and is further constrained by host
+resource admission in the CLI. If a cap is exceeded, the artifact marks the
+fingerprint check skipped and publishes no partial duplicate counts. Direct
+Python callers already own their input DataFrames; resource checks cannot
+control memory used before calling the audit. This is an in-memory bounded
+diagnostic, not a dataset-wide scalable deduplication engine.
+
+```text
+glassbox features audit-partitions --train train.parquet \
+  --validation validation.parquet --test test.parquet \
+  --columns-json predictor-columns.json \
+  --partition-identities-json partition-identities.json \
+  --target churn --dataset-fingerprint <sha256> \
+  --split-identity <sha256> --output partition_contamination.json
+```
+
+The Part 5 timing record is clarified in
+[benchmarks.md](benchmarks.md#m3-part-5-cleaning-export-and-utility):
+50.3975157 seconds was the externally sampled process-tree duration of one
+pytest lifecycle test, not the full suite. The separate pytest summary was
+437 passed, 2 skipped in 543.42 seconds; no full-suite process-tree RSS was
+recorded.

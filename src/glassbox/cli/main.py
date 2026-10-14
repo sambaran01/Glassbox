@@ -2751,6 +2751,295 @@ def export_package_features_command(
     )
 
 
+@features_app.command("audit-partitions")
+@_coordinate_cli("partition_contamination_audit")
+def audit_partition_contamination_command(
+    train: Path = typer.Option(..., "--train", exists=True, dir_okay=False),  # noqa: B008
+    validation: Path = typer.Option(..., "--validation", exists=True, dir_okay=False),  # noqa: B008
+    test: Path = typer.Option(..., "--test", exists=True, dir_okay=False),  # noqa: B008
+    columns_json: Path = typer.Option(  # noqa: B008
+        ..., "--columns-json", exists=True, dir_okay=False
+    ),  # noqa: B008
+    partition_identities_json: Path = typer.Option(  # noqa: B008
+        ..., "--partition-identities-json", exists=True, dir_okay=False
+    ),  # noqa: B008
+    target: str = typer.Option(..., "--target"),
+    dataset_fingerprint: str = typer.Option(..., "--dataset-fingerprint"),
+    split_identity: str = typer.Option(..., "--split-identity"),
+    output: Path = typer.Option(..., "--output", dir_okay=False),  # noqa: B008
+    config_json: Path | None = typer.Option(  # noqa: B008
+        None, "--config", exists=True, dir_okay=False
+    ),  # noqa: B008
+) -> None:
+    """Audit exact predictor-row repetition across existing fixed partitions.
+
+    This reads only explicitly named predictor columns, never the target, and
+    never recomputes or changes partition membership.
+    """
+    import re
+
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+
+    from glassbox.features.contamination import (
+        ContaminationAuditConfig,
+        audit_partition_contamination,
+        write_contamination_audit,
+    )
+
+    if not re.fullmatch(r"[0-9a-f]{64}", dataset_fingerprint):
+        raise typer.BadParameter("dataset fingerprint must be a lowercase SHA-256")
+    if not re.fullmatch(r"[0-9a-f]{64}", split_identity):
+        raise typer.BadParameter("split identity must be a lowercase SHA-256")
+    if columns_json.stat().st_size > 1024 * 1024:
+        raise typer.BadParameter("predictor columns file exceeds 1 MiB")
+    if partition_identities_json.stat().st_size > 1024 * 1024:
+        raise typer.BadParameter("partition identity file exceeds 1 MiB")
+    if config_json is not None and config_json.stat().st_size > 1024 * 1024:
+        raise typer.BadParameter("contamination config exceeds 1 MiB")
+    try:
+        columns = json.loads(columns_json.read_text(encoding="utf-8"))
+        partition_identities = json.loads(
+            partition_identities_json.read_text(encoding="utf-8")
+        )
+        config = ContaminationAuditConfig.model_validate(
+            json.loads(config_json.read_text(encoding="utf-8"))
+            if config_json is not None
+            else {}
+        )
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError, ValueError) as exc:
+        raise typer.BadParameter(f"invalid audit configuration JSON: {exc}") from exc
+    if (
+        not isinstance(columns, list)
+        or not columns
+        or not all(isinstance(item, str) for item in columns)
+        or target in columns
+        or len(columns) != len(set(columns))
+        or len(columns) > config.max_columns
+    ):
+        raise typer.BadParameter(
+            "columns JSON must list unique predictor names within the cap "
+            "and omit target"
+        )
+    if (
+        not isinstance(partition_identities, dict)
+        or set(partition_identities) != {"train", "validation", "test"}
+        or not all(
+            isinstance(value, str) and value for value in partition_identities.values()
+        )
+    ):
+        raise typer.BadParameter(
+            "partition identities JSON must contain non-empty train, "
+            "validation, and test identities"
+        )
+    partition_paths = {
+        "train": train.expanduser().resolve(),
+        "validation": validation.expanduser().resolve(),
+        "test": test.expanduser().resolve(),
+    }
+    settings = Settings()
+    try:
+        tables = {
+            name: pq.ParquetFile(path, pre_buffer=False)
+            for name, path in partition_paths.items()
+        }
+        for name, table in tables.items():
+            missing_columns = set(columns) - set(table.schema_arrow.names)
+            if missing_columns:
+                raise ValueError(
+                    f"{name} partition is missing predictor columns: "
+                    f"{sorted(missing_columns)}"
+                )
+        predictor_schemas = {
+            tuple(
+                (column, str(table.schema_arrow.field(column).type))
+                for column in columns
+            )
+            for table in tables.values()
+        }
+        if len(predictor_schemas) != 1:
+            raise ValueError("predictor schema differs across fixed partitions")
+        total_rows = sum(int(table.metadata.num_rows) for table in tables.values())
+        result: dict[str, Any]
+        if total_rows > config.max_rows:
+            estimated_bytes = 0
+            for table in tables.values():
+                fields = [table.schema_arrow.field(column) for column in columns]
+                width = sum(
+                    512
+                    if (
+                        pa.types.is_string(field.type)
+                        or pa.types.is_large_string(field.type)
+                        or pa.types.is_binary(field.type)
+                        or pa.types.is_large_binary(field.type)
+                    )
+                    else 16
+                    for field in fields
+                )
+                estimated_bytes += int(table.metadata.num_rows) * width
+            estimated_peak = estimated_bytes * 2 + config.max_fingerprint_bytes
+            resource_evidence: dict[str, Any] = {
+                "skipped": "row cap exceeded before materialization",
+                "total_rows": total_rows,
+                "estimated_peak_bytes": estimated_peak,
+            }
+            result = {
+                "schema_version": 1,
+                "dataset_fingerprint": dataset_fingerprint,
+                "split_identity": split_identity,
+                "partition_identities": partition_identities,
+                "audit_config": config.model_dump(mode="json"),
+                "comparison": "predictor_only_exact_values",
+                "feature_columns": columns,
+                "rows_per_partition": {
+                    name: int(table.metadata.num_rows) for name, table in tables.items()
+                },
+                "total_rows": total_rows,
+                "within_partition": {
+                    name: {
+                        "duplicate_groups": None,
+                        "duplicate_rows": None,
+                        "affected_rows": None,
+                    }
+                    for name in tables
+                },
+                "cross_partition": {
+                    "duplicate_groups": None,
+                    "affected_rows": {name: None for name in tables},
+                    "example_group_ids": [],
+                },
+                "skipped_checks": [
+                    {
+                        "check": "predictor_exact_duplicate_fingerprints",
+                        "reason": (
+                            f"{total_rows} rows exceed max_rows={config.max_rows}"
+                        ),
+                    },
+                    {
+                        "check": "full_record_overlap",
+                        "reason": "not evaluated: target and test labels are excluded",
+                    },
+                ],
+                "resource": resource_evidence,
+                "interpretation": (
+                    "No rows were changed; no duplicate finding was computed."
+                ),
+            }
+            result["hash_algorithm"] = "sha256"
+            result["collision_policy"] = (
+                "digest buckets are verified by canonical row-byte equality"
+            )
+            result["feature_schema_identity"] = hashlib.sha256(
+                json.dumps(
+                    [
+                        [column, str(tables["train"].schema_arrow.field(column).type)]
+                        for column in columns
+                    ],
+                    ensure_ascii=False,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            result["integrity_sha256"] = hashlib.sha256(
+                json.dumps(
+                    result,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
+            ).hexdigest()
+        else:
+            projected_uncompressed_bytes = 0
+            for table in tables.values():
+                selected = set(columns)
+                for group_index in range(table.metadata.num_row_groups):
+                    row_group = table.metadata.row_group(group_index)
+                    for column_index in range(row_group.num_columns):
+                        chunk = row_group.column(column_index)
+                        if chunk.path_in_schema in selected:
+                            projected_uncompressed_bytes += int(
+                                chunk.total_uncompressed_size
+                            )
+            minimum_frame_estimate = total_rows * len(columns) * 16
+            projected_uncompressed_bytes = max(
+                projected_uncompressed_bytes, minimum_frame_estimate
+            )
+            estimated_peak = (
+                projected_uncompressed_bytes * 3
+                + config.max_fingerprint_bytes
+                + 32 * 1024**2
+            )
+            configured_limit = int(settings.memory_gb * 1024**3 * 0.70)
+            if estimated_peak > configured_limit:
+                raise MemoryError(
+                    f"estimated partition audit peak {estimated_peak} bytes "
+                    f"exceeds 70% of configured memory limit {configured_limit} bytes"
+                )
+            require_estimated_headroom(
+                estimated_peak,
+                "partition_contamination_audit",
+                home=settings.home,
+                same_process=True,
+            )
+            frames = {
+                name: table.read(columns=columns).to_pandas()
+                for name, table in tables.items()
+            }
+            result = audit_partition_contamination(
+                frames,
+                feature_columns=columns,
+                dataset_fingerprint=dataset_fingerprint,
+                split_identity=split_identity,
+                partition_identities=partition_identities,
+                config=config,
+            )
+        output_path = output.expanduser().resolve()
+        if output_path.exists():
+            raise FileExistsError(f"audit output already exists: {output_path}")
+        run_id: str | None = None
+        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            versions = metadata.find_versions_by_prefix(dataset_fingerprint)
+            version_id = str(versions[0]["id"]) if len(versions) == 1 else None
+            run_id = metadata.create_run(
+                kind="partition_contamination_audit",
+                dataset_version_id=version_id,
+                code_version=__version__,
+            )
+            ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+            artifact_sha256 = write_contamination_audit(result, output_path)
+            ledger.record(
+                stage="data_quality",
+                subject="partition_contamination",
+                decision=(
+                    "skipped=resource_or_row_cap"
+                    if result.get("cross_partition", {}).get("duplicate_groups") is None
+                    else "measured=predictor_value_overlap"
+                ),
+                reasons=[str(result.get("interpretation", ""))],
+                evidence={
+                    "artifact_sha256": artifact_sha256,
+                    "dataset_fingerprint": dataset_fingerprint,
+                    "split_identity": split_identity,
+                    "cross_partition": result.get("cross_partition"),
+                    "within_partition": result.get("within_partition"),
+                    "skipped_checks": result.get("skipped_checks"),
+                },
+                confidence=1.0,
+                alternatives=["No row changes are performed by this audit"],
+                overridable=False,
+            )
+            metadata.finish_run(run_id, "succeeded")
+    except Exception as exc:
+        raise typer.BadParameter(
+            f"partition contamination audit failed: {exc}"
+        ) from exc
+    safe_echo(
+        f"Partition audit: {result['total_rows']} predictor rows; "
+        f"cross_partition_groups={result['cross_partition']['duplicate_groups']}; "
+        f"artifact={output.expanduser().resolve()}"
+    )
+
+
 @features_app.command("evaluate")
 @_coordinate_cli("feature_utility_evaluation")
 def evaluate_feature_utility_command(

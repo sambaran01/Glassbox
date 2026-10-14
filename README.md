@@ -189,6 +189,13 @@ and model settings, uses validation metrics, and does not evaluate the test
 lockbox. Sparse export is bounded but assembled in memory. M3 remains in
 progress; see [its milestone audit](docs/milestones/M3.md).
 
+M3 Part 5.1 adds a predictor-only partition contamination audit over existing
+train/validation/test Parquet partitions. It requires explicit split and
+partition identities, excludes the target, reports exact repeated feature
+rows without exposing values, and never removes rows. See the
+[audit command](docs/cli.md#partition-contamination-audit-m3-part-51) and
+[feature engineering guide](docs/feature-engineering.md#partition-contamination-audit-m3-part-51).
+
 ## License
 
 To be decided. See [STATE.md](STATE.md), open questions.
