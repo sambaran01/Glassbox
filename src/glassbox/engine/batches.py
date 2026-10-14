@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 from pydantic import BaseModel, ConfigDict, Field
 
 from glassbox.core.budget import ResourceBudget
-from glassbox.ingest.hashing import schema_hash
+from glassbox.engine.fingerprints import schema_hash
 
 _MANIFEST = "manifest.json"
 _SHARD_NAME = re.compile(r"part-[0-9]{6}\.parquet\Z")

@@ -22,8 +22,8 @@ from glassbox.engine.batches import (
     _sha256_file,
     verify_shard_collection,
 )
+from glassbox.engine.fingerprints import dataset_hash, parquet_schema, schema_hash
 from glassbox.engine.types import DatasetRef
-from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
 
 _WRITER_VERSION = "1"
 
