@@ -1447,8 +1447,10 @@ tolerance was `rtol=1e-8`, `atol=1e-8`.
 | Manifest / replay fitted-state identity | verified / equal | verified / equal |
 
 The combined worker completed in 29.06444 s; outer process-tree wall time was
-31.54577 s. Sampled Python process-tree peak RSS was 441.00 MiB; Windows
-aggregate peak working set reported by the harness was 1,720.82 MiB. Temporary
+31.54577 s. Sampled Python process-tree peak RSS was 441.00 MiB. The old
+1,720.82 MiB working-set field was a sum of per-process lifetime peaks, not a
+concurrent process-tree measurement; corrected measurements are recorded in
+the M4 Part 5 section below. Temporary
 workspace use was 5,749,499 bytes. Dataset construction and CLI run timings
 include LightGBM native allocations; the harness does not separately isolate
 manifest verification or package publication from the encompassing `run`
@@ -1496,8 +1498,10 @@ differences. Predictions were exactly equal on these fixtures.
 | In-memory reference max prediction difference | 0.0 | 0.0 |
 
 The two-task worker took 30.03714 s; outer process-tree wall time was 32.68727
-s. Sampled process-tree peak RSS was 448.67 MiB. Windows aggregate peak working
-set reported by the benchmark harness was 1,738.61 MiB. Temporary workspace
+s. Sampled process-tree peak RSS was 448.67 MiB. The old 1,738.61 MiB
+working-set field was a sum of per-process lifetime peaks, not a concurrent
+process-tree measurement; corrected measurements are recorded in the M4 Part 5
+section below. Temporary workspace
 use peaked at 5,762,324 bytes before cleanup. The estimates cover model/native
 workspace and validation buffers but are not hard RSS guarantees. Cache
 observations cover the run-scoped XGBoost external-memory cache, not total
@@ -1510,3 +1514,95 @@ reported 1.12–1.13 GiB available where their admission estimate plus headroom
 required 1.19 GiB. The two tests passed when rerun alone after host memory
 recovered. All three XGBoost-specific tests passed in the full run. Ruff check,
 format check, and strict mypy on 13 affected source modules passed.
+
+## M4 Part 5: Memory accounting and lifecycle admission
+
+The prior `peak_rss_mb_os` value was computed by taking each observed PID's
+Windows `peak_wset` (its lifetime peak working set) and summing those maxima
+after the measured command tree ended. The benchmark worker launches multiple
+CLI, replay, and prediction processes sequentially, so those per-process peaks
+did not occur at one time. The reported 1,720.82 MiB (LightGBM) and 1,738.61
+MiB (XGBoost) values were therefore **not** concurrent aggregate working sets
+and are withdrawn as such. The old 448.67 MiB RSS sample remains a valid
+sampled concurrent process-tree RSS observation for its own XGBoost run.
+
+The revised harness reports distinct values:
+
+- `peak_rss_mb`: largest sampled sum of live root/descendant RSS at one sample.
+- `sampled_peak_process_tree_working_set_mb`: largest sampled sum of live
+  Windows working sets at one sample. It is `null` where psutil/OS does not
+  expose a complete sample (including POSIX).
+- `last_observed_process_tree_rss_mb` and
+  `last_observed_process_tree_working_set_mb`: the last complete active-tree
+  sample before all observed processes exited; these are not post-exit current
+  memory readings.
+- `per_process_peak_working_sets` and
+  `sum_individual_peak_working_sets_mb`: observed process lifetime peaks and
+  their sum, explicitly not a simultaneous footprint.
+- `host_available_before_bytes`, `minimum_host_available_bytes`, and
+  `host_available_after_bytes`: host-wide available RAM at start, lowest
+  sampler observation, and end. They include unrelated host processes and are
+  not reserved for Glassbox.
+- Estimated operation memory is planner/admission evidence, not measured RSS.
+  XGBoost worker results record `resource_estimate_bytes`; the existing
+  estimated-headroom check adds 256 MiB (unless a same-process baseline is
+  explicitly supplied). The LightGBM estimate uses its recorded
+  Sequence/Dataset settings and existing admission formula.
+
+Both process-tree RSS and a concurrent sum of process working sets may count
+shared resident pages once per process. Sampling can miss short peaks and does
+not observe native allocations between samples. On Windows, psutil's `rss` and
+`wset` mapped to the same working-set values in the corrected runs; they are
+still named separately because the exposed fields and portability differ.
+POSIX does not expose `wset`/`peak_wset` through psutil, so those fields are
+intentionally unavailable there. Native GBDT allocations remain subject to the
+watchdog and observed process-tree sampler; admission estimates are not hard
+memory limits.
+
+### Corrected clean-tree backend measurements
+
+Both commands ran with a clean tracked tree at commit
+`77ec0a5a279786ce7e3b8cc19ddf0d697bc5ec2b` (`dirty=false`), Windows 11 build
+`10.0.26300`, Python `3.12.10`, seed 512, a configured 2 GiB budget, and one
+thread. They used the same 10K classification/regression fixtures and
+workflows described in Parts 3 and 4.
+
+| Backend | Outer / worker wall | Estimated peak / required host available | Last active-tree RSS | Peak sampled tree RSS / working set | Sum of individual lifetime working-set peaks | Host available before / minimum / after | Reference prediction difference |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| LightGBM 4.7.0 Sequence | 39.94 / 36.97 s | 1,006,936,960 / 1,275,372,416 bytes | 220.67 MiB | 441.94 / 441.94 MiB | 1,712.24 MiB | 1,679,921,152 / 1,273,511,936 / 1,641,254,912 bytes | 0.0 |
+| XGBoost 3.1.1 external memory | 41.06 / 38.16 s | 537,563,136–537,585,152 / 805,998,592–806,020,608 bytes | 231.05 MiB | 445.41 / 445.41 MiB | 1,739.12 MiB | 1,694,908,416 / 1,283,964,928 / 1,768,988,672 bytes | 0.0 |
+
+The close match between the sampled concurrent field and the old sum in the
+XGBoost run is coincidental: the corrected LightGBM run reports a 1.71 GiB
+individual-peak sum alongside a 442 MiB concurrent peak. A controlled harness
+test also ran two 64 MiB child allocations sequentially: measured concurrent
+tree working set was 96.98 MiB while the sum of individual peaks was 177.32
+MiB. This directly demonstrates why the prior aggregation was mislabeled.
+The corrected benchmark values are for the full nested process lifecycle, not
+the training worker alone. The runs' minimum available RAM was sampled while
+other host processes were active; it is not the workload's memory use.
+
+The lifecycle preflight failures are resource rejections, not evidence of a
+backend regression. In one focused XGBoost run the host had 0.52 GiB available
+against approximately 0.75 GiB estimated requirement including the existing
+headroom. Earlier LightGBM suite failures similarly observed 1.12–1.13 GiB
+against 1.19 GiB required. The LightGBM and XGBoost generated-lifecycle tests
+now require planner estimate + the existing 256 MiB admission headroom + a
+fixed 256 MiB test-only reserve before starting expensive native work; they do
+not change the 2 GiB plan budget, production admission, or watchdog. Real
+rejection behavior remains covered independently. The later full suite passed
+after host availability recovered.
+
+Full-suite verification after the source change: **495 passed, 2 skipped in
+672.52 s**, with two existing sklearn warnings. Focused LightGBM and XGBoost
+tests passed, including a separate successful LightGBM generated CLI lifecycle
+run after host availability recovered. Ruff check/format and strict mypy on
+`src/glassbox/orchestration/runner.py` and `benchmarks/harness.py` passed.
+
+Linux runtime verification was unavailable: this Windows host has only the
+stopped `docker-desktop` WSL distribution, and WSL reports that its optional
+component is not enabled. Static portability checks keep working-set fields
+optional, use `tempfile`, `Path`, `psutil`, and subprocess APIs with POSIX-safe
+paths, and avoid Windows-only production branches in the new sampler. The
+Ubuntu GitHub Actions workflow exists, but was not run for this task. Linux /
+POSIX runtime behavior remains unverified.
