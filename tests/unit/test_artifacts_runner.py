@@ -109,6 +109,53 @@ def test_runner_samples_more_frequently_and_records_fast_allocation_overshoot(
     assert result.watchdog_overshoot_mb > 10
 
 
+def test_runner_keeps_observed_child_in_watchdog_after_parent_exits(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    marker = tmp_path / "child-ready"
+    release = tmp_path / "allocate-now"
+    child_script = tmp_path / "child.py"
+    child_script.write_text(
+        "from pathlib import Path\n"
+        "import time\n"
+        f"Path({str(marker)!r}).write_text('ready')\n"
+        f"while not Path({str(release)!r}).exists():\n"
+        "    time.sleep(0.01)\n"
+        "data = bytearray(150 * 1024 * 1024)\n"
+        "for offset in range(0, len(data), 4096):\n"
+        "    data[offset] = 1\n"
+        "time.sleep(1)\n",
+        encoding="utf-8",
+    )
+    parent_script = tmp_path / "parent.py"
+    parent_script.write_text(
+        "from pathlib import Path\n"
+        "import os\n"
+        "import subprocess\n"
+        "import sys\n"
+        "import time\n"
+        f"subprocess.Popen([sys.executable, {str(child_script)!r}])\n"
+        f"while not Path({str(marker)!r}).exists():\n"
+        "    time.sleep(0.01)\n"
+        "time.sleep(0.2)\n"
+        f"Path({str(release)!r}).touch()\n"
+        "os._exit(0)\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(ResourceBudget, "watchdog_memory_gb", lambda self: 0.1)
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [sys.executable, str(parent_script)],
+            cwd=tmp_path,
+            env={},
+            timeout=4,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+            sample_interval=0.02,
+        )
+    assert captured.value.reason == FailureReason.MEMORY_LIMIT
+    assert captured.value.result.peak_rss_mb > 100
+
+
 @pytest.mark.parametrize(
     ("exit_code", "reason"),
     [

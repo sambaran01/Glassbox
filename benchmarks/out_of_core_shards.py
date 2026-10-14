@@ -163,7 +163,7 @@ def main() -> None:
         "threads": 1,
         "process_tree_wall_seconds": process.wall_seconds,
         "peak_process_tree_rss_mb": process.peak_rss_mb,
-        "peak_process_tree_rss_mb_os": process.peak_rss_mb_os,
+        "memory_accounting": process.as_dict(),
         "worker": measured,
     }
     print(json.dumps(payload, sort_keys=True, indent=2))

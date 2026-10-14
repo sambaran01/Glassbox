@@ -13,6 +13,7 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
+import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -28,6 +29,9 @@ from glassbox.modeling.incremental import (
 )
 from glassbox.modeling.incremental_config import XGBoostExternalMemoryConfig
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
+from glassbox.modeling.xgboost_external_memory import (
+    xgboost_external_memory_estimate,
+)
 from glassbox.plans import load_plan
 
 
@@ -119,6 +123,30 @@ def test_approved_xgboost_external_memory_generated_lifecycle(
     approved = runner.invoke(app, ["plan-approve", str(plan_path)], env=env)
     assert approved.exit_code == 0, approved.output + str(approved.exception)
     approved_plan = load_plan(plan_path)
+    settings = config.xgboost_external_memory
+    assert settings is not None
+    feature_count = len(config.preprocessing.included_columns) + len(
+        config.preprocessing.missing_indicator_columns
+    )
+    estimate = xgboost_external_memory_estimate(
+        train_rows=int(config.sample_rows or 0),
+        validation_rows=144,
+        feature_count=feature_count,
+        batch_rows=settings.batch_rows,
+        threads=config.budget.threads,
+        source_row_bytes=27,
+        settings=settings,
+        classification=task == "binary_classification",
+        memory_gb=config.budget.memory_gb,
+    )["estimated_peak_bytes"]
+    required_with_test_reserve = estimate + 512 * 1024**2
+    available = int(psutil.virtual_memory().available)
+    if available < required_with_test_reserve:
+        pytest.skip(
+            "host-memory precondition unavailable for XGBoost lifecycle: "
+            f"need {required_with_test_reserve / 1024**3:.2f} GiB available "
+            f"including fixed test reserve; observed {available / 1024**3:.2f} GiB"
+        )
     executed = runner.invoke(app, ["run", "--plan", str(plan_path), "--yes"], env=env)
     assert executed.exit_code == 0, executed.output + str(executed.exception)
 

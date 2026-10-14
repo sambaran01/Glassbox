@@ -128,6 +128,35 @@ def test_harness_measures_process_tree_memory(grandchild: bool) -> None:
     result = measure_subprocess([sys.executable, "-c", code], sample_interval=0.02)
     assert result.exit_code == 0
     assert result.peak_rss_mb >= 120
+    assert result.last_observed_process_tree_rss_mb is not None
+    assert result.host_available_before_bytes > 0
+    assert result.minimum_host_available_bytes > 0
+    assert result.host_available_after_bytes > 0
+
+
+def test_harness_separates_concurrent_tree_working_set_from_individual_peaks() -> None:
+    allocator = (
+        "import time; x=bytearray(80*1024*1024); "
+        "[x.__setitem__(i,1) for i in range(0,len(x),4096)]; time.sleep(.35)"
+    )
+    command = (
+        "import subprocess,sys; code="
+        + repr(allocator)
+        + "; subprocess.run([sys.executable,'-c',code],check=True); "
+        + "subprocess.run([sys.executable,'-c',code],check=True)"
+    )
+    result = measure_subprocess([sys.executable, "-c", command], sample_interval=0.02)
+    assert result.exit_code == 0
+    assert result.peak_rss_mb >= 70
+    if result.sampled_peak_process_tree_working_set_mb is not None:
+        assert result.sum_individual_peak_working_sets_mb is not None
+        assert len(result.per_process_peak_working_sets) >= 3
+        # The two 80 MiB children run sequentially, so their lifetime peaks
+        # must not be mislabeled as one concurrent tree working-set peak.
+        assert (
+            result.sum_individual_peak_working_sets_mb
+            > result.sampled_peak_process_tree_working_set_mb + 40
+        )
 
 
 def test_environment_has_expected_keys() -> None:
@@ -590,6 +619,42 @@ def test_report_preserves_prior_m0_provenance() -> None:
         in report
     )
     assert "| 2,000,000 | 3 | row_count_schema | 1.000 | 100.0 |" in report
+
+
+def test_report_never_treats_sum_of_process_peaks_as_concurrent_working_set() -> None:
+    report = render_report(
+        {
+            "timestamp": "now",
+            "environment": {"git_commit": "memory-test", "versions": {}},
+            "results": [
+                {
+                    "rows": 10_000,
+                    "scenario": "legacy-metric",
+                    "memory_gb": 2,
+                    "status": "succeeded",
+                    "metrics": {
+                        "peak_rss_mb": 100,
+                        "peak_rss_mb_os": 1700,
+                    },
+                },
+                {
+                    "rows": 10_000,
+                    "scenario": "concurrent-metric",
+                    "memory_gb": 2,
+                    "status": "succeeded",
+                    "metrics": {
+                        "peak_rss_mb": 100,
+                        "memory_accounting": {
+                            "sampled_peak_process_tree_working_set_mb": 125,
+                            "sum_individual_peak_working_sets_mb": 1700,
+                        },
+                    },
+                },
+            ],
+        }
+    )
+    assert "| 10000 | concurrent-metric | 0.000 | 100.0 | 125.0 |" in report
+    assert "| 10000 | legacy-metric | 0.000 | 100.0 | n/a |" in report
 
 
 def test_report_replaces_eda_placeholder_when_results_exist() -> None:

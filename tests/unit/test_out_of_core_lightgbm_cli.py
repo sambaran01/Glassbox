@@ -12,6 +12,7 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
+import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -21,6 +22,7 @@ from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.engine.batches import ParquetShardBatchSource
 from glassbox.modeling.incremental import IncrementalPreprocessor, _target_values
+from glassbox.modeling.lightgbm_sequence import lightgbm_sequence_memory_estimate
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.plans import load_plan
 
@@ -93,6 +95,30 @@ def test_approved_lightgbm_sequence_plan_runs_generated_training_and_prediction(
     assert config.model.params["n_estimators"] == 100
     assert config.model.early_stopping["enabled"] is False
     assert config.preprocessing.included_columns == ["signal", "secondary"]
+
+    # This integration test exercises native Dataset construction and package
+    # replay. Keep it deterministic under a shared host: if the host cannot
+    # satisfy the production estimate plus a fixed test-runner reserve, skip
+    # before generated work begins. Separate tests exercise real rejection;
+    # production admission and configured budgets are unchanged.
+    estimate = sum(
+        lightgbm_sequence_memory_estimate(
+            train_rows=int(config.sample_rows or 0),
+            validation_rows=144,
+            feature_count=len(config.preprocessing.included_columns)
+            + len(config.preprocessing.missing_indicator_columns),
+            target_row_bytes=16,
+            settings=config.lightgbm_sequence,
+        ).values()
+    )
+    required_with_test_reserve = estimate + 512 * 1024**2
+    available = int(psutil.virtual_memory().available)
+    if available < required_with_test_reserve:
+        pytest.skip(
+            "host-memory precondition unavailable for LightGBM lifecycle: "
+            f"need {required_with_test_reserve / 1024**3:.2f} GiB available "
+            f"including fixed test reserve; observed {available / 1024**3:.2f} GiB"
+        )
 
     validated = runner.invoke(app, ["plan-validate", str(plan_path)], env=env)
     assert validated.exit_code == 0, validated.output + str(validated.exception)

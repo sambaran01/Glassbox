@@ -41,11 +41,16 @@ def _scenario_rows(records: list[dict[str, Any]], budget: float) -> list[str]:
         metrics = [record.get("metrics", {}) for record in repeated]
         walls = [float(item.get("wall_seconds", 0)) for item in metrics]
         rss = [float(item.get("peak_rss_mb", 0)) for item in metrics]
-        os_rss = [
-            float(item["peak_rss_mb_os"])
-            for item in metrics
-            if item.get("peak_rss_mb_os") is not None
-        ]
+        os_rss = []
+        for item in metrics:
+            memory = item.get("memory_accounting", {})
+            observed = (
+                item.get("sampled_peak_process_tree_working_set_mb")
+                if item.get("sampled_peak_process_tree_working_set_mb") is not None
+                else memory.get("sampled_peak_process_tree_working_set_mb")
+            )
+            if observed is not None:
+                os_rss.append(float(observed))
         temp_peaks = [float(record.get("peak_temp_dir_mb", 0)) for record in repeated]
         statuses = {str(record.get("status", "unknown")) for record in repeated}
         status = next(
@@ -248,7 +253,7 @@ def render_report(results: dict[str, Any]) -> str:
             [
                 f"### Memory budget: {budget} GB",
                 "",
-                "| Rows | Scenario | Wall s (median) | Peak RSS MB | OS peak working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |",
+                "| Rows | Scenario | Wall s (median) | Peak RSS MB | Sampled concurrent process-tree working set MB | Peak temp dir MB | RSS / budget | CPU util | Rows/s | Spilled? | Status |",
                 "|---:|---|---:|---:|---:|---:|---:|---:|---:|---|---|",
                 *_scenario_rows(records, budget),
                 "",

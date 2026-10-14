@@ -70,7 +70,10 @@ def _tree(
     root: psutil.Process, known: dict[tuple[int, float], psutil.Process]
 ) -> list[psutil.Process]:
     result: list[psutil.Process] = []
-    frontier = [root]
+    # Revisit descendants already observed before their parent exits or
+    # re-parents them. Otherwise a live spawned worker can disappear from RSS
+    # accounting and watchdog coverage when traversal starts at a dead root.
+    frontier = [root, *known.values()]
     seen: set[tuple[int, float]] = set()
     while frontier:
         process = frontier.pop()

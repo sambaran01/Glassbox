@@ -363,7 +363,7 @@ def main() -> None:
                 "threads": 1,
                 "process_tree_wall_seconds": measured.wall_seconds,
                 "peak_process_tree_rss_mb": measured.peak_rss_mb,
-                "windows_aggregate_peak_working_set_mb": measured.peak_rss_mb_os,
+                "memory_accounting": measured.as_dict(),
                 "worker": worker,
             },
             sort_keys=True,
