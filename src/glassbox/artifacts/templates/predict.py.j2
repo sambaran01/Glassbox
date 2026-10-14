@@ -115,6 +115,33 @@ def main() -> int:
             ):
                 raise SystemExit("Restored cleaning state identity differs from package metadata")
     model = joblib.load(model_path)
+    incremental_preprocessor = None
+{% if out_of_core_enabled %}
+    if config.get("training_mode") == "OUT_OF_CORE" and not is_dummy:
+        from glassbox.engine.fingerprints import schema_hash
+        from glassbox.modeling.incremental import IncrementalPreprocessor
+        from glassbox.modeling.preprocessing.spec import PreprocessingSpec
+
+        incremental_state_path = package_root / "metadata" / "incremental-preprocessing.json"
+        if not incremental_state_path.is_file():
+            raise SystemExit("Package is missing incremental preprocessing state")
+        incremental_preprocessor = IncrementalPreprocessor.from_state_document(
+            PreprocessingSpec.model_validate(spec),
+            json.loads(incremental_state_path.read_text(encoding="utf-8")),
+        )
+        if incremental_preprocessor.state.dataset_fingerprint != config["dataset_hash"]:
+            raise SystemExit("Incremental preprocessing state belongs to another dataset")
+        if schema_hash(incremental_preprocessor.state.source_schema) != config["schema_hash"]:
+            raise SystemExit("Incremental preprocessing state schema identity mismatch")
+        plan_path = package_root / "metadata" / "plan.json"
+        package_plan_identity = (
+            json.loads(plan_path.read_text(encoding="utf-8")).get("plan_identity")
+            if plan_path.is_file()
+            else None
+        )
+        if incremental_preprocessor.state.plan_identity != package_plan_identity:
+            raise SystemExit("Incremental preprocessing state plan identity mismatch")
+{% endif %}
     if feature_state is not None:
         preprocessor = getattr(model, "named_steps", {}).get("preprocessor")
         if preprocessor is None:
@@ -182,14 +209,19 @@ def main() -> int:
             continue
         frame = cast_feature_frame(batch.to_pandas(), spec)
         rows_written += len(frame)
-        prediction = model.predict(frame)
+        model_input = (
+            incremental_preprocessor.transform(frame)
+            if incremental_preprocessor is not None
+            else frame
+        )
+        prediction = model.predict(model_input)
         result: dict[str, object] = {"prediction": np.asarray(prediction)}
         if config["problem"]["task"] != "regression":
             result["prediction"] = decode_class_labels(
                 result["prediction"], config["problem"]["classes"]
             )
         if config["problem"]["task"] in {"binary_classification", "multiclass_classification"} and hasattr(model, "predict_proba"):
-            probabilities = model.predict_proba(frame)
+            probabilities = model.predict_proba(model_input)
             for class_index, label in enumerate(config["problem"]["classes"]):
                 result["probability_" + str(label)] = probabilities[:, class_index]
             if config["problem"]["task"] == "binary_classification":

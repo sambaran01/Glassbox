@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 ModelFamily = Literal["linear", "gbdt"]
-TrainingMode = Literal["IN_MEMORY", "SAMPLED"]
+TrainingMode = Literal["IN_MEMORY", "SAMPLED", "OUT_OF_CORE"]
 
 
 class PreprocessingConfig(BaseModel):

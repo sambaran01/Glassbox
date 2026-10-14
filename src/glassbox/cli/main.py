@@ -17,7 +17,11 @@ import typer
 from glassbox import __version__
 from glassbox.cli.output import configure_streams, safe_echo
 from glassbox.core.budget import ResourceBudget
-from glassbox.core.errors import DatasetPrefixError, InvalidConfigError
+from glassbox.core.errors import (
+    DatasetPrefixError,
+    InvalidConfigError,
+    ResourceEstimateError,
+)
 from glassbox.core.settings import Settings
 from glassbox.engine.batches import verify_shard_collection
 from glassbox.engine.duckdb_engine import DuckDBEngine
@@ -1543,6 +1547,7 @@ def plan(
     dataset_prefix: str,
     target: str = typer.Option(..., "--target"),
     family: ModelFamily = typer.Option("linear", "--family"),  # noqa: B008
+    model_name: str | None = typer.Option(None, "--model"),
     output_format: str = typer.Option("text", "--format"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
@@ -1717,20 +1722,70 @@ def plan(
                     classifications,
                     problem,
                     family,
-                    PreprocessingConfig(),
+                    PreprocessingConfig(
+                        numeric_impute_strategy=(
+                            "mean"
+                            if model_name in {"sgd_classifier", "sgd_regressor"}
+                            else "median"
+                        )
+                    ),
                     overrides={
                         **{name: "exclude" for name in expanded_excludes},
                         **{name: "include" for name in (include or [])},
                     },
                     ledger=ledger,
                 )
-                preprocessing, train_rows_used, estimate = choose_training_mode(
-                    preprocessing,
-                    profile_result,
-                    len(split_result.train_indices),
-                    budget,
-                    ledger=ledger,
-                )
+                if model_name in {"sgd_classifier", "sgd_regressor"}:
+                    if (
+                        model_name == "sgd_classifier"
+                        and problem.task != "binary_classification"
+                    ):
+                        raise InvalidConfigError(
+                            "sgd_classifier requires a binary classification target"
+                        )
+                    if model_name == "sgd_regressor" and problem.task != "regression":
+                        raise InvalidConfigError(
+                            "sgd_regressor requires a regression target"
+                        )
+                    from glassbox.modeling.incremental_config import (
+                        IncrementalTrainingConfig,
+                    )
+
+                    train_rows_used = len(split_result.train_indices)
+                    features = max(1, len(preprocessing.included_columns))
+                    batch_rows = IncrementalTrainingConfig().batch_rows
+                    estimate = (
+                        320 * 1024**2
+                        + batch_rows * features * 16
+                        + len(split_result.valid_indices) * 40
+                    )
+                    allowed = int(budget.memory_gb * 1024**3 * 0.7)
+                    if estimate > allowed:
+                        raise ResourceEstimateError(
+                            f"out-of-core SGD estimate {estimate:,} bytes exceeds "
+                            f"70% of the configured budget ({allowed:,})"
+                        )
+                    preprocessing = preprocessing.model_copy(
+                        update={"training_mode": "OUT_OF_CORE"}
+                    )
+                    ledger.record(
+                        stage="training_mode",
+                        subject="shared_train_rows",
+                        decision=f"rows={train_rows_used}; mode=OUT_OF_CORE",
+                        reasons=[
+                            "An SGD out-of-core model was explicitly selected; "
+                            "training will stream the complete train partition"
+                        ],
+                        evidence={"estimated_incremental_peak_bytes": estimate},
+                    )
+                else:
+                    preprocessing, train_rows_used, estimate = choose_training_mode(
+                        preprocessing,
+                        profile_result,
+                        len(split_result.train_indices),
+                        budget,
+                        ledger=ledger,
+                    )
                 run_entries = ledger.query()
                 problem_reasons = next(
                     (
@@ -1811,6 +1866,7 @@ def plan(
                     excludes=expanded_excludes,
                     includes=include or [],
                     ledger=ledger,
+                    model_name=model_name,
                 )
                 review_plan = plan_from_configurations(
                     reference=dataset_hash,

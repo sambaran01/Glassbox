@@ -118,6 +118,8 @@ class PlanDocument(BaseModel):
             "lightgbm",
             "random_forest",
             "hist_gradient_boosting",
+            "sgd_classifier",
+            "sgd_regressor",
         }
         unsupported = sorted(set(value) - supported)
         if unsupported:
@@ -401,6 +403,8 @@ def executable_payload(plan: PlanDocument) -> dict[str, Any]:
             payload.pop("feature_engineering", None)
         if payload.get("cleaning") is None:
             payload.pop("cleaning", None)
+        if payload.get("incremental_training") is None:
+            payload.pop("incremental_training", None)
         configurations[name] = payload
     return {
         "schema_version": plan.schema_version,
@@ -431,6 +435,7 @@ def validate_executable_compatibility(plan: PlanDocument) -> None:
         "sample_seed",
         "sample_rows",
         "training_mode",
+        "incremental_training",
         "primary_metric",
         "code_version",
     )
@@ -503,6 +508,7 @@ def apply_plan_override(
         "sample_rows",
         "sample_seed",
         "training_mode",
+        "incremental_training",
     }:
         component_path = override_path
         if len(component_path) == 1 and component_path[0] in {
@@ -590,6 +596,7 @@ def apply_plan_override(
                 "training_mode",
                 "feature_engineering",
                 "cleaning",
+                "incremental_training",
             }:
                 raise ValueError(f"override section {section!r} is not supported")
         elif len(override_path) != 4:

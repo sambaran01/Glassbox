@@ -6,9 +6,10 @@ import hashlib
 import json
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from glassbox.core.budget import ResourceBudget
+from glassbox.modeling.incremental_config import IncrementalTrainingConfig
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec, TrainingMode
 from glassbox.modeling.problem import ProblemSpec
 from glassbox.modeling.search import SearchSpec
@@ -60,8 +61,65 @@ class ExperimentConfig(BaseModel):
     # JSON-safe approved cleaning policy; kept at this seam to avoid a modeling
     # dependency on the feature-engineering layer.
     cleaning: dict[str, Any] | None = None
+    incremental_training: IncrementalTrainingConfig | None = None
     glassbox_version: str = "0.0.1"
     code_version: str = "unknown"
+
+    @model_validator(mode="after")
+    def valid_incremental_mode(self) -> ExperimentConfig:
+        if self.training_mode == "OUT_OF_CORE":
+            if self.preprocessing.training_mode != "OUT_OF_CORE":
+                raise ValueError(
+                    "preprocessing training mode must match OUT_OF_CORE experiment mode"
+                )
+            if self.incremental_training is None:
+                raise ValueError(
+                    "OUT_OF_CORE mode requires approved incremental_training settings"
+                )
+            if self.model.name == "sgd_classifier" and (
+                self.problem.task != "binary_classification"
+            ):
+                raise ValueError("sgd_classifier requires binary classification")
+            if self.model.name == "sgd_regressor" and self.problem.task != "regression":
+                raise ValueError("sgd_regressor requires a regression problem")
+            if self.model.name not in {"sgd_classifier", "sgd_regressor", "dummy"}:
+                raise ValueError(
+                    "OUT_OF_CORE mode currently supports SGD models and the "
+                    "dummy baseline"
+                )
+            if self.model.name in {"sgd_classifier", "sgd_regressor"}:
+                expected_loss = (
+                    "log_loss"
+                    if self.model.name == "sgd_classifier"
+                    else "squared_error"
+                )
+                if self.model.params.get("loss") != expected_loss:
+                    raise ValueError(
+                        f"{self.model.name} requires loss={expected_loss!r}"
+                    )
+                allowed_params = {"loss", "task", "input_features", "dataset_rows"}
+                unsupported = sorted(set(self.model.params) - allowed_params)
+                if unsupported:
+                    raise ValueError(
+                        "SGD optimizer settings belong in incremental_training; "
+                        f"unsupported model parameters: {unsupported}"
+                    )
+                if self.model.early_stopping.get("enabled", False):
+                    raise ValueError("SGD out-of-core early stopping is unsupported")
+            if self.search.strategy != "existing":
+                raise ValueError(
+                    "OUT_OF_CORE successive-halving search is not supported yet"
+                )
+            if self.feature_engineering is not None or self.cleaning is not None:
+                raise ValueError(
+                    "OUT_OF_CORE mode does not yet support approved cleaning or "
+                    "feature engineering"
+                )
+        elif self.incremental_training is not None:
+            raise ValueError(
+                "incremental_training settings require training_mode=OUT_OF_CORE"
+            )
+        return self
 
     @property
     def config_hash(self) -> str:
@@ -73,6 +131,8 @@ class ExperimentConfig(BaseModel):
             config.pop("feature_engineering", None)
         if config.get("cleaning") is None:
             config.pop("cleaning", None)
+        if config.get("incremental_training") is None:
+            config.pop("incremental_training", None)
         payload = json.dumps(
             config,
             sort_keys=True,

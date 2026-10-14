@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any
@@ -446,12 +447,18 @@ class TestSet:
     ) -> None:
         self.run_id = run_id
         self._indices = indices.copy()
+        self._identity_digest = hashlib.sha256(self._indices.tobytes()).hexdigest()
         self._accessed = False
 
     @property
     def count(self) -> int:
         """Return the lockbox size without revealing its row indices."""
         return len(self._indices)
+
+    @property
+    def identity_digest(self) -> str:
+        """Return a non-reversible identity for this lockbox membership."""
+        return self._identity_digest
 
     def __len__(self) -> int:
         return self.count

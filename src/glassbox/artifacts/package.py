@@ -148,6 +148,7 @@ def build_package(
         if (
             package_config.get("feature_engineering") is not None
             or package_config.get("cleaning") is not None
+            or package_config.get("training_mode") == "OUT_OF_CORE"
         ):
             package_requirements["pydantic"] = "pydantic"
             package_requirements["scipy"] = "scipy"

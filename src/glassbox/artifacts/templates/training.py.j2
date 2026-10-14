@@ -115,6 +115,11 @@ def main() -> int:
     parser.add_argument("--threads", type=int)
     parser.add_argument("--skip-hash-check", action="store_true")
     parser.add_argument("--runner-hash-verified", action="store_true")
+    parser.add_argument("--train-shards", type=Path)
+    parser.add_argument("--validation-shards", type=Path)
+    parser.add_argument("--split-identity")
+    parser.add_argument("--partition-identity")
+    parser.add_argument("--plan-identity")
     args = parser.parse_args()
     started = time.perf_counter()
     source_dir = Path(__file__).resolve().parent
@@ -138,6 +143,39 @@ def main() -> int:
     hash_seconds = time.perf_counter() - hash_started
     hash_check = "skipped_by_runner" if args.skip_hash_check else "verified"
     _progress("hash_verification", status=hash_check, seconds=hash_seconds)
+{% if out_of_core_enabled %}
+    if config.get("training_mode") == "OUT_OF_CORE" and config["model"]["name"] != "dummy":
+        required = (
+            args.train_shards,
+            args.validation_shards,
+            args.split_identity,
+            args.partition_identity,
+        )
+        if any(value is None for value in required):
+            parser.error(
+                "OUT_OF_CORE training requires train/validation shard sources and "
+                "their verified split identities"
+            )
+        from out_of_core import execute_training
+
+        run_info = execute_training(
+            config,
+            train_path=args.train_shards,
+            validation_path=args.validation_shards,
+            output=args.out.resolve(),
+            split_identity=args.split_identity,
+            partition_identity=args.partition_identity,
+            plan_identity=args.plan_identity,
+            hash_verified_by_runner=args.runner_hash_verified,
+        )
+        _progress(
+            "complete",
+            training_mode="OUT_OF_CORE",
+            seconds=run_info["seconds"]["total"],
+            metrics=json.loads((args.out / "metrics.json").read_text(encoding="utf-8"))["validation"],
+        )
+        return 0
+{% endif %}
     problem = config["problem"]
     preprocessing = config["preprocessing"]
     target_name = problem["target"]

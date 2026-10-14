@@ -12,13 +12,17 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol, cast
 
+import numpy as np
+
 from glassbox import __version__
 from glassbox.artifacts.generator import generate_search_source, generate_sources
 from glassbox.artifacts.package import build_package
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DataError, InvalidConfigError, ResourceEstimateError
 from glassbox.core.settings import Settings
+from glassbox.engine.batches import verify_shard_collection
 from glassbox.engine.duckdb_engine import DuckDBEngine
+from glassbox.engine.shards import write_parquet_shards
 from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.experiments.compare import compare_runs
 from glassbox.ingest.hashing import dataset_hash as hash_dataset
@@ -28,6 +32,10 @@ from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger import Ledger
 from glassbox.ledger.store import LedgerStore
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
+from glassbox.modeling.incremental import (
+    IncrementalPreprocessor,
+    incremental_memory_estimate,
+)
 from glassbox.modeling.preprocessing.memory import MIN_SAMPLED_ROWS
 from glassbox.modeling.preprocessing.planner import (
     estimate_memory_bytes,
@@ -239,6 +247,48 @@ def _planned_feature_count(spec: Any, profile: Any) -> int:
         + len(spec.missing_indicator_columns)
         + one_hot_width
     )
+
+
+def _incremental_candidate_memory(
+    config: ExperimentConfig,
+    profile: Any,
+    validation_rows: int,
+    *,
+    test_rows: int = 0,
+) -> int:
+    """Admit the supported incremental preprocessing and validation workspace."""
+    if config.incremental_training is None:
+        raise InvalidConfigError("approved out-of-core plan lacks incremental settings")
+    IncrementalPreprocessor.validate_supported(config.preprocessing)
+    by_name = {column.name: column for column in profile.column_profiles}
+    source_names = {
+        *config.preprocessing.included_columns,
+        config.problem.target,
+    }
+    source_row_bytes = 0
+    for name in source_names:
+        column = by_name[name]
+        dtype = column.dtype.upper()
+        if dtype.startswith(("VARCHAR", "CHAR", "TEXT", "STRING")):
+            source_row_bytes += int((column.avg_length or 0) + 16)
+        elif dtype in {"BOOLEAN", "BOOL"}:
+            source_row_bytes += 2
+        else:
+            source_row_bytes += 9
+    parts = incremental_memory_estimate(
+        config.preprocessing,
+        batch_rows=config.incremental_training.batch_rows,
+        source_row_bytes=source_row_bytes,
+        budget=config.budget,
+        validation_rows=max(validation_rows, test_rows),
+        feature_count=(
+            len(config.preprocessing.included_columns)
+            + len(config.preprocessing.missing_indicator_columns)
+        ),
+        classification=config.problem.task == "binary_classification",
+        score_fraction=config.incremental_training.validation_score_memory_fraction,
+    )
+    return 320 * 1024**2 + sum(parts.values())
 
 
 def _select_shared_rows(
@@ -593,6 +643,7 @@ def run_experiment(
             label_mask = series.notna()
             if series.dtype == object or str(series.dtype).startswith("string"):
                 label_mask &= series.astype("string").str.strip().ne("")
+            non_null_rows = np.flatnonzero(label_mask.to_numpy()).astype(np.int64)
             labels = series.loc[label_mask].to_numpy()
             timestamps = (
                 label_table.loc[label_mask, selected_split.timestamp_column].to_numpy()
@@ -642,6 +693,15 @@ def run_experiment(
             if approved_plan is not None
             else (models or ["dummy", "logistic", "lightgbm"])
         )
+        if approved_plan is None and set(requested_names) & {
+            "sgd_classifier",
+            "sgd_regressor",
+        }:
+            raise InvalidConfigError(
+                "SGD models require an approved OUT_OF_CORE plan; create one with "
+                "'glassbox plan --model sgd_classifier|sgd_regressor', validate it, "
+                "and approve it before execution"
+            )
         candidates: list[dict[str, Any]] = []
         candidate_eligibility: dict[str, dict[str, Any]] = {}
         family_plan: dict[str, Any] = {}
@@ -772,6 +832,7 @@ def run_experiment(
                         "preprocessing": config.preprocessing,
                         "family": config.preprocessing.model_family,
                         "feature_engineering": config.feature_engineering,
+                        "config": config,
                     }
                 )
                 candidate_eligibility[name] = {
@@ -779,6 +840,18 @@ def run_experiment(
                     "reasons": ["Validated against the approved candidate config"],
                     "task": problem.task,
                 }
+                if config.training_mode == "OUT_OF_CORE" and name != "dummy":
+                    if not trainer.supports_out_of_core:
+                        raise InvalidConfigError(
+                            f"approved trainer {name!r} does not support "
+                            "out-of-core mode"
+                        )
+                    _incremental_candidate_memory(
+                        config,
+                        profile,
+                        len(split.valid_indices),
+                        test_rows=split.test_set.count,
+                    )
                 ledger.record(
                     stage="approved_plan",
                     subject=name,
@@ -847,14 +920,23 @@ def run_experiment(
             rows_used = planned_row_count
             allowed = int(budget.memory_gb * 1024**3 * 0.7)
             for item in candidates:
-                estimate = _combined_memory(
-                    item["preprocessing"],
-                    item["trainer"],
-                    item["model"],
-                    rows_used,
-                    profile,
-                    item.get("feature_engineering"),
-                )
+                config = item["config"]
+                if selected_mode == "OUT_OF_CORE" and item["model"].name != "dummy":
+                    estimate = _incremental_candidate_memory(
+                        config,
+                        profile,
+                        len(split.valid_indices),
+                        test_rows=split.test_set.count,
+                    )
+                else:
+                    estimate = _combined_memory(
+                        item["preprocessing"],
+                        item["trainer"],
+                        item["model"],
+                        rows_used,
+                        profile,
+                        item.get("feature_engineering"),
+                    )
                 if estimate > allowed:
                     raise ResourceEstimateError(
                         f"approved candidate {item['model'].name!r} estimates "
@@ -886,13 +968,22 @@ def run_experiment(
                     "reason": "shared_sample_minimum_exceeds_budget",
                 }
         estimated_peaks = [
-            _combined_memory(
-                item["preprocessing"],
-                item["trainer"],
-                item["model"],
-                rows_used,
-                profile,
-                item.get("feature_engineering"),
+            (
+                _incremental_candidate_memory(
+                    item["config"],
+                    profile,
+                    len(split.valid_indices),
+                    test_rows=split.test_set.count,
+                )
+                if selected_mode == "OUT_OF_CORE" and item["model"].name != "dummy"
+                else _combined_memory(
+                    item["preprocessing"],
+                    item["trainer"],
+                    item["model"],
+                    rows_used,
+                    profile,
+                    item.get("feature_engineering"),
+                )
             )
             for item in candidates
         ]
@@ -1045,6 +1136,102 @@ def run_experiment(
         )
         validation_partition_digest.update(split.train_indices.tobytes())
         validation_partition_digest.update(split.valid_indices.tobytes())
+        out_of_core_sources: dict[str, Path] = {}
+        out_of_core_split_identity: str | None = None
+        if training_mode == "OUT_OF_CORE":
+            if selected_search.strategy != "existing":
+                raise InvalidConfigError(
+                    "out-of-core successive-halving search is not supported yet"
+                )
+            if rows_used != len(split.train_indices):
+                raise InvalidConfigError(
+                    "OUT_OF_CORE mode requires the complete approved training partition"
+                )
+            if any(
+                config.training_mode != "OUT_OF_CORE"
+                for config in configurations.values()
+            ):
+                raise InvalidConfigError(
+                    "approved candidates disagree on out-of-core execution mode"
+                )
+            split_digest = hashlib.sha256()
+            split_digest.update(dataset_hash.encode("ascii"))
+            split_digest.update(
+                json.dumps(
+                    split_resolution.spec.model_dump(mode="json"),
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            )
+            for role, indices in (
+                ("train", split.train_indices),
+                ("validation", split.valid_indices),
+            ):
+                split_digest.update(role.encode("ascii"))
+                split_digest.update(np.asarray(indices, dtype=np.int64).tobytes())
+            split_digest.update(b"test")
+            split_digest.update(split.test_set.identity_digest.encode("ascii"))
+            out_of_core_split_identity = split_digest.hexdigest()
+            ooc_root = experiment_dir / "out_of_core_partitions"
+            shard_rows = 100_000
+            shard_batch_rows = min(
+                config.incremental_training.batch_rows
+                for config in configurations.values()
+                if config.incremental_training is not None
+            )
+            for role, split_indices_for_role in (
+                ("train", split.train_indices),
+                ("validation", split.valid_indices),
+            ):
+                source_indices = non_null_rows[split_indices_for_role]
+                role_digest = hashlib.sha256()
+                role_digest.update(out_of_core_split_identity.encode("ascii"))
+                role_digest.update(role.encode("ascii"))
+                role_digest.update(source_indices.tobytes())
+                role_identity = role_digest.hexdigest()
+                destination = ooc_root / role
+                write_parquet_shards(
+                    dataset,
+                    destination,
+                    dataset_fingerprint=dataset_hash,
+                    split_identity=out_of_core_split_identity,
+                    partition_role=role,
+                    partition_identity=role_identity,
+                    budget=budget,
+                    rows_per_shard=shard_rows,
+                    batch_rows=shard_batch_rows,
+                    max_batch_bytes=16 * 1024**2,
+                    row_indices=source_indices,
+                )
+                out_of_core_sources[role] = destination
+            ledger.record(
+                stage="out_of_core",
+                subject=experiment_id,
+                decision="admitted=verified_train_validation_shards",
+                reasons=[
+                    "Existing split membership was written to ordered shards; no "
+                    "split was recomputed and the test lockbox was not opened"
+                ],
+                evidence={
+                    "split_identity": out_of_core_split_identity,
+                    "train_rows": len(split.train_indices),
+                    "validation_rows": len(split.valid_indices),
+                    "train_source_identity": verify_shard_collection(
+                        out_of_core_sources["train"],
+                        budget=budget,
+                        expected_dataset_fingerprint=dataset_hash,
+                        expected_split_identity=out_of_core_split_identity,
+                    ).partition_identity,
+                    "validation_source_identity": verify_shard_collection(
+                        out_of_core_sources["validation"],
+                        budget=budget,
+                        expected_dataset_fingerprint=dataset_hash,
+                        expected_split_identity=out_of_core_split_identity,
+                    ).partition_identity,
+                },
+                confidence=1.0,
+                overridable=False,
+            )
         ledger.record(
             stage="model_search",
             subject=experiment_id,
@@ -1455,6 +1642,22 @@ def run_experiment(
                 "--skip-hash-check",
                 "--runner-hash-verified",
             ]
+            if config.training_mode == "OUT_OF_CORE" and name != "dummy":
+                assert out_of_core_split_identity is not None
+                command.extend(
+                    [
+                        "--train-shards",
+                        str(out_of_core_sources["train"]),
+                        "--validation-shards",
+                        str(out_of_core_sources["validation"]),
+                        "--split-identity",
+                        out_of_core_split_identity,
+                        "--partition-identity",
+                        validation_partition_digest.hexdigest(),
+                    ]
+                )
+                if plan_identity is not None:
+                    command.extend(["--plan-identity", plan_identity])
             try:
                 result = runner(
                     command,
@@ -1483,13 +1686,22 @@ def run_experiment(
                     "run_info": run_info,
                     "stdout_tail": result.stdout_tail,
                     "peak_rss_mb": result.peak_rss_mb,
-                    "estimated_peak_bytes": _combined_memory(
-                        item["preprocessing"],
-                        item["trainer"],
-                        item["model"],
-                        rows_used,
-                        profile,
-                        item.get("feature_engineering"),
+                    "estimated_peak_bytes": (
+                        _incremental_candidate_memory(
+                            config,
+                            profile,
+                            len(split.valid_indices),
+                            test_rows=split.test_set.count,
+                        )
+                        if config.training_mode == "OUT_OF_CORE" and name != "dummy"
+                        else _combined_memory(
+                            item["preprocessing"],
+                            item["trainer"],
+                            item["model"],
+                            rows_used,
+                            profile,
+                            item.get("feature_engineering"),
+                        )
                     ),
                     "watchdog_overshoot_mb": result.watchdog_overshoot_mb,
                     "peak_rss_by_stage_mb": result.peak_rss_by_stage_mb,
@@ -1745,6 +1957,58 @@ def run_experiment(
             remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
             if remaining < 1:
                 raise DataError("Time budget expired before final test evaluation")
+            test_shard_path: Path | None = None
+            if (
+                winner_config.training_mode == "OUT_OF_CORE"
+                and winner_config.model.name != "dummy"
+            ):
+                if out_of_core_split_identity is None:
+                    raise DataError("out-of-core split identity was not recorded")
+                test_compact_indices = split.test_set.access(run_id)
+                test_source_indices = non_null_rows[test_compact_indices]
+                test_role_digest = hashlib.sha256()
+                test_role_digest.update(out_of_core_split_identity.encode("ascii"))
+                test_role_digest.update(b"test")
+                test_role_digest.update(test_source_indices.tobytes())
+                test_shard_path = experiment_dir / "out_of_core_partitions" / "test"
+                batch_rows = (
+                    winner_config.incremental_training.batch_rows
+                    if winner_config.incremental_training is not None
+                    else 4096
+                )
+                write_parquet_shards(
+                    dataset,
+                    test_shard_path,
+                    dataset_fingerprint=dataset_hash,
+                    split_identity=out_of_core_split_identity,
+                    partition_role="test",
+                    partition_identity=test_role_digest.hexdigest(),
+                    budget=budget,
+                    rows_per_shard=100_000,
+                    batch_rows=batch_rows,
+                    max_batch_bytes=16 * 1024**2,
+                    row_indices=test_source_indices,
+                )
+                ledger.record(
+                    stage="evaluation",
+                    subject=winner,
+                    decision="test_lockbox_opened_once_for_batched_evaluation",
+                    reasons=[
+                        "The selected model completed validation selection before "
+                        "the test partition was opened for final evaluation"
+                    ],
+                    evidence={
+                        "split_identity": out_of_core_split_identity,
+                        "test_source_identity": verify_shard_collection(
+                            test_shard_path,
+                            budget=budget,
+                            expected_dataset_fingerprint=dataset_hash,
+                            expected_split_identity=out_of_core_split_identity,
+                        ).partition_identity,
+                    },
+                    confidence=1.0,
+                    overridable=False,
+                )
             final_command = [
                 sys.executable,
                 "-B",
@@ -1757,6 +2021,18 @@ def run_experiment(
                 "--out",
                 str(winner_output),
             ]
+            if test_shard_path is not None:
+                assert out_of_core_split_identity is not None
+                final_command.extend(
+                    [
+                        "--test-shards",
+                        str(test_shard_path),
+                        "--split-identity",
+                        out_of_core_split_identity,
+                    ]
+                )
+                if plan_identity is not None:
+                    final_command.extend(["--plan-identity", plan_identity])
             final_result = runner(
                 final_command,
                 cwd=winner_source,
@@ -1893,6 +2169,16 @@ def run_experiment(
             metadata_files["feature-engineering.json"] = json.loads(
                 feature_state_path.read_text(encoding="utf-8")
             )
+        incremental_state_path = winner_output / "incremental_preprocessing_state.json"
+        if winner_config.training_mode == "OUT_OF_CORE" and winner != "dummy":
+            if not incremental_state_path.is_file():
+                raise DataError(
+                    "generated incremental winner omitted its fitted "
+                    "preprocessing state"
+                )
+            metadata_files["incremental-preprocessing.json"] = json.loads(
+                incremental_state_path.read_text(encoding="utf-8")
+            )
         if approved_plan is not None:
             metadata_files["plan.json"] = {
                 "schema_version": approved_plan.schema_version,
@@ -1939,6 +2225,10 @@ def run_experiment(
                 )
             },
         }
+        if winner_config.training_mode == "OUT_OF_CORE" and winner != "dummy":
+            package_sources["out_of_core.py"] = (
+                winner_source / "out_of_core.py"
+            ).read_text(encoding="utf-8")
         for source_path in winner_source.rglob("*.py"):
             relative = source_path.relative_to(winner_source).as_posix()
             if relative.startswith("glassbox/"):

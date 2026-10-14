@@ -27,6 +27,9 @@ def main() -> int:
     parser.add_argument("--data", required=True, type=Path)
     parser.add_argument("--model", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--test-shards", type=Path)
+    parser.add_argument("--split-identity")
+    parser.add_argument("--plan-identity")
     args = parser.parse_args()
     if not args.final:
         parser.error("--final is required")
@@ -50,6 +53,30 @@ def main() -> int:
     validation = validation_metrics.get("validation", {})
     threshold = validation.get("threshold")
     problem = config["problem"]
+    if config.get("training_mode") == "OUT_OF_CORE" and config["model"]["name"] != "dummy":
+        if args.test_shards is None or args.split_identity is None:
+            parser.error("OUT_OF_CORE evaluation requires verified test shards")
+        from out_of_core import evaluate_test_batches
+
+        result = evaluate_test_batches(
+            config,
+            model_dir=args.model,
+            test_path=args.test_shards,
+            split_identity=args.split_identity,
+            plan_identity=args.plan_identity,
+        )
+        complete_metrics = json.loads(validation_path.read_text(encoding="utf-8"))
+        complete_metrics["test"] = result
+        validation_path.write_text(
+            json.dumps(complete_metrics, ensure_ascii=False, indent=2, allow_nan=False)
+            + "\n",
+            encoding="utf-8",
+        )
+        marker.write_text(
+            json.dumps({"evaluated": True, "rows": result.get("rows")}, indent=2),
+            encoding="utf-8",
+        )
+        return 0
     target = problem["target"]
     split_columns = [target]
     if config["split"].get("timestamp_column"):

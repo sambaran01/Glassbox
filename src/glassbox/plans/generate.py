@@ -8,6 +8,7 @@ from glassbox import __version__
 from glassbox.core.budget import ResourceBudget
 from glassbox.ledger.ledger import Ledger
 from glassbox.modeling.experiment import ExperimentConfig
+from glassbox.modeling.incremental_config import IncrementalTrainingConfig
 from glassbox.modeling.preprocessing.planner import plan_preprocessing
 from glassbox.modeling.preprocessing.spec import (
     ExcludedColumn,
@@ -38,6 +39,7 @@ def build_candidate_configurations(
     excludes: list[str],
     includes: list[str],
     ledger: Ledger,
+    model_name: str | None = None,
 ) -> dict[str, ExperimentConfig]:
     """Reuse the production preprocessing, trainer, and memory planners."""
     from glassbox.experiments.run_experiment import (
@@ -47,7 +49,23 @@ def build_candidate_configurations(
     )
 
     registry = default_registry()
-    candidate_names = ["dummy", "logistic" if family == "linear" else "lightgbm"]
+    if model_name is not None and model_name not in {
+        "logistic",
+        "lightgbm",
+        "sgd_classifier",
+        "sgd_regressor",
+    }:
+        raise ValueError(f"unsupported planned model {model_name!r}")
+    if model_name == "sgd_classifier" and problem.task != "binary_classification":
+        raise ValueError("sgd_classifier requires a binary classification target")
+    if model_name == "sgd_regressor" and problem.task != "regression":
+        raise ValueError("sgd_regressor requires a numeric regression target")
+    candidate_names = (
+        ["dummy", model_name]
+        if model_name is not None
+        else ["dummy", "logistic" if family == "linear" else "lightgbm"]
+    )
+    out_of_core = model_name in {"sgd_classifier", "sgd_regressor"}
     family_plans: dict[ModelFamily, Any] = {}
     candidates: list[dict[str, Any]] = []
     for name in candidate_names:
@@ -64,7 +82,9 @@ def build_candidate_configurations(
                 classifications,
                 problem,
                 selected_family,
-                PreprocessingConfig(),
+                PreprocessingConfig(
+                    numeric_impute_strategy="mean" if out_of_core else "median"
+                ),
                 overrides=overrides,
                 ledger=ledger,
             )
@@ -112,9 +132,22 @@ def build_candidate_configurations(
                 "preprocessing": preprocessing,
             }
         )
-    rows_used, training_mode = _select_shared_rows(
-        candidates, train_rows, budget, profile, ledger
-    )
+    if out_of_core:
+        rows_used, training_mode = train_rows, "OUT_OF_CORE"
+        ledger.record(
+            stage="training_mode",
+            subject="shared_train_rows",
+            decision=f"rows={rows_used}; mode=OUT_OF_CORE",
+            reasons=[
+                "The user explicitly selected an incremental SGD trainer; the full "
+                "approved training partition will be traversed in bounded batches"
+            ],
+            evidence={"batch_training": True, "search_strategy": search.strategy},
+        )
+    else:
+        rows_used, training_mode = _select_shared_rows(
+            candidates, train_rows, budget, profile, ledger
+        )
     code_version = _code_version()
     configs: dict[str, ExperimentConfig] = {}
     for item in candidates:
@@ -133,6 +166,7 @@ def build_candidate_configurations(
             model=item["model"],
             search=search,
             budget=budget,
+            incremental_training=(IncrementalTrainingConfig() if out_of_core else None),
             seed=seed,
             primary_metric=problem.primary_metric,
             glassbox_version=__version__,

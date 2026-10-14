@@ -1,0 +1,316 @@
+"""Generated batch-driven execution helpers for approved incremental SGD."""
+
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+from types import SimpleNamespace
+from typing import Any
+
+import joblib
+import numpy as np
+import pyarrow as pa
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from glassbox.core.budget import ResourceBudget
+from glassbox.engine.batches import ParquetShardBatchSource
+from glassbox.modeling.incremental import (
+    IncrementalPreprocessor,
+    _target_values,
+    incremental_memory_estimate,
+    train_incremental,
+)
+from glassbox.modeling.incremental_config import IncrementalTrainingConfig
+from glassbox.modeling.preprocessing.spec import PreprocessingSpec
+from glassbox.modeling.evaluation import compute_metrics, compute_bootstrap_intervals
+
+
+def _runtime_config(payload: dict[str, Any]) -> SimpleNamespace:
+    return SimpleNamespace(
+        model=SimpleNamespace(**payload["model"]),
+        problem=SimpleNamespace(**payload["problem"]),
+        preprocessing=PreprocessingSpec.model_validate(payload["preprocessing"]),
+        incremental_training=IncrementalTrainingConfig.model_validate(
+            payload["incremental_training"]
+        ),
+        budget=ResourceBudget.model_validate(payload["budget"]),
+        training_mode=payload["training_mode"],
+        search=SimpleNamespace(**payload["search"]),
+        cleaning=payload.get("cleaning"),
+        feature_engineering=payload.get("feature_engineering"),
+        seed=int(payload["seed"]),
+        dataset_hash=str(payload["dataset_hash"]),
+        schema_hash=str(payload["schema_hash"]),
+        sample_rows=payload.get("sample_rows"),
+        primary_metric=str(payload["primary_metric"]),
+    )
+
+
+def execute_training(
+    payload: dict[str, Any],
+    *,
+    train_path: Path,
+    validation_path: Path,
+    output: Path,
+    split_identity: str,
+    partition_identity: str,
+    plan_identity: str | None,
+    hash_verified_by_runner: bool,
+) -> dict[str, Any]:
+    """Fit the generated estimator using only the approved shard partitions."""
+    config = _runtime_config(payload)
+    settings = config.incremental_training
+    train = ParquetShardBatchSource(
+        train_path,
+        budget=config.budget,
+        expected_dataset_fingerprint=config.dataset_hash,
+        expected_split_identity=split_identity,
+    )
+    validation = ParquetShardBatchSource(
+        validation_path,
+        budget=config.budget,
+        expected_dataset_fingerprint=config.dataset_hash,
+        expected_split_identity=split_identity,
+    )
+    if train.manifest.partition_role != "train":
+        raise ValueError("training BatchSource is not the approved train partition")
+    if validation.manifest.partition_role != "validation":
+        raise ValueError("validation BatchSource is not the approved validation partition")
+    if train.row_count != config.sample_rows:
+        raise ValueError("training shard row count differs from the approved plan")
+    if train.manifest.schema_fingerprint != config.schema_hash or (
+        validation.manifest.schema_fingerprint != config.schema_hash
+    ):
+        raise ValueError("shard source schema differs from the approved dataset schema")
+    started = time.perf_counter()
+    result = train_incremental(
+        train,
+        validation,
+        experiment=config,
+        plan_identity=plan_identity,
+    )
+    output.mkdir(parents=True, exist_ok=True)
+    (output / "model").mkdir(parents=True, exist_ok=True)
+    joblib.dump(result["estimator"], output / "model" / "model.joblib")
+    state = result["state"].model_dump(mode="json")
+    (output / "incremental_preprocessing_state.json").write_text(
+        json.dumps(state, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    metrics = result["metrics"]
+    bootstrap_repetitions = int(payload.get("search", {}).get("bootstrap_repetitions", 0))
+    if bootstrap_repetitions:
+        metrics["bootstrap_ci"] = compute_bootstrap_intervals(
+            config.problem.task,
+            result["y_validation"],
+            result["predictions_validation"],
+            result["scores_validation"],
+            positive_class=(
+                config.problem.classes.index(
+                    config.problem.positive_class or config.problem.classes[-1]
+                )
+                if config.problem.task == "binary_classification"
+                else None
+            ),
+            repetitions=bootstrap_repetitions,
+            confidence_level=float(payload["search"]["confidence_level"]),
+            seed=int(payload["search"]["seed"]),
+        )
+    if config.problem.task != "regression":
+        metrics["class_mapping"] = {
+            str(index): label for index, label in enumerate(config.problem.classes)
+        }
+    (output / "metrics.json").write_text(
+        json.dumps({"validation": metrics}, ensure_ascii=False, indent=2, allow_nan=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    feature_names = result["preprocessor"].feature_names
+    (output / "features.json").write_text(
+        json.dumps(
+            {"input": list(config.preprocessing.included_columns), "output": feature_names},
+            ensure_ascii=False,
+            indent=2,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    y = np.asarray(result["y_validation"])
+    prediction = np.asarray(result["predictions_validation"])
+    if config.problem.task != "regression":
+        y = np.asarray(config.problem.classes, dtype=object)[y]
+        prediction = np.asarray(config.problem.classes, dtype=object)[prediction]
+    sample: dict[str, Any] = {"actual": y[:1000], "predicted": prediction[:1000]}
+    if result["scores_validation"] is not None:
+        sample["score"] = np.asarray(result["scores_validation"])[:1000]
+    pq.write_table(pa.Table.from_pydict(sample), output / "predictions_validation_sample.parquet")
+    seconds = result["timings"]
+    training_subset_identity = train.partition_identity
+    run_info = {
+        "seconds": {
+            "fit_preprocessor": seconds["fit_preprocessing"],
+            "fit_model": seconds["fit_model"],
+            "predict_validation": seconds["validation"],
+            "total": time.perf_counter() - started,
+        },
+        "stage_seconds": seconds,
+        "peak_rss_bytes": None,
+        "python": __import__("platform").python_version(),
+        "libraries": {
+            "numpy": __import__("importlib.metadata", fromlist=["version"]).version("numpy"),
+            "pandas": __import__("importlib.metadata", fromlist=["version"]).version("pandas"),
+            "pyarrow": __import__("importlib.metadata", fromlist=["version"]).version("pyarrow"),
+            "scikit_learn": __import__("importlib.metadata", fromlist=["version"]).version("scikit-learn"),
+        },
+        "threads": config.budget.threads,
+        "rows_used": train.row_count,
+        "model_input_features": len(feature_names),
+        "training_mode": "OUT_OF_CORE",
+        "partition_identity": partition_identity,
+        "training_subset_identity": training_subset_identity,
+        "train_source_partition_identity": train.partition_identity,
+        "validation_source_partition_identity": validation.partition_identity,
+        "partition_rows": {"train": train.row_count, "validation": validation.row_count},
+        "incremental_training": {
+            "epochs": result["epochs"],
+            "batch_rows": settings.batch_rows,
+            "updates": result["updates"],
+            "rows_per_epoch": result["rows_per_epoch"],
+            "fitted_state_identity": state["state_identity"],
+            "preprocessing_identity": state["preprocessing_identity"],
+            "resource_estimate_bytes": result["resource_estimate_bytes"],
+            "feature_names": feature_names,
+            "plan_identity": plan_identity,
+        },
+        "hash_verified_by_runner": hash_verified_by_runner,
+    }
+    (output / "run_info.json").write_text(
+        json.dumps(run_info, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False)
+        + "\n",
+        encoding="utf-8",
+    )
+    return run_info
+
+
+def evaluate_test_batches(
+    payload: dict[str, Any],
+    *,
+    model_dir: Path,
+    test_path: Path,
+    split_identity: str,
+    plan_identity: str | None,
+) -> dict[str, Any]:
+    """Evaluate the lockbox in bounded source batches with frozen training state."""
+    config = _runtime_config(payload)
+    source = ParquetShardBatchSource(
+        test_path,
+        budget=config.budget,
+        expected_dataset_fingerprint=config.dataset_hash,
+        expected_split_identity=split_identity,
+    )
+    if source.manifest.partition_role != "test":
+        raise ValueError("test BatchSource is not the test lockbox partition")
+    state_payload = json.loads(
+        (model_dir.parent / "incremental_preprocessing_state.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    preprocessor = IncrementalPreprocessor.from_state_document(
+        config.preprocessing, state_payload
+    )
+    if preprocessor.state is None or preprocessor.state.plan_identity != plan_identity:
+        raise ValueError("test evaluation plan identity differs from fitted state")
+    estimator = joblib.load(model_dir / "model.joblib")
+    columns = [*config.preprocessing.included_columns, config.problem.target]
+    source_row_bytes = sum(
+        max(8, field.type.bit_width // 8)
+        if pa.types.is_integer(field.type)
+        or pa.types.is_floating(field.type)
+        or pa.types.is_boolean(field.type)
+        else 1024
+        for field in source.schema
+        if field.name in set(columns)
+    )
+    incremental_memory_estimate(
+        config.preprocessing,
+        batch_rows=config.incremental_training.batch_rows,
+        source_row_bytes=source_row_bytes,
+        budget=config.budget,
+        validation_rows=source.row_count,
+        feature_count=len(preprocessor.feature_names),
+        classification=config.problem.task == "binary_classification",
+        score_fraction=config.incremental_training.validation_score_memory_fraction,
+    )
+    y_parts: list[np.ndarray[Any, Any]] = []
+    prediction_parts: list[np.ndarray[Any, Any]] = []
+    score_parts: list[np.ndarray[Any, Any]] = []
+    for batch in source.iter_batches(config.incremental_training.batch_rows, columns=columns):
+        frame = batch.to_pandas()
+        y = _target_values(batch, config.problem.target, config.problem.classes, config.problem.task)
+        X = preprocessor.transform(frame)
+        prediction = estimator.predict(X)
+        if not np.all(np.isfinite(np.asarray(prediction, dtype=float))):
+            raise ValueError("model generated non-finite test predictions")
+        y_parts.append(y)
+        prediction_parts.append(np.asarray(prediction))
+        if config.problem.task == "binary_classification":
+            positive_index = config.problem.classes.index(
+                config.problem.positive_class or config.problem.classes[-1]
+            )
+            scores = estimator.predict_proba(X)[:, positive_index]
+            if not np.all(np.isfinite(scores)):
+                raise ValueError("model generated non-finite test scores")
+            score_parts.append(scores)
+    if not y_parts:
+        raise ValueError("test lockbox partition is empty")
+    y_test = np.concatenate(y_parts)
+    predictions = np.concatenate(prediction_parts)
+    scores = np.concatenate(score_parts) if score_parts else None
+    threshold = json.loads((model_dir.parent / "metrics.json").read_text(encoding="utf-8"))["validation"].get("threshold")
+    if config.problem.task == "binary_classification":
+        if threshold is not None:
+            positive_index = config.problem.classes.index(
+                config.problem.positive_class or config.problem.classes[-1]
+            )
+            predictions = np.where(scores >= float(threshold), positive_index, 1 - positive_index)
+    metrics = compute_metrics(
+        config.problem.task,
+        y_test,
+        predictions,
+        scores,
+        positive_class=(
+            config.problem.classes.index(
+                config.problem.positive_class or config.problem.classes[-1]
+            )
+            if config.problem.task == "binary_classification"
+            else None
+        ),
+        threshold=threshold,
+    )
+    bootstrap_repetitions = int(payload.get("search", {}).get("bootstrap_repetitions", 0))
+    if bootstrap_repetitions:
+        metrics["bootstrap_ci"] = compute_bootstrap_intervals(
+            config.problem.task,
+            y_test,
+            predictions,
+            scores,
+            positive_class=(
+                config.problem.classes.index(
+                    config.problem.positive_class or config.problem.classes[-1]
+                )
+                if config.problem.task == "binary_classification"
+                else None
+            ),
+            repetitions=bootstrap_repetitions,
+            confidence_level=float(payload["search"]["confidence_level"]),
+            seed=int(payload["search"]["seed"]),
+        )
+    if config.problem.task != "regression":
+        metrics["class_mapping"] = {
+            str(index): label for index, label in enumerate(config.problem.classes)
+        }
+    metrics["rows"] = len(y_test)
+    return metrics

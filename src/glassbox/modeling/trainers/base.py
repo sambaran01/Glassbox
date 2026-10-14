@@ -11,7 +11,7 @@ from glassbox.modeling.experiment import ModelSpec
 from glassbox.modeling.problem import ProblemSpec
 from glassbox.profiling.models import DatasetProfile
 
-TrainerFamily = Literal["linear", "gbdt", "baseline"]
+TrainerFamily = Literal["linear", "gbdt", "baseline", "incremental"]
 
 
 class Eligibility(BaseModel):

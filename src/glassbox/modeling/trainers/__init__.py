@@ -9,6 +9,7 @@ from glassbox.modeling.trainers.lightgbm import LightGBMTrainer
 from glassbox.modeling.trainers.logistic import LogisticTrainer
 from glassbox.modeling.trainers.random_forest import RandomForestTrainer
 from glassbox.modeling.trainers.registry import TrainerRegistry, default_registry
+from glassbox.modeling.trainers.sgd import SGDClassifierTrainer, SGDRegressorTrainer
 
 __all__ = [
     "CodeFragment",
@@ -18,6 +19,8 @@ __all__ = [
     "HistGradientBoostingTrainer",
     "LogisticTrainer",
     "RandomForestTrainer",
+    "SGDClassifierTrainer",
+    "SGDRegressorTrainer",
     "Trainer",
     "TrainerRegistry",
     "default_registry",

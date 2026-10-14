@@ -11,6 +11,7 @@ from typing import Any
 from jinja2 import Environment, PackageLoader, StrictUndefined
 
 from glassbox.core import budget as resource_budget
+from glassbox.engine import batches as batch_runtime
 from glassbox.engine import fingerprints as hashing
 from glassbox.experiments import search_runtime
 from glassbox.features import cleaning as feature_cleaning
@@ -27,8 +28,17 @@ from glassbox.features import (
     specs as feature_specs,
 )
 from glassbox.modeling import evaluation, labels
+from glassbox.modeling import incremental as incremental_runtime
+from glassbox.modeling import incremental_config as incremental_config_runtime
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
-from glassbox.modeling.preprocessing import builder, portable, transformers
+from glassbox.modeling.preprocessing import (
+    builder,
+    portable,
+    transformers,
+)
+from glassbox.modeling.preprocessing import (
+    spec as preprocessing_spec,
+)
 from glassbox.modeling.split import (
     _group_split,
     _is_timezone_aware,
@@ -39,6 +49,7 @@ from glassbox.modeling.split import (
 from glassbox.modeling.trainers.base import Trainer
 
 _ALLOWED_ROOTS = {
+    "base64",
     "codecs",
     "__future__",
     "argparse",
@@ -66,6 +77,7 @@ _ALLOWED_ROOTS = {
     "tempfile",
     "time",
     "typing",
+    "types",
     "warnings",
     "numpy",
     "pandas",
@@ -74,6 +86,7 @@ _ALLOWED_ROOTS = {
     "lightgbm",
     "joblib",
     "preprocessing",
+    "out_of_core",
     "evaluation",
     "scipy",
     "pydantic",
@@ -195,6 +208,10 @@ def generate_sources(
         and spec.problem.task == "regression"
         else "HistGradientBoostingClassifier"
         if model_spec.name == "hist_gradient_boosting"
+        else "SGDRegressor"
+        if model_spec.name == "sgd_regressor"
+        else "SGDClassifier"
+        if model_spec.name == "sgd_classifier"
         else "LGBMRegressor"
         if spec.problem.task == "regression"
         else "LGBMClassifier"
@@ -209,13 +226,17 @@ def generate_sources(
             "estimator_class": estimator_class,
             "hashing_source": _portable_source(hashing),
             "feature_engineering_enabled": feature_engineering_enabled,
+            "out_of_core_enabled": spec.training_mode == "OUT_OF_CORE",
         },
     )
     # Correct the standalone evaluation script's config location for both its
     # work directory and its final packaged source directory.
     predict_source = _template(
         "predict.py.j2",
-        {"feature_engineering_enabled": feature_engineering_enabled},
+        {
+            "feature_engineering_enabled": feature_engineering_enabled,
+            "out_of_core_enabled": spec.training_mode == "OUT_OF_CORE",
+        },
     )
     source_files = {
         "training.py": training_source,
@@ -223,6 +244,31 @@ def generate_sources(
         "evaluation.py": evaluation_source,
         "predict.py": predict_source,
     }
+    if spec.training_mode == "OUT_OF_CORE":
+        source_files["out_of_core.py"] = _template("out_of_core.py.j2", {})
+        source_files.update(
+            {
+                "glassbox/core/__init__.py": '"""Core runtime."""\n',
+                "glassbox/core/budget.py": _portable_module_source(resource_budget),
+                "glassbox/engine/__init__.py": '"""Engine runtime."""\n',
+                "glassbox/engine/batches.py": _portable_module_source(batch_runtime),
+                "glassbox/engine/fingerprints.py": _portable_module_source(hashing),
+                "glassbox/modeling/__init__.py": '"""Modeling runtime."""\n',
+                "glassbox/modeling/evaluation.py": _portable_module_source(evaluation),
+                "glassbox/modeling/incremental.py": _portable_module_source(
+                    incremental_runtime
+                ),
+                "glassbox/modeling/incremental_config.py": _portable_module_source(
+                    incremental_config_runtime
+                ),
+                "glassbox/modeling/preprocessing/__init__.py": (
+                    '"""Preprocessing configuration runtime."""\n'
+                ),
+                "glassbox/modeling/preprocessing/spec.py": _portable_module_source(
+                    preprocessing_spec
+                ),
+            }
+        )
     if feature_engineering_enabled:
         source_files.update(
             {
@@ -253,9 +299,10 @@ def generate_sources(
             filename,
             source,
             allow_glassbox=filename.startswith("glassbox/")
+            or (filename == "out_of_core.py" and spec.training_mode == "OUT_OF_CORE")
             or (
                 filename in {"training.py", "predict.py"}
-                and feature_engineering_enabled
+                and (feature_engineering_enabled or spec.training_mode == "OUT_OF_CORE")
             ),
         )
         for column in columns:
