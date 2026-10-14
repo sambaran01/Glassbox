@@ -93,8 +93,9 @@ def build_package(
     )
     try:
         (root / "model").mkdir(parents=True)
+        model_filename = "model.ubj" if model_name == "xgboost" else "model.joblib"
         shutil.copyfile(
-            Path(model_dir) / "model.joblib", root / "model" / "model.joblib"
+            Path(model_dir) / model_filename, root / "model" / model_filename
         )
         for name, source in source_files.items():
             relative = PurePosixPath(name)
@@ -158,6 +159,8 @@ def build_package(
             name.startswith("candidates/lightgbm/") for name in source_files
         ):
             package_requirements["lightgbm"] = "lightgbm"
+        if model_name == "xgboost":
+            package_requirements["xgboost"] = "xgboost"
         lines = [
             f"{name}=={metadata.version(distribution)}"
             for name, distribution in sorted(package_requirements.items())

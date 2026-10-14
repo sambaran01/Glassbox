@@ -1459,3 +1459,22 @@ not LightGBM's native binned Dataset/histogram memory. The cache column reports
 the combined cache peak across the simultaneously live train and validation
 Sequence readers. These 10K measurements
 do not establish a 2M-row memory cap or the M4 exit criterion.
+
+## M4 Part 4 XGBoost external memory
+
+The public generated workflow benchmark is run with:
+
+```text
+.venv\Scripts\python.exe -m benchmarks.out_of_core_xgboost --rows 10000
+```
+
+It covers separate binary-classification and regression datasets, explicit
+approved plans, verified shard construction, generated external-memory
+training, package manifest checks, raw-input inference, isolated replay, and a
+small ordinary in-memory XGBoost reference using the exact training-fitted
+preprocessor and ordered rows. Prediction tolerance is fixed in the benchmark
+before comparison at `rtol=0.02`, `atol=0.06`, to allow quantile-page
+construction differences. This is a local implementation check, not a model
+quality claim. Results and provenance are added here only after a clean-tree
+run. Native RAM remains an estimate, not a hard cap; cache byte observations
+cover XGBoost's temporary external-memory files, not total experiment scratch.

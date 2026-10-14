@@ -98,9 +98,9 @@ training artifact in M1 part 4.
 
 ## Process model
 
-M4 Parts 1–3 provide `engine.batches.BatchSource`, an atomic Parquet shard
-writer, and approved generated-training routes for incremental binary SGD and
-explicitly selected LightGBM Sequence. The experiment orchestrator resolves
+M4 Parts 1–4 provide `engine.batches.BatchSource`, an atomic Parquet shard
+writer, and approved generated-training routes for incremental binary SGD,
+explicitly selected LightGBM Sequence, and XGBoost external memory. The experiment orchestrator resolves
 the existing split and publishes train and validation shards; generated code
 fits the supported incremental preprocessing state and executes the approved
 trainer. SGD performs ordered `partial_fit` updates. LightGBM reads ordered
@@ -108,12 +108,16 @@ Parquet row groups via `engine.lightgbm_sequence.ShardSequence`, which uses a
 manifest-derived random-access index and deterministic byte-bounded cache.
 LightGBM's native Dataset and histogram storage is not guaranteed to be
 out-of-core, so its conservative planner estimate and process-tree watchdog
-remain necessary. Split-aware
+remain necessary. XGBoost uses public `DataIter` and
+`ExtMemQuantileDMatrix` with CPU `hist`, isolated per-run cache directories,
+and a separate conservative native Dataset/bin/histogram estimate. Its cache
+uses disk, but native allocations are not hard bounded by the iterator. The
+existing process-tree watchdog and scratch-disk preflight remain active. Split-aware
 shard callers provide existing split identity and row indices. The standalone
 shard CLI publishes the explicit `all` partition because reusable split
 indices are not persisted. See [M4](milestones/M4.md) for identity, resource,
-and evaluation boundaries. LightGBM out-of-core search and XGBoost external
-memory are not implemented.
+and evaluation boundaries. LightGBM/XGBoost out-of-core search and automatic
+planner mode selection are not implemented.
 
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
 

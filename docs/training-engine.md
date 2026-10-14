@@ -4,15 +4,15 @@
 
 | Task | Models | Out-of-core |
 |---|---|---|
-| Classification | Dummy, Logistic Regression (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Logistic (SGD), LightGBM Sequence (binary only) |
-| Regression | Dummy, Linear/Ridge (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Linear (SGD), LightGBM Sequence |
+| Classification | Dummy, Logistic Regression (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Logistic (SGD), LightGBM Sequence (binary only), XGBoost external memory (binary only) |
+| Regression | Dummy, Linear/Ridge (SGD), LightGBM, HistGradientBoosting, Random Forest, XGBoost (optional) | Linear (SGD), LightGBM Sequence, XGBoost external memory |
 
 The in-memory trainers are Dummy, `LogisticRegression`/Ridge, LightGBM,
 Random Forest and HistGradientBoosting. Random Forest and HistGradientBoosting
 use bounded defaults and resource estimates; those estimates are initial
-conservative estimates, not scale guarantees. XGBoost remains deferred because
-portable generated-artifact dependency management and bounded estimates need
-their own integration work.
+conservative estimates, not scale guarantees. In-memory XGBoost remains an
+optional trainer. Its separate out-of-core backend is only available when
+explicitly selected and approved.
 
 Kernel SVM and KNN are rejected for large data, with the reason logged. New trainers register through Python entry points.
 

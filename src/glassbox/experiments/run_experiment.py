@@ -288,6 +288,53 @@ def _incremental_candidate_memory(
                 f"admission limit ({estimate:,} > {allowed:,} bytes)"
             )
         return estimate
+    if config.model.name == "xgboost":
+        if config.xgboost_external_memory is None:
+            raise InvalidConfigError(
+                "approved XGBoost plan lacks external-memory settings"
+            )
+        from glassbox.modeling.xgboost_external_memory import (
+            xgboost_external_memory_estimate,
+        )
+
+        IncrementalPreprocessor.validate_supported(config.preprocessing)
+        feature_count = len(config.preprocessing.included_columns) + len(
+            config.preprocessing.missing_indicator_columns
+        )
+        source_columns = {
+            *config.preprocessing.included_columns,
+            config.problem.target,
+        }
+        by_name = {column.name: column for column in profile.column_profiles}
+        source_row_bytes = 0
+        for name in source_columns:
+            column = by_name[name]
+            dtype = column.dtype.upper()
+            if dtype.startswith(("VARCHAR", "CHAR", "TEXT", "STRING")):
+                source_row_bytes += int((column.avg_length or 0) + 16)
+            elif dtype in {"BOOLEAN", "BOOL"}:
+                source_row_bytes += 2
+            else:
+                source_row_bytes += 9
+        parts = xgboost_external_memory_estimate(
+            train_rows=int(config.sample_rows or 0),
+            validation_rows=max(validation_rows, test_rows),
+            feature_count=feature_count,
+            batch_rows=config.xgboost_external_memory.batch_rows,
+            threads=config.budget.threads,
+            source_row_bytes=source_row_bytes,
+            settings=config.xgboost_external_memory,
+            classification=config.problem.task == "binary_classification",
+            memory_gb=config.budget.memory_gb,
+        )
+        allowed = int(config.budget.memory_gb * 2**30 * 0.70)
+        if parts["estimated_peak_bytes"] > allowed:
+            raise InvalidConfigError(
+                "XGBoost native Dataset/histogram estimate exceeds the 70% "
+                f"admission limit ({parts['estimated_peak_bytes']:,} > "
+                f"{allowed:,} bytes)"
+            )
+        return parts["estimated_peak_bytes"]
     if config.incremental_training is None:
         raise InvalidConfigError("approved out-of-core plan lacks incremental settings")
     IncrementalPreprocessor.validate_supported(config.preprocessing)
@@ -328,6 +375,8 @@ def _out_of_core_batch_rows(config: ExperimentConfig) -> int:
         return config.incremental_training.batch_rows
     if config.lightgbm_sequence is not None:
         return config.lightgbm_sequence.batch_rows
+    if config.xgboost_external_memory is not None:
+        return config.xgboost_external_memory.batch_rows
     raise InvalidConfigError("approved out-of-core trainer settings are missing")
 
 
@@ -1229,6 +1278,7 @@ def run_experiment(
                 for config in configurations.values()
                 if config.incremental_training is not None
                 or config.lightgbm_sequence is not None
+                or config.xgboost_external_memory is not None
             )
             for role, split_indices_for_role in (
                 ("train", split.train_indices),
@@ -2203,6 +2253,11 @@ def run_experiment(
                 "lightgbm_sequence": (
                     winner_config.lightgbm_sequence.model_dump(mode="json")
                     if winner_config.lightgbm_sequence is not None
+                    else None
+                ),
+                "xgboost_external_memory": (
+                    winner_config.xgboost_external_memory.model_dump(mode="json")
+                    if winner_config.xgboost_external_memory is not None
                     else None
                 ),
             },

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
@@ -26,9 +27,32 @@ def main() -> int:
     args = parser.parse_args()
     if args.chunk_rows < 1:
         parser.error("--chunk-rows must be positive")
-    model_path = args.model if args.model.is_file() else args.model / "model.joblib"
+    if args.model.is_file():
+        model_path = args.model
+    elif (args.model / "model.ubj").is_file():
+        model_path = args.model / "model.ubj"
+    else:
+        model_path = args.model / "model.joblib"
     package_root = model_path.resolve().parents[1]
     config = json.loads((package_root / "config" / "config.json").read_text(encoding="utf-8"))
+    manifest_path = package_root / "manifest.json"
+    if not manifest_path.is_file():
+        raise SystemExit("Package is missing manifest.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    expected_files = manifest.get("files")
+    if not isinstance(expected_files, dict):
+        raise SystemExit("Package manifest has an invalid files section")
+    for relative_name, detail in expected_files.items():
+        candidate = (package_root / relative_name).resolve()
+        if not candidate.is_relative_to(package_root.resolve()) or not candidate.is_file():
+            raise SystemExit("Package manifest references an invalid file")
+        file_digest = hashlib.sha256()
+        with candidate.open("rb") as package_file:
+            for block in iter(lambda: package_file.read(1024 * 1024), b""):
+                file_digest.update(block)
+        digest = file_digest.hexdigest()
+        if candidate.stat().st_size != detail.get("size_bytes") or digest != detail.get("sha256"):
+            raise SystemExit("Package integrity verification failed: " + relative_name)
     spec = config["preprocessing"]
     is_dummy = config["model"]["name"] == "dummy"
     required = list(spec["included_columns"])
@@ -114,7 +138,34 @@ def main() -> int:
                 "cleaning_state_identity"
             ):
                 raise SystemExit("Restored cleaning state identity differs from package metadata")
-    model = joblib.load(model_path)
+    if config["model"]["name"] == "xgboost":
+        import xgboost as xgb
+
+        class XGBoostPredictionAdapter:
+            def __init__(self, booster, task):
+                self.booster = booster
+                self.task = task
+
+            def predict_proba(self, values):
+                if self.task != "binary_classification":
+                    raise ValueError("probabilities are only available for binary classification")
+                scores = np.asarray(
+                    self.booster.predict(xgb.DMatrix(values)), dtype=np.float64
+                )
+                return np.column_stack((1.0 - scores, scores))
+
+            def predict(self, values):
+                if self.task == "binary_classification":
+                    return (self.predict_proba(values)[:, 1] >= 0.5).astype(np.int64)
+                return np.asarray(
+                    self.booster.predict(xgb.DMatrix(values)), dtype=np.float64
+                )
+
+        booster = xgb.Booster()
+        booster.load_model(model_path)
+        model = XGBoostPredictionAdapter(booster, config["problem"]["task"])
+    else:
+        model = joblib.load(model_path)
     incremental_preprocessor = None
 {% if out_of_core_enabled %}
     if config.get("training_mode") == "OUT_OF_CORE" and not is_dummy:

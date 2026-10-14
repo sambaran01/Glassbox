@@ -11,6 +11,7 @@ from glassbox.modeling.experiment import ExperimentConfig
 from glassbox.modeling.incremental_config import (
     IncrementalTrainingConfig,
     LightGBMSequenceConfig,
+    XGBoostExternalMemoryConfig,
 )
 from glassbox.modeling.preprocessing.planner import plan_preprocessing
 from glassbox.modeling.preprocessing.spec import (
@@ -44,6 +45,7 @@ def build_candidate_configurations(
     ledger: Ledger,
     model_name: str | None = None,
     out_of_core_lightgbm: bool = False,
+    out_of_core_xgboost: bool = False,
 ) -> dict[str, ExperimentConfig]:
     """Reuse the production preprocessing, trainer, and memory planners."""
     from glassbox.experiments.run_experiment import (
@@ -58,6 +60,7 @@ def build_candidate_configurations(
         "lightgbm",
         "sgd_classifier",
         "sgd_regressor",
+        "xgboost",
     }:
         raise ValueError(f"unsupported planned model {model_name!r}")
     if model_name == "sgd_classifier" and problem.task != "binary_classification":
@@ -65,9 +68,15 @@ def build_candidate_configurations(
     if model_name == "sgd_regressor" and problem.task != "regression":
         raise ValueError("sgd_regressor requires a numeric regression target")
     if out_of_core_lightgbm and model_name != "lightgbm":
-        raise ValueError("--out-of-core is supported with --model lightgbm only")
+        raise ValueError("LightGBM --out-of-core requires --model lightgbm")
+    if out_of_core_xgboost and model_name != "xgboost":
+        raise ValueError("XGBoost --out-of-core requires --model xgboost")
+    if model_name == "xgboost" and not out_of_core_xgboost:
+        raise ValueError("XGBoost requires explicit --out-of-core mode")
     out_of_core = (
-        model_name in {"sgd_classifier", "sgd_regressor"} or out_of_core_lightgbm
+        model_name in {"sgd_classifier", "sgd_regressor"}
+        or out_of_core_lightgbm
+        or out_of_core_xgboost
     )
     candidate_names = (
         [model_name]
@@ -100,10 +109,13 @@ def build_candidate_configurations(
             )
             family_plans[selected_family] = preprocessing
         model = _model_spec(name, trainer, profile, problem, budget, seed)
-        if out_of_core_lightgbm:
+        if out_of_core_lightgbm or out_of_core_xgboost:
+            params = {**model.params, "n_estimators": 100}
+            if out_of_core_xgboost:
+                params.update({"seed": seed, "nthread": budget.threads})
             model = model.model_copy(
                 update={
-                    "params": {**model.params, "n_estimators": 100},
+                    "params": params,
                     "early_stopping": {"enabled": False},
                 }
             )
@@ -150,7 +162,7 @@ def build_candidate_configurations(
             }
         )
     if out_of_core:
-        if out_of_core_lightgbm:
+        if out_of_core_lightgbm or out_of_core_xgboost:
             from glassbox.modeling.incremental import IncrementalPreprocessor
 
             for item in candidates:
@@ -198,6 +210,9 @@ def build_candidate_configurations(
             ),
             lightgbm_sequence=(
                 LightGBMSequenceConfig() if out_of_core_lightgbm else None
+            ),
+            xgboost_external_memory=(
+                XGBoostExternalMemoryConfig() if out_of_core_xgboost else None
             ),
             seed=seed,
             primary_metric=problem.primary_metric,

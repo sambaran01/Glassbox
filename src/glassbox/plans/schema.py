@@ -120,6 +120,7 @@ class PlanDocument(BaseModel):
             "hist_gradient_boosting",
             "sgd_classifier",
             "sgd_regressor",
+            "xgboost",
         }
         unsupported = sorted(set(value) - supported)
         if unsupported:
@@ -410,6 +411,8 @@ def executable_payload(plan: PlanDocument) -> dict[str, Any]:
             payload.pop("incremental_training", None)
         if payload.get("lightgbm_sequence") is None:
             payload.pop("lightgbm_sequence", None)
+        if payload.get("xgboost_external_memory") is None:
+            payload.pop("xgboost_external_memory", None)
         configurations[name] = payload
     return {
         "schema_version": plan.schema_version,
@@ -442,6 +445,7 @@ def validate_executable_compatibility(plan: PlanDocument) -> None:
         "training_mode",
         "incremental_training",
         "lightgbm_sequence",
+        "xgboost_external_memory",
         "primary_metric",
         "code_version",
     )
@@ -519,6 +523,7 @@ def apply_plan_override(
         "training_mode",
         "incremental_training",
         "lightgbm_sequence",
+        "xgboost_external_memory",
     }:
         component_path = override_path
         if len(component_path) == 1 and component_path[0] in {
@@ -608,6 +613,7 @@ def apply_plan_override(
                 "cleaning",
                 "incremental_training",
                 "lightgbm_sequence",
+                "xgboost_external_memory",
             }:
                 raise ValueError(f"override section {section!r} is not supported")
         elif len(override_path) != 4:

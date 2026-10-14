@@ -2,16 +2,18 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: bounded shard access and generated out-of-core SGD plus explicitly selected LightGBM Sequence training are implemented; larger-scale behavior and the 2M-row exit criterion remain unverified.
+Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or in explicitly selected out-of-core modes, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: bounded shard access, generated out-of-core SGD, and explicit LightGBM Sequence and XGBoost external-memory training are implemented; larger-scale behavior and the 2M-row exit criterion remain unverified.
 
 > **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. See [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
 
 M4 Parts 1–3 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
-`SGDRegressor`, or LightGBM through its `Sequence` interface. LightGBM's native
-Dataset construction and histograms may still materialize substantial memory;
-the 10K-row local measurements do not establish the M4 2M-row exit criterion.
-See [M4 status](docs/milestones/M4.md).
+`SGDRegressor`, LightGBM `Sequence`, or optional XGBoost external memory. The
+XGBoost mode requires XGBoost 3.1.1 from `requirements-extras.txt` and uses the
+public `DataIter`/`ExtMemQuantileDMatrix` CPU path. LightGBM and XGBoost still
+allocate native Dataset and histogram memory; estimates are not hard memory
+bounds. Local fixtures do not establish the M4 2M-row exit criterion. See
+[M4 status](docs/milestones/M4.md).
 
 ## Why Glassbox
 

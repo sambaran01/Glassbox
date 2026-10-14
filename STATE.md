@@ -4,11 +4,11 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-14
 **Current milestone:** M4 Out-of-core training (in progress)
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–3 implement verified Parquet shards/`BatchSource`, approved generated incremental SGD, and an explicitly selected LightGBM Sequence path. LightGBM native Dataset/histogram memory remains an estimate, not a streaming guarantee. The 2M-row exit criterion, Linux/POSIX verification, XGBoost, out-of-core search, and general planner auto-selection remain pending.
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–4 implement verified Parquet shards/`BatchSource`, generated incremental SGD, explicitly selected LightGBM Sequence, and explicitly selected XGBoost external-memory training. The GBDT native Dataset/histogram estimates are not hard memory guarantees. The 2M-row exit criterion, Linux/POSIX verification, out-of-core search, and general planner auto-selection remain pending.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD, and a generated LightGBM Sequence backend; XGBoost and large-scale validation remain future work.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD and LightGBM Sequence, plus explicit generated XGBoost external-memory training; large-scale validation remains outstanding.
 
 ## Done
 
@@ -87,6 +87,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M4 Part 3: explicit approved `OUT_OF_CORE` LightGBM binary/regression plans use LightGBM 4.7.0's public `Sequence` interface over verified train/validation shards. A bounded deterministic row-group index/cache feeds numeric/boolean projections; train-only mean/scale/missingness state, exact admitted validation metrics, package inference, and isolated generated replay are integrated. Unsupported categorical/datetime/M3 transforms, multiclass, search, and unsupported params reject; no in-memory fallback is allowed.
 - [x] M4 Part 3 final full-suite verification: 489 passed, 2 skipped, 2 existing warnings in 615.32 s. Ruff check/format and strict mypy on 10 affected source modules passed. The run initially found an SGD import-scope regression; it was fixed before this passing run.
 - [x] M4 Part 3 clean-tree Windows 11/Python 3.12.10/LightGBM 4.7.0 benchmark on `90fa9b55df1a31fc30defaff4fe3745122df5e98` (`dirty=false`): separate 10K binary and regression CLI workflows, 2 GB and one thread. Both used 6K train / 2K validation rows; process-tree outer wall 31.55 s and sampled peak RSS 441.00 MiB (Windows aggregate peak working set 1,720.82 MiB). In-memory reference predictions differed by 0.0 under predeclared `rtol=1e-8, atol=1e-8`; package manifests and isolated replay state identities verified. See [the benchmark record](docs/benchmarks.md#m4-part-3-lightgbm-sequence).
+- [x] M4 Part 4 implementation: optional XGBoost 3.1.1 uses public `DataIter`/`ExtMemQuantileDMatrix` with CPU `hist` over verified training shards. Explicit approved binary-classification/regression generated plans execute training and batched validation, training-only incremental numeric preprocessing, isolated temporary cache directories, conservative memory/scratch-disk admission, UBJ packaging, raw-input inference, and isolated generated replay. Categorical/datetime/M3 preprocessing, multiclass, GPU, custom objectives, out-of-core search, and automatic trainer substitution are rejected. External memory does not guarantee bounded native RAM.
+- [ ] M4 Part 4 full suite, static checks, and 10K clean-tree benchmark results are pending final verification. Focused public CLI lifecycle tests currently pass for classification and regression. See [M4 Part 4](docs/milestones/M4.md).
 
 ## In progress
 
@@ -100,13 +102,13 @@ batched evaluation, planner mode selection. Exit criterion: a 2M-row run
 completes under a tight memory cap with metrics within tolerance of the
 in-memory run.” Existing DataEngine/Parquet, resource-budget, planner,
 generated-training, and reproducibility components are foundations, not proof
-of the M4 exit criterion. Parts 1–3 implement verified Parquet shards/
-`BatchSource`, generated incremental SGD, and explicitly selected generated
-LightGBM Sequence training. The latter bounds Python-side reads but native
-Dataset/bin/histogram storage can still be substantial. The clean 10K benchmark
-establishes small-fixture behavior only; it is not evidence for the 2M-row exit
-criterion. XGBoost, out-of-core search, general planner auto-selection, Linux
-verification, and scale calibration remain outstanding.
+of the M4 exit criterion. Parts 1–4 implement verified Parquet shards/
+`BatchSource`, generated incremental SGD, explicitly selected generated
+LightGBM Sequence, and XGBoost external-memory training. Native
+Dataset/bin/histogram storage can still be substantial; estimates are not hard
+bounds. The clean 10K benchmarks establish small-fixture behavior only, not the
+2M-row exit criterion. Out-of-core search, general planner auto-selection,
+Linux verification, and scale calibration remain outstanding.
 
 ## Deferred and unresolved backlog
 
@@ -130,6 +132,7 @@ verification, and scale calibration remain outstanding.
 | [0005](docs/adr/0005-training-modes-and-out-of-core.md) | In-memory, sampled and out-of-core training modes |
 | [0006](docs/adr/0006-venv-and-requirements-txt.md) | `venv` + `requirements.txt` for dependency management |
 | [0007](docs/adr/0007-leakage-screening-and-target-aware-splits.md) | Review-only bounded leakage tiers; explicit temporal/group split semantics; combined constraint rejected |
+| [0008](docs/adr/0008-xgboost-external-memory.md) | Explicit generated XGBoost external-memory training with XGBoost 3.1.1 |
 | M0 audit | DuckDB `approx_count_distinct` had 6.9574% median and 33.8569% maximum relative error on this data; use exact counts for decisions. Approximate counts for float columns may be used as a screening signal only. |
 | M1 ingestion | `source_filename` is escaped metadata only; storage paths use the dataset hash. Named conversion conflicts retry only that column as VARCHAR; whole-file `all_varchar` is a warning-level last resort. Fast re-ingest keys source SHA-256 plus footer/null/lenient/version options. |
 | M2 part 1 cost model | Numerical estimate is 0.6 s + 0.137 s per million row-columns; categorical estimate is 0.11 s + 0.045 s per million row-columns, calibrated on local 100K–2M synthetic data. See docs/benchmarks.md for measured validation. |

@@ -80,6 +80,28 @@ but LightGBM constructs native binned Dataset and histogram storage, so this
 path is not a strict memory-bounded trainer. See
 [M4 Part 3](milestones/M4.md) for behavior and measured limits.
 
+The optional XGBoost external-memory route uses the same explicit approval
+workflow:
+
+```text
+pip install -r requirements-extras.txt
+glassbox plan DATASET_PREFIX --target TARGET --model xgboost --out-of-core \\
+  --memory-gb 2 --threads 1 --output-yaml PLAN.yaml
+glassbox plan-validate PLAN.yaml
+glassbox plan-approve PLAN.yaml
+glassbox run --plan PLAN.yaml
+```
+
+This requires the verified XGBoost 3.1.1 API. It supports binary
+classification and regression on numeric/boolean inputs with incremental
+mean-imputation, optional standard scaling, and missingness indicators.
+Generated execution uses `DataIter` and `ExtMemQuantileDMatrix` with CPU
+histograms; package inference loads the bundled UBJ model and frozen
+preprocessing state. Unsupported operations, multiclass, GPU, custom
+objectives, and out-of-core search fail explicitly. External memory does not
+guarantee bounded native RAM use; admission and the existing watchdog continue
+to govern the run. See [M4 Part 4](milestones/M4.md).
+
 `plan` resolves a registered dataset, reuses profiling and classification
 evidence, freezes the selected split, features, preprocessing, model candidates
 and resource settings, and writes its legacy `spec.json` preview. With

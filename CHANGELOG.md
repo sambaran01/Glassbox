@@ -5,6 +5,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added M4 Part 4 explicit approved XGBoost external-memory training for binary
+  classification and regression using XGBoost 3.1.1's public `DataIter` and
+  `ExtMemQuantileDMatrix` CPU histogram path. Generated execution reuses the
+  incremental numeric preprocessor, admits native-memory and scratch-disk
+  estimates, writes isolated disposable cache pages, evaluates validation in
+  batches, and publishes a UBJ package for portable raw-input inference and
+  isolated replay. Native memory remains an estimate rather than a hard bound;
+  out-of-core search and the 2M-row exit benchmark remain outstanding.
 - Added M4 Part 1 bounded Parquet shard writing and repeatable Arrow `BatchSource`
   reads, with dataset/split/partition identities, per-shard integrity checks,
   resource caps, full-dataset CLI sharding, and conservative owned-stage
@@ -13,8 +21,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   regression with deterministic multi-pass `partial_fit`, streaming
   train-only mean/scale/missingness state, admitted batched validation,
   integrity-bound package inference, and a clean-tree 10K reference benchmark.
-  LightGBM/XGBoost, out-of-core search, automatic mode selection, and the 2M
-  exit criterion remain outstanding.
+  LightGBM, XGBoost out-of-core training, out-of-core search, automatic mode
+  selection, and the 2M exit criterion remain outstanding at that Part 2
+  verification point.
 - Added M4 Part 3 explicitly approved out-of-core LightGBM binary/regression
   training through verified shard-backed `Sequence`, bounded deterministic
   row-group caching, conservative native Dataset/histogram admission, frozen

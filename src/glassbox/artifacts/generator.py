@@ -86,6 +86,7 @@ _ALLOWED_ROOTS = {
     "pyarrow",
     "sklearn",
     "lightgbm",
+    "xgboost",
     "joblib",
     "preprocessing",
     "out_of_core",
@@ -193,7 +194,9 @@ def generate_sources(
     )
     fragment = trainer.render_code(model_spec)
     estimator_class = (
-        "DummyRegressor"
+        "None"
+        if model_spec.name == "xgboost"
+        else "DummyRegressor"
         if model_spec.name == "dummy" and spec.problem.task == "regression"
         else "DummyClassifier"
         if model_spec.name == "dummy"
@@ -246,6 +249,16 @@ def generate_sources(
         "evaluation.py": evaluation_source,
         "predict.py": predict_source,
     }
+    if spec.model.name == "xgboost":
+        from glassbox.modeling import xgboost_external_memory as xgboost_training
+
+        source_files.update(
+            {
+                "glassbox/modeling/xgboost_external_memory.py": _portable_module_source(
+                    xgboost_training
+                ),
+            }
+        )
     if spec.training_mode == "OUT_OF_CORE":
         source_files["out_of_core.py"] = _template("out_of_core.py.j2", {})
         source_files.update(

@@ -90,7 +90,8 @@ class IncrementalPreprocessor:
         unsupported = sorted(set(preprocessing.included_columns) - supported)
         if unsupported:
             raise ValueError(
-                "out-of-core SGD currently supports numerical and boolean predictors; "
+                "incremental out-of-core preprocessing supports numerical and "
+                "boolean predictors; "
                 f"unsupported included columns: {unsupported}"
             )
         grouped_columns = preprocessing.numeric_columns + preprocessing.boolean_columns
@@ -102,21 +103,25 @@ class IncrementalPreprocessor:
             )
         if preprocessing.numeric_impute_strategy != "mean":
             raise ValueError(
-                "out-of-core preprocessing requires numeric_impute_strategy='mean'; "
+                "incremental out-of-core preprocessing requires "
+                "numeric_impute_strategy='mean'; "
                 "exact median fitting is not in the supported incremental subset"
             )
         if preprocessing.nan_policy != "impute_and_indicate":
             raise ValueError(
-                "out-of-core SGD requires nan_policy='impute_and_indicate'"
+                "incremental out-of-core preprocessing requires "
+                "nan_policy='impute_and_indicate'"
             )
         if preprocessing.numeric_quantile_columns:
-            raise ValueError("quantile preprocessing is unsupported in out-of-core SGD")
+            raise ValueError(
+                "quantile preprocessing is unsupported in incremental out-of-core mode"
+            )
         if preprocessing.log_transform_numeric:
             raise ValueError(
-                "numeric log transforms are unsupported in out-of-core SGD"
+                "numeric log transforms are unsupported in incremental out-of-core mode"
             )
         if not preprocessing.included_columns:
-            raise ValueError("out-of-core SGD requires at least one predictor")
+            raise ValueError("incremental out-of-core mode requires a predictor")
         excluded = {item.name for item in preprocessing.excluded_columns}
         if excluded & set(preprocessing.included_columns):
             raise ValueError("excluded predictors cannot re-enter the feature schema")

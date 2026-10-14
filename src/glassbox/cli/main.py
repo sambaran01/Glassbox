@@ -1116,6 +1116,27 @@ def predict_command(
         safe_echo("Package does not contain source/predict.py", err=True, quiet=quiet)
         raise typer.Exit(code=2)
     settings = Settings()
+    from glassbox.artifacts.package import verify_manifest
+
+    manifest_failures = verify_manifest(package_dir)
+    if manifest_failures:
+        safe_echo(
+            "Package manifest verification failed: "
+            + ", ".join(manifest_failures[:20]),
+            err=True,
+            quiet=quiet,
+        )
+        raise typer.Exit(code=2)
+    model_file = package_dir / "model" / "model.joblib"
+    package_config_path = package_dir / "config" / "config.json"
+    if package_config_path.is_file():
+        package_model_name = (
+            json.loads(package_config_path.read_text(encoding="utf-8"))
+            .get("model", {})
+            .get("name")
+        )
+        if package_model_name == "xgboost":
+            model_file = package_dir / "model" / "model.ubj"
     try:
         run_subprocess(
             [
@@ -1125,7 +1146,7 @@ def predict_command(
                 "--input",
                 str(input_file),
                 "--model",
-                str(package_dir / "model" / "model.joblib"),
+                str(model_file),
                 "--output",
                 str(output_file),
             ],
@@ -1568,8 +1589,10 @@ def plan(
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Detect a problem and plan a portable preprocessing specification."""
-    if out_of_core and model_name != "lightgbm":
-        raise typer.BadParameter("--out-of-core currently requires --model lightgbm")
+    if out_of_core and model_name not in {"lightgbm", "xgboost"}:
+        raise typer.BadParameter(
+            "--out-of-core requires --model lightgbm or --model xgboost"
+        )
     if output_format not in {"text", "json"}:
         raise typer.BadParameter("format must be text or json")
     if len(dataset_prefix) < 8 or re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix) is None:
@@ -1782,7 +1805,7 @@ def plan(
                         ],
                         evidence={"estimated_incremental_peak_bytes": estimate},
                     )
-                elif out_of_core:
+                elif out_of_core and model_name == "lightgbm":
                     if problem.task not in {"binary_classification", "regression"}:
                         raise InvalidConfigError(
                             "out-of-core LightGBM supports binary classification "
@@ -1841,6 +1864,82 @@ def plan(
                             "admission_limit_bytes": allowed,
                         },
                     )
+                elif out_of_core and model_name == "xgboost":
+                    if problem.task not in {"binary_classification", "regression"}:
+                        raise InvalidConfigError(
+                            "out-of-core XGBoost supports binary classification "
+                            "or regression"
+                        )
+                    from glassbox.modeling.incremental import IncrementalPreprocessor
+                    from glassbox.modeling.incremental_config import (
+                        XGBoostExternalMemoryConfig,
+                    )
+
+                    try:
+                        from glassbox.modeling.xgboost_external_memory import (
+                            xgboost_external_memory_estimate,
+                        )
+                    except ImportError as exc:
+                        raise InvalidConfigError(
+                            "out-of-core XGBoost requires the optional "
+                            "xgboost==3.1.1 dependency; install the XGBoost "
+                            "extra from requirements-extras.txt"
+                        ) from exc
+
+                    IncrementalPreprocessor.validate_supported(preprocessing)
+                    xgb_settings = XGBoostExternalMemoryConfig()
+                    feature_count = len(preprocessing.included_columns) + len(
+                        preprocessing.missing_indicator_columns
+                    )
+                    profile_columns = {
+                        column.name: column for column in profile_result.column_profiles
+                    }
+                    source_row_bytes = sum(
+                        2
+                        if profile_columns[name].dtype.upper() in {"BOOLEAN", "BOOL"}
+                        else 9
+                        for name in [
+                            *preprocessing.included_columns,
+                            problem.target,
+                        ]
+                    )
+                    estimate_parts = xgboost_external_memory_estimate(
+                        train_rows=len(split_result.train_indices),
+                        validation_rows=len(split_result.valid_indices),
+                        feature_count=feature_count,
+                        batch_rows=xgb_settings.batch_rows,
+                        threads=budget.threads,
+                        source_row_bytes=source_row_bytes,
+                        settings=xgb_settings,
+                        classification=problem.task == "binary_classification",
+                        memory_gb=budget.memory_gb,
+                    )
+                    train_rows_used = len(split_result.train_indices)
+                    preprocessing = preprocessing.model_copy(
+                        update={
+                            "training_mode": "OUT_OF_CORE",
+                            "nan_policy": "impute_and_indicate",
+                        }
+                    )
+                    ledger.record(
+                        stage="training_mode",
+                        subject="shared_train_rows",
+                        decision="mode=OUT_OF_CORE; trainer=xgboost_external_memory",
+                        reasons=[
+                            "XGBoost external memory was explicitly selected; native "
+                            "dataset and histogram allocations are conservatively "
+                            "estimated"
+                        ],
+                        evidence={
+                            "estimated_memory_components": estimate_parts,
+                            "configured_budget_bytes": int(budget.memory_gb * 2**30),
+                            "admission_limit_bytes": int(
+                                budget.memory_gb * 2**30 * 0.70
+                            ),
+                            "cache_disk_cap_bytes": xgb_settings.max_cache_mb * 2**20,
+                        },
+                    )
+                    estimate = estimate_parts["estimated_peak_bytes"]
                 else:
                     preprocessing, train_rows_used, estimate = choose_training_mode(
                         preprocessing,
@@ -1930,7 +2029,8 @@ def plan(
                     includes=include or [],
                     ledger=ledger,
                     model_name=model_name,
-                    out_of_core_lightgbm=out_of_core,
+                    out_of_core_lightgbm=out_of_core and model_name == "lightgbm",
+                    out_of_core_xgboost=out_of_core and model_name == "xgboost",
                 )
                 review_plan = plan_from_configurations(
                     reference=dataset_hash,

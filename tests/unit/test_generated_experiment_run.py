@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -28,6 +29,19 @@ from glassbox.modeling.split import SplitSpec, split_indices
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
 from glassbox.orchestration.runner import RunnerFailure, RunnerResult, run_subprocess
+
+
+def _refresh_package_manifest_entry(package: Path, relative_path: str) -> None:
+    """Keep intentional package-fixture edits internally integrity-consistent."""
+    manifest_path = package / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    target = package / relative_path
+    content = target.read_bytes()
+    manifest["files"][relative_path] = {
+        "size_bytes": len(content),
+        "sha256": hashlib.sha256(content).hexdigest(),
+    }
+    manifest_path.write_text(json.dumps(manifest, sort_keys=True), encoding="utf-8")
 
 
 @pytest.mark.slow
@@ -241,6 +255,7 @@ def test_generated_run_compares_models_packages_and_predicts(tmp_path: Path) -> 
     positive = threshold_config["problem"]["positive_class"]
     threshold_config["validation_threshold"] = 0.0 if raw_label != positive else 1.01
     threshold_config_path.write_text(json.dumps(threshold_config), encoding="utf-8")
+    _refresh_package_manifest_entry(threshold_package, "config/config.json")
     threshold_output = tmp_path / "threshold_dummy_predictions.parquet"
     threshold_prediction = subprocess.run(
         [
@@ -458,6 +473,7 @@ def test_successive_halving_runs_generated_rounds_and_logs_promotions(
     replay_eval_package = tmp_path / "replay-evaluation-package"
     shutil.copytree(package, replay_eval_package)
     shutil.copyfile(replay_model, replay_eval_package / "model" / "model.joblib")
+    _refresh_package_manifest_entry(replay_eval_package, "model/model.joblib")
     prediction_paths = [
         tmp_path / "original-predictions.parquet",
         tmp_path / "replay-predictions.parquet",

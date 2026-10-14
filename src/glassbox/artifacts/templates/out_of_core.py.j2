@@ -22,8 +22,10 @@ from glassbox.modeling.incremental import (
     train_incremental,
 )
 from glassbox.modeling.incremental_config import IncrementalTrainingConfig
-from glassbox.modeling.incremental_config import LightGBMSequenceConfig
-from glassbox.modeling.lightgbm_sequence import train_lightgbm_sequence
+from glassbox.modeling.incremental_config import (
+    LightGBMSequenceConfig,
+    XGBoostExternalMemoryConfig,
+)
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.modeling.evaluation import compute_metrics, compute_bootstrap_intervals
 
@@ -41,6 +43,13 @@ def _runtime_config(payload: dict[str, Any]) -> SimpleNamespace:
         lightgbm_sequence=(
             LightGBMSequenceConfig.model_validate(payload["lightgbm_sequence"])
             if payload.get("lightgbm_sequence") is not None
+            else None
+        ),
+        xgboost_external_memory=(
+            XGBoostExternalMemoryConfig.model_validate(
+                payload["xgboost_external_memory"]
+            )
+            if payload.get("xgboost_external_memory") is not None
             else None
         ),
         budget=ResourceBudget.model_validate(payload["budget"]),
@@ -69,7 +78,11 @@ def execute_training(
 ) -> dict[str, Any]:
     """Fit the generated estimator using only the approved shard partitions."""
     config = _runtime_config(payload)
-    settings = config.incremental_training or config.lightgbm_sequence
+    settings = (
+        config.incremental_training
+        or config.lightgbm_sequence
+        or config.xgboost_external_memory
+    )
     train = ParquetShardBatchSource(
         train_path,
         budget=config.budget,
@@ -96,6 +109,8 @@ def execute_training(
         raise ValueError("shard source schema differs from the approved dataset schema")
     started = time.perf_counter()
     if config.lightgbm_sequence is not None:
+        from glassbox.modeling.lightgbm_sequence import train_lightgbm_sequence
+
         result = train_lightgbm_sequence(
             train, validation, experiment=config, plan_identity=plan_identity
         )
@@ -188,6 +203,125 @@ def execute_training(
                 "resource_estimate_components": result["resource_estimate_components"],
                 "resource_estimate_bytes": result["resource_estimate_bytes"],
                 "sequence_cache_peak_bytes": result["sequence_cache_peak_bytes"],
+            },
+            "hash_verified_by_runner": hash_verified_by_runner,
+        }
+        (output / "run_info.json").write_text(
+            json.dumps(
+                run_info, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        return run_info
+    if config.xgboost_external_memory is not None:
+        from glassbox.modeling.xgboost_external_memory import (
+            train_xgboost_external_memory,
+        )
+
+        result = train_xgboost_external_memory(
+            train,
+            validation,
+            experiment=config,
+            plan_identity=plan_identity,
+            cache_parent=output.parent,
+        )
+        output.mkdir(parents=True, exist_ok=True)
+        model_dir = output / "model"
+        model_dir.mkdir(parents=True, exist_ok=True)
+        result["booster"].save_model(model_dir / "model.ubj")
+        state = result["state"].model_dump(mode="json")
+        (output / "incremental_preprocessing_state.json").write_text(
+            json.dumps(
+                state, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        metrics = dict(result["metrics"])
+        metrics["class_mapping"] = (
+            {str(index): label for index, label in enumerate(config.problem.classes)}
+            if config.problem.task != "regression"
+            else None
+        )
+        (output / "metrics.json").write_text(
+            json.dumps(
+                {"validation": metrics}, ensure_ascii=False, indent=2, allow_nan=False
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        (output / "features.json").write_text(
+            json.dumps(
+                {
+                    "input": list(config.preprocessing.included_columns),
+                    "output": result["feature_names"],
+                },
+                ensure_ascii=False,
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+        y = np.asarray(result["y_validation"])
+        prediction = np.asarray(result["predictions_validation"])
+        if config.problem.task != "regression":
+            y = np.asarray(config.problem.classes, dtype=object)[y.astype(int)]
+            prediction = np.asarray(config.problem.classes, dtype=object)[
+                prediction.astype(int)
+            ]
+        sample: dict[str, Any] = {"actual": y[:1000], "predicted": prediction[:1000]}
+        if result["scores_validation"] is not None:
+            sample["score"] = np.asarray(result["scores_validation"])[:1000]
+        pq.write_table(
+            pa.Table.from_pydict(sample),
+            output / "predictions_validation_sample.parquet",
+        )
+        run_info = {
+            "seconds": {
+                "fit_preprocessor": result["timings"]["fit_preprocessing"],
+                "dataset_construction": result["timings"]["dataset_construction"],
+                "fit_model": result["timings"]["fit_model"],
+                "predict_validation": result["timings"]["validation"],
+                "total": time.perf_counter() - started,
+            },
+            "peak_rss_bytes": None,
+            "python": __import__("platform").python_version(),
+            "libraries": {
+                "xgboost": result["xgboost_version"],
+                "numpy": __import__("importlib.metadata", fromlist=["version"]).version(
+                    "numpy"
+                ),
+                "pyarrow": __import__(
+                    "importlib.metadata", fromlist=["version"]
+                ).version("pyarrow"),
+            },
+            "threads": config.budget.threads,
+            "rows_used": train.row_count,
+            "model_input_features": len(result["feature_names"]),
+            "training_mode": "OUT_OF_CORE",
+            "partition_identity": partition_identity,
+            "train_source_partition_identity": train.partition_identity,
+            "validation_source_partition_identity": validation.partition_identity,
+            "partition_rows": {
+                "train": train.row_count,
+                "validation": validation.row_count,
+            },
+            "xgboost_external_memory": {
+                "fitted_state_identity": state["state_identity"],
+                "plan_identity": plan_identity,
+                "preprocessing_identity": result["preprocessing_identity"],
+                "feature_names": result["feature_names"],
+                "model_params": result["model_params"],
+                "num_boost_round": result["num_boost_round"],
+                "resource_estimate_components": result["resource_estimate_components"],
+                "resource_estimate_bytes": result["resource_estimate_bytes"],
+                "cache_bytes_estimated": result["cache_bytes_estimated"],
+                "cache_bytes_actual": result["cache_bytes_actual"],
+                "cache_cleanup": result["cache_cleanup"],
+                "scratch_location": str(output.parent),
+                "model_format": "UBJ",
+                "model_bytes": result["model_bytes"],
             },
             "hash_verified_by_runner": hash_verified_by_runner,
         }
@@ -360,7 +494,13 @@ def evaluate_test_batches(
     )
     if preprocessor.state is None or preprocessor.state.plan_identity != plan_identity:
         raise ValueError("test evaluation plan identity differs from fitted state")
-    estimator = joblib.load(model_dir / "model.joblib")
+    if config.xgboost_external_memory is not None:
+        import xgboost as xgb
+
+        estimator = xgb.Booster()
+        estimator.load_model(model_dir / "model.ubj")
+    else:
+        estimator = joblib.load(model_dir / "model.joblib")
     columns = [*config.preprocessing.included_columns, config.problem.target]
     source_row_bytes = sum(
         max(8, field.type.bit_width // 8)
@@ -375,6 +515,8 @@ def evaluate_test_batches(
         config.incremental_training.batch_rows
         if config.incremental_training is not None
         else config.lightgbm_sequence.batch_rows
+        if config.lightgbm_sequence is not None
+        else config.xgboost_external_memory.batch_rows
     )
     if config.incremental_training is not None:
         incremental_memory_estimate(
@@ -390,13 +532,38 @@ def evaluate_test_batches(
     y_parts: list[np.ndarray[Any, Any]] = []
     prediction_parts: list[np.ndarray[Any, Any]] = []
     score_parts: list[np.ndarray[Any, Any]] = []
+    if (
+        config.xgboost_external_memory is not None
+        and config.problem.task == "binary_classification"
+    ):
+        exact_metric_bytes = source.row_count * 96
+        allowed_metric_bytes = int(
+            config.budget.memory_gb
+            * 2**30
+            * config.xgboost_external_memory.validation_score_memory_fraction
+        )
+        if exact_metric_bytes > allowed_metric_bytes:
+            raise MemoryError(
+                "exact XGBoost lockbox metric buffers exceed the approved "
+                f"fraction ({exact_metric_bytes:,} > {allowed_metric_bytes:,} bytes)"
+            )
     for batch in source.iter_batches(batch_rows, columns=columns):
         frame = batch.to_pandas()
         y = _target_values(
             batch, config.problem.target, config.problem.classes, config.problem.task
         )
         X = preprocessor.transform(frame)
-        prediction = estimator.predict(X)
+        if config.xgboost_external_memory is not None:
+            import xgboost as xgb
+
+            prediction = estimator.predict(
+                xgb.DMatrix(X, nthread=config.budget.threads)
+            )
+            if config.problem.task == "binary_classification":
+                class_one_scores = np.asarray(prediction, dtype=np.float64)
+                prediction = (class_one_scores >= 0.5).astype(np.int64)
+        else:
+            prediction = estimator.predict(X)
         if not np.all(np.isfinite(np.asarray(prediction, dtype=float))):
             raise ValueError("model generated non-finite test predictions")
         y_parts.append(y)
@@ -405,7 +572,12 @@ def evaluate_test_batches(
             positive_index = config.problem.classes.index(
                 config.problem.positive_class or config.problem.classes[-1]
             )
-            scores = estimator.predict_proba(X)[:, positive_index]
+            if config.xgboost_external_memory is None:
+                scores = estimator.predict_proba(X)[:, positive_index]
+            else:
+                scores = (
+                    class_one_scores if positive_index == 1 else 1.0 - class_one_scores
+                )
             if not np.all(np.isfinite(scores)):
                 raise ValueError("model generated non-finite test scores")
             score_parts.append(scores)

@@ -47,3 +47,20 @@ class LightGBMSequenceConfig(BaseModel):
     validation_score_memory_fraction: float = Field(
         default=0.1, gt=0, le=0.3, allow_inf_nan=False
     )
+
+
+class XGBoostExternalMemoryConfig(BaseModel):
+    """Approved Python-batch, native-dataset, and scratch-disk limits."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    batch_rows: int = Field(default=4096, ge=1, le=1_000_000)
+    max_features: int = Field(default=2048, ge=1, le=20_000)
+    max_source_batch_mb: int = Field(default=128, ge=1, le=512)
+    max_cache_mb: int = Field(default=4096, ge=16, le=1_048_576)
+    dataset_memory_multiplier: float = Field(
+        default=16.0, ge=16.0, le=64.0, allow_inf_nan=False
+    )
+    validation_score_memory_fraction: float = Field(
+        default=0.1, gt=0, le=0.3, allow_inf_nan=False
+    )

@@ -57,8 +57,8 @@ pre-commit
 Optional extras, add when needed:
 
 ```text
-# requirements-extras.txt
-xgboost            # optional trainer and out-of-core external memory
+# requirements-extras.txt (XGBoost 3.1.1 is the verified external-memory API)
+xgboost==3.1.1
 skops              # safer model export
 # requirements-service.txt (M6+)
 fastapi

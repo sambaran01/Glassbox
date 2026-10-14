@@ -12,6 +12,7 @@ from glassbox.core.budget import ResourceBudget
 from glassbox.modeling.incremental_config import (
     IncrementalTrainingConfig,
     LightGBMSequenceConfig,
+    XGBoostExternalMemoryConfig,
 )
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec, TrainingMode
 from glassbox.modeling.problem import ProblemSpec
@@ -66,6 +67,7 @@ class ExperimentConfig(BaseModel):
     cleaning: dict[str, Any] | None = None
     incremental_training: IncrementalTrainingConfig | None = None
     lightgbm_sequence: LightGBMSequenceConfig | None = None
+    xgboost_external_memory: XGBoostExternalMemoryConfig | None = None
     glassbox_version: str = "0.0.1"
     code_version: str = "unknown"
 
@@ -79,6 +81,10 @@ class ExperimentConfig(BaseModel):
             if (
                 self.incremental_training is not None
                 and self.lightgbm_sequence is not None
+                or self.incremental_training is not None
+                and self.xgboost_external_memory is not None
+                or self.lightgbm_sequence is not None
+                and self.xgboost_external_memory is not None
             ):
                 raise ValueError(
                     "an out-of-core plan cannot enable two trainer settings"
@@ -156,6 +162,48 @@ class ExperimentConfig(BaseModel):
                     self.budget.threads,
                     self.seed,
                 )
+            elif self.model.name == "xgboost":
+                if (
+                    self.incremental_training is not None
+                    or self.lightgbm_sequence is not None
+                    or self.xgboost_external_memory is None
+                ):
+                    raise ValueError(
+                        "out-of-core XGBoost requires "
+                        "xgboost_external_memory settings only"
+                    )
+                if self.problem.task not in {"binary_classification", "regression"}:
+                    raise ValueError(
+                        "out-of-core XGBoost supports binary classification "
+                        "and regression"
+                    )
+                if (
+                    self.problem.task == "binary_classification"
+                    and len(self.problem.classes) != 2
+                ):
+                    raise ValueError(
+                        "out-of-core XGBoost requires exactly two approved classes"
+                    )
+                if self.model.early_stopping.get("enabled", False):
+                    raise ValueError(
+                        "out-of-core XGBoost early stopping is unsupported"
+                    )
+                try:
+                    from glassbox.modeling.xgboost_external_memory import (
+                        xgboost_parameters,
+                    )
+                except ImportError as exc:
+                    raise ValueError(
+                        "out-of-core XGBoost requires the optional dependency; "
+                        "install requirements-extras.txt"
+                    ) from exc
+
+                xgboost_parameters(
+                    self.model,
+                    task=self.problem.task,
+                    threads=self.budget.threads,
+                    seed=self.seed,
+                )
             elif self.model.name not in {"sgd_classifier", "sgd_regressor"}:
                 raise ValueError(
                     "OUT_OF_CORE mode supports only SGD classifier and regressor "
@@ -202,10 +250,16 @@ class ExperimentConfig(BaseModel):
                     "feature engineering"
                 )
         elif (
-            self.incremental_training is not None or self.lightgbm_sequence is not None
+            self.incremental_training is not None
+            or self.lightgbm_sequence is not None
+            or self.xgboost_external_memory is not None
         ):
             raise ValueError(
                 "out-of-core trainer settings require training_mode=OUT_OF_CORE"
+            )
+        if self.model.name == "xgboost" and self.training_mode != "OUT_OF_CORE":
+            raise ValueError(
+                "XGBoost is available only in explicitly approved OUT_OF_CORE mode"
             )
         return self
 
@@ -223,6 +277,8 @@ class ExperimentConfig(BaseModel):
             config.pop("incremental_training", None)
         if config.get("lightgbm_sequence") is None:
             config.pop("lightgbm_sequence", None)
+        if config.get("xgboost_external_memory") is None:
+            config.pop("xgboost_external_memory", None)
         payload = json.dumps(
             config,
             sort_keys=True,

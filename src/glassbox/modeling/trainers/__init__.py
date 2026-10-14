@@ -10,6 +10,9 @@ from glassbox.modeling.trainers.logistic import LogisticTrainer
 from glassbox.modeling.trainers.random_forest import RandomForestTrainer
 from glassbox.modeling.trainers.registry import TrainerRegistry, default_registry
 from glassbox.modeling.trainers.sgd import SGDClassifierTrainer, SGDRegressorTrainer
+from glassbox.modeling.trainers.xgboost_external_memory import (
+    XGBoostExternalMemoryTrainer,
+)
 
 __all__ = [
     "CodeFragment",
@@ -21,6 +24,7 @@ __all__ = [
     "RandomForestTrainer",
     "SGDClassifierTrainer",
     "SGDRegressorTrainer",
+    "XGBoostExternalMemoryTrainer",
     "Trainer",
     "TrainerRegistry",
     "default_registry",
