@@ -1416,7 +1416,7 @@ or the M4 2M-row exit criterion.
 ## M4 Part 3 LightGBM Sequence (2026-10-14)
 
 Clean-tree provenance: commit
-`b886d46509ebbbf4074b9a0a599eb9c255d7ab98`, `dirty=false`, Windows 11 build
+`90fa9b55df1a31fc30defaff4fe3745122df5e98`, `dirty=false`, Windows 11 build
 `10.0.26300`, Python `3.12.10`, LightGBM `4.7.0`, seed 512, configured 2 GB,
 one thread. Exact command: `.venv\Scripts\python.exe -m
 benchmarks.out_of_core_lightgbm --rows 10000`. It ran the public registration,
@@ -1433,29 +1433,29 @@ tolerance was `rtol=1e-8`, `atol=1e-8`.
 |---|---:|---:|
 | Dataset fingerprint | `afd7dffbed26ecec834f55992d810dc14345cb6a82d115c35857cdb1c1984755` | `ea4567f45901dc099d520843559f5f057e6860d66358dd150079bae36fff5217` |
 | Split identity | `cae56e3704606103a1cca3317bb7051d4da5577ae9ea0ca0d4ae6a7919d361ae` | `e8c102ec43baa23f9172f5b57c1a942a64cf4ea22947a5d80914f43a4cb5befb` |
-| Shard row-group index initialization | 0.00088 s | 0.00103 s |
-| Native Dataset construction | 0.03979 s | 0.04396 s |
-| Preprocessing fit / model fit | 0.00583 / 0.06641 s | 0.00638 / 0.06049 s |
-| Batched validation prediction | 0.00559 s | 0.01067 s |
-| CLI `run` time (includes sharding and publication) | 7.38243 s | 7.47818 s |
-| Raw-input package prediction | 2.63619 s | 2.72585 s |
-| Isolated generated replay | 2.81515 s | 2.87652 s |
+| Shard row-group index initialization | 0.00102 s | 0.00106 s |
+| Native Dataset construction | 0.04067 s | 0.04199 s |
+| Preprocessing fit / model fit | 0.00724 / 0.06642 s | 0.00596 / 0.06432 s |
+| Batched validation prediction | 0.00593 s | 0.01193 s |
+| CLI `run` time (includes sharding and publication) | 7.37504 s | 7.48088 s |
+| Raw-input package prediction | 2.66510 s | 2.70388 s |
+| Isolated generated replay | 2.86001 s | 2.91807 s |
 | Validation metrics | ROC-AUC 0.999634; AP 0.999627; log loss 0.027772; accuracy 0.991 | RMSE 0.212670; MAE 0.169781; R² 0.980234 |
 | In-memory max prediction absolute difference | 0.0 | 0.0 |
-| Per-Sequence Python cache peak (initial run) | 96,000 bytes | 96,000 bytes |
-| Package bytes | 713,295 | 657,868 |
+| Combined train + validation Sequence cache peak | 128,000 bytes | 128,000 bytes |
+| Package bytes | 713,291 | 657,866 |
 | Manifest / replay fitted-state identity | verified / equal | verified / equal |
 
-The combined worker completed in 28.96895 s; outer process-tree wall time was
-31.49137 s. Sampled Python process-tree peak RSS was 443.15 MiB; Windows
-aggregate peak working set reported by the harness was 1,700.72 MiB. Temporary
-workspace use was 5,749,520 bytes. Dataset construction and CLI run timings
+The combined worker completed in 29.06444 s; outer process-tree wall time was
+31.54577 s. Sampled Python process-tree peak RSS was 441.00 MiB; Windows
+aggregate peak working set reported by the harness was 1,720.82 MiB. Temporary
+workspace use was 5,749,499 bytes. Dataset construction and CLI run timings
 include LightGBM native allocations; the harness does not separately isolate
 manifest verification or package publication from the encompassing `run`
 command. Predictions matched the in-memory Dataset path exactly on this
 fixture; this is numerical implementation evidence, not statistical
 equivalence or a quality claim. The Sequence bounds Python-side shard reads,
-not LightGBM's native binned Dataset/histogram memory. The cache values above
-are per Sequence reader; a subsequent instrumentation correction reports the
-combined train-plus-validation cache peak. These 10K measurements
+not LightGBM's native binned Dataset/histogram memory. The cache column reports
+the combined cache peak across the simultaneously live train and validation
+Sequence readers. These 10K measurements
 do not establish a 2M-row memory cap or the M4 exit criterion.
