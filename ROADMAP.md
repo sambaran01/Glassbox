@@ -49,7 +49,7 @@ Details: [docs/milestones/M3.md](docs/milestones/M3.md).
 
 Scope: shard writer, `BatchSource`, LightGBM `Sequence`, XGBoost external memory, SGD models, batched evaluation, planner mode selection.
 Exit criterion: a 2M-row run completes under a tight memory cap with metrics within tolerance of the in-memory run.
-Part 1 implementation status and limits: [docs/milestones/M4.md](docs/milestones/M4.md). The shard writer and `BatchSource` are locally implemented and verified; trainer adapters and the milestone exit criterion remain outstanding.
+Parts 1–2 implementation status and limits: [docs/milestones/M4.md](docs/milestones/M4.md). The shard writer, `BatchSource`, and generated incremental SGD classification/regression path are locally implemented and verified on small Windows fixtures. LightGBM/XGBoost adapters, search integration, planner mode selection, and the 2M-row exit criterion remain outstanding.
 
 ### M5 Reproducibility and plugins
 

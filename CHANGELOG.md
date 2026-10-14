@@ -8,7 +8,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added M4 Part 1 bounded Parquet shard writing and repeatable Arrow `BatchSource`
   reads, with dataset/split/partition identities, per-shard integrity checks,
   resource caps, full-dataset CLI sharding, and conservative owned-stage
-  recovery. Out-of-core trainer adapters remain unimplemented.
+  recovery.
+- Added M4 Part 2 approved generated out-of-core binary SGD classification and
+  regression with deterministic multi-pass `partial_fit`, streaming
+  train-only mean/scale/missingness state, admitted batched validation,
+  integrity-bound package inference, and a clean-tree 10K reference benchmark.
+  LightGBM/XGBoost, out-of-core search, automatic mode selection, and the 2M
+  exit criterion remain outstanding.
 - Added `glassbox features recommendations list/import` to validate discovery
   artifact integrity and exact EDA provenance, review mapping eligibility, and
   import only explicit recommendation IDs into a new pending plan draft.

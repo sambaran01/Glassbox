@@ -1371,3 +1371,10 @@ throughput. The configured byte cap is checked after Arrow decodes a batch, so
 a very large single variable-width cell can transiently exceed the cap before
 the writer rejects it. No 2M-row workload was run; this measurement does not
 establish out-of-core training, bounded total RSS, or the M4 exit criterion.
+
+## M4 Part 2 incremental SGD
+
+The final clean-tree benchmark is being rerun after the streaming validation
+metric correction. Its commit, environment, fixture identities, stage times,
+model comparisons, package sizes and process-tree measurements will be recorded
+here after completion. The prior pre-correction measurements are superseded.

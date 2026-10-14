@@ -98,13 +98,15 @@ for the package contract.
 |---|---|---|
 | IN_MEMORY | features fit the budget | load selected columns as float32 |
 | SAMPLED | model needs memory and data does not fit (Random Forest, HistGB) | deterministic stratified sample; ledger records it |
-| OUT_OF_CORE | data does not fit and the trainer supports batches | planned: stream shards through `BatchSource` |
+| OUT_OF_CORE | explicitly approved binary SGD plan | generated script streams train/validation shards through `BatchSource` and calls `partial_fit` |
 
 For the currently implemented in-memory planning path, `SAMPLED` uses the
 largest deterministic nested train sample that the calibrated peak-RSS estimate
 places below 70% of the budget, with a 50,000-row minimum. Validation and test
 remain full-size and are transformed separately. If even the minimum sample
-does not fit, planning fails and explains that out-of-core arrives in M4.
+does not fit, the in-memory planner fails. Automatic selection of out-of-core
+mode is not enabled; users must explicitly build and approve one of the supported
+binary SGD plans described below.
 
 The planner estimates process peak RSS from the imported-process baseline, raw
 projected frame, float32 transformed matrix, 100,000-row transform scratch,
@@ -125,7 +127,7 @@ host-memory reservation. The operating-system available-memory check is
 repeated against the largest candidate's planner estimate before training, with
 measured current availability recorded in the coordination event log.
 
-## Out-of-core design (M4 in progress)
+## Out-of-core training (M4 in progress)
 
 ```text
 cleaned Parquet
@@ -142,15 +144,29 @@ cleaned Parquet
 - Fixed shard order and seeds keep runs deterministic where the library allows.
 - Results can differ slightly from in-memory runs; the ledger records the mode and any comparison on a held-out slice.
 
-M4 Part 1 now provides the shard writer and `BatchSource` only. The CLI command
+M4 Part 1 provides the shard writer and `BatchSource`; Part 2 adds an explicit
+approved plan mode for binary `SGDClassifier(loss="log_loss")` and
+`SGDRegressor(loss="squared_error")`. The CLI command
 `glassbox data shard DATASET_PREFIX --output DIR` shards all rows from a
-registered dataset. Split-aware Python callers pass the already-generated row
-indices and identity; the writer never recomputes a split. Readers verify the
-manifest and every shard before each independent pass and yield projected Arrow
-RecordBatches in shard/source-row order. LightGBM `Sequence`, XGBoost external
-memory, SGD, batched evaluation, and planner mode selection remain unimplemented.
-The byte cap is checked against decoded batches, and variable-width cell sizes
-are not a hard process-memory guarantee; the watchdog remains necessary.
+registered dataset. Split-aware callers pass existing row indices and split
+identity; the writer never recomputes a split. Generated `training.py` receives
+verified train/validation shard sources and performs incremental fitting itself.
+It fits mean imputation, standard scaling and missingness indicators using a
+training-only streaming statistics pass, then repeats deterministic ordered
+`partial_fit` passes. Numeric and boolean sources are supported; categorical,
+datetime, median/quantile, M3 transformations/cleaning, test-time fitting, and
+out-of-core successive-halving are rejected explicitly. Validation is batched;
+the current exact metric path retains bounded validation predictions/scores
+after admission rather than claiming streaming ROC-AUC/AP. The approved frozen
+state is packaged for raw-input inference without experiment-home access.
+
+The initial supported planner route is selected explicitly with an approved
+plan (`glassbox plan ... --model sgd_classifier|sgd_regressor --output-yaml
+PATH`); an in-memory plan cannot silently switch modes. See [M4 Part 2](milestones/M4.md)
+for supported configuration, metric memory estimates, and reference evidence.
+The byte cap is checked against decoded Arrow batches and is not a hard RSS
+guarantee; the existing watchdog remains necessary. Ordered passes deliberately
+do not shuffle rows, and their results need not equal ordinary sklearn `.fit()`.
 
 ## Successive halving
 

@@ -98,12 +98,15 @@ training artifact in M1 part 4.
 
 ## Process model
 
-M4 Part 1 implements `engine.batches.BatchSource` and an atomic Parquet shard
-writer. The writer consumes the registered Parquet file in source-row order;
-split-aware callers provide the existing split identity and row indices. The
-CLI currently publishes the full registered dataset as the explicit `all`
-partition because reusable split indices are not persisted. See
-[M4 Part 1](milestones/M4.md) for identity and memory boundaries.
+M4 Parts 1–2 provide `engine.batches.BatchSource`, an atomic Parquet shard
+writer, and an approved generated-training route for incremental binary SGD.
+The experiment orchestrator resolves the existing split and publishes train
+and validation shards; the generated script fits the supported incremental
+preprocessing state and executes ordered `partial_fit` updates. Split-aware
+shard callers provide existing split identity and row indices. The standalone
+shard CLI publishes the explicit `all` partition because reusable split
+indices are not persisted. See [M4](milestones/M4.md) for identity, resource,
+and evaluation boundaries.
 
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
 

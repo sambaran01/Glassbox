@@ -9,7 +9,7 @@ glassbox ingest PATH [--footer auto|off] [--null-token X]... [--no-default-null-
 glassbox derive DATASET_PREFIX [--where EXPR]... [--keep-columns a,b] [--drop-columns a,b] [--drop-pattern GLOB]... [--protect-column NAME]... [--name TEXT] [--dry-run] [--format text|json]
 glassbox datasets list [--limit N] [--format text|json] [--quiet]
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--limit N] [--only-flagged] [--format text|json] [--quiet]
-glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--output-yaml PATH] [--limit N] [--format text|json] [--quiet]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--model sgd_classifier|sgd_regressor] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--output-yaml PATH] [--limit N] [--format text|json] [--quiet]
 glassbox plan-validate PLAN.yaml [--quiet]
 glassbox plan-approve PLAN.yaml [--actor user] [--quiet]
 glassbox plan-override PLAN.yaml --field FIELD --value JSON --reason TEXT [--quiet]
@@ -53,6 +53,14 @@ with their existing split identity and row indices; partition rows are stored
 in ascending source-row order, matching the current indexed training loader.
 See [M4 Part 1](milestones/M4.md) for memory and recovery limitations.
 
+For the explicitly out-of-core binary SGD path, create a reviewable plan with
+`glassbox plan DATASET_PREFIX --target TARGET --model sgd_classifier
+--output-yaml PLAN.yaml` (or `sgd_regressor`), then validate, approve, and run
+that plan. The generated training script performs fitting over approved train
+shards and batch-evaluates validation. Unsupported preprocessing and search
+combinations fail explicitly; the ordinary in-memory workflow does not switch
+to SGD implicitly. See [M4 Part 2](milestones/M4.md).
+
 `plan` resolves a registered dataset, reuses profiling and classification
 evidence, freezes the selected split, features, preprocessing, model candidates
 and resource settings, and writes its legacy `spec.json` preview. With
@@ -66,7 +74,8 @@ candidate configurations. An edited executable field or changed dataset
 fingerprint makes approval stale. The SHA-256 approval identity is a local
 integrity binding, not an authenticated digital signature.
 
-`models list` reports the M1 baseline, linear and GBDT trainers. `experiments
+`models list` reports baseline, in-memory and incremental SGD trainers.
+`experiments
 list` displays tracked experiment records, optionally restricted to a dataset
 prefix. `experiments show EXP_ID` prints its frozen config, model-run metrics,
 and ledgered model selection. The generated scripts remain the only production

@@ -2,13 +2,14 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory, and ships a portable package whose `training.py` is the exact script that produced the model. Out-of-core training infrastructure is in progress; shard access is implemented, but out-of-core trainers are not yet available.
+Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: bounded shard access and generated out-of-core binary SGD classification/regression are implemented; larger-scale behavior and the 2M-row exit criterion remain unverified.
 
 > **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. See [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
 
-M4 Part 1 provides deterministic Parquet shard writing and a manifest-verified
-Arrow `BatchSource`. It does not add out-of-core trainers or establish the M4
-2M-row exit criterion. See [M4 status](docs/milestones/M4.md).
+M4 Parts 1–2 provide deterministic Parquet shard writing, a manifest-verified
+Arrow `BatchSource`, and approved generated training with incremental
+`SGDClassifier`/`SGDRegressor`. The local 10K-row benchmark does not establish
+the M4 2M-row exit criterion. See [M4 status](docs/milestones/M4.md).
 
 ## Why Glassbox
 
@@ -25,7 +26,7 @@ Arrow `BatchSource`. It does not add out-of-core trainers or establish the M4
 - Cleans data non-destructively and exports a cleaned dataset
 - Recommends explainable feature transformations from saved EDA evidence; discovery is advisory and does not apply transformations
 - Trains Logistic/Linear, LightGBM, HistGradientBoosting, Random Forest and optional XGBoost
-- Chooses between in-memory, sampled and out-of-core training based on a resource budget
+- Plans in-memory and sampled training; explicitly supports approved incremental SGD out-of-core runs for binary classification and regression
 - Compares experiments by a metric you choose, with bootstrap confidence intervals
 - Packages model, code, config, metadata, reports and a verifiable manifest
 
