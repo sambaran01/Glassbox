@@ -864,8 +864,14 @@ def run_experiment(
                     overridable=False,
                 )
         has_dummy = any(item["model"].name == "dummy" for item in candidates)
-        incremental_only = bool(candidates) and all(
-            item["config"].training_mode == "OUT_OF_CORE" for item in candidates
+        incremental_only = (
+            approved_plan is not None
+            and bool(candidates)
+            and all(
+                approved_plan.configurations[item["model"].name].training_mode
+                == "OUT_OF_CORE"
+                for item in candidates
+            )
         )
         if not has_dummy and not incremental_only:
             raise InvalidConfigError("The dummy baseline must be selected and eligible")
