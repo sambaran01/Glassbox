@@ -8,7 +8,10 @@ from glassbox import __version__
 from glassbox.core.budget import ResourceBudget
 from glassbox.ledger.ledger import Ledger
 from glassbox.modeling.experiment import ExperimentConfig
-from glassbox.modeling.incremental_config import IncrementalTrainingConfig
+from glassbox.modeling.incremental_config import (
+    IncrementalTrainingConfig,
+    LightGBMSequenceConfig,
+)
 from glassbox.modeling.preprocessing.planner import plan_preprocessing
 from glassbox.modeling.preprocessing.spec import (
     ExcludedColumn,
@@ -40,6 +43,7 @@ def build_candidate_configurations(
     includes: list[str],
     ledger: Ledger,
     model_name: str | None = None,
+    out_of_core_lightgbm: bool = False,
 ) -> dict[str, ExperimentConfig]:
     """Reuse the production preprocessing, trainer, and memory planners."""
     from glassbox.experiments.run_experiment import (
@@ -60,7 +64,11 @@ def build_candidate_configurations(
         raise ValueError("sgd_classifier requires a binary classification target")
     if model_name == "sgd_regressor" and problem.task != "regression":
         raise ValueError("sgd_regressor requires a numeric regression target")
-    out_of_core = model_name in {"sgd_classifier", "sgd_regressor"}
+    if out_of_core_lightgbm and model_name != "lightgbm":
+        raise ValueError("--out-of-core is supported with --model lightgbm only")
+    out_of_core = (
+        model_name in {"sgd_classifier", "sgd_regressor"} or out_of_core_lightgbm
+    )
     candidate_names = (
         [model_name]
         if out_of_core and model_name is not None
@@ -92,6 +100,13 @@ def build_candidate_configurations(
             )
             family_plans[selected_family] = preprocessing
         model = _model_spec(name, trainer, profile, problem, budget, seed)
+        if out_of_core_lightgbm:
+            model = model.model_copy(
+                update={
+                    "params": {**model.params, "n_estimators": 100},
+                    "early_stopping": {"enabled": False},
+                }
+            )
         if name == "dummy":
             preprocessing = preprocessing.model_copy(
                 update={
@@ -135,14 +150,22 @@ def build_candidate_configurations(
             }
         )
     if out_of_core:
+        if out_of_core_lightgbm:
+            from glassbox.modeling.incremental import IncrementalPreprocessor
+
+            for item in candidates:
+                item["preprocessing"] = item["preprocessing"].model_copy(
+                    update={"nan_policy": "impute_and_indicate"}
+                )
+                IncrementalPreprocessor.validate_supported(item["preprocessing"])
         rows_used, training_mode = train_rows, "OUT_OF_CORE"
         ledger.record(
             stage="training_mode",
             subject="shared_train_rows",
             decision=f"rows={rows_used}; mode=OUT_OF_CORE",
             reasons=[
-                "The user explicitly selected an incremental SGD trainer; the full "
-                "approved training partition will be traversed in bounded batches"
+                "The user explicitly selected an out-of-core trainer; the approved "
+                "training partition will be read through verified bounded shards"
             ],
             evidence={"batch_training": True, "search_strategy": search.strategy},
         )
@@ -168,7 +191,14 @@ def build_candidate_configurations(
             model=item["model"],
             search=search,
             budget=budget,
-            incremental_training=(IncrementalTrainingConfig() if out_of_core else None),
+            incremental_training=(
+                IncrementalTrainingConfig()
+                if model_name in {"sgd_classifier", "sgd_regressor"}
+                else None
+            ),
+            lightgbm_sequence=(
+                LightGBMSequenceConfig() if out_of_core_lightgbm else None
+            ),
             seed=seed,
             primary_metric=problem.primary_metric,
             glassbox_version=__version__,

@@ -408,6 +408,8 @@ def executable_payload(plan: PlanDocument) -> dict[str, Any]:
             payload.pop("cleaning", None)
         if payload.get("incremental_training") is None:
             payload.pop("incremental_training", None)
+        if payload.get("lightgbm_sequence") is None:
+            payload.pop("lightgbm_sequence", None)
         configurations[name] = payload
     return {
         "schema_version": plan.schema_version,
@@ -439,6 +441,7 @@ def validate_executable_compatibility(plan: PlanDocument) -> None:
         "sample_rows",
         "training_mode",
         "incremental_training",
+        "lightgbm_sequence",
         "primary_metric",
         "code_version",
     )
@@ -515,6 +518,7 @@ def apply_plan_override(
         "sample_seed",
         "training_mode",
         "incremental_training",
+        "lightgbm_sequence",
     }:
         component_path = override_path
         if len(component_path) == 1 and component_path[0] in {
@@ -603,6 +607,7 @@ def apply_plan_override(
                 "feature_engineering",
                 "cleaning",
                 "incremental_training",
+                "lightgbm_sequence",
             }:
                 raise ValueError(f"override section {section!r} is not supported")
         elif len(override_path) != 4:

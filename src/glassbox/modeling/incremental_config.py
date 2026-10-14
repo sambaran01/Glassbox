@@ -28,3 +28,22 @@ class IncrementalTrainingConfig(BaseModel):
         if self.learning_rate == "adaptive" and self.eta0 <= 0:
             raise ValueError("adaptive learning rate requires eta0 > 0")
         return self
+
+
+class LightGBMSequenceConfig(BaseModel):
+    """Admission-bound controls for LightGBM's Sequence input path.
+
+    LightGBM still builds native binned Dataset storage for all rows; these
+    limits bound Python-side reads and reject estimates above the planner cap.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    batch_rows: int = Field(default=4096, ge=1, le=1_000_000)
+    max_features: int = Field(default=2048, ge=1, le=20_000)
+    sequence_cache_mb: int = Field(default=64, ge=1, le=512)
+    max_row_group_mb: int = Field(default=128, ge=1, le=512)
+    dataset_memory_multiplier: float = Field(default=5.0, ge=2.0, le=12.0)
+    validation_score_memory_fraction: float = Field(
+        default=0.1, gt=0, le=0.3, allow_inf_nan=False
+    )

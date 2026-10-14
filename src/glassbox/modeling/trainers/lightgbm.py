@@ -17,10 +17,11 @@ class LightGBMTrainer:
     name = "lightgbm"
     tasks = ("binary_classification", "multiclass_classification", "regression")
     family: TrainerFamily = "gbdt"
-    supports_out_of_core = False
+    supports_out_of_core = True
     notes = (
         "Deterministic row-wise LightGBM; no class weights to preserve "
-        "calibrated probabilities."
+        "calibrated probabilities. Explicit OUT_OF_CORE plans use Sequence "
+        "ingestion but still allocate native Dataset and histogram memory."
     )
     patience = 50
 

@@ -257,6 +257,37 @@ def _incremental_candidate_memory(
     test_rows: int = 0,
 ) -> int:
     """Admit the supported incremental preprocessing and validation workspace."""
+    if config.model.name == "lightgbm":
+        if config.lightgbm_sequence is None:
+            raise InvalidConfigError("approved LightGBM plan lacks Sequence settings")
+        from glassbox.modeling.lightgbm_sequence import (
+            lightgbm_sequence_memory_estimate,
+        )
+
+        IncrementalPreprocessor.validate_supported(config.preprocessing)
+        feature_count = len(config.preprocessing.included_columns) + len(
+            config.preprocessing.missing_indicator_columns
+        )
+        if feature_count > config.lightgbm_sequence.max_features:
+            raise InvalidConfigError(
+                "LightGBM feature width exceeds the approved maximum "
+                f"({feature_count} > {config.lightgbm_sequence.max_features})"
+            )
+        parts = lightgbm_sequence_memory_estimate(
+            train_rows=int(config.sample_rows or 0),
+            validation_rows=max(validation_rows, test_rows),
+            feature_count=feature_count,
+            target_row_bytes=16,
+            settings=config.lightgbm_sequence,
+        )
+        estimate = sum(parts.values())
+        allowed = int(config.budget.memory_gb * 1024**3 * 0.7)
+        if estimate > allowed:
+            raise InvalidConfigError(
+                "LightGBM native Dataset/histogram estimate exceeds the 70% "
+                f"admission limit ({estimate:,} > {allowed:,} bytes)"
+            )
+        return estimate
     if config.incremental_training is None:
         raise InvalidConfigError("approved out-of-core plan lacks incremental settings")
     IncrementalPreprocessor.validate_supported(config.preprocessing)
@@ -289,6 +320,15 @@ def _incremental_candidate_memory(
         score_fraction=config.incremental_training.validation_score_memory_fraction,
     )
     return 320 * 1024**2 + sum(parts.values())
+
+
+def _out_of_core_batch_rows(config: ExperimentConfig) -> int:
+    """Return approved shard granularity for the selected OOC trainer."""
+    if config.incremental_training is not None:
+        return config.incremental_training.batch_rows
+    if config.lightgbm_sequence is not None:
+        return config.lightgbm_sequence.batch_rows
+    raise InvalidConfigError("approved out-of-core trainer settings are missing")
 
 
 def _select_shared_rows(
@@ -1185,9 +1225,10 @@ def run_experiment(
             ooc_root = experiment_dir / "out_of_core_partitions"
             shard_rows = 100_000
             shard_batch_rows = min(
-                config.incremental_training.batch_rows
+                _out_of_core_batch_rows(config)
                 for config in configurations.values()
                 if config.incremental_training is not None
+                or config.lightgbm_sequence is not None
             )
             for role, split_indices_for_role in (
                 ("train", split.train_indices),
@@ -1985,11 +2026,7 @@ def run_experiment(
                 test_role_digest.update(b"test")
                 test_role_digest.update(test_source_indices.tobytes())
                 test_shard_path = experiment_dir / "out_of_core_partitions" / "test"
-                batch_rows = (
-                    winner_config.incremental_training.batch_rows
-                    if winner_config.incremental_training is not None
-                    else 4096
-                )
+                batch_rows = _out_of_core_batch_rows(winner_config)
                 write_parquet_shards(
                     dataset,
                     test_shard_path,
@@ -2162,7 +2199,16 @@ def run_experiment(
                 "name": winner,
                 "params": winner_config.model.params,
                 "task": problem.task,
+                "training_mode": winner_config.training_mode,
+                "lightgbm_sequence": (
+                    winner_config.lightgbm_sequence.model_dump(mode="json")
+                    if winner_config.lightgbm_sequence is not None
+                    else None
+                ),
             },
+            "run-info.json": json.loads(
+                (winner_output / "run_info.json").read_text(encoding="utf-8")
+            ),
             "features.json": json.loads(
                 (winner_output / "features.json").read_text(encoding="utf-8")
             ),

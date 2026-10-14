@@ -1548,6 +1548,7 @@ def plan(
     target: str = typer.Option(..., "--target"),
     family: ModelFamily = typer.Option("linear", "--family"),  # noqa: B008
     model_name: str | None = typer.Option(None, "--model"),
+    out_of_core: bool = typer.Option(False, "--out-of-core"),
     output_format: str = typer.Option("text", "--format"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
@@ -1567,6 +1568,8 @@ def plan(
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Detect a problem and plan a portable preprocessing specification."""
+    if out_of_core and model_name != "lightgbm":
+        raise typer.BadParameter("--out-of-core currently requires --model lightgbm")
     if output_format not in {"text", "json"}:
         raise typer.BadParameter("format must be text or json")
     if len(dataset_prefix) < 8 or re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix) is None:
@@ -1726,6 +1729,7 @@ def plan(
                         numeric_impute_strategy=(
                             "mean"
                             if model_name in {"sgd_classifier", "sgd_regressor"}
+                            or out_of_core
                             else "median"
                         )
                     ),
@@ -1777,6 +1781,65 @@ def plan(
                             "training will stream the complete train partition"
                         ],
                         evidence={"estimated_incremental_peak_bytes": estimate},
+                    )
+                elif out_of_core:
+                    if problem.task not in {"binary_classification", "regression"}:
+                        raise InvalidConfigError(
+                            "out-of-core LightGBM supports binary classification "
+                            "or regression"
+                        )
+                    from glassbox.modeling.incremental import IncrementalPreprocessor
+                    from glassbox.modeling.incremental_config import (
+                        LightGBMSequenceConfig,
+                    )
+                    from glassbox.modeling.lightgbm_sequence import (
+                        lightgbm_sequence_memory_estimate,
+                    )
+
+                    IncrementalPreprocessor.validate_supported(preprocessing)
+                    lightgbm_settings = LightGBMSequenceConfig()
+                    feature_count = len(preprocessing.included_columns) + len(
+                        preprocessing.missing_indicator_columns
+                    )
+                    if feature_count > lightgbm_settings.max_features:
+                        raise ResourceEstimateError(
+                            "LightGBM feature width exceeds the approved maximum "
+                            f"({feature_count} > {lightgbm_settings.max_features})"
+                        )
+                    estimate_parts = lightgbm_sequence_memory_estimate(
+                        train_rows=len(split_result.train_indices),
+                        validation_rows=len(split_result.valid_indices),
+                        feature_count=feature_count,
+                        target_row_bytes=16,
+                        settings=lightgbm_settings,
+                    )
+                    estimate = sum(estimate_parts.values())
+                    allowed = int(budget.memory_gb * 1024**3 * 0.7)
+                    if estimate > allowed:
+                        raise ResourceEstimateError(
+                            f"LightGBM native Dataset/histogram estimate {estimate:,} "
+                            f"bytes exceeds 70% of budget ({allowed:,})"
+                        )
+                    train_rows_used = len(split_result.train_indices)
+                    preprocessing = preprocessing.model_copy(
+                        update={
+                            "training_mode": "OUT_OF_CORE",
+                            "nan_policy": "impute_and_indicate",
+                        }
+                    )
+                    ledger.record(
+                        stage="training_mode",
+                        subject="shared_train_rows",
+                        decision="mode=OUT_OF_CORE; trainer=lightgbm_sequence",
+                        reasons=[
+                            "LightGBM Sequence was explicitly selected; native Dataset "
+                            "construction is conservatively estimated before execution"
+                        ],
+                        evidence={
+                            "estimated_memory_components": estimate_parts,
+                            "configured_budget_bytes": int(budget.memory_gb * 1024**3),
+                            "admission_limit_bytes": allowed,
+                        },
                     )
                 else:
                     preprocessing, train_rows_used, estimate = choose_training_mode(
@@ -1867,6 +1930,7 @@ def plan(
                     includes=include or [],
                     ledger=ledger,
                     model_name=model_name,
+                    out_of_core_lightgbm=out_of_core,
                 )
                 review_plan = plan_from_configurations(
                     reference=dataset_hash,

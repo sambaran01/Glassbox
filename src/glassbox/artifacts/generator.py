@@ -13,6 +13,7 @@ from jinja2 import Environment, PackageLoader, StrictUndefined
 from glassbox.core import budget as resource_budget
 from glassbox.engine import batches as batch_runtime
 from glassbox.engine import fingerprints as hashing
+from glassbox.engine import lightgbm_sequence as lightgbm_sequence_runtime
 from glassbox.experiments import search_runtime
 from glassbox.features import cleaning as feature_cleaning
 from glassbox.features import (
@@ -30,6 +31,7 @@ from glassbox.features import (
 from glassbox.modeling import evaluation, labels
 from glassbox.modeling import incremental as incremental_runtime
 from glassbox.modeling import incremental_config as incremental_config_runtime
+from glassbox.modeling import lightgbm_sequence as lightgbm_sequence_training
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
 from glassbox.modeling.preprocessing import (
     builder,
@@ -252,6 +254,9 @@ def generate_sources(
                 "glassbox/core/budget.py": _portable_module_source(resource_budget),
                 "glassbox/engine/__init__.py": '"""Engine runtime."""\n',
                 "glassbox/engine/batches.py": _portable_module_source(batch_runtime),
+                "glassbox/engine/lightgbm_sequence.py": _portable_module_source(
+                    lightgbm_sequence_runtime
+                ),
                 "glassbox/engine/fingerprints.py": _portable_module_source(hashing),
                 "glassbox/modeling/__init__.py": '"""Modeling runtime."""\n',
                 "glassbox/modeling/evaluation.py": _portable_module_source(evaluation),
@@ -260,6 +265,9 @@ def generate_sources(
                 ),
                 "glassbox/modeling/incremental_config.py": _portable_module_source(
                     incremental_config_runtime
+                ),
+                "glassbox/modeling/lightgbm_sequence.py": _portable_module_source(
+                    lightgbm_sequence_training
                 ),
                 "glassbox/modeling/preprocessing/__init__.py": (
                     '"""Preprocessing configuration runtime."""\n'

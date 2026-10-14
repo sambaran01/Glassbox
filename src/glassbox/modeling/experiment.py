@@ -9,7 +9,10 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from glassbox.core.budget import ResourceBudget
-from glassbox.modeling.incremental_config import IncrementalTrainingConfig
+from glassbox.modeling.incremental_config import (
+    IncrementalTrainingConfig,
+    LightGBMSequenceConfig,
+)
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec, TrainingMode
 from glassbox.modeling.problem import ProblemSpec
 from glassbox.modeling.search import SearchSpec
@@ -62,6 +65,7 @@ class ExperimentConfig(BaseModel):
     # dependency on the feature-engineering layer.
     cleaning: dict[str, Any] | None = None
     incremental_training: IncrementalTrainingConfig | None = None
+    lightgbm_sequence: LightGBMSequenceConfig | None = None
     glassbox_version: str = "0.0.1"
     code_version: str = "unknown"
 
@@ -72,9 +76,12 @@ class ExperimentConfig(BaseModel):
                 raise ValueError(
                     "preprocessing training mode must match OUT_OF_CORE experiment mode"
                 )
-            if self.incremental_training is None:
+            if (
+                self.incremental_training is not None
+                and self.lightgbm_sequence is not None
+            ):
                 raise ValueError(
-                    "OUT_OF_CORE mode requires approved incremental_training settings"
+                    "an out-of-core plan cannot enable two trainer settings"
                 )
             if self.model.name == "sgd_classifier" and (
                 self.problem.task != "binary_classification"
@@ -82,12 +89,87 @@ class ExperimentConfig(BaseModel):
                 raise ValueError("sgd_classifier requires binary classification")
             if self.model.name == "sgd_regressor" and self.problem.task != "regression":
                 raise ValueError("sgd_regressor requires a regression problem")
-            if self.model.name not in {"sgd_classifier", "sgd_regressor"}:
+            if self.model.name == "lightgbm":
+                if (
+                    self.incremental_training is not None
+                    or self.lightgbm_sequence is None
+                ):
+                    raise ValueError(
+                        "out-of-core LightGBM requires lightgbm_sequence settings only"
+                    )
+                if self.problem.task not in {"binary_classification", "regression"}:
+                    raise ValueError(
+                        "out-of-core LightGBM supports binary classification "
+                        "and regression"
+                    )
+                if (
+                    self.problem.task == "binary_classification"
+                    and len(self.problem.classes) != 2
+                ):
+                    raise ValueError(
+                        "out-of-core LightGBM requires exactly two approved classes"
+                    )
+                allowed = {
+                    "task",
+                    "input_features",
+                    "dataset_rows",
+                    "num_leaves",
+                    "max_depth",
+                    "learning_rate",
+                    "n_estimators",
+                    "min_child_samples",
+                    "min_data_in_leaf",
+                    "max_bin",
+                    "feature_fraction",
+                    "bagging_fraction",
+                    "bagging_freq",
+                    "reg_alpha",
+                    "reg_lambda",
+                    "lambda_l1",
+                    "lambda_l2",
+                    "verbosity",
+                    "deterministic",
+                    "force_row_wise",
+                    "num_threads",
+                    "seed",
+                    "feature_fraction_seed",
+                    "bagging_seed",
+                    "data_random_seed",
+                    "drop_seed",
+                    "extra_seed",
+                    "objective_seed",
+                }
+                unsupported = sorted(set(self.model.params) - allowed)
+                if unsupported:
+                    raise ValueError(
+                        f"unsupported out-of-core LightGBM parameters: {unsupported}"
+                    )
+                if self.model.early_stopping.get("enabled", False):
+                    raise ValueError(
+                        "out-of-core LightGBM early stopping is unsupported"
+                    )
+                from glassbox.modeling.lightgbm_sequence import _lightgbm_params
+
+                _lightgbm_params(
+                    self.model,
+                    self.problem.task,
+                    self.budget.threads,
+                    self.seed,
+                )
+            elif self.model.name not in {"sgd_classifier", "sgd_regressor"}:
                 raise ValueError(
-                    "OUT_OF_CORE mode currently supports only SGD classifier "
-                    "and regressor models"
+                    "OUT_OF_CORE mode supports only SGD classifier and regressor "
+                    "or explicitly selected LightGBM Sequence"
                 )
             if self.model.name in {"sgd_classifier", "sgd_regressor"}:
+                if (
+                    self.incremental_training is None
+                    or self.lightgbm_sequence is not None
+                ):
+                    raise ValueError(
+                        "SGD out-of-core mode requires incremental_training "
+                        "settings only"
+                    )
                 expected_loss = (
                     "log_loss"
                     if self.model.name == "sgd_classifier"
@@ -119,9 +201,11 @@ class ExperimentConfig(BaseModel):
                     "OUT_OF_CORE mode does not yet support approved cleaning or "
                     "feature engineering"
                 )
-        elif self.incremental_training is not None:
+        elif (
+            self.incremental_training is not None or self.lightgbm_sequence is not None
+        ):
             raise ValueError(
-                "incremental_training settings require training_mode=OUT_OF_CORE"
+                "out-of-core trainer settings require training_mode=OUT_OF_CORE"
             )
         return self
 
@@ -137,6 +221,8 @@ class ExperimentConfig(BaseModel):
             config.pop("cleaning", None)
         if config.get("incremental_training") is None:
             config.pop("incremental_training", None)
+        if config.get("lightgbm_sequence") is None:
+            config.pop("lightgbm_sequence", None)
         payload = json.dumps(
             config,
             sort_keys=True,
