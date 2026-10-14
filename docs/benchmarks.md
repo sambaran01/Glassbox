@@ -1462,7 +1462,10 @@ do not establish a 2M-row memory cap or the M4 exit criterion.
 
 ## M4 Part 4 XGBoost external memory
 
-The public generated workflow benchmark is run with:
+Clean-tree provenance: commit
+`c385f0e5953fca0e74491b47bf04d8dd7aa45d5a`, `dirty=false`, Windows 11 build
+`10.0.26300`, Python `3.12.10`, XGBoost `3.1.1`, seed 512, configured 2 GB,
+one thread. Exact command:
 
 ```text
 .venv\Scripts\python.exe -m benchmarks.out_of_core_xgboost --rows 10000
@@ -1471,10 +1474,39 @@ The public generated workflow benchmark is run with:
 It covers separate binary-classification and regression datasets, explicit
 approved plans, verified shard construction, generated external-memory
 training, package manifest checks, raw-input inference, isolated replay, and a
-small ordinary in-memory XGBoost reference using the exact training-fitted
-preprocessor and ordered rows. Prediction tolerance is fixed in the benchmark
-before comparison at `rtol=0.02`, `atol=0.06`, to allow quantile-page
-construction differences. This is a local implementation check, not a model
-quality claim. Results and provenance are added here only after a clean-tree
-run. Native RAM remains an estimate, not a hard cap; cache byte observations
-cover XGBoost's temporary external-memory files, not total experiment scratch.
+small ordinary in-memory XGBoost reference using the same training-fitted
+preprocessor and ordered rows. Prediction tolerance was fixed before
+comparison at `rtol=0.02`, `atol=0.06`, to allow quantile-page construction
+differences. Predictions were exactly equal on these fixtures.
+
+| Measurement | Binary classification | Regression |
+|---|---:|---:|
+| Dataset fingerprint | `f4edb25dea4b6e59687f774ef693bb6704c45bc6a1921e13071b9e83e55a2fe7` | `d8b43387e9f1058cbc18f31dbf48c817c81d8a3bba48be0fbe97c5c65d3d06c8` |
+| Split identity | `03744300207283b1865a607c72e77e8da2187c9bc9022ddfcb89612244eb1626` | `f58c53baaed249bad32cca8c39644e5ebb0e6f0ca8d55488f3f66789e7ff5d25` |
+| Rows (total / train / validation) | 10,000 / 6,000 / 2,000 | 10,000 / 6,000 / 2,000 |
+| Features / boosting rounds | 2 / 100 | 2 / 100 |
+| Preprocessing fit / Dataset construction / model fit | 0.01020 / 0.03222 / 0.34404 s | 0.00840 / 0.02236 / 0.35299 s |
+| Batched validation prediction | 0.00760 s | 0.00705 s |
+| CLI run (includes shard generation and publication) | 7.81465 s | 7.50872 s |
+| Raw-input prediction / isolated replay | 2.69036 / 3.17613 s | 2.63375 / 3.07687 s |
+| Validation metrics | ROC-AUC 0.999550; AP 0.999551; log loss 0.028563; accuracy 0.988 | RMSE 0.072154; MAE 0.051836; R² 0.995968 |
+| Estimated peak memory / observed cache bytes | 537,563,136 / 81,904 | 537,585,152 / 81,888 |
+| Estimated cache bytes / cleanup | 168,000 / passed | 168,000 / passed |
+| Package bytes / manifest / replay state | 624,394 / verified / equal | 782,082 / verified / equal |
+| In-memory reference max prediction difference | 0.0 | 0.0 |
+
+The two-task worker took 30.03714 s; outer process-tree wall time was 32.68727
+s. Sampled process-tree peak RSS was 448.67 MiB. Windows aggregate peak working
+set reported by the benchmark harness was 1,738.61 MiB. Temporary workspace
+use peaked at 5,762,324 bytes before cleanup. The estimates cover model/native
+workspace and validation buffers but are not hard RSS guarantees. Cache
+observations cover the run-scoped XGBoost external-memory cache, not total
+experiment scratch. This is a 10K implementation check, not a model-quality,
+large-scale, or 2M-row capacity claim.
+
+The final full pytest run was **490 passed, 2 skipped, 2 failed in 860.72 s**.
+Both failures were the existing LightGBM generated-workflow cases: the host
+reported 1.12–1.13 GiB available where their admission estimate plus headroom
+required 1.19 GiB. The two tests passed when rerun alone after host memory
+recovered. All three XGBoost-specific tests passed in the full run. Ruff check,
+format check, and strict mypy on 13 affected source modules passed.
