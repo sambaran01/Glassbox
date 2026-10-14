@@ -19,8 +19,10 @@ from glassbox.cli.output import configure_streams, safe_echo
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DatasetPrefixError, InvalidConfigError
 from glassbox.core.settings import Settings
+from glassbox.engine.batches import verify_shard_collection
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.identifiers import quote_identifier
+from glassbox.engine.shards import write_parquet_shards
 from glassbox.engine.types import AggSpec, DatasetRef
 from glassbox.ingest.registry import ingest_dataset
 from glassbox.ledger.ledger import Ledger, LedgerDraft
@@ -66,12 +68,14 @@ from glassbox.storage.local import LocalDatasetStorage
 
 app = typer.Typer(no_args_is_help=True)
 datasets_app = typer.Typer(no_args_is_help=True)
+data_app = typer.Typer(no_args_is_help=True)
 ledger_app = typer.Typer(no_args_is_help=True)
 models_app = typer.Typer(no_args_is_help=True)
 experiments_app = typer.Typer(no_args_is_help=True)
 features_app = typer.Typer(no_args_is_help=True)
 recommendations_app = typer.Typer(no_args_is_help=True)
 app.add_typer(datasets_app, name="datasets")
+app.add_typer(data_app, name="data")
 app.add_typer(ledger_app, name="ledger")
 app.add_typer(models_app, name="models")
 app.add_typer(experiments_app, name="experiments")
@@ -1200,6 +1204,120 @@ def ingest(
         )
     if not quiet:
         safe_echo(f"stage done in {report.seconds:.3f} s: ingest", err=True)
+
+
+@data_app.command("shard")
+@_coordinate_cli("shard")
+def shard_dataset(
+    dataset_prefix: str,
+    output_dir: Path = typer.Option(..., "--output"),  # noqa: B008
+    rows_per_shard: int = typer.Option(100_000, "--rows-per-shard", min=1),
+    batch_rows: int = typer.Option(8_192, "--batch-rows", min=1),
+    max_batch_mb: int = typer.Option(64, "--max-batch-mb", min=1),
+    memory_gb: float | None = typer.Option(None, "--memory-gb", min=2),
+    threads: int | None = typer.Option(None, "--threads", min=1),
+    time_minutes: float | None = typer.Option(None, "--time-minutes", min=0.1),
+) -> None:
+    """Shard the complete registered dataset without inventing a split."""
+    if len(dataset_prefix) < 8 or not re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix):
+        raise typer.BadParameter(
+            "dataset prefix must contain at least 8 hex characters"
+        )
+    settings = Settings()
+    budget = ResourceBudget(
+        memory_gb=settings.memory_gb if memory_gb is None else memory_gb,
+        threads=settings.threads if threads is None else threads,
+        time_minutes=settings.time_minutes if time_minutes is None else time_minutes,
+    )
+    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        versions = metadata.find_versions_by_prefix(dataset_prefix.lower())
+        if len(versions) != 1:
+            raise typer.BadParameter("dataset prefix is unknown or ambiguous")
+        version = versions[0]
+    fingerprint = str(version["dataset_hash"])
+    schema_fingerprint = str(version["schema_hash"])
+    registered_path = (
+        LocalDatasetStorage(settings.home).dataset_path(fingerprint) / "data.parquet"
+    )
+    from glassbox.ingest.hashing import parquet_schema, schema_hash
+
+    if schema_hash(parquet_schema(registered_path)) != schema_fingerprint:
+        raise typer.BadParameter(
+            "registered dataset schema fingerprint is inconsistent"
+        )
+    split_identity = f"all:{fingerprint}"
+    partition_identity = hashlib.sha256(
+        json.dumps(
+            [fingerprint, schema_fingerprint, split_identity, "all"],
+            separators=(",", ":"),
+        ).encode("utf-8")
+    ).hexdigest()
+    try:
+        manifest = write_parquet_shards(
+            DatasetRef(path=registered_path),
+            output_dir,
+            dataset_fingerprint=fingerprint,
+            split_identity=split_identity,
+            partition_role="all",
+            partition_identity=partition_identity,
+            budget=budget,
+            rows_per_shard=rows_per_shard,
+            batch_rows=batch_rows,
+            max_batch_bytes=max_batch_mb * 1024**2,
+        )
+    except Exception as exc:
+        safe_echo(f"glassbox data shard failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    safe_echo(
+        json.dumps(
+            {
+                "dataset_fingerprint": manifest.dataset_fingerprint,
+                "split_identity": manifest.split_identity,
+                "partition_role": manifest.partition_role,
+                "partition_identity": manifest.partition_identity,
+                "row_count": manifest.row_count,
+                "shard_count": len(manifest.shards),
+                "total_bytes": sum(shard.size_bytes for shard in manifest.shards),
+                "manifest_identity": manifest.integrity_sha256,
+                "verified": True,
+            },
+            sort_keys=True,
+        )
+    )
+
+
+@data_app.command("verify-shards")
+def verify_shards(
+    shard_dir: Path,
+    dataset_fingerprint: str | None = typer.Option(None, "--dataset-fingerprint"),
+    split_identity: str | None = typer.Option(None, "--split-identity"),
+) -> None:
+    """Verify a shard manifest and every referenced Parquet file."""
+    try:
+        manifest = verify_shard_collection(
+            shard_dir,
+            expected_dataset_fingerprint=dataset_fingerprint,
+            expected_split_identity=split_identity,
+        )
+    except Exception as exc:
+        safe_echo(f"glassbox data verify-shards failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    safe_echo(
+        json.dumps(
+            {
+                "dataset_fingerprint": manifest.dataset_fingerprint,
+                "split_identity": manifest.split_identity,
+                "partition_role": manifest.partition_role,
+                "partition_identity": manifest.partition_identity,
+                "row_count": manifest.row_count,
+                "shard_count": len(manifest.shards),
+                "total_bytes": sum(shard.size_bytes for shard in manifest.shards),
+                "manifest_identity": manifest.integrity_sha256,
+                "verified": True,
+            },
+            sort_keys=True,
+        )
+    )
 
 
 @app.command()
