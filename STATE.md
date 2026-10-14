@@ -3,12 +3,12 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-14
-**Current milestone:** M3 final closure audit; M4 readiness documented
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation, POSIX lock verification, Lending Club H3 and the 33-row lineage discrepancy remain pending. M3's tested Windows implementation is verified within recorded scope, but M3 remains in progress because the milestone backlog retains an explicit recommendation import/apply item. M3 is ready for the next development phase subject to milestone governance; this audit does not authorize a scope amendment or mark M3 complete.
+**Current milestone:** M4 Out-of-core training (not started)
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 is defined in `ROADMAP.md` and has not started.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 foundations and the M1 walking skeleton are complete; implementation proceeds with M2 intelligence work.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is the next development milestone and has not started.
 
 ## Done
 
@@ -77,13 +77,13 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M3 Part 5 package export and utility comparison: `glassbox features export` writes dense batched Parquet or capped assembled sparse CSR NPZ with integrity manifest; `glassbox features evaluate` runs baseline and approved engineered generated scripts on the same dataset/split/model, validation-only, with failures/resources recorded in the Ledger. Reports accept matching integrity-checked export and utility evidence.
 - [x] M3 Part 5 clean-tree workflow on `db9ae466bbe3c52df36326cb5839200792b8c5b0` (`dirty=false`): 5,000-row Windows 11 / Python 3.12.10 fixture, 2 GB/one thread. Lifecycle test 44.9999061 s; outer process-tree 50.3975157 s and 488,996,864 B peak RSS. Baseline and engineered Logistic arms shared a 3,000/1,000 train/validation partition and both had ROC-AUC 0.8632310763187475. Full measurements are in [docs/benchmarks.md](docs/benchmarks.md#m3-part-5-cleaning-export-and-utility).
 - [x] M3 Part 5 final full pytest after source changes: 437 passed, 2 skipped, one existing scikit-learn single-label confusion-matrix warning in 543.42 s. Ruff check and format passed; strict mypy passed on 21 affected source files.
+- [x] M3 recommendation review/import: `glassbox features recommendations list` validates and explains importability; `import` requires selected IDs, creates a separate pending plan, verifies recommendation/EDA/dataset/schema identities, records Ledger provenance, and preserves the source plan. Explicit approval is required before generated training/search can execute imported transforms. The public CLI lifecycle verifies package lineage/manifest, raw prediction and generated replay.
+- [x] M3 local acceptance closure: see [final acceptance audit](docs/audits/m3-final-acceptance.md). M3 is Done within locally verified Windows fixtures. Mode B, automatic deduplication, full-record test overlap auditing and sparse streaming export remain deferred or unsupported; M2 cloud/Linux/H3/data-lineage items remain open.
+- [x] M3 final verification after the last source change: 462 passed, 2 skipped, 2 sklearn fixture warnings in 559.73 s; `ruff check .` passed; `ruff format --check .` confirmed 239 files formatted; strict mypy passed on seven affected source files. The Windows cross-process coordinator race had a transient `PermissionError` replacing diagnostic owner metadata; a bounded retry plus regression test now passes, and 30 focused simultaneous-start runs passed.
 
 ## In progress
 
-- M3 Part 5.1 added an integrity-hashed, bounded predictor-only partition duplicate/overlap diagnostic and focused fault/isolation tests. It does not mutate partition membership or establish record identity. Final full suite: 453 passed, 2 skipped in 521.96 s; Ruff check/format and strict mypy on seven affected files passed. Clean-tree 5K lifecycle rerun on `82e995f6d4db24bbccfa03831b80a85ce216c6a5`: 49.6563369 s outer process-tree, 489,984,000 B peak RSS; the new audit is covered separately, not in that lifecycle. See [Part 5.1 acceptance audit](docs/audits/m3-part5.1-gap-matrix.md) and [benchmarks](docs/benchmarks.md).
-
-- M3 Part 5.2: adversarial 5K lifecycle covers approved plan → generated training and two-round search → package inference, dense/sparse export, contamination audit, utility comparison, report, and isolated replay. Clean-tree commit `26b44e698fdd3075b018b2d6327427c0081c38d4` measured 1 lifecycle test in 63.23 s (test-reported workflow 59.86 s; outer process-tree 64.97 s; peak RSS 535.41 MiB). Full suite after the final source change: 454 passed, 2 skipped in 558.79 s. Ruff and strict mypy passed. See [Part 5.2 evidence](docs/audits/m3-part5.2-acceptance.md) and [benchmarks](docs/benchmarks.md#m3-part-52-adversarial-lifecycle).
-- M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
+- M2 remains in progress for the unresolved cloud-scale, POSIX lock, Lending Club H3, and 33-row lineage items. See [M2 reliability audit](docs/audits/m2-reliability-audit.md).
 
 ### M4 readiness (not started)
 
@@ -93,27 +93,21 @@ batched evaluation, planner mode selection. Exit criterion: a 2M-row run
 completes under a tight memory cap with metrics within tolerance of the
 in-memory run.” Existing DataEngine/Parquet, resource-budget, planner,
 generated-training, and reproducibility components are foundations, not proof
-of the M4 exit criterion. Deferred M3 recommendation import/apply is not a
-technical prerequisite. Proposed first deliverable: define and test the
+of the M4 exit criterion. Proposed first deliverable: define and test the
 `BatchSource` contract and bounded shard writer with deterministic row order
 and identity, before trainer adapters. This is readiness guidance only; M4
 implementation has not started.
 
 ## Deferred and unresolved backlog
 
-1. **M3 governance decision (highest priority):** approve a documented scope
-   amendment deferring recommendation import/apply, or retain M3 in progress
-   until that explicit milestone item is delivered. This audit does not approve
-   an amendment. Mode B was already conditionally deferrable under Part 4 and
-   remains deferred as documented.
-2. **M2 data lineage:** resolve the 33-row Lending Club discrepancy
+1. **M2 data lineage:** resolve the 33-row Lending Club discrepancy
    (2,260,701 versus 2,260,668) without rewriting source evidence.
-3. **M2 cloud/host validation:** POSIX lock behavior, host pressure at scale,
+2. **M2 cloud/host validation:** POSIX lock behavior, host pressure at scale,
    cloud-scale 1M+ workloads, and the Lending Club H3 Logistic/LightGBM matrix.
-4. **M3 explicitly unsupported follow-ups:** dataset-wide duplicate detection,
+3. **M3 follow-up backlog (not M3 closure blockers):** dataset-wide duplicate detection,
    row deduplication, full-record test overlap, sparse streaming export,
-   disk-full and exhaustive publication-boundary recovery. Retain current
-   safety boundaries unless separately authorized.
+   disk-full and exhaustive publication-boundary recovery. Mode B remains
+   deferred as allowed in the Part 4 scope.
 
 ## Decisions made
 

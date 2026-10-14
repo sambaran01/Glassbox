@@ -451,7 +451,9 @@ significance or general benefit is inferred from one comparison.
 
 The clean-tree 5,000-row result is in
 [docs/benchmarks.md](benchmarks.md#m3-part-5-cleaning-export-and-utility).
-Mode B training-time selection and recommendation import/apply remain deferred.
+Mode B training-time selection is deferred. Recommendation import/apply is
+available through the review workflow below; its operations remain advisory
+until the resulting plan is explicitly approved.
 
 ## Partition contamination audit (M3 Part 5.1)
 
@@ -522,3 +524,58 @@ at a deterministic sparse-write barrier and verifies restart recovery. Ambiguous
 stages are retained; existing published exports are not overwritten. Sparse
 output remains capped assembled CSR, not streaming. Disk-full and POSIX
 termination behavior remain unverified.
+
+## Importing discovery recommendations into a plan
+
+Discovery artifacts are advisory. Review them against the exact source EDA
+bundle and registered dataset before selecting IDs to import:
+
+```text
+glassbox features recommendations list \
+  --recommendations feature_recommendations.json \
+  --evidence eda-evidence.json --plan plan.yaml
+glassbox features recommendations import \
+  --recommendations feature_recommendations.json \
+  --evidence eda-evidence.json --plan plan.yaml \
+  --select FR-0123456789abcdef --output plan.draft.yaml
+glassbox plan-validate plan.draft.yaml
+glassbox plan-approve plan.draft.yaml
+glassbox run --plan plan.draft.yaml
+```
+
+`list` classifies each candidate as importable, needing parameters, unsupported,
+or rejected, and prints its explanation, source columns, and expected output
+schema. `import` requires an explicit comma-separated `--select`; empty
+selection is an error. Parameterized mappings take a JSON object keyed by
+recommendation ID through `--parameters-json`, for example
+`{"FR-...":{"n_bins":8}}`. No import-all behavior exists.
+
+The loader checks the versioned recommendation schema, canonical artifact hash,
+registered dataset and schema fingerprints, exact source AnalysisBundle
+identity, evidence references, source column inclusion/exclusion, and
+transformation/source dtype compatibility. Supported mappings use existing
+`TransformOperation` implementations only. Current direct mappings include
+log1p/signed-log, standard/robust scaling, and missingness indicators. Clipping,
+binning, categorical encoders, and datetime parts require explicit parameters
+where their executable operation needs them. Unsupported interactions and
+other discovery-only hypotheses remain visible in review output; no different
+operation is substituted.
+
+Import writes a separate pending plan file atomically and refuses to overwrite
+an existing destination or the source plan. Existing configured operations,
+cleaning rules, and candidate models are retained; conflicts and dynamic
+one-hot outputs against an existing explicit output schema are rejected for
+deliberate resolution. Accepted parameter choices are recorded as manual
+modifications. The Decision Ledger records recommendation and AnalysisBundle
+identities, selected IDs, operation specs, and evidence references. The plan's
+canonical identity binds the imported operation settings and provenance. Any
+later executable edit requires fresh approval. Recommendation JSON is never
+read by generated training/search code: after approval, those scripts execute
+only the explicit operations in the plan and package their fitted lineage.
+
+Artifact hashes provide integrity checks, not authentication. Recommendations
+do not prove benefit or absence of leakage. Advisory leakage warnings remain
+visible for human review; explicitly excluded and target sources are rejected.
+The generated training engine fits imported operations on permitted training
+rows only. See the [final M3 acceptance audit](audits/m3-final-acceptance.md)
+for verified scope and deferred limitations.

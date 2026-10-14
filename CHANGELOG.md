@@ -5,9 +5,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added `glassbox features recommendations list/import` to validate discovery
+  artifact integrity and exact EDA provenance, review mapping eligibility, and
+  import only explicit recommendation IDs into a new pending plan draft.
+  Imports retain source plans, record operation/evidence provenance in the
+  Decision Ledger, and require the existing plan approval gate before generated
+  training or search can execute the operations.
 - Added M3 Part 5.2 adversarial lifecycle coverage across approved generated
   training/search, package inference, dense/sparse export, contamination audit,
   validation utility, offline reports and isolated replay.
+- Fixed a transient Windows coordinator owner-metadata replacement race with a
+  bounded retry; added a regression test and repeated simultaneous-start checks.
 - Normalized explicitly offset datetime strings to UTC in fitted cleaning state;
   naive datetime inputs remain naive and do not acquire a machine timezone.
 - Fixed packaged export model loading to resolve the package's bundled

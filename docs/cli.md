@@ -21,6 +21,8 @@ glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--exclude-pattern GLOB]
 glassbox run --plan PLAN.yaml [--yes] [--quiet]
 glassbox predict PACKAGE_DIR --input FILE --output FILE [--quiet]
 glassbox features discover DATASET_PREFIX --evidence EDA.json --output recommendations.json [--memory-gb N] [--max-recommendations N] [--max-interactions N]
+glassbox features recommendations list --recommendations FILE --evidence EDA.json --plan PLAN.yaml [--parameters-json FILE]
+glassbox features recommendations import --recommendations FILE --evidence EDA.json --plan PLAN.yaml --select ID[,ID...] --output DRAFT.yaml [--parameters-json FILE]
 ```
 
 `--limit` bounds text tables (default 40 rows); `--limit 0` shows all text
@@ -99,6 +101,17 @@ against the registered data/schema identity. Discovery appends decisions to the
 Ledger and refuses to overwrite an existing output file. It performs no scans,
 training, transform fitting, or plan mutation. See
 [feature discovery](feature-engineering.md#feature-discovery-glassbox-features-discover).
+
+Recommendation import uses a separate review step. `features recommendations
+list` validates the saved recommendation artifact, its original EDA evidence,
+and the registered plan dataset, then classifies every recommendation. Import
+requires explicit selected IDs and writes a new pending plan file without
+changing the source plan. Unsupported and rejected candidates remain in the
+review summary; parameterized candidates require an explicit JSON parameter
+file. The imported plan must pass `plan-validate` and `plan-approve` before
+`run --plan`. Generated scripts read the approved plan configuration only;
+they do not load advisory recommendation artifacts. Full mapping and integrity
+details are in [feature engineering](feature-engineering.md#importing-discovery-recommendations-into-a-plan).
 
 ## plan.yaml (human approval gate)
 
@@ -187,8 +200,9 @@ glassbox features transform --spec transforms.json --train train.parquet \
 fits the pipeline on `--train`, then applies the immutable state to validation
 and test. It does not create or alter splits. Existing output directories are
 protected from overwrite. Sparse output is written as NPZ, dense output as
-Parquet, and the portable state/lineage document is `fitted_state.json`. This
-M3 utility is not yet connected to `glassbox run` or plan approvals.
+Parquet, and the portable state/lineage document is `fitted_state.json`.
+Approved `glassbox run --plan` also executes transformations included in the
+plan; see [recommendation review/import](feature-engineering.md#importing-discovery-recommendations-into-a-plan).
 
 ## Advisory feature selection (M3 Part 3)
 

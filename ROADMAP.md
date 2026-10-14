@@ -15,7 +15,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M0 | Foundations and benchmark harness | 1 | Done |
 | M1 | Walking skeleton | 2-4 | Done |
 | M2 | Intelligence | 5-7 | In progress |
-| M3 | Data products (clean, features) | 8-9 | In progress |
+| M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Not started |
 | M5 | Reproducibility and plugins | 13-14 | Not started |
 | M6 | Service layer (API, jobs, UI) | 15-17 | Not started |

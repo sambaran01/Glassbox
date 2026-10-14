@@ -4,7 +4,7 @@
 
 Give Glassbox a CSV or Parquet file (1M-2M+ rows) and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models (in memory or out-of-core), and ships a portable package whose `training.py` is the exact script that produced the model.
 
-> **Status:** M3 remains in progress. A clean-tree 5K adversarial lifecycle covers approved cleaning/features, generated training and search, exports, contamination evidence, inference, reporting, and isolated replay; Mode B selection, recommendation import/apply, and additional scope remain open. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy also remain open. See [STATE.md](STATE.md) and the [M3 acceptance audit](docs/audits/m3-part5.2-acceptance.md) for evidence and limits.
+> **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. See [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
 
 ## Why Glassbox
 
@@ -119,6 +119,21 @@ Candidates remain advisory, include their evidence/cost/leakage rationale, and
 are recorded in the Decision Ledger. No approved plan is edited. See
 [docs/feature-engineering.md](docs/feature-engineering.md).
 
+Review selected recommendations and import only chosen IDs into a new pending
+plan. Glassbox does not approve or execute the draft during import:
+
+```text
+glassbox features recommendations list --recommendations feature_recommendations.json \
+  --evidence eda-evidence.json --plan plan.yaml
+glassbox features recommendations import --recommendations feature_recommendations.json \
+  --evidence eda-evidence.json --plan plan.yaml --select FR-... \
+  --output plan.draft.yaml
+glassbox plan-approve plan.draft.yaml
+glassbox run --plan plan.draft.yaml
+```
+
+See [recommendation import](docs/feature-engineering.md#importing-discovery-recommendations-into-a-plan) for mapping, integrity checks, and unsupported candidates.
+
 M3 Part 2 also provides an explicit, train-only transform utility for
 versioned specs. It applies transformations to separately supplied Parquet
 partitions but does not yet alter generated model-training preprocessing:
@@ -186,8 +201,9 @@ glassbox report --experiment EXP-2026-00001 \
 Cleaning fits only on generated training rows. Export uses frozen package state
 and excludes labels by default. The comparison shares the approved partition
 and model settings, uses validation metrics, and does not evaluate the test
-lockbox. Sparse export is bounded but assembled in memory. M3 remains in
-progress; see [its milestone audit](docs/milestones/M3.md).
+lockbox. Sparse export is bounded but assembled in memory. M3 is complete
+within the locally verified Windows fixture scope; see
+[its milestone audit](docs/milestones/M3.md).
 
 M3 Part 5.1 adds a predictor-only partition contamination audit over existing
 train/validation/test Parquet partitions. It requires explicit split and

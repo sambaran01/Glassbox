@@ -1,5 +1,9 @@
 # M3 Part 5.2 acceptance audit
 
+> Historical snapshot before recommendation import/apply was delivered. Its
+> then-current M3 In progress decision is superseded by the
+> [final M3 acceptance audit](m3-final-acceptance.md).
+
 Audit date: 2026-10-14. Source baseline for the clean-tree lifecycle and final
 full suite: `26b44e698fdd3075b018b2d6327427c0081c38d4` (tracked tree clean,
 `main...origin/main [ahead 2]`). No push was performed. No Lending Club model
