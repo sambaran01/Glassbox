@@ -522,6 +522,14 @@ def _published_destination_valid(kind: object, destination: Path) -> bool:
             (destination / name).is_file()
             for name in ("data.parquet", "schema.json", "metadata.json")
         )
+    if kind == "shards":
+        try:
+            from glassbox.engine.batches import verify_shard_collection
+
+            verify_shard_collection(destination)
+            return True
+        except Exception:
+            return False
     if kind != "package" or not (destination / "manifest.json").is_file():
         return False
     try:

@@ -162,6 +162,12 @@ def _coordinate_cli(
                             recovery_roots.append(
                                 output_dir.expanduser().absolute().parent
                             )
+                    if operation_type == "shard":
+                        output_dir = command_kwargs.get("output_dir")
+                        if isinstance(output_dir, Path):
+                            recovery_roots.append(
+                                output_dir.expanduser().absolute().parent
+                            )
                     for action in recover_staging(
                         settings.home,
                         str(owner["operation_id"]),

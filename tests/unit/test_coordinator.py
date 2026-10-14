@@ -8,11 +8,16 @@ import sys
 import types
 from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
 
 import glassbox.orchestration.coordinator as coordinator_module
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.staging import create_staging_directory
+from glassbox.engine.shards import write_parquet_shards
+from glassbox.engine.types import DatasetRef
+from glassbox.ingest.hashing import dataset_hash
 from glassbox.orchestration.coordinator import (
     CoordinationError,
     _published_destination_valid,
@@ -348,3 +353,48 @@ def test_published_package_is_verified_and_never_scavenged(tmp_path: Path) -> No
     assert recovered[0]["action"] == "completed"
     assert destination.is_dir()
     assert not marker.exists()
+
+
+def test_shard_stage_recovery_removes_owned_orphan_and_keeps_published_shards(
+    tmp_path: Path,
+) -> None:
+    from glassbox.engine.batches import verify_shard_collection
+
+    home = tmp_path / "home"
+    parent = tmp_path / "external-output"
+    parent.mkdir()
+    destination = parent / "shards"
+    abandoned = create_staging_directory(
+        parent, kind="shards", destination=destination, operation_id="abandoned"
+    )
+    (abandoned / "partial.parquet").write_bytes(b"partial")
+    removed = recover_staging(home, "new", additional_roots=[parent])
+    assert removed[0]["action"] == "removed"
+    assert not abandoned.exists()
+
+    source = tmp_path / "registered.parquet"
+    pq.write_table(pa.table({"row_id": [0, 1, 2], "target": [0, 1, 0]}), source)
+    fingerprint = dataset_hash(source)
+    owner_stage = create_staging_directory(
+        parent, kind="shards", destination=destination, operation_id="published"
+    )
+    write_parquet_shards(
+        DatasetRef(path=source),
+        destination,
+        dataset_fingerprint=fingerprint,
+        split_identity=f"all:{fingerprint}",
+        partition_role="all",
+        partition_identity=hashlib.sha256(b"all-partition").hexdigest(),
+        budget=_BUDGET,
+        rows_per_shard=2,
+        batch_rows=1,
+        max_batch_bytes=4096,
+    )
+    owner_stage.rmdir()
+    marker = owner_stage.with_name(owner_stage.name + ".owner.json")
+    assert marker.is_file()
+    assert _published_destination_valid("shards", destination)
+    completed = recover_staging(home, "newer", additional_roots=[parent])
+    assert completed[0]["action"] == "completed"
+    assert not marker.exists()
+    assert verify_shard_collection(destination).row_count == 3

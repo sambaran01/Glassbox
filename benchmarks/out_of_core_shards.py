@@ -102,6 +102,7 @@ def _worker(rows: int) -> dict[str, Any]:
         return {
             "rows": rows,
             "schema_width": len(table.schema),
+            "source_bytes": source.stat().st_size,
             "dataset_fingerprint": fingerprint,
             "split_identity": manifest.split_identity,
             "partition_identity": manifest.partition_identity,
@@ -112,7 +113,15 @@ def _worker(rows: int) -> dict[str, Any]:
             "row_cap": manifest.max_batch_rows,
             "byte_cap": manifest.max_batch_bytes,
             "write_seconds": write_seconds,
+            "write_input_mib_per_second": (
+                source.stat().st_size / 1024**2 / write_seconds
+            ),
             "full_scan_seconds": full_scan_seconds,
+            "full_scan_mib_per_second": (
+                sum(entry.size_bytes for entry in manifest.shards)
+                / 1024**2
+                / full_scan_seconds
+            ),
             "projected_scan_seconds": projected_scan_seconds,
             "repeated_scan_seconds": repeated_scan_seconds,
             "batch_size_scan_seconds": batch_timings,
