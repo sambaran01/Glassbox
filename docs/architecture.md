@@ -200,3 +200,32 @@ and package fitted state exist. Explicit selection Mode A is implemented;
 training-only selection policies remain deferred. Memory estimates include a
 bounded transform allowance but are estimates, not RAM reservations; existing
 planner, home lock, and watchdog protections continue to apply.
+
+## Cleaning, export and utility comparison (M3 Part 5)
+
+Cleaning is an optional JSON-safe `ExperimentConfig` field and is validated
+against the predictor schema, target, exclusions, and approved transform
+sources. It participates in plan approval identity. Generated `training.py`
+fits cleaning on training rows before fitting Part 2 transforms and the
+residual legacy preprocessor. The resulting immutable cleaning state and
+lineage are bundled with the feature state; package prediction applies frozen
+cleaning before frozen transforms. Search candidates and rungs fit separate
+states. Row membership is preserved: deletion/deduplication are unsupported.
+
+`artifacts.feature_export` loads only a manifest-verified local model package,
+applies its frozen prediction adapter to Parquet record batches, and atomically
+publishes a data file plus integrity-checked export manifest. Dense output is
+batched Parquet; sparse output is capped assembled CSR NPZ, not streaming.
+`experiments.feature_utility` constructs a baseline from an approved model
+configuration by removing only cleaning and feature engineering, then invokes
+the generated training script in isolated workspaces for both arms. The
+dataset/schema and partition identities must match before metric comparison.
+This path consumes validation metrics only and never invokes the final test
+evaluator. CLI operations write their outcomes to the existing Decision
+Ledger; optional report attachments verify their content hashes and dataset
+fingerprints before rendering.
+
+The 5K Windows fixture shows functional agreement and a zero primary ROC-AUC
+difference on one synthetic run; it is not evidence of statistical
+significance or scale behavior. Cleaning and export memory estimates are
+bounded screens, while process-tree watchdogs remain authoritative.

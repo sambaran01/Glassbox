@@ -1188,3 +1188,56 @@ two-round search, package prediction, generated `training.py` replay, generated
 `search.py` replay, and HTML report rendering. It did not train on Lending Club
 or validate scale beyond this fixture.
 
+## M3 Part 5 — Cleaning, export, and utility
+
+The lifecycle fixture was run with a clean tracked tree at commit
+`db9ae466bbe3c52df36326cb5839200792b8c5b0` (`dirty=false`) on Windows 11
+build `10.0.26300`, Python `3.12.10`, with seed `407`, a 2 GB configured
+budget, and one thread. The synthetic registered dataset had 5,000 rows. The
+approved experiment used the fixed 3,000-row training and 1,000-row validation
+partition; the test lockbox was not opened by the utility comparison. The
+measurement ran the integration test under an external process-tree RSS sampler.
+The ignored raw result is `benchmarks/results/audit/m3-part5-lifecycle.json`.
+
+| Measurement | Result |
+|---|---:|
+| Lifecycle test wall time | 44.9999061 s |
+| Full pytest process-tree wall time | 50.3975157 s |
+| Full pytest process-tree peak RSS | 488,996,864 bytes |
+| Terminal candidate peak RSS | 178.88671875 MiB |
+| Terminal rung cleaning fit / train transform | 0.0016554 / 0.0009655 s |
+| Training feature fit / transform | 0.0352734 / 0.0080913 s |
+| Terminal Logistic model training | 3.0160000 s |
+| Two-round generated search | 2 rounds; Logistic winner |
+| Generated training / search replay | 2.9067120 / 14.3413240 s |
+| Package / fitted-state size | 803,655 / 5,635 bytes |
+| Export runtime / output | 0.2053333 s / 58,426 bytes |
+| Attached offline report size | 293,631 bytes |
+| Generated / selected feature width | 3 / 1 |
+| Manifest / exact replay metric check | valid / passed |
+
+The same approved Logistic model was executed twice through generated
+`training.py`, with only cleaning and feature engineering removed for the
+baseline arm. Both arms recorded partition identity
+`2cd667d9e4ba02fffd356f4433bb4dff0828cec70d41723d837a674e2cab249a`, 3,000
+training rows, and 1,000 validation rows.
+
+| Validation metric | Baseline | Engineered | Engineered minus baseline |
+|---|---:|---:|---:|
+| ROC-AUC (primary) | 0.8632310763187475 | 0.8632310763187475 | 0.0 |
+| Average precision | 0.8654772430028587 | 0.8654772430028587 | 0.0 |
+| Log loss | 0.45796123147010803 | 0.45789557695388794 | -0.00006565451622009 |
+| F1 | 0.7914818101153505 | 0.7914818101153505 | 0.0 |
+
+| Arm | Generated run wall | Model fit | Validation prediction | Peak process-tree RSS | Features | Package bytes |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline | 2.7896538 s | 0.0043170 s | 0.0152892 s | 172.59375 MiB | 3 | 120,607 |
+| Engineered | 3.0321982 s | 0.0034615 s | 0.0189646 s | 179.01171875 MiB | 1 | 203,757 |
+
+The primary validation ROC-AUC difference was zero on this fixture. The small
+log-loss difference is a measured point difference, not a significance result.
+No test metrics were evaluated. This 5K functional benchmark does not exercise
+high-cardinality expansion, sparse export pressure, duplicate contamination,
+all cleaning policies, or large-scale behavior. The sparse export path
+assembles a capped CSR matrix in memory; it is not a streaming benchmark.
+

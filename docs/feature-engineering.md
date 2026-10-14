@@ -358,3 +358,97 @@ does not refit transformations, and refuses to overwrite an existing artifact.
 Programmatic callers may separately opt into validation-only permutation
 diagnostics. Estimates enforce a 70% configured-memory ceiling and configured
 time limit; they are conservative screening estimates, not hard RSS limits.
+
+## Approved cleaning, frozen export, and utility comparison (M3 Part 5)
+
+An approved experiment configuration may include a strict version-1 `cleaning`
+object. It participates in the plan approval hash. Each column policy names its
+source and kind (`numeric`, `categorical`, or `datetime`), an explicit
+imputation policy, invalid/infinity policy, nullability, and optional numeric
+bounds. Numeric mean/median and categorical most-frequent values are learned
+from the generated script's training rows only. A learned statistic on an
+all-null training column is rejected; use an explicit constant if that behavior
+is intended. Target and excluded columns, unknown sources, cleaning on the
+dummy candidate, and cleaning outside included/approved transformation sources
+are rejected.
+
+Cleaning preserves row identity and order. It does not remove rows or
+deduplicate. Dataset-wide duplicate detection and cross-partition contamination
+analysis remain unsupported. Numeric invalid values, infinities, and bound
+violations require an explicit policy; no implicit clipping occurs. Datetime
+strings require an explicit `datetime_format`; native datetime inputs remain
+supported. Datetime imputation is not implemented. Missingness indicators
+remain the responsibility of the approved feature transformation spec.
+
+An approved plan can include a cleaning policy such as:
+
+```yaml
+configurations:
+  logistic:
+    cleaning:
+      schema_version: 1
+      columns:
+        - column: amount
+          kind: numeric
+          imputation: numeric_median
+          invalid: reject
+          infinity: reject
+          nullable: true
+```
+
+The generated `training.py` fits cleaning state on its exact training subset,
+then fits feature transforms on the cleaned training rows. Validation, test,
+prediction, replay, and each successive-halving candidate/rung use frozen
+states; search subsets never share fitted cleaning statistics. The JSON state
+is integrity checked and packaged beside the feature transformation state;
+package prediction applies both to raw input without fitting. Model artifacts
+remain trusted local `joblib` files under the established artifact trust
+boundary.
+
+Export applies a verified package's frozen cleaning, legacy preprocessing,
+feature transforms, and selected schema without fitting or exporting labels:
+
+```text
+glassbox features export --package package/ --input scoring.parquet \
+  --output transformed/ --chunk-rows 10000 --max-output-mb 512
+glassbox report --experiment EXP-2026-00001 \
+  --feature-export transformed/ --output report.html
+```
+
+Input must be Parquet and is bounded by a 2,000,000-row cap. Dense output is
+written in batches to `features.parquet`; each row includes an explicit
+zero-based `_glassbox_row_index`. Sparse output is stored as an assembled CSR
+`features.npz` plus `sparse-schema.json`, with rows in input order. Sparse export
+is memory-capped and is not out-of-core. The atomic export directory includes
+`export-manifest.json` with package/input hashes, fitted-state hashes, selected
+schema identity, names, lineage, dimensions, representation, file hash, and
+timing. The CLI records export decisions in the Ledger. Existing destinations
+are rejected.
+
+For a controlled validation comparison, select a non-dummy candidate from an
+approved plan that includes cleaning or feature engineering:
+
+```text
+glassbox features evaluate --plan approved-plan.yaml \
+  --dataset registered.parquet --model logistic \
+  --output feature_utility_comparison.json
+glassbox report --experiment EXP-2026-00001 \
+  --utility-comparison feature_utility_comparison.json \
+  --feature-export transformed/ --output feature-report.html
+```
+
+The baseline is derived from the same model configuration by removing only the
+approved cleaning and feature-engineering settings. Both generated training
+scripts use the same fixed split, target, model parameters, seed, thread count,
+and resource budget. Dataset and schema fingerprints are checked before either
+arm starts. The comparison records validation metrics, fit/prediction/runtime,
+peak process-tree RSS, feature count, package size, and partition identity. It
+never invokes the final test evaluator. If an arm fails, its exact error is
+kept; an unmatched split makes metric differences non-comparable. The artifact
+is hash checked and both arms are recorded in the Decision Ledger. Only the
+primary validation metric is used for the difference; no statistical
+significance or general benefit is inferred from one comparison.
+
+The clean-tree 5,000-row result is in
+[docs/benchmarks.md](benchmarks.md#m3-part-5-cleaning-export-and-utility).
+Mode B training-time selection and recommendation import/apply remain deferred.

@@ -3,8 +3,8 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-14
-**Current milestone:** M3 Data Products — Part 4 Approved Feature Engineering
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation and Lending Club H3 remain pending. M3 Parts 1–4 are locally verified on small deterministic fixtures; recommendation import, training-only executable selection policies, cleaning and export remain in progress.
+**Current milestone:** M3 Data Products — Part 5 Cleaning, Export and Utility Evidence
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery. Cloud-scale validation, POSIX lock verification, Lending Club H3 and the 33-row lineage discrepancy remain pending. M3 Parts 1–5 have local fixture evidence, but M3 remains in progress: Mode B selection, recommendation import/apply, dataset-wide duplicate handling, and broader failure/scale verification remain open.
 
 ## Summary
 
@@ -73,16 +73,20 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M3 Part 3 clean-tree benchmark on `73189efefd0ebe10c14f8cafec14daeacfe0f6ee` (`dirty=false`): 7,500 rows, fixed 5,250/1,125/1,125 train/validation/test partition, seed 913, 2 GB/1 thread. Selection used only the 5,250 training rows and took 0.6817304 s; repeat took 0.6422415 s with identical artifact identity. Output width 47, 1,000 pairs evaluated, 1 redundancy group, 43 retain and 4 review/remove recommendations, 60,199-byte artifact; restore/hash validation passed. The 1,125 test rows were partitioned but never read. Process-tree peak RSS 184,131,584 B (9,183,232 B over baseline) versus 3,026,096 B estimated selection peak. See [docs/benchmarks.md](docs/benchmarks.md).
 - [x] M3 Part 4: strict approval-bound feature config, generated standard training and candidate/rung execution, exact explicit output selection (Mode A), packaged JSON fitted state/lineage, raw-input inference, resource estimates, Decision Ledger evidence, offline report section, and isolated standard/search replay. Training-only selection policy Mode B is deferred.
 - [x] M3 Part 4 approved 5K-row workflow: approved plan, two-round successive halving, different training-subset and fitted-state identities by rung, raw-input package prediction, manifest, training/search replay, and report verification. Recorded measurements are in [docs/benchmarks.md](docs/benchmarks.md#m3-part-4-approved-feature-integration); local check was run on a dirty development tree.
+- [x] M3 Part 5 approved cleaning: versioned strict cleaning config participates in approval identity; train-only imputation and explicit invalid/infinity/bounds rules run inside generated training/search scripts; frozen JSON state and lineage are packaged and applied to raw prediction inputs. Rows are preserved; deduplication is unsupported.
+- [x] M3 Part 5 package export and utility comparison: `glassbox features export` writes dense batched Parquet or capped assembled sparse CSR NPZ with integrity manifest; `glassbox features evaluate` runs baseline and approved engineered generated scripts on the same dataset/split/model, validation-only, with failures/resources recorded in the Ledger. Reports accept matching integrity-checked export and utility evidence.
+- [x] M3 Part 5 clean-tree workflow on `db9ae466bbe3c52df36326cb5839200792b8c5b0` (`dirty=false`): 5,000-row Windows 11 / Python 3.12.10 fixture, 2 GB/one thread. Lifecycle test 44.9999061 s; outer process-tree 50.3975157 s and 488,996,864 B peak RSS. Baseline and engineered Logistic arms shared a 3,000/1,000 train/validation partition and both had ROC-AUC 0.8632310763187475. Full measurements are in [docs/benchmarks.md](docs/benchmarks.md#m3-part-5-cleaning-export-and-utility).
+- [x] M3 Part 5 final full pytest after source changes: 437 passed, 2 skipped, one existing scikit-learn single-label confusion-matrix warning in 543.42 s. Ruff check and format passed; strict mypy passed on 21 affected source files.
 
 ## In progress
 
 - M2 local functional scope is verified. The POSIX lock branch, host-pressure behavior at scale, 1M+ workloads, and the Lending Club H3 matrix remain pending cloud verification; the 33-row Lending Club lineage discrepancy is unresolved. `ROADMAP.md` retains `In progress` because the existing status vocabulary has no local-only state and scale/H3 evidence remains open.
-- M3 remains in progress: Parts 1–3 recommendations remain advisory; Part 4 executes only explicitly approved transforms and output names. Mode B selection, recommendation import/apply, cleaning/export, and model utility evaluation remain open.
+- M3 remains in progress: Parts 1–3 recommendations remain advisory; Part 4 executes only explicitly approved transforms and output names. Mode B selection, recommendation import/apply, dataset-wide duplicate/cross-partition checks, sparse streaming export, and broader fault/scale verification remain open.
 
 ## Next up (ordered)
 
-1. Add an explicit recommendation import/apply workflow that requires chosen recommendation IDs, preserves manual edits, and records provenance; keep recommendations advisory by default.
-2. Consider Mode B training-only executable selection policy after defining deterministic approval and replay semantics.
+1. Add M3 training-only selection policy (Mode B) and an explicit recommendation import/apply workflow that requires chosen IDs and records provenance.
+2. Complete duplicate/cross-partition diagnostics and export/utility fault tests; validate sparse export under pressure without claiming out-of-core support.
 3. Resolve the recorded 33-row Lending Club lineage discrepancy (2,260,701 existing full-Parquet rows versus 2,260,668 prior fresh-ingest rows) without rewriting the source; keep provenance explicit.
 4. Retry the original Lending Club H3 training matrix only when stable host RAM meets its recorded per-run preflight requirements; real-data Logistic and LightGBM remain unrun. Continue POSIX lock and host-pressure checks and defer 1M+ feature/resource calibration to cloud infrastructure.
 

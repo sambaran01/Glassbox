@@ -238,3 +238,36 @@ supported; Part 3 advisory rankings are never applied automatically. Existing
 `glassbox run DATASET --target ...` remains legacy ungated execution and does
 not accept this approved feature configuration. See
 [approved feature engineering](feature-engineering.md#approved-generated-feature-engineering-m3-part-4).
+
+## Cleaning, export and feature utility (M3 Part 5)
+
+Cleaning is configured through an approved `plan.yaml` override and changes
+the executable plan hash. It is never enabled by default. See the strict
+cleaning policy and supported operations in
+[feature engineering documentation](feature-engineering.md#approved-cleaning-frozen-export-and-utility-comparison-m3-part-5).
+
+Export applies only the verified package's frozen state to Parquet input:
+
+```text
+glassbox features export --package package/ --input raw.parquet \
+  --output transformed/ --chunk-rows 10000 --max-output-mb 512
+```
+
+Use the approved plan for a validation-only baseline-versus-engineered
+comparison. This command runs the same generated model twice and does not
+evaluate the test lockbox:
+
+```text
+glassbox features evaluate --plan approved-plan.yaml \
+  --dataset registered.parquet --model logistic \
+  --output feature_utility_comparison.json
+```
+
+Reports can attach matching, integrity-verified evidence without rerunning
+training or transformations:
+
+```text
+glassbox report --experiment EXP-2026-00001 \
+  --utility-comparison feature_utility_comparison.json \
+  --feature-export transformed/ --output report.html
+```

@@ -440,3 +440,31 @@ is deferred. Legacy ungated `glassbox run DATASET` is preserved and does not
 claim approval-gate protection or accept feature-engineering settings. See
 [feature engineering](feature-engineering.md) for plan examples, resource
 limits and measured replay scope.
+
+## Approved cleaning and feature utility (M3 Part 5)
+
+An optional strict cleaning configuration is approval-bound with the rest of
+`ExperimentConfig`. Generated `training.py` fits numeric or categorical
+imputation values from only its current training subset, applies explicit
+invalid/infinity/bounds policies, then fits the approved feature transforms.
+Validation and prediction use frozen state. Generated successive-halving
+candidates/rungs fit independent cleaning states on their exact nested sample;
+the orchestrator verifies and records those identities. Row-changing
+deduplication is unsupported, so no labels or split identities are silently
+reordered.
+
+`glassbox features evaluate` derives a baseline arm by removing only cleaning
+and Part 4 feature engineering from one approved non-dummy model config. Both
+arms execute generated `training.py`, use matching dataset/schema and split
+identities, and compare the approved primary validation metric. The command
+does not run the final test evaluator. Per-arm failures, metrics, fit/predict
+times, peak process-tree RSS, feature count and package size are saved to a
+versioned integrity-hashed JSON artifact and written to the Ledger. The
+synthetic 5K result is recorded in [benchmarks.md](benchmarks.md#m3-part-5-cleaning-export-and-utility);
+one fixture is not a significance test.
+
+`glassbox features export` applies the package's frozen cleaning and
+preprocessing to Parquet batches, exports no labels, and atomically publishes
+an integrity manifest. Dense output is batched Parquet. Sparse output is a
+memory-capped assembled CSR NPZ, not an out-of-core path. The existing
+trusted-joblib package boundary still applies.

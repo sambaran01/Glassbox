@@ -168,6 +168,27 @@ executable; discovery and selection artifacts remain advisory. The legacy
 ungated `glassbox run DATASET --target ...` path remains available and does
 not claim approval protection. See the [approved workflow](docs/cli.md#approved-feature-engineering-m3-part-4).
 
+M3 Part 5 adds optional, approval-bound row-preserving cleaning, frozen
+transformed-data export, and a validation-only comparison between baseline and
+approved feature engineering:
+
+```text
+glassbox features export --package package/ --input scoring.parquet \
+  --output transformed/
+glassbox features evaluate --plan approved-plan.yaml \
+  --dataset registered.parquet --model logistic \
+  --output feature_utility_comparison.json
+glassbox report --experiment EXP-2026-00001 \
+  --utility-comparison feature_utility_comparison.json \
+  --feature-export transformed/ --output report.html
+```
+
+Cleaning fits only on generated training rows. Export uses frozen package state
+and excludes labels by default. The comparison shares the approved partition
+and model settings, uses validation metrics, and does not evaluate the test
+lockbox. Sparse export is bounded but assembled in memory. M3 remains in
+progress; see [its milestone audit](docs/milestones/M3.md).
+
 ## License
 
 To be decided. See [STATE.md](STATE.md), open questions.

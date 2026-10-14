@@ -5,6 +5,10 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added strict approval-bound M3 cleaning with train-only imputation, explicit invalid/infinity/bounds handling, frozen JSON fitted state, search-rung isolation, raw-input inference, and Decision Ledger evidence. Cleaning preserves rows; deduplication and target cleaning are unsupported.
+- Added `glassbox features export` for manifest-verified portable packages, with chunked dense Parquet or capped assembled sparse CSR NPZ, preserved row order, schema/lineage sidecar, integrity verification, atomic publication, and Ledger records.
+- Added validation-only `glassbox features evaluate`, running baseline and approved engineered arms through isolated generated training scripts on the same plan split/model settings. Added integrity-hashed comparison artifacts, per-arm failures/measurements, Ledger evidence, and offline report attachments for utility and export artifacts.
+- Added clean-tree 5K Part 5 lifecycle evidence on `db9ae466bbe3c52df36326cb5839200792b8c5b0` and regression coverage for cleaning-only execution, package replay, exports, utility comparisons, approval hashes, and report attachment validation.
 - Added approval-bound M3 Part 4 feature engineering for generated training and successive-halving scripts: explicit transformation/output schemas, per-rung train-only fitting, safe fitted-state and lineage packaging, raw-input package prediction, report evidence, and Ledger execution records. Advisory discovery/selection is not auto-applied; Mode B learned selection remains deferred.
 - Added approved-plan integration coverage for two-rung feature fitting, exact output selection, package prediction, manifest validation, isolated training/search replay, and offline report rendering.
 - Added strict version-1 advisory feature-selection configuration and JSON evidence artifacts with canonical integrity identity, lineage, resource estimates, and train partition provenance.
