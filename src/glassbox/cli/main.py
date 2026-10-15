@@ -2206,6 +2206,36 @@ def plan(
                 f"Requested mode: {mode_decision.requested_mode}; resolved: "
                 f"{mode_decision.resolved_mode}; {mode_decision.reason}"
             )
+            in_memory_estimate = (
+                f"{mode_decision.estimated_in_memory_peak_bytes:,} bytes"
+                if mode_decision.estimated_in_memory_peak_bytes is not None
+                else "unavailable or unsupported"
+            )
+            out_of_core_estimate = (
+                f"{mode_decision.estimated_out_of_core_peak_bytes:,} bytes"
+                if mode_decision.estimated_out_of_core_peak_bytes is not None
+                else "unavailable or unsupported"
+            )
+            safe_echo(
+                f"Mode estimates: IN_MEMORY {in_memory_estimate}; "
+                f"OUT_OF_CORE {out_of_core_estimate}; configured budget "
+                f"{mode_decision.configured_budget_bytes:,} bytes"
+            )
+            scratch_available = (
+                f"{mode_decision.planning_scratch_available_bytes:,} bytes"
+                if mode_decision.planning_scratch_available_bytes is not None
+                else "unavailable"
+            )
+            safe_echo(
+                "Planning snapshots: host available RAM "
+                f"{mode_decision.planning_host_available_bytes:,} bytes; "
+                f"scratch available {scratch_available}; out-of-core scratch "
+                f"estimate {mode_decision.out_of_core_scratch_required_bytes:,} bytes"
+            )
+            safe_echo(
+                "Rejected alternatives: "
+                + ("; ".join(mode_decision.rejected_alternatives) or "none")
+            )
         if fit_reason:
             safe_echo(f"Warning: {fit_reason}")
         if explain_memory and document["memory_explanation"] is not None:

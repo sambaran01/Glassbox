@@ -68,11 +68,14 @@ def test_auto_mode_freezes_in_memory_choice_and_generated_execution(
             "10",
             "--output-yaml",
             str(plan_path),
-            "--quiet",
         ],
         env=env,
     )
     assert planned.exit_code == 0, planned.output + str(planned.exception)
+    assert "Requested mode: auto; resolved: IN_MEMORY" in planned.output
+    assert "Mode estimates: IN_MEMORY" in planned.output
+    assert "Planning snapshots: host available RAM" in planned.output
+    assert "Rejected alternatives:" in planned.output
     draft = load_plan(plan_path)
     assert draft.approval.status == "pending"
     assert set(draft.configurations) == {"dummy", model}
