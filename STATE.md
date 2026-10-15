@@ -3,12 +3,25 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-15
-**Current milestone:** M5 Reproducibility and plugins (not started)
+**Current milestone:** M5 Reproducibility and plugins (in progress)
 **Overall status:** M0, M1, M3, and M4 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under the documented watchdog configuration. The user reports the Ubuntu/POSIX integration job passed (run `38716262384`, job `116359572214`); run metadata was inaccessible for independent verification. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is next and remains Not started.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is **In progress**. Part 1 now includes offline package integrity checks and explicit generated-source reproduction tiers; plugin registries, presets, `.pkl` export, and clean-machine acceptance remain future M5 work.
+
+## In progress
+
+- M5 Part 1: public `glassbox verify` with separate offline integrity mode,
+  strict SHA-256 manifest/path validation, canonical approved-plan evidence,
+  bounded generated-script replay for approved in-memory and colocated
+  out-of-core single-model packages, fixed tier tolerances, atomic JSON reports
+  and stable result exit codes. New in-memory packages preserve full validation
+  predictions for bounded exact T1 comparison; legacy/OOC SGD packages without
+  full reference predictions return missing evidence. Moved OOC packages and search
+  reproduction still need original shard/rung evidence. Public T1/T2/T3 fixtures
+  pass. Full local verification passed: 531 passed, 5 skipped; Ruff, strict
+  mypy and changed-document local links passed. Do not mark M5 Done.
 
 ## Done
 

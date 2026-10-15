@@ -6,6 +6,13 @@ Give Glassbox a CSV or Parquet file and a target column. It profiles the data, r
 
 > **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud/host validation, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. The POSIX coordinator integration pass is user-reported; see [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
 
+M5 Part 1 adds `glassbox verify PACKAGE` for offline SHA-256 package integrity.
+Explicit `--tier T1|T2|T3` requests generated-script reproduction and requires
+the exact registered dataset. Reproduction tiers execute package code and
+should only be used with trusted packages; see
+[the tier and evidence contract](docs/reproducibility.md). M5 remains in
+progress.
+
 M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
 `SGDRegressor`, LightGBM `Sequence`, or optional XGBoost external memory. The
@@ -25,7 +32,7 @@ Native LightGBM/XGBoost allocations remain estimates rather than hard bounds.
 ## Why Glassbox
 
 1. **Decision Ledger.** Every automatic decision (column role, exclusion, encoding, split, model eligibility, training mode) is recorded with reasons, evidence, confidence and alternatives. You can override it, and overrides are recorded too.
-2. **Generate-then-execute.** Glassbox writes `training.py`, then runs that same file in a sandboxed subprocess. The artifact cannot differ from the experiment.
+2. **Generate-then-execute.** Glassbox writes `training.py`, then runs that same file in a monitored subprocess. The artifact cannot differ from the experiment; subprocess monitoring is not a security sandbox.
 3. **Measured scale.** 1M and 2M row support is claimed only after the benchmark suite measures it. See [docs/benchmarks.md](docs/benchmarks.md).
 
 ## What it does

@@ -17,7 +17,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M2 | Intelligence | 5-7 | In progress |
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
-| M5 | Reproducibility and plugins | 13-14 | Not started |
+| M5 | Reproducibility and plugins | 13-14 | In progress |
 | M6 | Service layer (API, jobs, UI) | 15-17 | Not started |
 | M7 | Cloud and operations | 18-20 | Not started |
 
@@ -55,6 +55,11 @@ M4 is complete against the original 2M-row criterion. The Windows 11/Python 3.12
 
 Scope: manifest with SHA-256 hashes, `glassbox verify`, tiers T1/T2/T3, presets, trainer and analyzer plugin registry via entry points, `.pkl` export.
 Exit criterion: a package reproduces on a clean machine at tier T2; an example third-party trainer plugin works.
+Part 1 currently provides offline integrity verification and explicit
+generated-source reproduction for in-memory and colocated out-of-core
+single-model packages. Search rung replay, complete T1 prediction evidence,
+plugin registries, presets, `.pkl` export, clean-machine T2 acceptance and
+third-party trainer acceptance remain outstanding.
 
 ### M6 Service layer
 

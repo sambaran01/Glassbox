@@ -17,11 +17,56 @@ Multithreaded gradient boosting is not bit-identical across machines, so Glassbo
 M1 verifies generated-source execution and an in-environment round trip on a
 fixed dataset, seed, package set and thread count. Metrics and validation
 prediction previews are compared exactly in the deterministic smoke fixture.
-Cross-machine tiers and the `glassbox verify` command remain M5 work.
+The public verifier preserves the tier meanings in the table. Its no-tier
+default is a separate offline integrity check; integrity does not claim a
+reproduction tier.
 
 ## `glassbox verify <package>`
 
-Checks manifest hashes, rebuilds the environment info, reruns `training.py`, compares metrics and predictions, and reports the tier achieved with a diff.
+The default command verifies the package manifest and required layout offline.
+It safely parses JSON and hashes files; it never imports a model or executes
+package code. Reports use schema version 1 and distinguish `passed`, `failed`,
+`missing_evidence`, `unsupported`, `resource_rejected`, and `execution_error`.
+
+Explicit `--tier T1`, `--tier T2`, or `--tier T3` requests reproduction and
+requires `--dataset` to resolve to the exact registered dataset identity. The
+package must contain internally consistent approved-plan evidence. The
+generated `source/training.py` is executed in an owned temporary output
+directory under the approved resource budget and Glassbox's process-tree
+watchdog. There is no tier downgrade. Exit codes are 0 for pass, 2 for failed
+checks, 3 for missing evidence, 4 for unsupported conditions, 5 for resource
+rejection, and 6 for execution errors.
+
+T2 uses the fixed comparison tolerances relative=1e-10 and absolute=1e-12 for
+numeric metrics and the bounded validation prediction preview. T3 uses
+relative=0.05 and absolute=1e-12; this is a compatibility threshold, not a
+claim that all package-version changes are harmless. Both reports include the
+metric differences and process-tree peak reported by the runner. T1 requires
+same Python, platform, and recorded package versions plus full reference
+predictions. Newly generated in-memory packages include a full validation
+prediction reference and compare it in bounded 65,536-row batches. Packages
+carrying only the historical 1,000-row preview return `missing_evidence` for
+T1 rather than claiming exact prediction equivalence. Out-of-core SGD records
+only its bounded sample and cannot currently claim T1.
+
+Out-of-core single-model reproduction uses the original sibling
+`out_of_core_partitions/{train,validation}` directories when the package remains
+in its producing experiment directory. It verifies both shard manifests,
+dataset/split identities, role identities and row-order contract before running
+the generated script. If those verified sources are unavailable (for example,
+the portable package was moved elsewhere), it returns `missing_evidence`; it
+does not regenerate a split or fall back to in-memory training. Search replay
+still needs its approved rung/source evidence. Legacy packages can pass
+integrity verification, but do not receive invented approval or comparison
+evidence.
+
+T2/T3 execute the generated training script. A subprocess and resource
+watchdog are not a security sandbox; use these tiers only for trusted or
+independently reviewed packages. Integrity mode is safe for untrusted package
+contents and does not load pickle/joblib artifacts. Reports omit registered
+dataset paths and environment variables. A SHA-256 manifest detects changes
+relative to that manifest; it is not a publisher signature and does not prove
+package authenticity.
 
 ## Dataset identity
 

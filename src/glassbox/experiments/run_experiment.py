@@ -61,6 +61,7 @@ from glassbox.orchestration.columns import expand_exclusions
 from glassbox.orchestration.coordinator import require_estimated_headroom
 from glassbox.orchestration.runner import RunnerFailure
 from glassbox.plans import PlanDocument, validate_approved_plan
+from glassbox.plans.schema import executable_payload
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -2591,6 +2592,7 @@ def run_experiment(
             metadata_files["plan.json"] = {
                 "schema_version": approved_plan.schema_version,
                 "plan_identity": plan_identity,
+                "executable_payload": executable_payload(approved_plan),
                 "approval_identity": approved_plan.approval.approval_identity,
                 "approval_status": approved_plan.approval.status,
                 "dataset_fingerprint": approved_plan.dataset.fingerprint,
@@ -2666,6 +2668,22 @@ def run_experiment(
             environment=package_environment,
             model_name=winner_config.model.name,
             additional_files=search_bundle_additional_files,
+            additional_paths=(
+                {
+                    package_name: winner_output / output_name
+                    for package_name, output_name in (
+                        (
+                            "metadata/validation-predictions-sample.parquet",
+                            "predictions_validation_sample.parquet",
+                        ),
+                        (
+                            "metadata/validation-predictions.parquet",
+                            "predictions_validation.parquet",
+                        ),
+                    )
+                    if (winner_output / output_name).is_file()
+                }
+            ),
         )
         timings["package"] = time.perf_counter() - package_started
         if out is not None:

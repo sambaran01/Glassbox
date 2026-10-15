@@ -20,6 +20,7 @@ glassbox experiments show EXP_ID [--quiet]
 glassbox run PATH_OR_PREFIX --target T [--exclude C]... [--exclude-pattern GLOB]... [--exclude-file PATH] [--include C]... [--models dummy,logistic,lightgbm] [--memory-gb N] [--threads N] [--time-minutes N] [--seed N] [--out DIR] [--yes] [--quiet]
 glassbox run --plan PLAN.yaml [--yes] [--quiet]
 glassbox predict PACKAGE_DIR --input FILE --output FILE [--quiet]
+glassbox verify PACKAGE_PATH [--tier T1|T2|T3] [--dataset PREFIX] [--output REPORT.json]
 glassbox features discover DATASET_PREFIX --evidence EDA.json --output recommendations.json [--memory-gb N] [--max-recommendations N] [--max-interactions N]
 glassbox features recommendations list --recommendations FILE --evidence EDA.json --plan PLAN.yaml [--parameters-json FILE]
 glassbox features recommendations import --recommendations FILE --evidence EDA.json --plan PLAN.yaml --select ID[,ID...] --output DRAFT.yaml [--parameters-json FILE]
@@ -174,7 +175,9 @@ glassbox clean data.csv --out cleaned.parquet
 glassbox features plan.yaml --out model_ready.parquet
 glassbox train plan.yaml --mode auto               # auto | in_memory | sampled | out_of_core
 glassbox compare EXP-2026-00042 EXP-2026-00043 --metric f1
-glassbox verify exp_2026_00042/
+glassbox verify exp_2026_00042/package/ --output integrity-report.json
+glassbox verify exp_2026_00042/package/ --tier T2 --dataset abcdef012345 \
+  --output reproduction-report.json
 glassbox profile-diff <dataset_v1> <dataset_v2>
 ```
 
@@ -186,6 +189,15 @@ as a user ledger override. Budget defaults come from `GLASSBOX_MEMORY_GB`,
 plan; omitting it preserves the preview-only behavior. Existing
 `glassbox run PATH --target TARGET` calls without `--plan` remain a legacy
 ungated workflow and are not protected by human approval.
+
+`verify` defaults to offline integrity-only mode. Its report is written
+atomically when `--output` is supplied, and its process exit code reflects the
+structured result. `--tier` explicitly opts into executing the generated
+training script; include the exact registered `--dataset` prefix. T1/T2/T3
+semantics, fixed tolerances, exit codes, and evidence limitations are specified
+in [Reproducibility](reproducibility.md). Reproduction runs obey approved
+resource limits, admission and watchdog handling. The subprocess is not a
+security sandbox; only reproduce trusted or independently reviewed packages.
 
 `glassbox eda DATASET_PREFIX --preset quick|thorough|PATH.yaml` resolves a
 version-1 reusable analyzer configuration. Explicit `--analyzers`, resource,

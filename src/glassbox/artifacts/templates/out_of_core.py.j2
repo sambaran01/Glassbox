@@ -172,8 +172,14 @@ def execute_training(
             y = np.asarray(config.problem.classes, dtype=object)[y]
             prediction = np.asarray(config.problem.classes, dtype=object)[prediction]
         sample = {"actual": y[:1000], "predicted": prediction[:1000]}
+        complete_predictions = {"actual": y, "predicted": prediction}
         if result["scores_validation"] is not None:
             sample["score"] = np.asarray(result["scores_validation"])[:1000]
+            complete_predictions["score"] = np.asarray(result["scores_validation"])
+        pq.write_table(
+            pa.Table.from_pydict(complete_predictions),
+            output / "predictions_validation.parquet",
+        )
         pq.write_table(
             pa.Table.from_pydict(sample),
             output / "predictions_validation_sample.parquet",
@@ -287,8 +293,14 @@ def execute_training(
                 prediction.astype(int)
             ]
         sample: dict[str, Any] = {"actual": y[:1000], "predicted": prediction[:1000]}
+        complete_predictions: dict[str, Any] = {"actual": y, "predicted": prediction}
         if result["scores_validation"] is not None:
             sample["score"] = np.asarray(result["scores_validation"])[:1000]
+            complete_predictions["score"] = np.asarray(result["scores_validation"])
+        pq.write_table(
+            pa.Table.from_pydict(complete_predictions),
+            output / "predictions_validation.parquet",
+        )
         pq.write_table(
             pa.Table.from_pydict(sample),
             output / "predictions_validation_sample.parquet",

@@ -120,3 +120,23 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
         == approved_plan.configurations["sgd_classifier"].sample_rows
     )
     assert state["training_rows"] < rows
+    verification_path = tmp_path / "sgd-verification.json"
+    verified = runner.invoke(
+        app,
+        [
+            "verify",
+            str(package),
+            "--tier",
+            "T2",
+            "--dataset",
+            dataset_identity[:12],
+            "--output",
+            str(verification_path),
+            "--quiet",
+        ],
+        env=env,
+    )
+    assert verified.exit_code == 0, verified.output + str(verified.exception)
+    verification = json.loads(verification_path.read_text(encoding="utf-8"))
+    assert verification["status"] == "passed"
+    assert verification["achieved_tier"] == "T2"

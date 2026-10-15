@@ -70,6 +70,16 @@ suggest a `glassbox derive --where` command for explicit filtering.
 
 ## Evaluation and selection
 
+The `glassbox verify` command offers offline integrity by default and explicit
+T1/T2/T3 generated-training reproduction. Reproduction requires the exact
+registered dataset and approved configuration, runs through the existing
+coordinator admission and process-tree watchdog, and compares validation
+evidence only. Currently packaged validation predictions are a bounded preview;
+therefore the verifier reports `missing_evidence` for T1 exact prediction
+claims that require a complete reference vector. Out-of-core replay also
+requires the original verified shard identities; it never recreates a split or
+falls back to in-memory training. See [the reproducibility contract](reproducibility.md).
+
 Metrics return JSON-safe finite numbers. Undefined metrics return `null` with a
 `*_reason` field. Binary threshold tuning uses validation F1 and evaluates the
 distinct observed scores; exact ties select the largest threshold. Predictions

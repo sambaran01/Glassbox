@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+from contextlib import contextmanager
+from importlib.metadata import version
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +24,10 @@ from glassbox.plans import load_plan
     ("model", "family"), [("logistic", "linear"), ("lightgbm", "gbdt")]
 )
 def test_auto_mode_freezes_in_memory_choice_and_generated_execution(
-    tmp_path: Path, model: str, family: str
+    tmp_path: Path,
+    model: str,
+    family: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     rng = np.random.default_rng(531)
     rows = 420
@@ -97,6 +103,7 @@ def test_auto_mode_freezes_in_memory_choice_and_generated_execution(
 
     packages = list(home.rglob("package/manifest.json"))
     assert packages
+    selected_package: Path | None = None
     for manifest_path in packages:
         package = manifest_path.parent
         assert verify_manifest(package) == []
@@ -110,6 +117,133 @@ def test_auto_mode_freezes_in_memory_choice_and_generated_execution(
             (package / "metadata" / "plan.json").read_text(encoding="utf-8")
         )
         assert plan_evidence["plan_identity"] == approved_plan.approval.executable_hash
+        if package_config["model"]["name"] == model:
+            selected_package = package
+    assert selected_package is not None
+    assert (selected_package / "metadata" / "validation-predictions.parquet").is_file()
+    report_path = tmp_path / "verify-t2.json"
+    verified = runner.invoke(
+        app,
+        [
+            "verify",
+            str(selected_package),
+            "--tier",
+            "T2",
+            "--dataset",
+            dataset_hash[:12],
+            "--output",
+            str(report_path),
+        ],
+        env=env,
+    )
+    assert verified.exit_code == 0, verified.output + str(verified.exception)
+    verification = json.loads(report_path.read_text(encoding="utf-8"))
+    assert verification["requested_tier"] == "T2"
+    assert verification["achieved_tier"] == "T2"
+    assert verification["status"] == "passed"
+    exact_report = tmp_path / "verify-t1.json"
+    exact = runner.invoke(
+        app,
+        [
+            "verify",
+            str(selected_package),
+            "--tier",
+            "T1",
+            "--dataset",
+            dataset_hash[:12],
+            "--output",
+            str(exact_report),
+            "--quiet",
+        ],
+        env=env,
+    )
+    assert exact.exit_code == 0, exact.output + str(exact.exception)
+    exact_result = json.loads(exact_report.read_text(encoding="utf-8"))
+    assert exact_result["status"] == "passed"
+    assert exact_result["achieved_tier"] == "T1"
+    assert exact_result["comparison"]["prediction_check"]["evidence"]["exact"]
+    assert exact_result["comparison"]["prediction_check"]["evidence"]["rows"] > 0
+    if model == "logistic":
+        environment_path = selected_package / "environment.json"
+        recorded = json.loads(environment_path.read_text(encoding="utf-8"))
+        recorded["packages"]["numpy"] = "0.0.0-recorded-for-T3-fixture"
+        environment_bytes = (
+            json.dumps(recorded, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        ).encode()
+        environment_path.write_bytes(environment_bytes)
+        manifest_path = selected_package / "manifest.json"
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest["files"]["environment.json"] = {
+            "sha256": hashlib.sha256(environment_bytes).hexdigest(),
+            "size_bytes": len(environment_bytes),
+        }
+        manifest_path.write_text(
+            json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
+        approximate_report = tmp_path / "verify-t3.json"
+        approximate = runner.invoke(
+            app,
+            [
+                "verify",
+                str(selected_package),
+                "--tier",
+                "T3",
+                "--dataset",
+                dataset_hash[:12],
+                "--output",
+                str(approximate_report),
+                "--quiet",
+            ],
+            env=env,
+        )
+        assert approximate.exit_code == 0, approximate.output + str(
+            approximate.exception
+        )
+        t3_report = json.loads(approximate_report.read_text(encoding="utf-8"))
+        assert t3_report["achieved_tier"] == "T3"
+        assert "packages" in t3_report["environment"]["differences"]
+        recorded["packages"]["numpy"] = version("numpy")
+        environment_bytes = (
+            json.dumps(recorded, ensure_ascii=False, sort_keys=True, indent=2) + "\n"
+        ).encode()
+        environment_path.write_bytes(environment_bytes)
+        manifest["files"]["environment.json"] = {
+            "sha256": hashlib.sha256(environment_bytes).hexdigest(),
+            "size_bytes": len(environment_bytes),
+        }
+        manifest_path.write_text(
+            json.dumps(manifest, sort_keys=True, indent=2) + "\n", encoding="utf-8"
+        )
+
+    from glassbox.orchestration import verification
+    from glassbox.orchestration.coordinator import CoordinationError
+
+    @contextmanager
+    def reject_admission(*args: object, **kwargs: object):
+        del args, kwargs
+        raise CoordinationError("test admission rejection")
+        yield {}
+
+    monkeypatch.setattr(verification, "coordinated_operation", reject_admission)
+    rejected_report = tmp_path / "verify-resource-rejected.json"
+    rejected = runner.invoke(
+        app,
+        [
+            "verify",
+            str(selected_package),
+            "--tier",
+            "T2",
+            "--dataset",
+            dataset_hash[:12],
+            "--output",
+            str(rejected_report),
+            "--quiet",
+        ],
+        env=env,
+    )
+    assert rejected.exit_code == 5
+    rejected_result = json.loads(rejected_report.read_text(encoding="utf-8"))
+    assert rejected_result["status"] == "resource_rejected"
 
 
 def test_training_mode_cli_rejects_conflicting_legacy_flag() -> None:

@@ -91,6 +91,84 @@ app.add_typer(features_app, name="features")
 features_app.add_typer(recommendations_app, name="recommendations")
 
 
+@app.command("verify")
+def verify_command(
+    package_path: Path,
+    tier: str | None = typer.Option(
+        None,
+        "--tier",
+        help=(
+            "Explicit reproduction tier T1 (exact), T2 (tolerance), or T3 "
+            "(approximate). Omit for offline integrity-only verification."
+        ),
+    ),
+    dataset: str | None = typer.Option(
+        None, "--dataset", help="Registered dataset hash prefix required for T1/T2/T3."
+    ),
+    output: Path | None = typer.Option(  # noqa: B008
+        None, "--output", help="Atomically write the machine-readable JSON report."
+    ),
+    quiet: bool = typer.Option(False, "--quiet"),
+) -> None:
+    """Verify package integrity offline, or explicitly reproduce at T1/T2/T3.
+
+    Reproduction executes generated package code. Only use trusted packages.
+    """
+    import tempfile
+
+    from glassbox.orchestration.verification import (
+        EXIT_CODES,
+        integrity_report,
+        reproduce_package,
+    )
+
+    normalized_tier = tier.upper() if tier is not None else None
+    if normalized_tier is not None and normalized_tier not in {"T1", "T2", "T3"}:
+        raise typer.BadParameter("tier must be T1, T2, or T3")
+    if normalized_tier is None:
+        report = integrity_report(package_path)
+    else:
+        report = reproduce_package(
+            package_path,
+            tier=cast(Literal["T1", "T2", "T3"], normalized_tier),
+            dataset_prefix=dataset,
+        )
+    if output is not None:
+        destination = output.expanduser().absolute()
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary_name: str | None = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                newline="\n",
+                dir=destination.parent,
+                prefix=f".{destination.name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as stream:
+                temporary_name = stream.name
+                json.dump(report, stream, ensure_ascii=True, sort_keys=True, indent=2)
+                stream.write("\n")
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.replace(temporary_name, destination)
+        finally:
+            if temporary_name is not None and os.path.exists(temporary_name):
+                os.unlink(temporary_name)
+    if not quiet:
+        safe_echo(
+            f"Verification {report['status']} "
+            f"(requested={report['requested_tier']}, "
+            f"achieved={report['achieved_tier'] or 'none'})"
+        )
+        for check in report["checks"]:
+            safe_echo(f"  {check['result']}: {check['id']}")
+        if output is not None:
+            safe_echo(f"Report: {output}")
+    raise typer.Exit(code=EXIT_CODES[report["status"]])
+
+
 def _format_null_share(value: float | None) -> str:
     """Display tiny but nonzero missingness without rounding it to zero."""
     share = value or 0.0

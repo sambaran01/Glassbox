@@ -70,11 +70,19 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `features` | Versioned advisory recommendations, train-fitted transformations, fitted-state persistence, and an inference-only adapter composed in generated execution |
 | `modeling` | Problem and split specs, preprocessing, frozen experiment config, trainers and registry, evaluation |
 | `experiments` | Successive halving, runner, tracking |
-| `artifacts` | Templates, code generator, manifest, verify |
+| `artifacts` | Templates, code generator, SHA-256 package manifest and offline integrity checks |
 | `reporting` | Evidence loading/validation, view-model adapters, offline HTML rendering |
 | `orchestration` | `JobQueue`, subprocess runner, watchdog, `MetadataStore` |
 | `cli` | Typer commands |
 | `api` | FastAPI app (M6) |
+
+`glassbox verify` defaults to artifact integrity: strict manifest parsing, safe
+relative-path checks, required package layout and SHA-256 validation without
+loading model artifacts or executing code. Explicit T1/T2/T3 requests use the
+existing orchestration runner and generated training source with approved
+budgets, coordinator admission and process-tree watchdog handling. A monitored
+subprocess is not an OS security sandbox. Reports claim only a tier whose
+environment, dataset, approval and comparison evidence passed.
 
 The M1 modeling package separates target rules (`modeling/problem.py`), the
 copyable deterministic split core (`modeling/split.py`), and preprocessing

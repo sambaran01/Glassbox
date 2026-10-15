@@ -5,6 +5,18 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added the M5 Part 1 `glassbox verify` command. No tier defaults to offline
+  SHA-256 integrity verification; explicit T1/T2/T3 requests never downgrade,
+  require exact registered input identity and internally consistent approved
+  plan evidence, and execute generated training through existing resource
+  admission and process-tree watchdog handling. In-memory and colocated
+  out-of-core single-model replay are supported; search rung replay remains
+  missing evidence. Reports are versioned JSON with stable result categories
+  and exit codes. The current replay scope reports missing evidence for T1 full
+  prediction comparison when only a bounded preview is packaged. Public T1/T2/
+  T3 and out-of-core SGD T2 fixtures pass. Full pytest passed (531 passed,
+  5 skipped); Ruff, strict mypy and changed-document link checks passed. M5
+  remains in progress.
 - Added the M4 final acceptance harness and froze the v1 2M-row binary SGD
   specification. The clean-tree Windows 11/Python 3.12.10 generated OOC run
   completed 2,000,000 rows under the existing 2 GiB planner/watchdog settings;

@@ -786,8 +786,24 @@ def main() -> int:
         "actual": preview_actual[:1000].tolist(),
         "predicted": preview_predicted[:1000].tolist(),
     }
+    complete_predictions = {
+        "actual": preview_actual,
+        "predicted": preview_predicted,
+    }
     if y_score is not None:
         preview["score"] = np.asarray(y_score)[:1000].tolist()
+        complete_scores = np.asarray(y_score)
+        if complete_scores.ndim == 1:
+            complete_predictions["score"] = complete_scores
+        else:
+            for score_index in range(complete_scores.shape[1]):
+                complete_predictions[f"score_{score_index}"] = complete_scores[
+                    :, score_index
+                ]
+    pq.write_table(
+        pa.Table.from_pydict(complete_predictions),
+        out_dir / "predictions_validation.parquet",
+    )
     pq.write_table(
         pa.Table.from_pydict(preview), out_dir / "predictions_validation_sample.parquet"
     )

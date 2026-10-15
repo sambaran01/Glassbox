@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 from importlib import metadata
 from pathlib import Path, PurePosixPath
@@ -43,31 +44,113 @@ def _sha256(path: Path) -> str:
 
 def verify_manifest(package_dir: str | Path) -> list[str]:
     """Return missing or modified manifest paths; empty means valid package."""
+    failures: list[str] = []
     root = Path(package_dir).resolve()
     manifest_path = root / "manifest.json"
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    failures: list[str] = []
-    expected = manifest.get("files", {})
+    if not root.is_dir() or not manifest_path.is_file() or manifest_path.is_symlink():
+        return ["manifest.json"]
+    try:
+        manifest = _load_strict_json(manifest_path)
+    except (OSError, UnicodeError, ValueError, json.JSONDecodeError) as exc:
+        return [f"manifest.json: invalid JSON ({exc})"]
+    if (
+        not isinstance(manifest, dict)
+        or type(manifest.get("manifest_schema_version")) is not int
+        or manifest.get("manifest_schema_version") != 1
+    ):
+        return ["manifest.json: unsupported schema version"]
+    expected = manifest.get("files")
+    if not isinstance(expected, dict) or not expected:
+        return ["manifest.json: files must be a non-empty object"]
+    portable_names: set[str] = set()
     for name, detail in expected.items():
-        path = (root / name).resolve()
-        if not path.is_relative_to(root) or not path.is_file():
-            failures.append(str(name))
+        if not isinstance(name, str) or not _safe_manifest_name(name):
+            failures.append(f"invalid manifest path: {name!r}")
             continue
+        portable_name = name.casefold()
+        if portable_name in portable_names:
+            failures.append(f"conflicting manifest path: {name}")
+            continue
+        portable_names.add(portable_name)
         if (
-            path.stat().st_size != detail["size_bytes"]
-            or _sha256(path) != detail["sha256"]
+            not isinstance(detail, dict)
+            or set(detail) != {"sha256", "size_bytes"}
+            or not isinstance(detail.get("sha256"), str)
+            or re.fullmatch(r"[0-9a-f]{64}", detail["sha256"]) is None
+            or type(detail.get("size_bytes")) is not int
+            or detail["size_bytes"] < 0
         ):
-            failures.append(str(name))
+            failures.append(f"invalid manifest entry: {name}")
+            continue
+        candidate = root.joinpath(*PurePosixPath(name).parts)
+        try:
+            path = candidate.resolve(strict=True)
+            if (
+                not path.is_relative_to(root)
+                or not path.is_file()
+                or candidate.is_symlink()
+            ):
+                failures.append(name)
+                continue
+            if (
+                path.stat().st_size != detail["size_bytes"]
+                or _sha256(path) != detail["sha256"]
+            ):
+                failures.append(name)
+        except (OSError, RuntimeError):
+            failures.append(name)
     actual = {
         path.relative_to(root).as_posix()
         for path in root.rglob("*")
         if path.is_file()
+        and not path.is_symlink()
         and path.name != "manifest.json"
         and path.suffix != ".pyc"
         and "__pycache__" not in path.relative_to(root).parts
     }
     failures.extend(sorted(actual - set(expected)))
+    for path in root.rglob("*"):
+        if path.is_symlink():
+            failures.append(
+                f"symlink not permitted: {path.relative_to(root).as_posix()}"
+            )
     return sorted(set(failures))
+
+
+def _safe_manifest_name(name: str) -> bool:
+    """Accept normalized relative POSIX paths only."""
+    relative = PurePosixPath(name)
+    return bool(
+        name
+        and "\\" not in name
+        and ":" not in name
+        and "\x00" not in name
+        and not relative.is_absolute()
+        and all(part not in {"", ".", ".."} for part in relative.parts)
+        and relative.as_posix() == name
+    )
+
+
+def _load_strict_json(path: Path) -> Any:
+    def unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f"duplicate JSON key: {key}")
+            result[key] = value
+        return result
+
+    if path.stat().st_size > 32 * 1024 * 1024:
+        raise ValueError("manifest exceeds the 32 MiB parsing limit")
+
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"non-finite JSON number: {value}")
+
+    return json.loads(
+        path.read_text(encoding="utf-8"),
+        object_pairs_hook=unique_object,
+        parse_constant=reject_constant,
+    )
 
 
 def build_package(
@@ -82,6 +165,7 @@ def build_package(
     environment: dict[str, Any],
     model_name: str,
     additional_files: dict[str, str] | None = None,
+    additional_paths: dict[str, str | Path] | None = None,
 ) -> Path:
     """Write the documented package layout using only generated hash paths."""
     destination = Path(package_dir).resolve()
@@ -111,6 +195,19 @@ def build_package(
             if relative.is_absolute() or ".." in relative.parts:
                 raise DataError("Generated package file path is invalid")
             _write(root / name, content)
+        for name, source_path in (additional_paths or {}).items():
+            relative = PurePosixPath(name)
+            if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+                raise DataError("Generated package file path is invalid")
+            original_source = Path(source_path)
+            if original_source.is_symlink():
+                raise DataError("Generated package source must be a regular file")
+            source_file_path = original_source.resolve(strict=True)
+            if not source_file_path.is_file():
+                raise DataError("Generated package source must be a regular file")
+            destination_path = root.joinpath(*relative.parts)
+            destination_path.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source_file_path, destination_path)
         package_config = json.loads(config_json)
         package_config["validation_threshold"] = metrics.get("validation", {}).get(
             "threshold"
