@@ -1,0 +1,45 @@
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+from benchmarks.m5_acceptance_dataset import generate
+
+
+def test_m5_acceptance_spec_freezes_small_t2_contract() -> None:
+    spec_path = Path(__file__).parents[2] / "benchmarks/specs/m5-acceptance-v1.json"
+    spec = json.loads(spec_path.read_text(encoding="utf-8"))
+    assert spec["schema_version"] == "glassbox.m5_acceptance.v1"
+    assert spec["dataset"]["rows"] == 6000
+    assert spec["dataset"]["seed"] == 512
+    assert spec["verification"]["tier"] == "T2"
+    assert spec["verification"]["tolerance"] == {
+        "metric_relative": 1e-10,
+        "metric_absolute_floor": 1e-12,
+        "prediction_relative": 1e-10,
+        "prediction_absolute": 1e-12,
+    }
+    assert spec["split"]["test_labels_for_selection"] is False
+
+
+def test_m5_acceptance_dataset_is_exact_and_deterministic(tmp_path: Path) -> None:
+    first = generate(tmp_path / "first.csv")
+    second = generate(tmp_path / "second.csv")
+    first_path = tmp_path / "first.csv"
+    second_path = tmp_path / "second.csv"
+    assert first["rows"] == second["rows"] == 6000
+    assert first["sha256"] == second["sha256"]
+    assert first_path.read_bytes() == second_path.read_bytes()
+    assert len(first_path.read_text(encoding="utf-8").splitlines()) == 6001
+
+
+def test_m5_acceptance_generator_refuses_overwrite(tmp_path: Path) -> None:
+    path = tmp_path / "dataset.csv"
+    path.write_text("preserve me", encoding="utf-8")
+    try:
+        generate(path)
+    except FileExistsError:
+        pass
+    else:
+        raise AssertionError("generator should refuse to overwrite existing files")
+    assert path.read_text(encoding="utf-8") == "preserve me"

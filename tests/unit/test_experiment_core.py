@@ -270,13 +270,28 @@ def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
         source_files=sources,
         config_json=config_json,
         model_dir=out / "model",
-        metadata_files={"dataset.json": {"hash": "test"}},
+        metadata_files={
+            "dataset.json": {
+                "hash": "test",
+                "source": {
+                    "source_sha256": "abc",
+                    "storage_uri": str(tmp_path / "private-dataset-cache"),
+                },
+            }
+        },
         comparison={"selected_model": "dummy"},
         metrics=json.loads((out / "metrics.json").read_text()),
         environment={"seed": 42, "threads": 1},
         model_name="dummy",
     )
     assert verify_manifest(package_dir) == []
+    packaged_dataset_metadata = json.loads(
+        (package_dir / "metadata" / "dataset.json").read_text(encoding="utf-8")
+    )
+    assert "storage_uri" not in packaged_dataset_metadata["source"]
+    assert str(tmp_path) not in (package_dir / "metadata" / "dataset.json").read_text(
+        encoding="utf-8"
+    )
     assert "trusted source" in (package_dir / "README.md").read_text()
     predict = subprocess.run(
         [

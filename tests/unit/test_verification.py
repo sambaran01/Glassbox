@@ -104,6 +104,27 @@ def test_integrity_detects_corrupt_file(tmp_path: Path) -> None:
     assert "model/model.joblib" in report["checks"][0]["evidence"]["failures"]
 
 
+def test_integrity_detects_modified_generated_training_script(tmp_path: Path) -> None:
+    package = _package(tmp_path / "package")
+    (package / "source" / "training.py").write_text(
+        "print('modified')\n", encoding="utf-8"
+    )
+    report = integrity_report(package)
+    assert report["status"] == "failed"
+    assert "source/training.py" in report["checks"][0]["evidence"]["failures"]
+
+
+def test_integrity_rejects_missing_required_model_file(tmp_path: Path) -> None:
+    package = _package(tmp_path / "package")
+    (package / "model" / "model.joblib").unlink()
+    report = integrity_report(package)
+    assert report["status"] == "failed"
+    required_check = next(
+        item for item in report["checks"] if item["id"] == "package.required_files"
+    )
+    assert required_check["evidence"]["missing"] == ["model/model.joblib"]
+
+
 def test_manifest_rejects_unsupported_schema_and_symlink_escape(
     tmp_path: Path,
 ) -> None:

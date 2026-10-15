@@ -1,0 +1,173 @@
+name: M5 clean-machine acceptance
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".github/workflows/m5-acceptance.yml"
+      - "benchmarks/m5_acceptance_dataset.py"
+      - "benchmarks/specs/m5-acceptance-v1.json"
+      - "src/glassbox/**"
+      - "examples/third_party_plugins/**"
+      - "requirements.txt"
+      - "pyproject.toml"
+  pull_request:
+    paths:
+      - ".github/workflows/m5-acceptance.yml"
+      - "benchmarks/m5_acceptance_dataset.py"
+      - "benchmarks/specs/m5-acceptance-v1.json"
+      - "src/glassbox/**"
+      - "examples/third_party_plugins/**"
+      - "requirements.txt"
+      - "pyproject.toml"
+
+permissions:
+  contents: read
+
+jobs:
+  canonical-bundle:
+    name: Build canonical acceptance bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build Glassbox and example plugin wheels
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" examples/third_party_plugins
+      - name: Install clean canonical environment
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m venv "$RUNNER_TEMP/canonical-venv"
+          "$RUNNER_TEMP/canonical-venv/bin/python" -m pip install -r requirements.txt
+          "$RUNNER_TEMP/canonical-venv/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/wheels/glassbox-*.whl
+          "$RUNNER_TEMP/canonical-venv/bin/python" -m pip install --no-deps "$RUNNER_TEMP"/wheels/glassbox_example_plugins-*.whl
+      - name: Generate and train through the public CLI
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/m5-canonical-bundle"
+          mkdir -p "$bundle"
+          python benchmarks/m5_acceptance_dataset.py "$bundle/dataset.csv" --evidence "$bundle/dataset-evidence.json"
+          echo "GLASSBOX_HOME=$RUNNER_TEMP/m5-canonical-home" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" ingest "$bundle/dataset.csv" > "$bundle/ingest.json"
+          dataset="$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["dataset_hash"])' "$bundle/ingest.json")"
+          printf '%s\n' "$dataset" > "$bundle/dataset-prefix.txt"
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" plan "$dataset" --target target --model logistic --family linear --memory-gb 2 --threads 1 --time-minutes 30 --seed 512 --exclude row_id --output-yaml "$bundle/plan.yaml" --format json > "$bundle/plan.json"
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" plan-validate "$bundle/plan.yaml" > "$bundle/plan-validation.json"
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" plan-approve "$bundle/plan.yaml" > "$bundle/plan-approval.json"
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" run --plan "$bundle/plan.yaml" --out "$bundle/canonical-package" --yes > "$bundle/training.log" 2>&1
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" verify "$bundle/canonical-package" > "$bundle/integrity-report.json"
+          cp benchmarks/specs/m5-acceptance-v1.json "$bundle/"
+          cp benchmarks/m5-acceptance-INSTRUCTIONS.md "$bundle/"
+          cp requirements.txt "$bundle/"
+          cp "$RUNNER_TEMP/wheels"/*.whl "$bundle/"
+          sha256sum "$bundle/canonical-package/manifest.json" "$bundle"/*.whl "$bundle/dataset.csv" > "$bundle/hashes.sha256"
+          "$RUNNER_TEMP/canonical-venv/bin/python" -m pip freeze > "$bundle/canonical-environment.txt"
+          python --version > "$bundle/canonical-python.txt" 2>&1
+          cat /etc/os-release > "$bundle/canonical-runner-os.txt"
+          git rev-parse HEAD > "$bundle/source-commit.txt"
+          python -c 'import json,sys; p=sys.argv[1]; d=json.load(open(p,encoding="utf-8")); assert d["rows"] == 6000' "$bundle/dataset-evidence.json"
+          python -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8")); assert r["status"] == "passed"' "$bundle/integrity-report.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m5-canonical-acceptance-bundle
+          path: ${{ runner.temp }}/m5-canonical-bundle
+          if-no-files-found: warn
+          retention-days: 14
+
+  clean-machine-reproduction:
+    name: T2 replay and independent plugin acceptance
+    needs: canonical-bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: m5-canonical-acceptance-bundle
+          path: ${{ runner.temp }}/m5-independent-bundle
+      - name: Create clean replay workspace and install packaged runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/m5-independent-bundle"
+          workspace="$RUNNER_TEMP/m5-independent-workspace"
+          mkdir -p "$workspace"
+          cp -R "$bundle" "$workspace/bundle"
+          python -m venv "$RUNNER_TEMP/replay-venv"
+          "$RUNNER_TEMP/replay-venv/bin/python" -m pip install -r "$workspace/bundle/requirements.txt"
+          grep -Ev '^glassbox==' "$workspace/bundle/canonical-package/requirements.txt" > "$workspace/runtime-pins.txt"
+          "$RUNNER_TEMP/replay-venv/bin/python" -m pip install -r "$workspace/runtime-pins.txt"
+          "$RUNNER_TEMP/replay-venv/bin/python" -m pip install --no-deps "$workspace"/bundle/glassbox-*.whl
+          "$RUNNER_TEMP/replay-venv/bin/python" -m pip freeze > "$workspace/replay-environment.txt"
+          python --version > "$workspace/replay-python.txt" 2>&1
+          cat /etc/os-release > "$workspace/replay-runner-os.txt"
+          echo "GLASSBOX_HOME=$RUNNER_TEMP/m5-replay-home" >> "$GITHUB_ENV"
+      - name: Re-ingest exact dataset and assert T2 generated replay
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/m5-independent-workspace/bundle"
+          workspace="$RUNNER_TEMP/m5-independent-workspace"
+          "$RUNNER_TEMP/replay-venv/bin/glassbox" ingest "$bundle/dataset.csv" > "$workspace/replay-ingest.json"
+          dataset="$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["dataset_hash"])' "$workspace/replay-ingest.json")"
+          test "$dataset" = "$(cat "$bundle/dataset-prefix.txt")"
+          "$RUNNER_TEMP/replay-venv/bin/glassbox" verify "$bundle/canonical-package" --tier T2 --dataset "$dataset" --output "$workspace/t2-report.json" > "$workspace/t2-summary.txt"
+          "$RUNNER_TEMP/replay-venv/bin/python" -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8")); assert r["status"] == "passed" and r["achieved_tier"] == "T2", r' "$workspace/t2-report.json"
+      - name: Install external plugin and exercise trainer and analyzer lifecycle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/m5-independent-workspace/bundle"
+          workspace="$RUNNER_TEMP/m5-independent-workspace/plugin"
+          mkdir -p "$workspace"
+          python -m venv "$RUNNER_TEMP/plugin-venv"
+          "$RUNNER_TEMP/plugin-venv/bin/python" -m pip install -r "$bundle/requirements.txt"
+          grep -Ev '^(glassbox|glassbox-example-plugins)==' "$bundle/canonical-package/requirements.txt" > "$workspace/runtime-pins.txt"
+          "$RUNNER_TEMP/plugin-venv/bin/python" -m pip install -r "$workspace/runtime-pins.txt"
+          "$RUNNER_TEMP/plugin-venv/bin/python" -m pip install --no-deps "$bundle"/glassbox-*.whl "$bundle"/glassbox_example_plugins-*.whl
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" plugins list --format json > "$workspace/plugins.json"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" plugins inspect example_tree > "$workspace/plugin-inspect.txt"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" plugins validate example_tree > "$workspace/plugin-validation.txt"
+          echo "GLASSBOX_HOME=$RUNNER_TEMP/m5-plugin-home" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" ingest "$bundle/dataset.csv" > "$workspace/ingest.json"
+          dataset="$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["dataset_hash"])' "$workspace/ingest.json")"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" plan "$dataset" --target target --model example_tree --family gbdt --memory-gb 2 --threads 1 --time-minutes 30 --seed 512 --exclude row_id --output-yaml "$workspace/plugin-plan.yaml" --format json > "$workspace/plan.json"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" plan-validate "$workspace/plugin-plan.yaml" > "$workspace/plan-validation.json"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" plan-approve "$workspace/plugin-plan.yaml" > "$workspace/plan-approval.json"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" run --plan "$workspace/plugin-plan.yaml" --out "$workspace/plugin-package" --yes > "$workspace/training.log" 2>&1
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" predict "$workspace/plugin-package" --input "$bundle/dataset.csv" --output "$workspace/predictions.csv" > "$workspace/predict.log"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify "$workspace/plugin-package" > "$workspace/integrity.json"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify "$workspace/plugin-package" --tier T2 --dataset "$dataset" --output "$workspace/plugin-t2.json" > "$workspace/plugin-t2-summary.txt"
+          python - "$bundle/dataset.csv" "$workspace/analyzer-features.csv" <<'PY'
+          import csv
+          import sys
+          with open(sys.argv[1], newline="", encoding="utf-8") as source, open(sys.argv[2], "w", newline="", encoding="utf-8") as destination:
+              reader = csv.DictReader(source)
+              fields = ["signal_a", "signal_b", "signal_c", "member_flag"]
+              writer = csv.DictWriter(destination, fieldnames=fields, lineterminator="\n")
+              writer.writeheader()
+              for row in reader:
+                  writer.writerow({name: row[name] for name in fields})
+          PY
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" ingest "$workspace/analyzer-features.csv" > "$workspace/analyzer-ingest.json"
+          analyzer_dataset="$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["dataset_hash"])' "$workspace/analyzer-ingest.json")"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" eda "$analyzer_dataset" --analyzers plugin.example_numeric_summary --memory-gb 2 --threads 1 --time-minutes 30 --format json --save-evidence "$workspace/analyzer-evidence.json" > "$workspace/analyzer-report.json"
+          "$RUNNER_TEMP/plugin-venv/bin/python" -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8")); assert r["status"] == "passed" and r["achieved_tier"] == "T2", r; c=json.load(open(sys.argv[2],encoding="utf-8")); assert c["status"] == "passed", c' "$workspace/plugin-t2.json" "$workspace/integrity.json"
+          "$RUNNER_TEMP/plugin-venv/bin/python" -c 'import json,sys; p=json.load(open(sys.argv[1],encoding="utf-8")); assert any(x["plugin_id"] == "example_tree" and x["distribution"] == "glassbox-example-plugins" and x["distribution_version"] == "0.1.0" and x["status"] == "discoverable" for x in p), p; c=json.load(open(sys.argv[2],encoding="utf-8")); r=json.load(open(sys.argv[3],encoding="utf-8")); b=c["model"]["params"]["__glassbox_plugin__"]; assert b["plugin_id"] == "example_tree" and b["distribution_version"] == "0.1.0", b; assert r["status"] == "passed"' "$workspace/plugins.json" "$workspace/plugin-package/config/config.json" "$workspace/integrity.json"
+          "$RUNNER_TEMP/plugin-venv/bin/python" -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8")); assert any(x["analyzer"] == "plugin.example_numeric_summary" for x in r["results"]); assert all("target" not in x.get("columns", {}) for x in r["results"]); assert all(not x["capabilities"]["requires_target"] for x in r["metadata"]["plugin_bindings"]); assert "glassbox-example-plugins" in open(sys.argv[2],encoding="utf-8").read(); d=json.load(open(sys.argv[3],encoding="utf-8")); assert d["columns"] == ["signal_a", "signal_b", "signal_c", "member_flag"]' "$workspace/analyzer-report.json" "$workspace/plugin-t2.json" "$workspace/analyzer-ingest.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m5-clean-machine-results
+          path: ${{ runner.temp }}/m5-independent-workspace
+          if-no-files-found: warn
+          retention-days: 14

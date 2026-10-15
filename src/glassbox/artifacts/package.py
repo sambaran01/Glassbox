@@ -220,10 +220,22 @@ def build_package(
         for name, value in metadata_files.items():
             if Path(name).name != name or not name.endswith(".json"):
                 raise DataError("Metadata filename is invalid")
+            portable_value = value
+            if name == "dataset.json" and isinstance(value, dict):
+                dataset_source = value.get("source")
+                if isinstance(dataset_source, dict) and "storage_uri" in dataset_source:
+                    portable_value = {
+                        **value,
+                        "source": {
+                            key: item
+                            for key, item in dataset_source.items()
+                            if key != "storage_uri"
+                        },
+                    }
             _write(
                 root / "metadata" / name,
                 json.dumps(
-                    value,
+                    portable_value,
                     ensure_ascii=False,
                     sort_keys=True,
                     indent=2,
