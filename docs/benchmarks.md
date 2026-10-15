@@ -1671,3 +1671,38 @@ on 14 affected source modules passed. The initial direct `pytest.exe -q`
 entry-point invocation failed collection because the repository root was not
 on `sys.path`; the authoritative full run used
 `.venv\Scripts\python.exe -m pytest -q` and passed.
+
+### M4 Part 7 — clean-tree out-of-core search (2026-10-15)
+
+Measured on Windows 11, Python 3.12.10, commit
+`866fe8da152c68cc88761e745bb6675d80375729` (`dirty=false`). Each backend used
+the public approved CLI workflow on the deterministic seed-512 5K-row binary
+fixture, 2 GiB configured memory, one thread, 10-minute wall cap, two fixed
+candidates, and two successive-halving rungs. The split supplied 3,000 train,
+1,000 validation, and 1,000 test rows. There were three search model fits per
+backend: two candidates at rung 0 and one promoted candidate at rung 1.
+Promotions retrained from scratch. Rung budgets were SGD 1/10 epochs and
+LightGBM/XGBoost 5/100 boosting rounds. Each measured lifecycle included
+registration, plan/validation/approval, generated search, final packaging,
+raw-input prediction, isolated replay, and sequential generated-reference
+fits. Replay and reference checks passed; trial failures were zero.
+
+| Backend | Lifecycle wall (s) | Search wall (s) | Peak sampled concurrent process-tree RSS (MiB) | Winner | Validation ROC-AUC | Package bytes | Scratch/cache peak bytes |
+|---|---:|---:|---:|---|---:|---:|---:|
+| SGD classifier | 48.17 | 11.80 | 456.09 | `t01` | 0.952863 | 940,669 | 0 (no native disk cache) |
+| LightGBM | 48.27 | 11.27 | 459.34 | `t02` | 0.946199 | 1,293,453 | 32,000 (Sequence in-memory cache) |
+| XGBoost | 47.87 | 11.22 | 466.81 | `t02` | 0.948723 | 1,147,186 | 32,568 (external-memory cache) |
+
+The RSS column is the sampled process-tree peak for the entire public test
+lifecycle (including the sequential reference and replay runs), not a sum of
+individual process lifetime maxima. XGBoost's per-trial cache was observed and
+cleaned; LightGBM's figure is its bounded Sequence cache, not native Dataset
+storage. Native LightGBM/XGBoost memory remains an estimate guarded by the
+watchdog, not a hard cap. These 5K measurements do not establish Linux/POSIX
+behavior or the M4 2M-row exit criterion.
+
+The full repository suite for this commit passed **525 tests, 2 skipped,
+2 existing warnings in 979.42 s**. Ruff check/format and strict mypy on eight
+affected modules passed. The three backend/task-independent candidate flows
+are supplemented by six public CLI integration cases covering both binary
+classification and regression for SGD, LightGBM, and XGBoost.

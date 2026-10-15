@@ -12,7 +12,10 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   budgets, resource limits and selection policy. Promotions retrain from
   scratch, test evaluation is deferred until winner selection, and XGBoost
   caches are isolated per trial. Full pytest passed (525 passed, 2 skipped);
-  Ruff and strict mypy passed. Clean-tree benchmark evidence is pending.
+  Ruff and strict mypy passed. The clean-tree Windows 11/Python 3.12.10 5K
+  benchmark on `866fe8da152c68cc88761e745bb6675d80375729` measured three
+  generated public lifecycles at 456.09–466.81 MiB process-tree RSS; details
+  are in [the benchmark record](docs/benchmarks.md#m4-part-7--clean-tree-out-of-core-search-2026-10-15).
 - Added M4 Part 6 approval-bound training mode planning. New plans can request
   `auto`, `in_memory`, or `out_of_core` for an explicitly selected registered
   trainer; the planner records capability, estimate, budget, planning-time host
