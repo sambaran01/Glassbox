@@ -5,6 +5,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added M4 Part 7 bounded approval-bound successive-halving search for
+  out-of-core SGD, LightGBM, and XGBoost binary classification/regression.
+  Fixed versioned grids cap search at four candidates/eight rungs; generated
+  sequential isolated trials bind verified shard/split identities, training
+  budgets, resource limits and selection policy. Promotions retrain from
+  scratch, test evaluation is deferred until winner selection, and XGBoost
+  caches are isolated per trial. Full pytest passed (525 passed, 2 skipped);
+  Ruff and strict mypy passed. Clean-tree benchmark evidence is pending.
 - Added M4 Part 6 approval-bound training mode planning. New plans can request
   `auto`, `in_memory`, or `out_of_core` for an explicitly selected registered
   trainer; the planner records capability, estimate, budget, planning-time host

@@ -23,6 +23,7 @@ from glassbox.features.execution import (
 )
 from glassbox.features.specs import TransformOperation, TransformSpec
 from glassbox.modeling.experiment import ExperimentConfig, ModelSpec
+from glassbox.modeling.incremental_config import IncrementalTrainingConfig
 from glassbox.modeling.preprocessing.spec import ExcludedColumn, PreprocessingSpec
 from glassbox.modeling.problem import ProblemSpec
 from glassbox.modeling.search import SearchSpec
@@ -117,6 +118,70 @@ def _plan() -> PlanDocument:
         configurations={"dummy": dummy_config, "logistic": config},
         suggested_configurations={"dummy": dummy_config, "logistic": config},
     ).validate_consistency()
+
+
+def test_ooc_search_approval_binds_search_space_and_tie_policy() -> None:
+    source = _plan().configurations["logistic"]
+    raw = source.model_dump(mode="json")
+    raw.update(
+        {
+            "training_mode": "OUT_OF_CORE",
+            "preprocessing": {
+                **raw["preprocessing"],
+                "training_mode": "OUT_OF_CORE",
+                "numeric_impute_strategy": "mean",
+                "nan_policy": "impute_and_indicate",
+            },
+            "model": {
+                **raw["model"],
+                "name": "sgd_classifier",
+                "params": {
+                    "loss": "log_loss",
+                    "task": "binary_classification",
+                },
+            },
+            "search": {
+                **raw["search"],
+                "strategy": "successive_halving",
+                "out_of_core_parameter_space": "sgd_v1",
+                "tie_break_policy": "candidate_id_lexicographic",
+            },
+            "incremental_training": IncrementalTrainingConfig().model_dump(mode="json"),
+        }
+    )
+    config = ExperimentConfig.model_validate(raw)
+    plan = PlanDocument(
+        schema_version=1,
+        dataset=_plan().dataset,
+        configurations={"sgd_classifier": config},
+        suggested_configurations={"sgd_classifier": config},
+    ).validate_consistency()
+    approved = approve_plan(plan)
+    assert validate_approved_plan(approved) == plan_identity(plan)
+
+    changed_config = config.model_copy(
+        update={
+            "search": config.search.model_copy(
+                update={"out_of_core_parameter_space": "lightgbm_v1"}
+            )
+        }
+    )
+    changed = approved.model_copy(
+        update={"configurations": {"sgd_classifier": changed_config}}
+    )
+    with pytest.raises(ValueError, match="approval is stale"):
+        validate_approved_plan(changed)
+
+    with pytest.raises(ValueError, match="requires the approved parameter space"):
+        ExperimentConfig.model_validate(
+            {
+                **raw,
+                "search": {
+                    **raw["search"],
+                    "out_of_core_parameter_space": "lightgbm_v1",
+                },
+            }
+        )
 
 
 def _recommendation_inputs(tmp_path: Path) -> tuple[PlanDocument, Path, Path, object]:

@@ -73,6 +73,8 @@ def execute_training(
     output: Path,
     split_identity: str,
     partition_identity: str,
+    expected_train_source_identity: str | None,
+    expected_validation_source_identity: str | None,
     plan_identity: str | None,
     hash_verified_by_runner: bool,
 ) -> dict[str, Any]:
@@ -100,6 +102,20 @@ def execute_training(
     if validation.manifest.partition_role != "validation":
         raise ValueError(
             "validation BatchSource is not the approved validation partition"
+        )
+    if (
+        expected_train_source_identity is not None
+        and train.partition_identity != expected_train_source_identity
+    ):
+        raise ValueError(
+            "training shard identity differs from the approved search plan"
+        )
+    if (
+        expected_validation_source_identity is not None
+        and validation.partition_identity != expected_validation_source_identity
+    ):
+        raise ValueError(
+            "validation shard identity differs from the approved search plan"
         )
     if train.row_count != config.sample_rows:
         raise ValueError("training shard row count differs from the approved plan")

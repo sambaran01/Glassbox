@@ -22,6 +22,69 @@ class SearchSpec(BaseModel):
     bootstrap_repetitions: int = Field(default=0, ge=0, le=10_000)
     confidence_level: float = Field(default=0.95, gt=0, lt=1)
     seed: int = 42
+    # A named, reviewed parameter space keeps OOC plans portable and prevents
+    # arbitrary Python search expressions from entering an approved plan.
+    out_of_core_parameter_space: (
+        Literal["sgd_v1", "lightgbm_v1", "xgboost_v1"] | None
+    ) = None
+    tie_break_policy: Literal["candidate_id_lexicographic"] | None = None
+
+
+_OOC_GRIDS: dict[str, tuple[dict[str, Any], ...]] = {
+    "sgd_classifier": (
+        {"alpha": 0.0001, "penalty": "l2", "learning_rate": "constant", "eta0": 0.01},
+        {"alpha": 0.001, "penalty": "l2", "learning_rate": "optimal", "eta0": 0.01},
+        {
+            "alpha": 0.0001,
+            "penalty": "elasticnet",
+            "learning_rate": "constant",
+            "eta0": 0.005,
+        },
+        {"alpha": 0.001, "penalty": "l1", "learning_rate": "optimal", "eta0": 0.01},
+    ),
+    "sgd_regressor": (
+        {"alpha": 0.0001, "penalty": "l2", "learning_rate": "constant", "eta0": 0.01},
+        {"alpha": 0.001, "penalty": "l2", "learning_rate": "optimal", "eta0": 0.01},
+        {
+            "alpha": 0.0001,
+            "penalty": "elasticnet",
+            "learning_rate": "constant",
+            "eta0": 0.005,
+        },
+        {"alpha": 0.001, "penalty": "l1", "learning_rate": "optimal", "eta0": 0.01},
+    ),
+    "lightgbm": (
+        {"num_leaves": 15, "learning_rate": 0.05, "min_child_samples": 20},
+        {"num_leaves": 31, "learning_rate": 0.05, "min_child_samples": 20},
+        {"num_leaves": 15, "learning_rate": 0.1, "min_child_samples": 40},
+        {"num_leaves": 31, "learning_rate": 0.1, "min_child_samples": 40},
+    ),
+    "xgboost": (
+        {"max_depth": 3, "eta": 0.05, "min_child_weight": 1.0},
+        {"max_depth": 5, "eta": 0.05, "min_child_weight": 1.0},
+        {"max_depth": 3, "eta": 0.1, "min_child_weight": 5.0},
+        {"max_depth": 5, "eta": 0.1, "min_child_weight": 5.0},
+    ),
+}
+
+
+def out_of_core_parameter_candidates(
+    model_name: str, *, maximum: int, seed: int
+) -> list[dict[str, Any]]:
+    """Return a deterministic bounded prefix of the reviewed backend grid."""
+    if model_name not in _OOC_GRIDS:
+        raise ValueError(f"unsupported out-of-core search model {model_name!r}")
+    if type(maximum) is not int or not 1 <= maximum <= 32:
+        raise ValueError("maximum candidates must be an integer in [1, 32]")
+    if type(seed) is not int:
+        raise ValueError("search seed must be an integer")
+    # Seeded rotation changes which reviewed candidates are considered first
+    # without making ordering dependent on hash randomization.
+    grid = _OOC_GRIDS[model_name]
+    offset = seed % len(grid)
+    ordered = grid[offset:] + grid[:offset]
+    count = min(maximum, len(ordered))
+    return [dict(ordered[index]) for index in range(count)]
 
 
 def training_fractions(spec: SearchSpec) -> list[float]:

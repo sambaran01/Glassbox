@@ -178,8 +178,9 @@ verified train/validation shard sources and performs incremental fitting itself.
 It fits mean imputation, standard scaling and missingness indicators using a
 training-only streaming statistics pass, then repeats deterministic ordered
 `partial_fit` passes. Numeric and boolean sources are supported; categorical,
-datetime, median/quantile, M3 transformations/cleaning, test-time fitting, and
-out-of-core successive-halving are rejected explicitly. Validation is batched;
+datetime, median/quantile, M3 transformations/cleaning and test-time fitting
+are rejected explicitly. Validation is batched; OOC successive halving is
+available only through its named approved search space below.
 the current exact metric path retains bounded validation predictions/scores
 after admission rather than claiming streaming ROC-AUC/AP. The approved frozen
 state is packaged for raw-input inference without experiment-home access.
@@ -223,9 +224,9 @@ binary-classification or regression tasks, the existing training-only mean
 imputation/optional standard scale/missingness indicator state, and a bounded
 explicit LightGBM parameter set. It rejects multiclass, categorical/datetime
 features, unsupported M3 cleaning or feature operations, early stopping,
-custom objectives, GPU options, successive halving, and unrecognized parameter
-fields. It does not fall back to in-memory LightGBM. A single explicit
-candidate is executed; test labels are not used for fitting or tuning.
+custom objectives, GPU options, and unrecognized parameter fields. OOC
+successive halving is available only through `lightgbm_v1` below. It does not
+fall back to in-memory LightGBM.
 
 Resource admission estimates cache and row-group temporaries, native training
 and validation Dataset storage, histogram workspace, validation arrays, and a
@@ -243,6 +244,60 @@ This path establishes deterministic small-fixture behavior, not strict
 out-of-core LightGBM training or the M4 2M-row exit criterion. See
 [M4 Part 3](milestones/M4.md) and the measured
 [10K benchmark](benchmarks.md#m4-part-3-lightgbm-sequence).
+
+### Approval-bound out-of-core successive halving (M4 Part 7)
+
+The existing generated `search.py` coordinator supports explicitly approved
+out-of-core SGD, LightGBM, and XGBoost searches for binary classification and
+regression. Draft a search using the existing plan lifecycle:
+
+```text
+glassbox plan DATASET_PREFIX --target TARGET --model xgboost \
+  --training-mode out_of_core --search --search-max-candidates 4 \
+  --search-max-rounds 3 --search-initial-fraction 0.05 \
+  --search-reduction-factor 4 --memory-gb 2 --threads 1 \
+  --output-yaml PLAN.yaml
+glassbox plan-validate PLAN.yaml
+glassbox plan-approve PLAN.yaml
+glassbox run --plan PLAN.yaml
+```
+
+`--search` requires one explicitly selected OOC model and `--output-yaml`.
+The plan hash binds the dataset/schema, resolved split and mode, preprocessing,
+fixed parameter-space ID, seed, maximum candidates and rungs, per-rung budget
+schedule, memory/thread/time budget, selection metric, and lexical candidate-ID
+tie policy. Candidate count is capped at four and rung count at eight. Search
+does not accept arbitrary Python spaces, multiclass, GPU, custom objectives,
+unsupported preprocessing, or parallel trials.
+
+The fixed grids are: `sgd_v1` varies `alpha`, `penalty`, `learning_rate`, and
+`eta0`; `lightgbm_v1` varies `num_leaves`, `learning_rate`, and
+`min_child_samples`; `xgboost_v1` varies `max_depth`, `eta`, and
+`min_child_weight`. The approved model config supplies the maximum SGD epochs
+or boosting rounds. Successive-halving fractions allocate increasing budgets
+up to those maxima. Each rung uses the complete same approved training
+partition; later rungs spend more optimizer passes or boosting rounds, not more
+rows. Promoted trials regenerate their scripts and fit from scratch; model
+checkpoints and preprocessing state are never reused.
+
+Each candidate/rung executes an isolated generated `training.py`, fits fresh
+preprocessing on train shards only, transforms validation with that state, and
+records verified shard identities, parameters, budget, config hash, runtime,
+resource estimate, measured process-tree peak where available, metric, and
+failure/promotion outcome. Selection supports ROC-AUC, average precision, and
+log loss for binary tasks, plus RMSE, MAE, and R² for regression. Metric
+direction and candidate-ID lexical tie-breaking are deterministic. The test
+lockbox remains unopened until a winner has been selected. The package omits
+workspace shard paths; isolated `search.py` replay accepts external verified
+train and validation shard directories.
+
+The coordinator applies the existing 70%-of-budget estimate, trial watchdog,
+and total plan time limit at each rung. XGBoost also admits against its approved
+cache-byte limit and current scratch availability; cache directories are
+isolated and removed per trial. Resource checks can reject a trial but cannot
+change the approved grid, schedule, or training mode. A resource failure is
+recorded as a skip and is never ranked as a poor score. LightGBM Dataset and
+XGBoost native-memory estimates remain estimates, not hard RAM guarantees.
 
 ## Successive halving
 

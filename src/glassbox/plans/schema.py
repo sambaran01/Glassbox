@@ -450,6 +450,17 @@ def executable_payload(plan: PlanDocument) -> dict[str, Any]:
             payload.pop("xgboost_external_memory", None)
         if payload.get("training_mode_decision") is None:
             payload.pop("training_mode_decision", None)
+        search_payload = payload.get("search")
+        if (
+            isinstance(search_payload, dict)
+            and search_payload.get("out_of_core_parameter_space") is None
+        ):
+            search_payload.pop("out_of_core_parameter_space", None)
+        if (
+            isinstance(search_payload, dict)
+            and search_payload.get("tie_break_policy") is None
+        ):
+            search_payload.pop("tie_break_policy", None)
         configurations[name] = payload
     return {
         "schema_version": plan.schema_version,

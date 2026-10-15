@@ -929,6 +929,10 @@ def run_command(
 
     settings = Settings()
     approved_plan = None
+    approved_parameter_space: Literal["sgd_v1", "lightgbm_v1", "xgboost_v1"] | None = (
+        None
+    )
+    approved_tie_break: Literal["candidate_id_lexicographic"] | None = None
     if plan_file is not None:
         if path_or_prefix is not None:
             raise typer.BadParameter("omit the dataset argument when using --plan")
@@ -969,6 +973,8 @@ def run_command(
             with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
                 _validate_registered_plan(approved_plan, metadata)
             first_config = next(iter(approved_plan.configurations.values()))
+            approved_parameter_space = first_config.search.out_of_core_parameter_space
+            approved_tie_break = first_config.search.tie_break_policy
             target = first_config.problem.target
             path_or_prefix = approved_plan.dataset.reference
             models = ",".join(approved_plan.configurations)
@@ -1059,6 +1065,8 @@ def run_command(
                     if confidence_level is not None
                     else 0.95,
                     seed=seed if seed is not None else 42,
+                    out_of_core_parameter_space=approved_parameter_space,
+                    tie_break_policy=approved_tie_break,
                 ),
                 out=out,
                 approved_plan=approved_plan,
@@ -1592,6 +1600,15 @@ def plan(
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
     seed: int = typer.Option(42, "--seed"),
     output_yaml: Path | None = typer.Option(None, "--output-yaml"),  # noqa: B008
+    search: bool = typer.Option(False, "--search"),
+    search_max_candidates: int = typer.Option(
+        4, "--search-max-candidates", min=1, max=4
+    ),
+    search_max_rounds: int = typer.Option(3, "--search-max-rounds", min=1, max=8),
+    search_initial_fraction: float = typer.Option(
+        0.05, "--search-initial-fraction", min=0.001, max=1.0
+    ),
+    search_reduction_factor: int = typer.Option(4, "--search-reduction-factor", min=2),
     limit: int = typer.Option(40, "--limit", min=0),
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
@@ -1606,6 +1623,17 @@ def plan(
         )
     if training_mode is not None and model_name is None:
         raise typer.BadParameter("--training-mode requires an explicit --model")
+    if search and output_yaml is None:
+        raise typer.BadParameter("--search requires --output-yaml for approval")
+    if search and model_name not in {
+        "sgd_classifier",
+        "sgd_regressor",
+        "lightgbm",
+        "xgboost",
+    }:
+        raise typer.BadParameter(
+            "--search supports only explicit SGD, LightGBM, or XGBoost models"
+        )
     mode_request = training_mode or (
         "out_of_core"
         if out_of_core or model_name in {"sgd_classifier", "sgd_regressor"}
@@ -2111,7 +2139,31 @@ def plan(
                 from glassbox.plans import plan_from_configurations
                 from glassbox.plans.generate import build_candidate_configurations
 
-                selected_search = SearchSpec(seed=seed)
+                if search and not resolved_out_of_core:
+                    raise typer.BadParameter(
+                        "--search requires an explicitly resolved out-of-core mode"
+                    )
+                parameter_space: (
+                    Literal["sgd_v1", "lightgbm_v1", "xgboost_v1"] | None
+                ) = (
+                    "sgd_v1"
+                    if model_name in {"sgd_classifier", "sgd_regressor"}
+                    else "lightgbm_v1"
+                    if model_name == "lightgbm"
+                    else "xgboost_v1"
+                    if model_name == "xgboost"
+                    else None
+                )
+                selected_search = SearchSpec(
+                    strategy=("successive_halving" if search else "existing"),
+                    initial_fraction=search_initial_fraction,
+                    reduction_factor=search_reduction_factor,
+                    max_rounds=search_max_rounds,
+                    max_candidates=search_max_candidates,
+                    seed=seed,
+                    out_of_core_parameter_space=(parameter_space if search else None),
+                    tie_break_policy=("candidate_id_lexicographic" if search else None),
+                )
                 configurations = build_candidate_configurations(
                     dataset_hash=dataset_hash,
                     schema_hash=schema_hash,

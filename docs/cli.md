@@ -9,7 +9,7 @@ glassbox ingest PATH [--footer auto|off] [--null-token X]... [--no-default-null-
 glassbox derive DATASET_PREFIX [--where EXPR]... [--keep-columns a,b] [--drop-columns a,b] [--drop-pattern GLOB]... [--protect-column NAME]... [--name TEXT] [--dry-run] [--format text|json]
 glassbox datasets list [--limit N] [--format text|json] [--quiet]
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--limit N] [--only-flagged] [--format text|json] [--quiet]
-glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--model MODEL] [--training-mode auto|in_memory|out_of_core] [--out-of-core] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--output-yaml PATH] [--limit N] [--format text|json] [--quiet]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--model MODEL] [--training-mode auto|in_memory|out_of_core] [--out-of-core] [--search] [--search-max-candidates 1..4] [--search-max-rounds 1..8] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--output-yaml PATH] [--limit N] [--format text|json] [--quiet]
 glassbox plan-validate PLAN.yaml [--quiet]
 glassbox plan-approve PLAN.yaml [--actor user] [--quiet]
 glassbox plan-override PLAN.yaml --field FIELD --value JSON --reason TEXT [--quiet]
@@ -124,9 +124,28 @@ mean-imputation, optional standard scaling, and missingness indicators.
 Generated execution uses `DataIter` and `ExtMemQuantileDMatrix` with CPU
 histograms; package inference loads the bundled UBJ model and frozen
 preprocessing state. Unsupported operations, multiclass, GPU, custom
-objectives, and out-of-core search fail explicitly. External memory does not
+objectives fail explicitly. Out-of-core successive-halving search is available
+with `--search` for supported SGD/LightGBM/XGBoost plans; unsupported
+model/mode/task combinations fail validation. External memory does not
 guarantee bounded native RAM use; admission and the existing watchdog continue
 to govern the run. See [M4 Part 4](milestones/M4.md).
+
+For example, create a bounded XGBoost regression search plan with:
+
+```text
+glassbox plan DATASET_PREFIX --target TARGET --model xgboost \\
+  --training-mode out_of_core --search --search-max-candidates 4 \\
+  --search-max-rounds 3 --memory-gb 2 --threads 1 --output-yaml PLAN.yaml
+glassbox plan-validate PLAN.yaml
+glassbox plan-approve PLAN.yaml
+glassbox run --plan PLAN.yaml
+```
+
+Search is sequential and uses a fixed model/task-specific versioned grid. Each
+rung is freshly trained from scratch with the rung's approved epoch/boosting
+round budget; promotions do not reuse native checkpoints. Search accesses
+validation only for ranking; the test partition is held until the winner is
+selected. See [the out-of-core search contract](training-engine.md#approval-bound-out-of-core-successive-halving-m4-part-7).
 
 `plan` resolves a registered dataset, reuses profiling and classification
 evidence, freezes the selected split, features, preprocessing, model candidates

@@ -6,6 +6,7 @@ import argparse
 import json
 import math
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -145,14 +146,28 @@ def _run_monitored(
             "stderr_tail": _tail(stderr_path),
         }
     if exit_code != 0:
+        stderr_tail = _tail(stderr_path)
+        lower_error = stderr_tail.lower()
+        resource_failure = any(
+            marker in lower_error
+            for marker in (
+                "memoryerror",
+                "resource admission",
+                "scratch cap",
+                "no space left",
+                "disk quota",
+            )
+        )
         return {
-            "status": "FAILED",
-            "failure_category": "NONZERO_EXIT",
+            "status": "SKIPPED_RESOURCE" if resource_failure else "FAILED",
+            "failure_category": "SKIPPED_RESOURCE"
+            if resource_failure
+            else "NONZERO_EXIT",
             "error": f"candidate process exited with code {exit_code}",
             "wall_seconds": elapsed,
             "peak_rss_bytes": peak_rss,
             "stdout_tail": _tail(stdout_path),
-            "stderr_tail": _tail(stderr_path),
+            "stderr_tail": stderr_tail,
         }
     return {
         "status": "succeeded",
@@ -170,9 +185,28 @@ def main() -> int:
     parser.add_argument("--memory-gb", required=True, type=float)
     parser.add_argument("--time-minutes", required=True, type=float)
     parser.add_argument("--threads", required=True, type=int)
+    parser.add_argument("--train-shards", type=Path)
+    parser.add_argument("--validation-shards", type=Path)
+    parser.add_argument("--split-identity")
+    parser.add_argument("--partition-identity")
     args = parser.parse_args()
     base = Path(__file__).resolve().parent
     plan = json.loads((base / "search-plan.json").read_text(encoding="utf-8"))
+    approved_budget = plan.get("resource_budget")
+    if plan.get("training_mode") == "OUT_OF_CORE":
+        if not isinstance(approved_budget, dict):
+            parser.error("approved OOC search plan is missing its resource budget")
+        if not math.isclose(
+            args.memory_gb,
+            float(approved_budget.get("memory_gb", -1)),
+            rel_tol=0.0,
+            abs_tol=1e-12,
+        ):
+            parser.error("runtime memory budget differs from approved search plan")
+        if args.threads != int(approved_budget.get("threads", -1)):
+            parser.error("runtime thread count differs from approved search plan")
+        if args.time_minutes > float(approved_budget.get("time_minutes", -1)):
+            parser.error("runtime wall-time budget exceeds approved search plan")
     out = args.out.resolve()
     out.mkdir(parents=True, exist_ok=True)
     started = time.monotonic()
@@ -194,6 +228,29 @@ def main() -> int:
                 "error": "estimated peak exceeds 70% of configured memory budget",
                 "estimated_peak_bytes": estimate,
             }
+        scratch = stage.get("scratch_admission")
+        if isinstance(scratch, dict):
+            scratch_estimate = int(scratch["estimated_bytes"])
+            scratch_limit = int(scratch["approved_limit_bytes"])
+            if scratch_estimate > scratch_limit:
+                return {
+                    "status": "SKIPPED_RESOURCE",
+                    "failure_category": "SCRATCH_LIMIT",
+                    "error": "estimated scratch cache exceeds the approved limit",
+                    "estimated_scratch_bytes": scratch_estimate,
+                    "approved_scratch_bytes": scratch_limit,
+                    "estimated_peak_bytes": estimate,
+                }
+            scratch_free = shutil.disk_usage(out).free
+            if scratch_estimate > scratch_free:
+                return {
+                    "status": "SKIPPED_RESOURCE",
+                    "failure_category": "SCRATCH_UNAVAILABLE",
+                    "error": "available scratch disk is below the approved cache estimate",
+                    "estimated_scratch_bytes": scratch_estimate,
+                    "available_scratch_bytes": scratch_free,
+                    "estimated_peak_bytes": estimate,
+                }
         if remaining is None or remaining <= 0:
             return {
                 "status": "TIMED_OUT",
@@ -213,6 +270,70 @@ def main() -> int:
             "--threads",
             str(args.threads),
         ]
+        if plan.get("training_mode") == "OUT_OF_CORE":
+            sources = plan.get("out_of_core_sources")
+            if args.split_identity and args.split_identity != plan.get(
+                "split_identity"
+            ):
+                parser.error(
+                    "supplied split identity differs from the approved search plan"
+                )
+            if args.partition_identity and args.partition_identity != plan.get(
+                "validation_partition_identity"
+            ):
+                parser.error(
+                    "supplied partition identity differs from the approved search plan"
+                )
+            train_shards = args.train_shards or (
+                Path(sources["train"])
+                if isinstance(sources, dict) and sources.get("train")
+                else None
+            )
+            validation_shards = args.validation_shards or (
+                Path(sources["validation"])
+                if isinstance(sources, dict) and sources.get("validation")
+                else None
+            )
+            identities = plan.get("shard_identities")
+            if not isinstance(identities, dict):
+                return {
+                    "status": "FAILED",
+                    "failure_category": "INVALID_APPROVED_PLAN",
+                    "error": "approved OOC search plan is missing shard identities",
+                }
+            split_identity = args.split_identity or plan.get("split_identity")
+            if (
+                train_shards is None
+                or validation_shards is None
+                or not isinstance(split_identity, str)
+                or not identities.get("train")
+                or not identities.get("validation")
+            ):
+                return {
+                    "status": "FAILED",
+                    "failure_category": "INVALID_APPROVED_PLAN",
+                    "error": "approved OOC search plan is missing verified shard identities",
+                }
+            command.extend(
+                [
+                    "--train-shards",
+                    str(train_shards.resolve()),
+                    "--validation-shards",
+                    str(validation_shards.resolve()),
+                    "--split-identity",
+                    split_identity,
+                    "--expected-train-source-identity",
+                    str(identities["train"]),
+                    "--expected-validation-source-identity",
+                    str(identities["validation"]),
+                    "--partition-identity",
+                    str(
+                        args.partition_identity or plan["validation_partition_identity"]
+                    ),
+                    "--plan-identity",
+                    str(plan["plan_identity"]),
+                ]
+            )
         if hash_verified:
             command.extend(["--skip-hash-check", "--runner-hash-verified"])
         candidate_timeout = min(
@@ -268,6 +389,7 @@ def main() -> int:
             "output_directory": output_dir.relative_to(out).as_posix(),
             "estimated_peak_bytes": estimate,
             "training_fraction": fraction,
+            "training_budget": stage.get("training_budget"),
         }
 
     result: dict[str, Any]
@@ -287,36 +409,47 @@ def main() -> int:
         winner_directory = base / winner_stage["directory"]
         winner_output = out / final_candidate["output_directory"]
         remaining = overall_seconds - (time.monotonic() - started)
-        evaluation = _run_monitored(
-            [
-                sys.executable,
-                "-B",
-                str(winner_directory / "evaluation.py"),
-                "--final",
-                "--data",
-                str(args.data.resolve()),
-                "--model",
-                str(winner_output / "model"),
-                "--out",
-                str(winner_output),
-            ],
-            winner_directory,
-            winner_output,
-            timeout=remaining,
-            watchdog_bytes=watchdog_bytes,
-        )
-        if evaluation["status"] != "succeeded":
-            result.update(status="FAILED", final_evaluation=evaluation)
-        else:
-            final_metrics = json.loads(
-                (winner_output / "metrics.json").read_text(encoding="utf-8")
-            )
+        if plan.get("training_mode") == "OUT_OF_CORE":
             result.update(
                 status="succeeded",
                 winner_output=winner_output.relative_to(out).as_posix(),
-                test_metrics=final_metrics.get("test"),
-                final_evaluation=evaluation,
+                test_metrics=None,
+                final_evaluation={
+                    "status": "deferred",
+                    "reason": "test lockbox remains unopened until search selection completes",
+                },
             )
+        else:
+            evaluation = _run_monitored(
+                [
+                    sys.executable,
+                    "-B",
+                    str(winner_directory / "evaluation.py"),
+                    "--final",
+                    "--data",
+                    str(args.data.resolve()),
+                    "--model",
+                    str(winner_output / "model"),
+                    "--out",
+                    str(winner_output),
+                ],
+                winner_directory,
+                winner_output,
+                timeout=remaining,
+                watchdog_bytes=watchdog_bytes,
+            )
+            if evaluation["status"] != "succeeded":
+                result.update(status="FAILED", final_evaluation=evaluation)
+            else:
+                final_metrics = json.loads(
+                    (winner_output / "metrics.json").read_text(encoding="utf-8")
+                )
+                result.update(
+                    status="succeeded",
+                    winner_output=winner_output.relative_to(out).as_posix(),
+                    test_metrics=final_metrics.get("test"),
+                    final_evaluation=evaluation,
+                )
     except SearchExecutionError as exc:
         result = exc.result
     result["wall_seconds"] = time.monotonic() - started

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -952,6 +953,81 @@ def run_experiment(
                     },
                     overridable=False,
                 )
+        # One approved OOC trainer config can expand only through a named,
+        # bounded built-in parameter space. Each trial receives a stable ID;
+        # its generated training script still embeds the same trainer family,
+        # dataset, split, preprocessing and resource limits.
+        if (
+            approved_plan is not None
+            and selected_search.strategy == "successive_halving"
+            and candidates
+            and candidates[0]["config"].training_mode == "OUT_OF_CORE"
+        ):
+            from glassbox.modeling.search import out_of_core_parameter_candidates
+
+            base = candidates[0]
+            model_name = base["model"].name
+            param_sets = out_of_core_parameter_candidates(
+                model_name,
+                maximum=selected_search.max_candidates,
+                seed=selected_search.seed,
+            )
+            expanded: list[dict[str, Any]] = []
+            for index, params in enumerate(param_sets, start=1):
+                config = base["config"]
+                trial_config = config
+                if config.incremental_training is not None:
+                    optimizer = {
+                        key: value
+                        for key, value in params.items()
+                        if key in {"alpha", "penalty", "learning_rate", "eta0"}
+                    }
+                    trial_config = config.model_copy(
+                        update={
+                            "incremental_training": (
+                                config.incremental_training.model_copy(update=optimizer)
+                            )
+                        }
+                    )
+                trial_model = (
+                    config.model.model_copy(
+                        update={"params": {**config.model.params, **params}}
+                    )
+                    if config.incremental_training is None
+                    else config.model
+                )
+                trial_config = trial_config.model_copy(update={"model": trial_model})
+                trial_id = f"t{index:02d}"
+                expanded.append(
+                    {
+                        **base,
+                        "candidate_id": trial_id,
+                        "model": trial_model,
+                        "config": trial_config,
+                    }
+                )
+                candidate_eligibility[trial_id] = {
+                    "status": "eligible",
+                    "reasons": ["selected from the approved bounded parameter grid"],
+                    "task": problem.task,
+                    "base_model": model_name,
+                    "parameters": params,
+                }
+                ledger.record(
+                    stage="model_search",
+                    subject=trial_id,
+                    decision="generated=approved_parameter_grid",
+                    reasons=[
+                        "Trial parameters came from the named finite OOC search space"
+                    ],
+                    evidence={
+                        "parameter_space": selected_search.out_of_core_parameter_space,
+                        "seed": selected_search.seed,
+                        "parameters": params,
+                        "trial_config_hash": trial_config.config_hash,
+                    },
+                )
+            candidates = expanded
         has_dummy = any(item["model"].name == "dummy" for item in candidates)
         incremental_only = (
             approved_plan is not None
@@ -1056,7 +1132,9 @@ def run_experiment(
                 },
                 overridable=False,
             )
-        selected_candidate_names = {item["model"].name for item in candidates}
+        selected_candidate_names = {
+            str(item.get("candidate_id", item["model"].name)) for item in candidates
+        }
         for name in candidate_eligibility:
             if (
                 candidate_eligibility[name]["status"] == "eligible"
@@ -1236,12 +1314,9 @@ def run_experiment(
         validation_partition_digest.update(split.train_indices.tobytes())
         validation_partition_digest.update(split.valid_indices.tobytes())
         out_of_core_sources: dict[str, Path] = {}
+        out_of_core_source_identities: dict[str, str] = {}
         out_of_core_split_identity: str | None = None
         if training_mode == "OUT_OF_CORE":
-            if selected_search.strategy != "existing":
-                raise InvalidConfigError(
-                    "out-of-core successive-halving search is not supported yet"
-                )
             if rows_used != len(split.train_indices):
                 raise InvalidConfigError(
                     "OUT_OF_CORE mode requires the complete approved training partition"
@@ -1305,6 +1380,12 @@ def run_experiment(
                     row_indices=source_indices,
                 )
                 out_of_core_sources[role] = destination
+                out_of_core_source_identities[role] = verify_shard_collection(
+                    destination,
+                    budget=budget,
+                    expected_dataset_fingerprint=dataset_hash,
+                    expected_split_identity=out_of_core_split_identity,
+                ).partition_identity
             ledger.record(
                 stage="out_of_core",
                 subject=experiment_id,
@@ -1317,18 +1398,10 @@ def run_experiment(
                     "split_identity": out_of_core_split_identity,
                     "train_rows": len(split.train_indices),
                     "validation_rows": len(split.valid_indices),
-                    "train_source_identity": verify_shard_collection(
-                        out_of_core_sources["train"],
-                        budget=budget,
-                        expected_dataset_fingerprint=dataset_hash,
-                        expected_split_identity=out_of_core_split_identity,
-                    ).partition_identity,
-                    "validation_source_identity": verify_shard_collection(
-                        out_of_core_sources["validation"],
-                        budget=budget,
-                        expected_dataset_fingerprint=dataset_hash,
-                        expected_split_identity=out_of_core_split_identity,
-                    ).partition_identity,
+                    "train_source_identity": out_of_core_source_identities["train"],
+                    "validation_source_identity": out_of_core_source_identities[
+                        "validation"
+                    ],
                 },
                 confidence=1.0,
                 overridable=False,
@@ -1354,20 +1427,86 @@ def run_experiment(
             plan_candidates: dict[str, Any] = {}
             stage_configs: dict[str, list[ExperimentConfig]] = {}
             for item in candidates:
-                name = item["model"].name
+                name = str(item.get("candidate_id", item["model"].name))
                 plan_stages: list[dict[str, Any]] = []
                 stage_configs[name] = []
                 for rung, fraction in enumerate(search_fractions):
-                    round_rows = max(1, min(rows_used, int(rows_used * fraction)))
-                    config = configurations[name].model_copy(
-                        update={"sample_rows": round_rows}
+                    base_config = item.get("config", configurations[item["model"].name])
+                    ooc_search = base_config.training_mode == "OUT_OF_CORE"
+                    round_rows = (
+                        rows_used
+                        if ooc_search
+                        else max(1, min(rows_used, int(rows_used * fraction)))
                     )
+                    updates: dict[str, Any] = {"sample_rows": round_rows}
+                    if ooc_search and base_config.incremental_training is not None:
+                        max_epochs = base_config.incremental_training.epochs
+                        updates["incremental_training"] = (
+                            base_config.incremental_training.model_copy(
+                                update={
+                                    "epochs": max(
+                                        1,
+                                        min(
+                                            max_epochs, math.ceil(max_epochs * fraction)
+                                        ),
+                                    )
+                                }
+                            )
+                        )
+                    config = base_config.model_copy(update=updates)
+                    if ooc_search and (
+                        config.lightgbm_sequence is not None
+                        or config.xgboost_external_memory is not None
+                    ):
+                        maximum_rounds = int(
+                            config.model.params.get("n_estimators", 100)
+                        )
+                        round_count = max(
+                            1, min(maximum_rounds, math.ceil(maximum_rounds * fraction))
+                        )
+                        config = config.model_copy(
+                            update={
+                                "model": config.model.model_copy(
+                                    update={
+                                        "params": {
+                                            **config.model.params,
+                                            "n_estimators": round_count,
+                                        }
+                                    }
+                                )
+                            }
+                        )
+                    stage_budget = (
+                        {"epochs": config.incremental_training.epochs}
+                        if config.incremental_training is not None
+                        else {
+                            "boosting_rounds": int(
+                                config.model.params.get("n_estimators", 100)
+                            )
+                        }
+                        if ooc_search
+                        else {"training_fraction": fraction}
+                    )
+                    scratch_admission: dict[str, int] | None = None
+                    if ooc_search and config.xgboost_external_memory is not None:
+                        feature_count = len(
+                            config.preprocessing.included_columns
+                        ) + len(config.preprocessing.missing_indicator_columns)
+                        estimated_cache = int(
+                            round_rows * feature_count * 4 * 1.5 + round_rows * 16
+                        )
+                        scratch_admission = {
+                            "estimated_bytes": estimated_cache,
+                            "approved_limit_bytes": (
+                                config.xgboost_external_memory.max_cache_mb * 2**20
+                            ),
+                        }
                     stage_configs[name].append(config)
                     relative_dir = Path("candidates") / name / f"round_{rung + 1}"
                     source_dir = search_bundle_dir / relative_dir
                     source_dir.mkdir(parents=True, exist_ok=True)
                     generated_sources, config_json = generate_sources(
-                        config, item["model"], item["trainer"]
+                        config, config.model, item["trainer"]
                     )
                     for filename, source in generated_sources.items():
                         if filename.startswith("glassbox/"):
@@ -1398,19 +1537,43 @@ def run_experiment(
                             "directory": relative_dir.as_posix(),
                             "train_rows": round_rows,
                             "fraction": fraction,
-                            "estimated_peak_bytes": _combined_memory(
-                                item["preprocessing"],
-                                item["trainer"],
-                                item["model"],
-                                round_rows,
-                                profile,
-                                item.get("feature_engineering"),
+                            "training_budget": stage_budget,
+                            "scratch_admission": scratch_admission,
+                            "estimated_peak_bytes": (
+                                _incremental_candidate_memory(
+                                    config,
+                                    profile,
+                                    len(split.valid_indices),
+                                    test_rows=split.test_set.count,
+                                )
+                                if ooc_search
+                                else _combined_memory(
+                                    item["preprocessing"],
+                                    item["trainer"],
+                                    item["model"],
+                                    round_rows,
+                                    profile,
+                                    item.get("feature_engineering"),
+                                )
                             ),
                             "config_hash": config.config_hash,
                         }
                     )
                 plan_candidates[name] = {
                     "params": item["model"].model_dump(mode="json"),
+                    "trial_parameters": (
+                        item["config"].incremental_training.model_dump(mode="json")
+                        if item.get("config") is not None
+                        and item["config"].incremental_training is not None
+                        else item["model"].params
+                    ),
+                    "approved_config_hash": (
+                        item["config"].config_hash
+                        if item.get("config") is not None
+                        else configurations[item["model"].name].config_hash
+                    ),
+                    "candidate_identity": name,
+                    "base_model": item["model"].name,
                     "eligibility": "eligible",
                     "stages": plan_stages,
                 }
@@ -1419,8 +1582,12 @@ def run_experiment(
                     "dataset_hash": dataset_hash,
                     "schema_hash": schema_identity,
                 },
+                "plan_identity": plan_identity,
                 "target": target,
-                "candidate_order": [item["model"].name for item in candidates],
+                "candidate_order": [
+                    str(item.get("candidate_id", item["model"].name))
+                    for item in candidates
+                ],
                 "candidates": plan_candidates,
                 "candidate_eligibility": candidate_eligibility,
                 "fractions": search_fractions,
@@ -1436,6 +1603,25 @@ def run_experiment(
                     ].preprocessing.excluded_columns
                 ],
                 "candidate_timeout_seconds": budget.time_minutes * 60,
+                "training_mode": training_mode,
+                "resource_budget": budget.model_dump(mode="json"),
+                "out_of_core_sources": (
+                    {
+                        role: str(path.resolve())
+                        for role, path in out_of_core_sources.items()
+                    }
+                    if training_mode == "OUT_OF_CORE"
+                    else None
+                ),
+                "shard_identities": (
+                    out_of_core_source_identities
+                    if training_mode == "OUT_OF_CORE"
+                    else None
+                ),
+                "split_identity": out_of_core_split_identity,
+                "validation_partition_identity": (
+                    validation_partition_digest.hexdigest()
+                ),
                 "final_refit_policy": (
                     "no extra refit; the selected candidate is fitted on the "
                     "full planned training subset in the terminal rung"
@@ -1499,6 +1685,111 @@ def run_experiment(
                         encoding="utf-8"
                     )
                 )
+            if (
+                training_mode == "OUT_OF_CORE"
+                and search_execution.get("status") == "succeeded"
+            ):
+                selected_id = str(search_execution["selected_candidate"])
+                terminal_rung = len(search_fractions) - 1
+                selected_outcome = search_execution["rounds"][terminal_rung][
+                    "candidates"
+                ][selected_id]
+                selected_config = stage_configs[selected_id][terminal_rung]
+                selected_source = search_bundle_dir / Path(
+                    plan_candidates[selected_id]["stages"][terminal_rung]["directory"]
+                )
+                selected_output = search_output_dir / str(
+                    selected_outcome["output_directory"]
+                )
+                if out_of_core_split_identity is None:
+                    raise DataError("out-of-core split identity was not recorded")
+                test_compact_indices = split.test_set.access(run_id)
+                test_source_indices = non_null_rows[test_compact_indices]
+                test_role_digest = hashlib.sha256()
+                test_role_digest.update(out_of_core_split_identity.encode("ascii"))
+                test_role_digest.update(b"test")
+                test_role_digest.update(test_source_indices.tobytes())
+                search_test_shard_path = (
+                    experiment_dir / "out_of_core_partitions" / "test"
+                )
+                write_parquet_shards(
+                    dataset,
+                    search_test_shard_path,
+                    dataset_fingerprint=dataset_hash,
+                    split_identity=out_of_core_split_identity,
+                    partition_role="test",
+                    partition_identity=test_role_digest.hexdigest(),
+                    budget=budget,
+                    rows_per_shard=100_000,
+                    batch_rows=_out_of_core_batch_rows(selected_config),
+                    max_batch_bytes=16 * 1024**2,
+                    row_indices=test_source_indices,
+                )
+                verified_test = verify_shard_collection(
+                    search_test_shard_path,
+                    budget=budget,
+                    expected_dataset_fingerprint=dataset_hash,
+                    expected_split_identity=out_of_core_split_identity,
+                )
+                ledger.record(
+                    stage="evaluation",
+                    subject=selected_id,
+                    decision="test_lockbox_opened_after_search_selection",
+                    reasons=[
+                        "Search winner and validation ranking were fixed before "
+                        "the test partition was materialized for one final evaluation"
+                    ],
+                    evidence={
+                        "split_identity": out_of_core_split_identity,
+                        "test_source_identity": verified_test.partition_identity,
+                        "winner": selected_id,
+                    },
+                    confidence=1.0,
+                    overridable=False,
+                )
+                remaining = budget.time_minutes * 60 - (time.perf_counter() - started)
+                if remaining < 1:
+                    raise DataError("Time budget expired before final test evaluation")
+                final_command = [
+                    sys.executable,
+                    "-B",
+                    str(selected_source / "evaluation.py"),
+                    "--final",
+                    "--data",
+                    str(dataset.path),
+                    "--model",
+                    str(selected_output / "model"),
+                    "--out",
+                    str(selected_output),
+                    "--test-shards",
+                    str(search_test_shard_path),
+                    "--split-identity",
+                    out_of_core_split_identity,
+                    "--plan-identity",
+                    str(plan_identity),
+                ]
+                evaluation_process = runner(
+                    final_command,
+                    cwd=selected_source,
+                    env={"PYTHONDONTWRITEBYTECODE": "1"},
+                    timeout=remaining,
+                    budget=budget,
+                    on_progress=on_progress,
+                )
+                final_metrics = json.loads(
+                    (selected_output / "metrics.json").read_text(encoding="utf-8")
+                )
+                search_execution["test_metrics"] = final_metrics.get("test")
+                search_execution["final_evaluation"] = {
+                    "status": "succeeded",
+                    "wall_seconds": evaluation_process.wall_seconds,
+                    "peak_rss_mb": evaluation_process.peak_rss_mb,
+                    "watchdog_overshoot_mb": (evaluation_process.watchdog_overshoot_mb),
+                }
+                search_execution["winner_candidate_identity"] = selected_id
+                search_execution["winner_budget_config_hash"] = (
+                    selected_config.config_hash
+                )
             search_execution["controller_peak_rss_mb"] = search_process.peak_rss_mb
             search_execution["controller_watchdog_overshoot_mb"] = (
                 search_process.watchdog_overshoot_mb
@@ -1513,7 +1804,8 @@ def run_experiment(
                     item = next(
                         candidate
                         for candidate in candidates
-                        if candidate["model"].name == name
+                        if candidate.get("candidate_id", candidate["model"].name)
+                        == name
                     )
                     config = stage_configs[name][rung]
                     metrics = outcome.get("validation_metrics", {})
@@ -2246,7 +2538,8 @@ def run_experiment(
                 else "succeeded",
             },
             "model.json": {
-                "name": winner,
+                "name": winner_config.model.name,
+                "candidate_identity": winner,
                 "params": winner_config.model.params,
                 "task": problem.task,
                 "training_mode": winner_config.training_mode,
@@ -2328,6 +2621,20 @@ def run_experiment(
             "glassbox_version": __version__,
         }
         package_started = time.perf_counter()
+        if training_mode == "OUT_OF_CORE" and search_plan_json is not None:
+            portable_search_plan = json.loads(search_plan_json)
+            # Shard locations belong to the producing workspace, not the
+            # portable artifact. Replay supplies verified partition paths.
+            portable_search_plan["out_of_core_sources"] = None
+            search_bundle_additional_files["source/search-plan.json"] = (
+                json.dumps(
+                    portable_search_plan,
+                    sort_keys=True,
+                    indent=2,
+                    allow_nan=False,
+                )
+                + "\n"
+            )
         package_sources = {
             **search_bundle_source_files,
             **{
@@ -2357,7 +2664,7 @@ def run_experiment(
             comparison=comparison_doc,
             metrics=combined_metrics,
             environment=package_environment,
-            model_name=winner,
+            model_name=winner_config.model.name,
             additional_files=search_bundle_additional_files,
         )
         timings["package"] = time.perf_counter() - package_started

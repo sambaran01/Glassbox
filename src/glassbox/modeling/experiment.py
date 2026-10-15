@@ -254,10 +254,49 @@ class ExperimentConfig(BaseModel):
                     )
                 if self.model.early_stopping.get("enabled", False):
                     raise ValueError("SGD out-of-core early stopping is unsupported")
-            if self.search.strategy != "existing":
-                raise ValueError(
-                    "OUT_OF_CORE successive-halving search is not supported yet"
+            search_spaces = {
+                "sgd_classifier": "sgd_v1",
+                "sgd_regressor": "sgd_v1",
+                "lightgbm": "lightgbm_v1",
+                "xgboost": "xgboost_v1",
+            }
+            parameter_space = self.search.out_of_core_parameter_space
+            if self.search.strategy == "successive_halving":
+                if self.search.max_candidates > 4:
+                    raise ValueError(
+                        "out-of-core parameter grids support at most 4 candidates"
+                    )
+                expected_space = search_spaces.get(self.model.name)
+                if expected_space is None:
+                    raise ValueError(
+                        "out-of-core search supports only SGD, LightGBM, and XGBoost"
+                    )
+                if parameter_space != expected_space:
+                    raise ValueError(
+                        f"{self.model.name} search requires the approved "
+                        f"parameter space {expected_space!r}"
+                    )
+                supported_metrics = (
+                    {"roc_auc", "average_precision", "log_loss"}
+                    if self.problem.task == "binary_classification"
+                    else {"rmse", "mae", "r2"}
                 )
+                if self.primary_metric not in supported_metrics:
+                    raise ValueError(
+                        "out-of-core search metric is unsupported for the task: "
+                        f"{self.primary_metric!r}"
+                    )
+            elif parameter_space is not None:
+                raise ValueError(
+                    "out_of_core_parameter_space requires successive_halving"
+                )
+            if self.search.strategy == "successive_halving":
+                if self.search.tie_break_policy != "candidate_id_lexicographic":
+                    raise ValueError(
+                        "out-of-core search requires lexical candidate-ID tie-breaking"
+                    )
+            elif self.search.tie_break_policy is not None:
+                raise ValueError("tie_break_policy requires successive_halving")
             if self.search.bootstrap_repetitions:
                 raise ValueError(
                     "OUT_OF_CORE bootstrap intervals are not supported yet"
@@ -274,6 +313,10 @@ class ExperimentConfig(BaseModel):
         ):
             raise ValueError(
                 "out-of-core trainer settings require training_mode=OUT_OF_CORE"
+            )
+        elif self.search.out_of_core_parameter_space is not None:
+            raise ValueError(
+                "out_of_core_parameter_space requires OUT_OF_CORE training"
             )
         if self.model.name == "xgboost" and self.training_mode != "OUT_OF_CORE":
             raise ValueError(
@@ -297,6 +340,17 @@ class ExperimentConfig(BaseModel):
             config.pop("lightgbm_sequence", None)
         if config.get("xgboost_external_memory") is None:
             config.pop("xgboost_external_memory", None)
+        search_payload = config.get("search")
+        if (
+            isinstance(search_payload, dict)
+            and search_payload.get("out_of_core_parameter_space") is None
+        ):
+            search_payload.pop("out_of_core_parameter_space", None)
+        if (
+            isinstance(search_payload, dict)
+            and search_payload.get("tie_break_policy") is None
+        ):
+            search_payload.pop("tie_break_policy", None)
         if config.get("training_mode_decision") is None:
             config.pop("training_mode_decision", None)
         payload = json.dumps(

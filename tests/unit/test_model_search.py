@@ -6,6 +6,7 @@ from glassbox.experiments.search_runtime import SearchExecutionError, run_search
 from glassbox.modeling.search import (
     SearchSpec,
     nested_training_order,
+    out_of_core_parameter_candidates,
     promoted_candidates,
     training_fractions,
 )
@@ -19,6 +20,32 @@ def test_search_fractions_are_monotone_and_reach_full_data() -> None:
         max_rounds=4,
     )
     assert training_fractions(spec) == [0.125, 0.25, 0.5, 1.0]
+
+
+@pytest.mark.parametrize(
+    ("model_name", "expected_keys"),
+    [
+        ("sgd_classifier", {"alpha", "penalty", "learning_rate", "eta0"}),
+        ("sgd_regressor", {"alpha", "penalty", "learning_rate", "eta0"}),
+        ("lightgbm", {"num_leaves", "learning_rate", "min_child_samples"}),
+        ("xgboost", {"max_depth", "eta", "min_child_weight"}),
+    ],
+)
+def test_out_of_core_parameter_grids_are_bounded_and_reproducible(
+    model_name: str, expected_keys: set[str]
+) -> None:
+    first = out_of_core_parameter_candidates(model_name, maximum=3, seed=512)
+    assert first == out_of_core_parameter_candidates(model_name, maximum=3, seed=512)
+    assert len(first) == 3
+    assert all(set(candidate) == expected_keys for candidate in first)
+    assert first != out_of_core_parameter_candidates(model_name, maximum=3, seed=513)
+
+
+def test_out_of_core_parameter_grids_reject_unbounded_or_unknown_requests() -> None:
+    with pytest.raises(ValueError, match="unsupported"):
+        out_of_core_parameter_candidates("arbitrary", maximum=3, seed=1)
+    with pytest.raises(ValueError, match="maximum candidates"):
+        out_of_core_parameter_candidates("xgboost", maximum=33, seed=1)
 
 
 def test_nested_training_order_is_reproducible_and_prefix_nested() -> None:

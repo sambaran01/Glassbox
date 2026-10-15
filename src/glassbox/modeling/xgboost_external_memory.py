@@ -312,9 +312,9 @@ def train_xgboost_external_memory(
     settings = experiment.xgboost_external_memory
     if settings is None or experiment.training_mode != "OUT_OF_CORE":
         raise ValueError("an approved XGBoost OUT_OF_CORE configuration is required")
-    if experiment.model.name != "xgboost" or experiment.search.strategy != "existing":
+    if experiment.model.name != "xgboost":
         raise ValueError(
-            "XGBoost external-memory search or model substitution is unsupported"
+            "XGBoost external-memory trainer requires the approved XGBoost model"
         )
     if experiment.cleaning is not None or experiment.feature_engineering is not None:
         raise ValueError("XGBoost external memory does not support M3 operations")

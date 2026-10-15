@@ -15,6 +15,13 @@ allocate native Dataset and histogram memory; estimates are not hard memory
 bounds. Local fixtures do not establish the M4 2M-row exit criterion. See
 [M4 status](docs/milestones/M4.md).
 
+M4 Part 7 adds approval-bound successive-halving search for binary
+classification and regression with out-of-core SGD, LightGBM, and XGBoost.
+Search uses fixed versioned parameter grids, at most four candidates and eight
+rungs, sequential isolated generated trials, and validation-only ranking.
+Native LightGBM/XGBoost allocations remain estimates rather than hard bounds;
+the 2M-row exit criterion and Linux/POSIX verification remain open.
+
 ## Why Glassbox
 
 1. **Decision Ledger.** Every automatic decision (column role, exclusion, encoding, split, model eligibility, training mode) is recorded with reasons, evidence, confidence and alternatives. You can override it, and overrides are recorded too.

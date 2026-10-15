@@ -250,8 +250,6 @@ def train_lightgbm_sequence(
         raise ValueError(
             "LightGBM Sequence supports binary classification and regression"
         )
-    if experiment.search.strategy != "existing":
-        raise ValueError("out-of-core LightGBM search is unsupported")
     if experiment.cleaning is not None or experiment.feature_engineering is not None:
         raise ValueError(
             "LightGBM Sequence does not support M3 cleaning or feature operations"
@@ -504,6 +502,8 @@ def train_lightgbm_sequence(
     cache_peak = train_seq.cache_peak_bytes + valid_seq.cache_peak_bytes
     train_seq.clear_cache()
     valid_seq.clear_cache()
+    # The Booster is retained for packaging; native Dataset handles are not.
+    del valid_set, train_set
     return {
         "estimator": LightGBMPackageModel(booster, task),
         "booster": booster,

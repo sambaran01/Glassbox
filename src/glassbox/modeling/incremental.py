@@ -472,8 +472,6 @@ def train_incremental(
         raise ValueError("incremental trainer requires approved OUT_OF_CORE mode")
     if experiment.incremental_training is None:
         raise ValueError("approved incremental training settings are required")
-    if experiment.search.strategy != "existing":
-        raise ValueError("out-of-core successive-halving search is not supported yet")
     if experiment.cleaning is not None or experiment.feature_engineering is not None:
         raise ValueError(
             "approved cleaning and M3 feature transformations are not in the "

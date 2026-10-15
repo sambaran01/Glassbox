@@ -120,8 +120,16 @@ and `out_of_core` planning for an explicitly selected trainer. The resolved
 mode and estimate inputs are approval-bound; generated execution does not
 recalculate the choice and may only reject at runtime. Legacy plans without a
 mode decision retain their existing behavior. LightGBM/XGBoost out-of-core
-search remains unsupported. See [M4](milestones/M4.md) for identity, resource,
-and evaluation boundaries.
+M4 Part 7 reuses the existing successive-halving scheduler and generated
+`search.py` for explicitly approved out-of-core SGD, LightGBM, and XGBoost
+binary/regression searches. Fixed versioned spaces cap candidates at four and
+rungs at eight; each rung runs sequentially in a fresh generated training
+process and refits from scratch at its larger budget. Search binds shard,
+split, mode, preprocessing, metric, seed, budgets, and resource limits into
+approval identity. Test shards are withheld until winner selection. XGBoost
+cache directories and LightGBM native Dataset lifetimes are per trial; native
+GBDT memory estimates are not hard limits. See [M4](milestones/M4.md) for
+identity, resource, and evaluation boundaries.
 
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
 
