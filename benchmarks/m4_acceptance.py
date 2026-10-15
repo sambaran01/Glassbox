@@ -135,7 +135,7 @@ def _cli(args: list[str], env: dict[str, str]) -> tuple[dict[str, Any], float]:
 def _workflow(root: Path, source: Path, memory_gb: int) -> dict[str, Any]:
     from glassbox.artifacts.package import verify_manifest
 
-    home = root / "glassbox-home"
+    home = root / "h"
     environment = {
         "GLASSBOX_HOME": str(home),
         "GLASSBOX_MEMORY_GB": str(memory_gb),
@@ -414,6 +414,11 @@ def _worker(args: argparse.Namespace) -> int:
         "status": "not_started",
     }
     report_path = output / "m4-acceptance-result.json"
+    previous_report = (
+        json.loads(report_path.read_text(encoding="utf-8"))
+        if report_path.is_file()
+        else {}
+    )
     if (
         args.rows != ROWS
         or args.seed != SEED
@@ -437,27 +442,46 @@ def _worker(args: argparse.Namespace) -> int:
     source = output / "m4-acceptance-v1.parquet"
     metadata = output / "m4-acceptance-v1.meta.json"
     if source.exists() or metadata.exists():
-        report["status"] = "rejected_existing_output"
-        report["reason"] = "refusing to overwrite benchmark data or metadata"
-        report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-        return 2
-    measured = measure_subprocess(
-        [
-            sys.executable,
-            str(Path(__file__).resolve()),
-            "--generate-worker",
-            str(source),
-        ],
-        cwd=ROOT,
-    )
-    report["generation_measurement"] = measured.as_dict()
-    if measured.exit_code:
-        report["status"] = "generation_failed"
-        report["reason"] = measured.stderr_tail
-        report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-        return 1
-    generated = json.loads(measured.stdout_tail)
-    metadata.write_text(json.dumps(generated, indent=2), encoding="utf-8")
+        if not args.resume or not (source.is_file() and metadata.is_file()):
+            report["status"] = "rejected_existing_output"
+            report["reason"] = (
+                "existing source requires --resume and its matching metadata"
+            )
+            report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            return 2
+        generated = json.loads(metadata.read_text(encoding="utf-8"))
+        if (
+            generated.get("rows") != ROWS
+            or generated.get("seed") != SEED
+            or generated.get("sha256") != _sha256(source)
+            or pq.ParquetFile(source).metadata.num_rows != ROWS
+        ):
+            report["status"] = "integrity_failed"
+            report["reason"] = "resume dataset does not match frozen v1 identity"
+            report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            return 1
+        report["generation_measurement"] = previous_report.get(
+            "generation_measurement", {"status": "not recorded for resumed data"}
+        )
+        report["dataset_reused_after_integrity_verification"] = True
+    else:
+        measured = measure_subprocess(
+            [
+                sys.executable,
+                str(Path(__file__).resolve()),
+                "--generate-worker",
+                str(source),
+            ],
+            cwd=ROOT,
+        )
+        report["generation_measurement"] = measured.as_dict()
+        if measured.exit_code:
+            report["status"] = "generation_failed"
+            report["reason"] = measured.stderr_tail
+            report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+            return 1
+        generated = json.loads(measured.stdout_tail)
+        metadata.write_text(json.dumps(generated, indent=2), encoding="utf-8")
     report["dataset"] = generated
     if generated["rows"] != ROWS or pq.ParquetFile(source).metadata.num_rows != ROWS:
         report["status"] = "integrity_failed"
@@ -466,7 +490,7 @@ def _worker(args: argparse.Namespace) -> int:
         return 1
     report["status"] = "source_generated"
     report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
-    workflow_root = scratch / f"m4-acceptance-{uuid.uuid4().hex}"
+    workflow_root = scratch / f"r-{uuid.uuid4().hex[:8]}"
     workflow_root.mkdir()
     try:
         report["workflow"] = _workflow(workflow_root, source, args.memory_gb)
@@ -501,6 +525,7 @@ def main() -> int:
     parser.add_argument("--scratch-dir", type=Path)
     parser.add_argument("--minimum-available-bytes", type=int, default=MEMORY_FLOOR)
     parser.add_argument("--confirm-2m", action="store_true")
+    parser.add_argument("--resume", action="store_true")
     parser.add_argument("--generate-worker", type=Path)
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
@@ -538,6 +563,8 @@ def main() -> int:
             "--confirm-2m",
             "--worker",
         ]
+        if args.resume:
+            command.append("--resume")
         measured = measure_subprocess(command, cwd=ROOT)
         report_path = args.output_dir.resolve() / "m4-acceptance-result.json"
         if report_path.is_file():
