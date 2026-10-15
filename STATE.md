@@ -4,11 +4,11 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 **Last updated:** 2026-10-15
 **Current milestone:** M4 Out-of-core training (in progress)
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–7 implement verified Parquet shards/`BatchSource`, generated incremental SGD, LightGBM Sequence, XGBoost external-memory training, corrected process-tree memory diagnostics, approval-bound resource-aware mode planning, and bounded approval-bound OOC search. The GBDT native Dataset/histogram estimates are not hard memory guarantees. The 2M-row exit criterion, Linux/POSIX verification, and broader scale calibration remain pending.
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–8 implement verified Parquet shards/`BatchSource`, generated incremental SGD, LightGBM Sequence, XGBoost external-memory training, corrected process-tree memory diagnostics, approval-bound resource-aware mode planning and bounded OOC search. The 2M-row SGD acceptance run and full-scale in-memory comparison passed under the documented Windows watchdog configuration. Linux/POSIX runtime verification remains pending; GBDT native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD/LightGBM/XGBoost training, corrected process-tree memory accounting, and approval-bound mode selection; large-scale validation remains outstanding.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD/LightGBM/XGBoost training, corrected process-tree memory accounting, approval-bound mode selection and search, and a passing 2M-row Windows SGD/reference acceptance run. Linux/POSIX runtime verification remains outstanding.
 
 ## Done
 
@@ -111,11 +111,14 @@ of the M4 exit criterion. Parts 1–6 implement verified Parquet shards/
 external-memory training, corrected sampled process-tree diagnostics, and
 approval-bound mode selection. Native
 Dataset/bin/histogram storage can still be substantial; estimates are not hard
-bounds. The clean 10K benchmarks establish small-fixture behavior only, not the
-2M-row exit criterion. A full Windows suite passed after host availability
-recovered; generated GBDT lifecycle tests now have a test-only RAM precondition.
-Linux/POSIX runtime verification, Part 7 clean-tree benchmark evidence, broader
-preprocessing compatibility, and scale calibration remain outstanding.
+bounds. M4 Part 8 then measured the exact 2M-row Windows OOC SGD workflow and
+its full-scale in-memory ordered-update reference; coefficients, predictions,
+probabilities, and metrics met frozen tolerances. The measured RSS and complete
+acceptance evidence are in [the final audit](docs/audits/m4-final-acceptance.md)
+and [benchmarks](docs/benchmarks.md).
+The 2M SGD exit criterion is passed for this configuration. Linux/POSIX runtime
+verification remains pending and M4 stays In progress until that existing
+verification item is resolved. No 2M LightGBM/XGBoost claim is made.
 
 ## Deferred and unresolved backlog
 

@@ -5,6 +5,19 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added the M4 final acceptance harness and froze the v1 2M-row binary SGD
+  specification. The clean-tree Windows 11/Python 3.12.10 generated OOC run
+  completed 2,000,000 rows under the existing 2 GiB planner/watchdog settings;
+  the full-scale actually in-memory ordered `partial_fit` reference matched
+  within predeclared tolerances. Concurrent sampled process-tree RSS was
+  536.30 MiB, package integrity/raw prediction/isolated replay passed, and the
+  full suite passed 527 tests (2 skipped). The original 2M M4 criterion is
+  measured as passed for SGD on this configuration; Linux/POSIX workflow
+  runtime remains pending. See [the final acceptance audit](docs/audits/m4-final-acceptance.md).
+- Added a focused Ubuntu/Python 3.12 CI job for POSIX coordination, process
+  watchdog, shard iteration, generated SGD/LightGBM/XGBoost training, replay,
+  cache cleanup, and out-of-core search. No Linux run is claimed until an
+  actual GitHub Actions run is available.
 - Added M4 Part 7 bounded approval-bound successive-halving search for
   out-of-core SGD, LightGBM, and XGBoost binary classification/regression.
   Fixed versioned grids cap search at four candidates/eight rungs; generated

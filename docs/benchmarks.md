@@ -1706,3 +1706,91 @@ The full repository suite for this commit passed **525 tests, 2 skipped,
 affected modules passed. The three backend/task-independent candidate flows
 are supplemented by six public CLI integration cases covering both binary
 classification and regression for SGD, LightGBM, and XGBoost.
+
+### M4 Part 8 — final acceptance (2026-10-15)
+
+The frozen benchmark contract is
+[`m4-acceptance-v1.json`](../benchmarks/specs/m4-acceptance-v1.json). The
+acceptance entry point is explicitly opted in with `--confirm-2m`; it rejects
+any row count, seed, memory budget, or thread count that differs from v1. The
+Windows command was:
+
+```powershell
+python benchmarks/m4_acceptance.py --rows 2000000 --memory-gb 2 --threads 1 `
+  --seed 512 --output-dir C:\benchmark-output `
+  --scratch-dir C:\benchmark-scratch --confirm-2m
+```
+
+Use fresh output and scratch directories outside the repository. To resume a
+previously generated source, pass `--resume`; the harness verifies its exact
+row count, seed metadata, and SHA-256 before reuse.
+
+The Windows 11/Python 3.12.10 run used clean benchmark commit
+`29d9fe173b2df473177df47da9c8b86d9d7a913a` and a deterministic seed-512
+2,000,000-row Parquet dataset.
+
+The six columns were `row_id:int64`, three nullable `float32` numerical
+signals, `member_flag:bool`, and `target:int8`. The generator wrote bounded
+50,000-row Arrow batches with Zstandard compression. It completed in 1.846 s
+(2.455 s outer measured process operation), produced 36,894,596 bytes, and had
+108.82 MiB sampled process-tree RSS. SHA-256 was
+`c9c85c4d23f9983e50222734f0c10c7ceb129d1520b3a48fef7022c60792ecd1`; registered
+dataset identity was
+`1c388c109780e9ec5b1dbe0a248e8eb84e3c91e753ce0256920b3e8433629b12`.
+The positive target count was 1,058,083. Missing counts were 200,006,
+298,901, and 159,827. The source and metadata remain outside Git.
+
+The public `ingest` → explicit OOC `plan` → `plan-validate` → `plan-approve` →
+`run --plan` lifecycle executed the generated package `training.py`. The
+approved binary `SGDClassifier(loss="log_loss")` used seed 512, 10 ordered
+epochs, 4,096-row batches, one thread, no shuffle, alpha 0.0001, and L2
+penalty. Glassbox formed 1.2M/400K/400K train/validation/test partitions.
+Training-only preprocessing fitted means/scales and three missingness
+indicators, then remained frozen for validation. Partition manifests and
+identities were verified; row IDs covered the source exactly once and target
+alignment was checked. Test labels were not used for model or metric selection.
+
+| Measurement | Result |
+|---|---:|
+| Configured memory / threads | 2 GiB / 1 |
+| Planning OOC estimate | 352,003,072 bytes (estimate, not observed peak) |
+| Planning available RAM / scratch | 1,573,392,384 / 99,500,158,976 bytes |
+| Generated training command | 37.274 s |
+| Actual model fit / preprocessing / validation | 18.251 / 0.662 / 1.144 s |
+| Full lifecycle wall | 88.619 s |
+| Peak sampled concurrent process-tree RSS | 536.30 MiB (562,356,224 bytes) |
+| Peak sampled concurrent Windows working set | 536.30 MiB |
+| Sum of process lifetime working-set peaks | 1,419.79 MiB (diagnostic; not concurrent) |
+| Minimum available host RAM during lifecycle | 1,417,461,760 bytes |
+| Sampled scratch peak, 250 ms interval | 161,447,740 bytes |
+| Verified shard count / bytes | 20 / 35,276,821 |
+| Package bytes | 300,388 |
+
+The existing 85% process-tree watchdog threshold for 2 GiB is 1,825,361,100
+bytes. The observed concurrent RSS was below it, and no watchdog termination
+occurred. The watchdog is not an OS-enforced memory cap; the measurement is
+observed acceptance evidence, not a hard memory guarantee.
+
+Validation ROC-AUC was 0.7881286698484499, average precision 0.7659846033456795,
+and log loss 0.5528912010995628. Raw-input prediction emitted 2,000,000 rows;
+manifest verification and isolated replay passed, with replay metrics equal to
+the package metrics.
+
+The in-memory reference materialized the exact 1.2M training and 400K
+validation rows. It used the same frozen training preprocessor, feature order,
+per-shard batch boundaries, order, sklearn SGD implementation, seed, and
+`partial_fit` update schedule. Available memory before materialization was
+1,702,789,120 bytes (above the predeclared 1 GiB reference floor). Maximum
+coefficient, intercept, prediction, and probability differences were all
+zero. ROC-AUC, AP, and other validation metric differences were zero; log-loss
+differed by `2.220446049250313e-16`. Predeclared tolerances were `1e-10`
+absolute for model values/predictions and `1e-12` absolute plus `1e-10`
+relative for metrics. No tolerance was changed after results were observed.
+
+The original 2M-row M4 exit criterion is passed for the documented Windows
+SGD configuration. This result does not establish 2M-row capacity for
+LightGBM/XGBoost. The focused Ubuntu/Python 3.12 job was added to
+`.github/workflows/ci.yml`, but could not be triggered or inspected in this
+environment; Linux/POSIX runtime verification remains pending. See the
+[acceptance audit](audits/m4-final-acceptance.md) for plan and partition
+identities, complete metric differences, environment snapshots, and status.

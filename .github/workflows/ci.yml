@@ -25,7 +25,9 @@ jobs:
           tests/unit/test_artifacts_runner.py
           tests/unit/test_batch_source.py
           tests/unit/test_incremental_sgd.py
+          tests/unit/test_lightgbm_sequence.py
           tests/unit/test_out_of_core_lightgbm_cli.py
+          tests/unit/test_xgboost_external_memory.py
           tests/integration/test_out_of_core_sgd_cli.py
           tests/integration/test_out_of_core_search_cli.py
           --junitxml=linux-ooc-results.xml

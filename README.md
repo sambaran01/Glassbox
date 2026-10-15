@@ -2,7 +2,7 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: bounded shard access, generated SGD/LightGBM/XGBoost out-of-core training, and approval-bound resource-aware mode planning are implemented; larger-scale behavior and the 2M-row exit criterion remain unverified.
+Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: its 2M-row Windows SGD run passed against a full-scale in-memory equivalent under the frozen 2 GiB watchdog configuration; Linux/POSIX runtime verification remains pending. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
 
 > **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. See [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
 
@@ -12,15 +12,16 @@ M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 XGBoost mode requires XGBoost 3.1.1 from `requirements-extras.txt` and uses the
 public `DataIter`/`ExtMemQuantileDMatrix` CPU path. LightGBM and XGBoost still
 allocate native Dataset and histogram memory; estimates are not hard memory
-bounds. Local fixtures do not establish the M4 2M-row exit criterion. See
-[M4 status](docs/milestones/M4.md).
+bounds. The 2M-row acceptance evidence applies to SGD on the documented
+Windows configuration; it does not establish 2M-row behavior for LightGBM or
+XGBoost. See [M4 status](docs/milestones/M4.md).
 
 M4 Part 7 adds approval-bound successive-halving search for binary
 classification and regression with out-of-core SGD, LightGBM, and XGBoost.
 Search uses fixed versioned parameter grids, at most four candidates and eight
 rungs, sequential isolated generated trials, and validation-only ranking.
 Native LightGBM/XGBoost allocations remain estimates rather than hard bounds;
-the 2M-row exit criterion and Linux/POSIX verification remain open.
+Linux/POSIX runtime verification remains open.
 
 ## Why Glassbox
 
