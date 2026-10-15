@@ -10,6 +10,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from pathlib import Path
@@ -194,7 +195,9 @@ def _workflow(root: Path, source: Path, memory_gb: int) -> dict[str, Any]:
     if len(packages) != 1:
         raise RuntimeError(f"expected exactly one package, found {len(packages)}")
     package = packages[0].parent
+    manifest_started = time.perf_counter()
     failures = verify_manifest(package)
+    manifest_verification_seconds = time.perf_counter() - manifest_started
     if failures:
         raise RuntimeError(f"package manifest integrity failure: {failures}")
     package_config = json.loads((package / "config/config.json").read_text())
@@ -304,7 +307,23 @@ def _workflow(root: Path, source: Path, memory_gb: int) -> dict[str, Any]:
         "approved_plan_sha256": approved_hash,
         "package": str(package),
         "manifest_verified": True,
+        "manifest_verification_seconds": manifest_verification_seconds,
         "partition_integrity": split_check,
+        "generated_training_script_sha256": _sha256(package / "source" / "training.py"),
+        "source_bytes": source.stat().st_size,
+        "package_bytes": sum(
+            item.stat().st_size for item in package.rglob("*") if item.is_file()
+        ),
+        "shard_count": sum(
+            len(json.loads((path / "manifest.json").read_text())["shards"])
+            for path in (train_shards, validation_shards, test_shards)
+        ),
+        "shard_bytes": sum(
+            int(shard["size_bytes"])
+            for path in (train_shards, validation_shards, test_shards)
+            for shard in json.loads((path / "manifest.json").read_text())["shards"]
+        ),
+        "run_info_seconds": run_info.get("seconds", {}),
         "validation_metrics": json.loads((package / "metrics.json").read_text())[
             "validation"
         ],
@@ -519,6 +538,46 @@ def _git(*args: str) -> str:
     return result.stdout.strip() if result.returncode == 0 else "unknown"
 
 
+def _tree_bytes(path: Path) -> int:
+    total = 0
+    for item in path.rglob("*"):
+        try:
+            if item.is_file():
+                total += item.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
+def _measure_lifecycle(
+    command: list[str], *, cwd: Path, scratch: Path
+) -> tuple[Any, int]:
+    """Measure subprocess memory and sampled bytes under this run's scratch dir."""
+    started = time.time()
+    stop = threading.Event()
+    peak_scratch = 0
+
+    def sample_scratch() -> None:
+        nonlocal peak_scratch
+        while not stop.is_set():
+            for candidate in scratch.glob("r-*"):
+                try:
+                    if candidate.is_dir() and candidate.stat().st_ctime >= started:
+                        peak_scratch = max(peak_scratch, _tree_bytes(candidate))
+                except OSError:
+                    continue
+            stop.wait(0.25)
+
+    sampler = threading.Thread(target=sample_scratch, daemon=True)
+    sampler.start()
+    try:
+        measured = measure_subprocess(command, cwd=cwd)
+    finally:
+        stop.set()
+        sampler.join(timeout=2)
+    return measured, peak_scratch
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rows", type=int, default=ROWS)
@@ -569,18 +628,23 @@ def main() -> int:
         ]
         if args.resume:
             command.append("--resume")
-        measured = measure_subprocess(command, cwd=ROOT)
+        measured, scratch_peak_bytes = _measure_lifecycle(
+            command, cwd=ROOT, scratch=args.scratch_dir.resolve()
+        )
         report_path = args.output_dir.resolve() / "m4-acceptance-result.json"
         if report_path.is_file():
             report = json.loads(report_path.read_text(encoding="utf-8"))
             report["lifecycle_measurement"] = measured.as_dict()
+            report["sampled_scratch_peak_bytes"] = scratch_peak_bytes
+            report["scratch_sampling_interval_seconds"] = 0.25
+            report["scratch_peak_is_sampled"] = True
             report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
             print(json.dumps(report, indent=2))
         else:
             print(measured.stderr_tail or measured.stdout_tail, file=sys.stderr)
         return measured.exit_code
     try:
-        return _worker(args)
+        return int(_worker(args))
     except KeyboardInterrupt:
         print("interrupted; owned partial generation is cleaned by the generator")
         return 130
