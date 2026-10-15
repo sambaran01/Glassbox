@@ -126,6 +126,17 @@ Explicit CLI options override preset defaults and are retained in the resolved
 AnalysisBundle metadata and Decision Ledger. Presets use the existing resource
 planner and never approve or launch training. See [docs/eda.md](docs/eda.md).
 
+M5 also provides versioned experiment presets as inputs to the normal approved
+plan workflow. For example, `glassbox presets list`, `glassbox presets show
+fast-classification`, and `glassbox plan DATASET --target churn --preset
+fast-classification --output-yaml plan.yaml`. Explicit CLI options override
+preset values; validation, resource planning, and approval remain required. The
+canonical package stays the reproducibility artifact. Compatible packages can
+be explicitly exported with `glassbox export-pkl PACKAGE --output model.pkl`
+and checked without deserialization using `glassbox verify-pkl model.pkl`.
+Pickle files are executable on load and must only be loaded from trusted
+sources. See [experiment presets and pickle exports](docs/presets-and-pickle.md).
+
 ## Explainable feature discovery
 
 Run EDA once, save its evidence, then generate a versioned recommendation

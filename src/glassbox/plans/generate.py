@@ -48,6 +48,9 @@ def build_candidate_configurations(
     out_of_core_lightgbm: bool = False,
     out_of_core_xgboost: bool = False,
     training_mode_decision: TrainingModeDecision | None = None,
+    preprocessing_config: PreprocessingConfig | None = None,
+    plugin_config: dict[str, Any] | None = None,
+    preset_provenance: dict[str, Any] | None = None,
 ) -> dict[str, ExperimentConfig]:
     """Reuse the production preprocessing, trainer, and memory planners."""
     from glassbox.experiments.run_experiment import (
@@ -122,7 +125,8 @@ def build_candidate_configurations(
                 classifications,
                 problem,
                 selected_family,
-                PreprocessingConfig(
+                preprocessing_config
+                or PreprocessingConfig(
                     numeric_impute_strategy="mean" if out_of_core else "median"
                 ),
                 overrides=overrides,
@@ -137,16 +141,28 @@ def build_candidate_configurations(
                     f"plugin trainer {name!r} does not support the generated "
                     "in-memory adapter"
                 )
+            resolved_plugin_config = {
+                **model.params,
+                **(plugin_config or {}),
+                "task": problem.task,
+                "threads": budget.threads,
+                "seed": seed,
+            }
+            from glassbox.plugins.registry import validate_structured_config
+
+            plugin_impl = getattr(trainer, "plugin", None)
+            if plugin_impl is None:
+                raise ValueError(f"trainer plugin {name!r} has no runtime object")
+            resolved_plugin_config = validate_structured_config(
+                plugin_impl, resolved_plugin_config
+            )
             model = model.model_copy(
                 update={
                     "params": {
                         **model.params,
+                        **(plugin_config or {}),
                         "__glassbox_plugin__": plugin_binding,
-                        "__glassbox_plugin_config__": {
-                            **model.params,
-                            "threads": budget.threads,
-                            "seed": seed,
-                        },
+                        "__glassbox_plugin_config__": resolved_plugin_config,
                     }
                 }
             )
@@ -260,6 +276,7 @@ def build_candidate_configurations(
             primary_metric=problem.primary_metric,
             glassbox_version=__version__,
             code_version=code_version,
+            preset_provenance=preset_provenance,
         )
     return configs
 

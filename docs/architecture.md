@@ -46,6 +46,15 @@ parallel analysis pipeline. The resolved preset identity and explicit CLI
 overrides are attached to the AnalysisBundle and Ledger; the resource planner
 continues to select execution modes or skip work under the active budget.
 
+Experiment presets are strict, versioned inputs to the existing plan builder.
+Defaults, preset values, explicit CLI overrides, and normal capability/resource
+resolution produce one complete plan. Preset content hash and provenance bind
+to the resolved model config and approval identity; generated execution reads
+only that frozen plan. Optional pickle export verifies the canonical package,
+then publishes an interoperability artifact plus an external hash sidecar. It
+does not replace package manifests or tiered verification. See
+[experiment presets and pickle exports](presets-and-pickle.md).
+
 ## Module layering (import rules)
 
 ```text
@@ -70,7 +79,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `features` | Versioned advisory recommendations, train-fitted transformations, fitted-state persistence, and an inference-only adapter composed in generated execution |
 | `modeling` | Problem and split specs, preprocessing, frozen experiment config, trainers and registry, evaluation |
 | `experiments` | Successive halving, runner, tracking |
-| `artifacts` | Templates, code generator, SHA-256 package manifest and offline integrity checks |
+| `artifacts` | Templates, code generator, SHA-256 package manifest and offline integrity checks, explicit pickle export and sidecar hashing |
 | `reporting` | Evidence loading/validation, view-model adapters, offline HTML rendering |
 | `orchestration` | `JobQueue`, subprocess runner, watchdog, `MetadataStore` |
 | `cli` | Typer commands |

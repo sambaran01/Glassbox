@@ -55,5 +55,22 @@ Manifest verification ignores only `__pycache__` directories and `*.pyc`;
 every other added, missing, or modified file is still checked.
 
 The package README warns that joblib uses pickle and can execute code when
-loaded. Only load packages from trusted sources. Cross-machine reproducibility
-tier verification is deferred to M5.
+loaded. Only load packages from trusted sources. `glassbox verify` provides
+the existing T1/T2/T3 contracts; clean-machine T2 acceptance remains part of
+the open M5 work.
+
+## Optional interoperability pickle
+
+`glassbox export-pkl` verifies the canonical package before producing an
+optional standalone raw-input prediction adapter. Verified support is limited
+to compatible in-memory sklearn pipelines and SGD, including OOC SGD with its
+frozen incremental preprocessing state. Native LightGBM/XGBoost and unsupported
+cleaning/feature-engineering states are refused. Plugin export requires an
+explicit serialization capability and its installed runtime. The `.pkl` is
+published beside a `<name>.pkl.manifest.json` containing the artifact SHA-256,
+size, source package identity, export metadata, metadata digest and a binding
+digest that covers the artifact and metadata identities.
+`glassbox verify-pkl` verifies JSON and bytes only; it never deserializes. This
+sidecar is integrity evidence, not a signature or trust guarantee. Pickle can
+execute arbitrary code when loaded; see the
+[export trust and compatibility contract](presets-and-pickle.md#optional-pkl-export).

@@ -83,6 +83,7 @@ experiments_app = typer.Typer(no_args_is_help=True)
 features_app = typer.Typer(no_args_is_help=True)
 recommendations_app = typer.Typer(no_args_is_help=True)
 plugins_app = typer.Typer(no_args_is_help=True)
+presets_app = typer.Typer(no_args_is_help=True)
 app.add_typer(datasets_app, name="datasets")
 app.add_typer(data_app, name="data")
 app.add_typer(ledger_app, name="ledger")
@@ -90,6 +91,7 @@ app.add_typer(models_app, name="models")
 app.add_typer(experiments_app, name="experiments")
 app.add_typer(features_app, name="features")
 app.add_typer(plugins_app, name="plugins")
+app.add_typer(presets_app, name="presets")
 features_app.add_typer(recommendations_app, name="recommendations")
 
 
@@ -183,6 +185,106 @@ def plugins_validate_command(plugin_id: str) -> None:
         )
     except Exception as exc:
         raise typer.BadParameter(f"plugin validation failed: {exc}") from exc
+
+
+@presets_app.command("list")
+def presets_list_command(output_format: str = typer.Option("text", "--format")) -> None:
+    """List built-in EDA and experiment presets without loading plugins."""
+    from glassbox.eda.presets import resolve_preset
+    from glassbox.presets import builtin_experiment_presets
+
+    if output_format not in {"text", "json"}:
+        raise typer.BadParameter("format must be text or json")
+    entries = [
+        {
+            "preset_id": "quick",
+            "kind": "eda",
+            "schema_version": 1,
+            "content_sha256": resolve_preset("quick")[0].identity,
+        },
+        {
+            "preset_id": "thorough",
+            "kind": "eda",
+            "schema_version": 1,
+            "content_sha256": resolve_preset("thorough")[0].identity,
+        },
+        *[
+            {
+                "preset_id": preset.preset_id,
+                "kind": "experiment",
+                "schema_version": preset.schema_version,
+                "content_sha256": preset.content_sha256,
+            }
+            for preset in builtin_experiment_presets().values()
+        ],
+    ]
+    if output_format == "json":
+        safe_echo(json.dumps(entries, sort_keys=True))
+    else:
+        for entry in entries:
+            safe_echo(
+                f"{entry['preset_id']}\t{entry['kind']}\tv{entry['schema_version']}"
+            )
+
+
+@presets_app.command("show")
+def presets_show_command(preset_id: str) -> None:
+    """Show a built-in experiment or established EDA preset."""
+    from glassbox.eda.presets import resolve_preset
+    from glassbox.presets import builtin_experiment_presets
+
+    experiment_presets = builtin_experiment_presets()
+    if preset_id in experiment_presets:
+        payload = experiment_presets[preset_id].model_dump(mode="json")
+        payload["content_sha256"] = experiment_presets[preset_id].content_sha256
+    elif preset_id in {"quick", "thorough"}:
+        eda_preset = resolve_preset(preset_id)[0]
+        payload = {
+            "preset_id": preset_id,
+            "kind": "eda",
+            **eda_preset.model_dump(mode="json"),
+            "content_sha256": eda_preset.identity,
+        }
+    else:
+        raise typer.BadParameter(f"unknown built-in preset {preset_id!r}")
+    safe_echo(json.dumps(payload, sort_keys=True, indent=2))
+
+
+@presets_app.command("validate")
+def presets_validate_command(
+    preset_file: Path,
+    kind: Literal["experiment", "eda"] = typer.Option(
+        "experiment", "--kind", help="Schema family to validate."
+    ),
+) -> None:
+    """Validate a custom declarative YAML preset without applying it."""
+    try:
+        if kind == "experiment":
+            from glassbox.presets import load_experiment_preset
+
+            preset = load_experiment_preset(preset_file)
+            payload = preset.model_dump(mode="json")
+            identity = preset.content_sha256
+        else:
+            from glassbox.eda.presets import AnalysisPreset
+
+            eda_preset = AnalysisPreset.from_yaml(preset_file)
+            payload = eda_preset.model_dump(mode="json")
+            identity = eda_preset.identity
+        safe_echo(
+            json.dumps(
+                {
+                    "status": "valid",
+                    "kind": kind,
+                    "preset_id": payload.get("preset_id", preset_file.stem),
+                    "schema_version": payload["schema_version"],
+                    "content_sha256": identity,
+                },
+                sort_keys=True,
+            )
+        )
+    except Exception as exc:
+        raise typer.BadParameter(f"preset validation failed: {exc}") from exc
 
 
 @app.command("verify")
@@ -506,6 +608,52 @@ def plan_validate_command(
     except Exception as exc:
         safe_echo(f"plan validation failed: {exc}", err=True, quiet=quiet)
         raise typer.Exit(code=1) from exc
+
+
+@app.command("export-pkl")
+def export_pickle_command(
+    package_path: Path,
+    output: Path = typer.Option(..., "--output"),  # noqa: B008
+    overwrite: bool = typer.Option(False, "--overwrite"),
+) -> None:
+    """Explicitly export a trusted compatible canonical package as a .pkl."""
+    from glassbox.artifacts.pickle_export import export_package_pickle
+
+    try:
+        artifact, sidecar = export_package_pickle(
+            package_path, output, overwrite=overwrite
+        )
+    except Exception as exc:
+        safe_echo(f"glassbox export-pkl failed: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    safe_echo(
+        json.dumps(
+            {"artifact": str(artifact), "sidecar": str(sidecar), "status": "exported"},
+            sort_keys=True,
+        )
+    )
+
+
+@app.command("verify-pkl")
+def verify_pickle_command(pickle_path: Path) -> None:
+    """Verify pickle bytes and export metadata without deserializing them."""
+    from glassbox.artifacts.pickle_export import verify_pickle_export
+
+    failures = verify_pickle_export(pickle_path)
+    safe_echo(
+        json.dumps(
+            {
+                "artifact": pickle_path.name,
+                "status": "failed" if failures else "integrity_verified",
+                "failures": failures,
+                "deserialized": False,
+                "trusted": False,
+            },
+            sort_keys=True,
+        )
+    )
+    if failures:
+        raise typer.Exit(code=2)
 
 
 @app.command("plan-approve")
@@ -1766,7 +1914,8 @@ def profile(
 def plan(
     dataset_prefix: str,
     target: str = typer.Option(..., "--target"),
-    family: ModelFamily = typer.Option("linear", "--family"),  # noqa: B008
+    family: ModelFamily | None = typer.Option(None, "--family"),  # noqa: B008
+    preset: str | None = typer.Option(None, "--preset"),
     model_name: str | None = typer.Option(None, "--model"),
     out_of_core: bool = typer.Option(False, "--out-of-core"),
     training_mode: Literal["auto", "in_memory", "out_of_core"] | None = typer.Option(
@@ -1785,21 +1934,129 @@ def plan(
     exclude_file: Path | None = typer.Option(None, "--exclude-file"),  # noqa: B008
     explain_memory: bool = typer.Option(False, "--explain-memory"),
     include: list[str] | None = typer.Option(None, "--include"),  # noqa: B008
-    seed: int = typer.Option(42, "--seed"),
+    seed: int | None = typer.Option(None, "--seed"),
     output_yaml: Path | None = typer.Option(None, "--output-yaml"),  # noqa: B008
-    search: bool = typer.Option(False, "--search"),
-    search_max_candidates: int = typer.Option(
-        4, "--search-max-candidates", min=1, max=4
+    search: bool | None = typer.Option(None, "--search/--no-search"),
+    search_max_candidates: int | None = typer.Option(None, "--search-max-candidates"),
+    search_max_rounds: int | None = typer.Option(None, "--search-max-rounds"),
+    search_initial_fraction: float | None = typer.Option(
+        None, "--search-initial-fraction"
     ),
-    search_max_rounds: int = typer.Option(3, "--search-max-rounds", min=1, max=8),
-    search_initial_fraction: float = typer.Option(
-        0.05, "--search-initial-fraction", min=0.001, max=1.0
+    search_reduction_factor: int | None = typer.Option(
+        None, "--search-reduction-factor"
     ),
-    search_reduction_factor: int = typer.Option(4, "--search-reduction-factor", min=2),
     limit: int = typer.Option(40, "--limit", min=0),
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Detect a problem and plan a portable preprocessing specification."""
+    from glassbox.presets import resolve_experiment_preset
+
+    preset_config = None
+    preset_source = None
+    if preset is not None:
+        try:
+            preset_config, preset_source = resolve_experiment_preset(preset)
+        except ValueError as exc:
+            raise typer.BadParameter(f"invalid experiment preset: {exc}") from exc
+    explicit_overrides: dict[str, Any] = {}
+    if preset_config is not None:
+        if model_name is not None:
+            explicit_overrides["model"] = model_name
+        if family is not None:
+            explicit_overrides["family"] = family
+        if training_mode is not None:
+            explicit_overrides["training_mode"] = training_mode
+        if out_of_core:
+            explicit_overrides["out_of_core"] = True
+        if memory_gb is not None:
+            explicit_overrides["resources.memory_gb"] = memory_gb
+        if threads is not None:
+            explicit_overrides["resources.threads"] = threads
+        if time_minutes is not None:
+            explicit_overrides["resources.time_minutes"] = time_minutes
+        if seed is not None:
+            explicit_overrides["seed"] = seed
+        if search is not None:
+            explicit_overrides["search.enabled"] = search
+        if search_max_candidates is not None:
+            explicit_overrides["search.max_candidates"] = search_max_candidates
+        if search_max_rounds is not None:
+            explicit_overrides["search.max_rounds"] = search_max_rounds
+        if search_initial_fraction is not None:
+            explicit_overrides["search.initial_fraction"] = search_initial_fraction
+        if search_reduction_factor is not None:
+            explicit_overrides["search.reduction_factor"] = search_reduction_factor
+    model_name = model_name or (preset_config.model if preset_config else None)
+    family = family or (preset_config.family if preset_config else "linear")
+    seed = seed if seed is not None else (preset_config.seed if preset_config else 42)
+    if training_mode is None and preset_config is not None:
+        training_mode = preset_config.training_mode if model_name is not None else None
+    search_config = preset_config.search if preset_config is not None else None
+    search = (
+        search
+        if search is not None
+        else search_config is not None and search_config.enabled
+    )
+    search_max_candidates = (
+        search_max_candidates
+        if search_max_candidates is not None
+        else search_config.max_candidates
+        if search_config is not None
+        else 4
+    )
+    search_max_rounds = (
+        search_max_rounds
+        if search_max_rounds is not None
+        else search_config.max_rounds
+        if search_config is not None
+        else 3
+    )
+    search_initial_fraction = (
+        search_initial_fraction
+        if search_initial_fraction is not None
+        else search_config.initial_fraction
+        if search_config is not None
+        else 0.05
+    )
+    search_reduction_factor = (
+        search_reduction_factor
+        if search_reduction_factor is not None
+        else search_config.reduction_factor
+        if search_config is not None
+        else 4
+    )
+    if not 1 <= search_max_candidates <= 4:
+        raise typer.BadParameter("search max candidates must be in [1, 4]")
+    if not 1 <= search_max_rounds <= 8:
+        raise typer.BadParameter("search max rounds must be in [1, 8]")
+    if not 0.001 <= search_initial_fraction <= 1:
+        raise typer.BadParameter("search initial fraction must be in [0.001, 1]")
+    if search_reduction_factor < 2:
+        raise typer.BadParameter("search reduction factor must be at least 2")
+    if preset_config is not None and preset_config.plugin_config and model_name is None:
+        raise typer.BadParameter("preset plugin_config requires --model PLUGIN_ID")
+    if (
+        preset_config is not None
+        and preset_config.plugin_config
+        and model_name
+        in {
+            "dummy",
+            "logistic",
+            "lightgbm",
+            "random_forest",
+            "hist_gradient_boosting",
+            "sgd_classifier",
+            "sgd_regressor",
+            "xgboost",
+        }
+    ):
+        raise typer.BadParameter("preset plugin_config requires a trainer plugin")
+    if (
+        preset_config is not None
+        and preset_config.model is not None
+        and model_name is None
+    ):
+        raise typer.BadParameter("preset model selection could not be resolved")
     if out_of_core and training_mode in {"auto", "in_memory"}:
         raise typer.BadParameter(
             "--out-of-core conflicts with --training-mode auto or in_memory"
@@ -1845,10 +2102,20 @@ def plan(
     settings = Settings()
     storage = LocalDatasetStorage(settings.home)
     budget = ResourceBudget(
-        memory_gb=memory_gb if memory_gb is not None else settings.memory_gb,
-        threads=threads if threads is not None else settings.threads,
+        memory_gb=memory_gb
+        if memory_gb is not None
+        else preset_config.resources.memory_gb
+        if preset_config is not None
+        else settings.memory_gb,
+        threads=threads
+        if threads is not None
+        else preset_config.resources.threads
+        if preset_config is not None
+        else settings.threads,
         time_minutes=time_minutes
         if time_minutes is not None
+        else preset_config.resources.time_minutes
+        if preset_config is not None
         else settings.time_minutes,
     )
     with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
@@ -1870,6 +2137,35 @@ def plan(
                 budget, settings.home / "tmp", settings=settings
             ) as engine:
                 ledger = Ledger(metadata.ledger_store_for(run_id), run_id)
+                preset_provenance = (
+                    preset_config.provenance(overrides=explicit_overrides)
+                    if preset_config is not None
+                    else None
+                )
+                if preset_config is not None:
+                    assert preset_provenance is not None
+                    ledger.record(
+                        stage="experiment_preset",
+                        subject=preset_config.preset_id,
+                        decision="resolved experiment preset",
+                        reasons=[
+                            "Resolved the validated preset before planner defaults "
+                            "and explicit CLI overrides"
+                        ],
+                        evidence={
+                            "preset_id": preset_config.preset_id,
+                            "schema_version": preset_config.schema_version,
+                            "content_sha256": preset_config.content_sha256,
+                            "preset_source": "built-in"
+                            if preset_source is None
+                            else "custom-file",
+                            "explicit_overrides": explicit_overrides,
+                            "resolved_values": preset_provenance["resolved_values"],
+                        },
+                        alternatives=["Use the default planner configuration"],
+                        confidence=1.0,
+                        overridable=False,
+                    )
                 profile_result = profile_dataset(
                     engine,
                     dataset_ref,
@@ -1931,6 +2227,48 @@ def plan(
                     config=ProblemConfig(),
                     target_counts=target_counts,
                 )
+                if preset_config is not None and preset_config.primary_metric:
+                    compatible_metrics = {
+                        "binary_classification": {
+                            "roc_auc",
+                            "average_precision",
+                            "log_loss",
+                        },
+                        "regression": {"rmse", "mae", "r2"},
+                    }
+                    if preset_config.primary_metric not in compatible_metrics.get(
+                        problem.task, set()
+                    ):
+                        raise InvalidConfigError(
+                            f"preset metric {preset_config.primary_metric!r} is "
+                            f"incompatible with task {problem.task!r}"
+                        )
+                    problem = problem.model_copy(
+                        update={
+                            "primary_metric": preset_config.primary_metric,
+                            "metric_direction": "minimize"
+                            if preset_config.primary_metric
+                            in {"log_loss", "rmse", "mae"}
+                            else "maximize",
+                        }
+                    )
+                    ledger.record(
+                        stage="selection_metric",
+                        subject=preset_config.primary_metric,
+                        decision=f"primary_metric={preset_config.primary_metric}",
+                        reasons=[
+                            "Selected the task-compatible metric declared by the "
+                            "validated experiment preset"
+                        ],
+                        evidence={
+                            "task": problem.task,
+                            "direction": problem.metric_direction,
+                            "preset_id": preset_config.preset_id,
+                        },
+                        alternatives=["Use the detected default metric"],
+                        confidence=1.0,
+                        overridable=False,
+                    )
                 split_spec = SplitSpec(
                     strategy=split_strategy,
                     seed=seed,
@@ -1981,7 +2319,9 @@ def plan(
                     classifications,
                     problem,
                     family,
-                    PreprocessingConfig(
+                    preset_config.preprocessing.to_config()
+                    if preset_config is not None
+                    else PreprocessingConfig(
                         numeric_impute_strategy=(
                             "mean"
                             if model_name in {"sgd_classifier", "sgd_regressor"}
@@ -2388,6 +2728,17 @@ def plan(
                     out_of_core_xgboost=resolved_out_of_core
                     and model_name == "xgboost",
                     training_mode_decision=mode_decision,
+                    preprocessing_config=(
+                        preset_config.preprocessing.to_config()
+                        if preset_config is not None
+                        else None
+                    ),
+                    plugin_config=(
+                        preset_config.plugin_config
+                        if preset_config is not None
+                        else None
+                    ),
+                    preset_provenance=preset_provenance,
                 )
                 review_plan = plan_from_configurations(
                     reference=dataset_hash,

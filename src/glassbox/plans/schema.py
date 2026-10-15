@@ -479,6 +479,8 @@ def executable_payload(plan: PlanDocument) -> dict[str, Any]:
             payload.pop("lightgbm_sequence", None)
         if payload.get("xgboost_external_memory") is None:
             payload.pop("xgboost_external_memory", None)
+        if payload.get("preset_provenance") is None:
+            payload.pop("preset_provenance", None)
         if payload.get("training_mode_decision") is None:
             payload.pop("training_mode_decision", None)
         search_payload = payload.get("search")

@@ -8,7 +8,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is **In progress**. Part 1 provides offline package integrity checks and explicit generated-source reproduction tiers. Part 2's entry-point trainer/analyzer plugin architecture and independent example distribution are implemented and verified locally. Presets, `.pkl` export, and clean-machine acceptance remain future M5 work.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is **In progress**. Parts 1–3 provide offline package integrity and reproduction tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed `.pkl` exports. Clean-machine T2 reproduction and independent third-party trainer acceptance remain outstanding.
 
 ## In progress
 
@@ -24,6 +24,21 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
   remain outstanding. A separate installed example distribution passed public
   plugin discovery/validation, generated training, package prediction, T1/T2
   verification, and namespaced EDA execution. M5 remains in progress.
+- M5 Part 3: strict version-1 experiment presets resolve through the existing
+  planner and approval lifecycle; the approved content hash, preset values, and
+  explicit overrides are bound into the plan and Decision Ledger. Built-in EDA
+  preset behavior is preserved. `glassbox export-pkl` supports compatible
+  in-memory sklearn pipelines and in-memory/out-of-core SGD with raw-input
+  adapters, frozen preprocessing, dependency/package provenance, and an
+  external SHA-256 JSON sidecar. `glassbox verify-pkl` checks integrity without
+  deserialization. Three public CLI workflows passed for classification,
+  regression, and OOC SGD. Numeric prediction/probability parity uses fixed
+  `1e-6` tolerances; a threshold-adjacent class decision may vary within that
+  bound. Native LightGBM/XGBoost exports and unsupported transformation states
+  fail closed. Full pytest passed: 554 passed, 5 skipped, 2 warnings in
+  1011.06 seconds. Ruff check/format, strict mypy on five affected modules,
+  and local Markdown link checks passed. M5 remains in progress for
+  clean-machine T2 and independent third-party trainer acceptance.
 - M5 Part 1: public `glassbox verify` with separate offline integrity mode,
   strict SHA-256 manifest/path validation, canonical approved-plan evidence,
   bounded generated-script replay for approved in-memory and colocated

@@ -72,6 +72,9 @@ class ExperimentConfig(BaseModel):
     # JSON-safe approved cleaning policy; kept at this seam to avoid a modeling
     # dependency on the feature-engineering layer.
     cleaning: dict[str, Any] | None = None
+    # Present only when a declarative experiment preset contributed values.
+    # Kept optional so legacy approval identities remain unchanged.
+    preset_provenance: dict[str, Any] | None = None
     incremental_training: IncrementalTrainingConfig | None = None
     lightgbm_sequence: LightGBMSequenceConfig | None = None
     xgboost_external_memory: XGBoostExternalMemoryConfig | None = None
@@ -80,6 +83,11 @@ class ExperimentConfig(BaseModel):
 
     @model_validator(mode="after")
     def valid_incremental_mode(self) -> ExperimentConfig:
+        if self.preset_provenance is not None:
+            try:
+                json.dumps(self.preset_provenance, sort_keys=True, allow_nan=False)
+            except (TypeError, ValueError) as exc:
+                raise ValueError("preset provenance must be JSON serializable") from exc
         if self.training_mode_decision is not None:
             if self.training_mode not in {"IN_MEMORY", "OUT_OF_CORE"}:
                 raise ValueError(
@@ -328,6 +336,8 @@ class ExperimentConfig(BaseModel):
     def config_hash(self) -> str:
         """SHA-256 of canonical JSON for all experiment-defining inputs."""
         config = self.model_dump(mode="json")
+        if config.get("preset_provenance") is None:
+            config.pop("preset_provenance", None)
         # Omit the new optional field when absent so legacy config identities
         # retain their pre-feature-engineering canonical payload.
         if config.get("feature_engineering") is None:

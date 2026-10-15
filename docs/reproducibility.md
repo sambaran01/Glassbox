@@ -68,6 +68,17 @@ dataset paths and environment variables. A SHA-256 manifest detects changes
 relative to that manifest; it is not a publisher signature and does not prove
 package authenticity.
 
+Experiment presets are resolved before approval. The plan binds preset schema,
+canonical content hash, resolved values, and explicit CLI overrides; execution
+uses that frozen plan without rereading a potentially changed preset file.
+Existing EDA preset resolution is separate and unchanged.
+
+Optional `.pkl` exports are not canonical packages and do not establish T1,
+T2, or T3. `glassbox verify-pkl` checks an external JSON sidecar and hashes
+pickle bytes without deserialization. A valid checksum does not make a pickle
+safe: deserialization can execute code. See
+[presets and pickle exports](presets-and-pickle.md).
+
 ## Dataset identity
 
 Datasets are identified by hashes, never filenames. A changed dataset becomes a new `dataset_version`; `glassbox profile-diff v1 v2` shows what changed.

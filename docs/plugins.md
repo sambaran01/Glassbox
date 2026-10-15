@@ -96,6 +96,14 @@ changed plugins are reported as unsupported reproduction environments.
 Joblib loading can execute code, so packages and their required plugins are
 subject to the same trust boundary as other serialized artifacts.
 
+Plugin models are not eligible for Glassbox `.pkl` export by default. Export
+requires an explicit `serialization: joblib` capability and the exact plugin
+distribution/version; loading still imports the plugin-defined estimator and
+may execute plugin code. A valid export digest does not make that code trusted.
+Plugin pickle portability is therefore opt-in and remains distinct from the
+canonical plugin package and T1/T2/T3 verification. See the
+[export contract](presets-and-pickle.md#optional-pkl-export).
+
 ## Analyzer contract
 
 An analyzer implements `estimate(context)` and `run(context, plan)` from the

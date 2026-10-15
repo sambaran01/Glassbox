@@ -755,7 +755,11 @@ def main() -> int:
             encoding="utf-8",
         )
     logistic_diagnostics = None
-    if model_spec["name"] == "logistic" and hasattr(estimator, "coef_"):
+    if (
+        model_spec["name"] == "logistic"
+        and problem["task"] != "regression"
+        and hasattr(estimator, "coef_")
+    ):
         coefficients = np.asarray(estimator.coef_).reshape(-1)
         order = np.argsort(np.abs(coefficients))[-10:][::-1]
         logistic_diagnostics = {

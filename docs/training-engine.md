@@ -583,6 +583,27 @@ identity are stored with analyzer evidence and a Ledger entry. Preset budgets
 flow through the existing `ResourceBudget`, planner and watchdog behavior.
 See [EDA presets](eda.md#running-analyzers) for supported bounds and examples.
 
+Experiment presets are resolved by `glassbox plan` before normal capability,
+preprocessing, resource, search, and mode checks. CLI values override preset
+values, and the resolved preset ID/schema/content hash/values/overrides enter
+each candidate's approval identity and Decision Ledger evidence. The generated
+script uses the frozen plan, not the preset file. Built-ins and custom schema
+are documented in [experiment presets](presets-and-pickle.md#experiment-presets).
+
+## Optional fitted-model pickle export
+
+`glassbox export-pkl` first verifies the canonical package manifest and only
+supports backend/configuration combinations for which its prediction adapter
+preserves frozen preprocessing. Current tested support is sklearn estimator
+pipelines in memory and SGD in memory or out of core. LightGBM/XGBoost native
+models are explicitly rejected; a plugin must opt in to `joblib` serialization
+and still requires its recorded distribution at load time. The output is a
+single pickle plus a JSON SHA-256 sidecar; `glassbox verify-pkl` only hashes and
+parses JSON and never deserializes. Pickle loading is executable and must be
+limited to trusted artifacts. The canonical package remains required for
+Glassbox T1/T2/T3 verification. See
+[the export contract](presets-and-pickle.md#optional-pkl-export).
+
 ## Approved feature engineering (M3 Part 4)
 
 `feature_engineering` is an optional, strict version-1 field on experiment

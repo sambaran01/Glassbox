@@ -184,6 +184,52 @@ def test_ooc_search_approval_binds_search_space_and_tie_policy() -> None:
         )
 
 
+def test_preset_provenance_is_approval_bound_and_legacy_hash_is_unchanged() -> None:
+    plan = _plan()
+    config = plan.configurations["logistic"]
+    assert (
+        config.config_hash
+        == config.model_copy(update={"preset_provenance": None}).config_hash
+    )
+
+    provenance = {
+        "preset_id": "fast-classification",
+        "schema_version": 1,
+        "content_sha256": "c" * 64,
+        "resolved_values": {"seed": 42},
+        "explicit_overrides": {},
+    }
+    bound_config = config.model_copy(update={"preset_provenance": provenance})
+    bound = plan.model_copy(
+        update={
+            "configurations": {
+                "dummy": plan.configurations["dummy"],
+                "logistic": bound_config,
+            },
+            "suggested_configurations": {
+                "dummy": plan.suggested_configurations["dummy"],
+                "logistic": bound_config,
+            },
+        }
+    ).validate_consistency()
+    approved = approve_plan(bound)
+    changed_config = bound_config.model_copy(
+        update={
+            "preset_provenance": {
+                **provenance,
+                "content_sha256": "d" * 64,
+            }
+        }
+    )
+    mutated = approved.model_copy(
+        update={
+            "configurations": {**approved.configurations, "logistic": changed_config}
+        }
+    )
+    with pytest.raises(ValueError, match="approval is stale"):
+        validate_approved_plan(mutated)
+
+
 def _recommendation_inputs(tmp_path: Path) -> tuple[PlanDocument, Path, Path, object]:
     plan = _plan()
     bundle = AnalysisBundle(

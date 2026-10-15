@@ -234,6 +234,41 @@ glassbox eda DATASET_PREFIX --preset custom-eda.yaml --analyzers quality,leakage
 Preset YAML is size-bounded, safely parsed, rejects duplicate keys and unknown
 fields, and never changes training-plan approval state. See [EDA presets](eda.md#running-analyzers).
 
+Experiment presets feed the normal `plan` command and require the same
+validation and approval lifecycle. Resolution precedence is defaults, preset,
+explicit CLI overrides, then planner capability/resource resolution:
+
+```text
+glassbox presets list --format json
+glassbox presets show fast-classification
+glassbox presets validate baseline.yaml --kind experiment
+glassbox plan DATASET --target churn --preset fast-classification \
+  --memory-gb 3 --threads 1 --output-yaml plan.yaml
+glassbox plan-validate plan.yaml
+glassbox plan-approve plan.yaml
+glassbox run --plan plan.yaml
+```
+
+Built-in experiment presets include fast classification/regression and
+resource-bounded out-of-core SGD classification/regression/search. The resolved
+preset hash, values, and explicit overrides bind into approval; generated
+training uses the frozen plan and does not reread a mutable preset. EDA presets
+retain their existing behavior. Strict version-1 schema and limitations are in
+[experiment presets](presets-and-pickle.md#experiment-presets).
+
+Pickle export is explicit and separate from canonical package verification:
+
+```text
+glassbox export-pkl PATH/TO/package --output model.pkl
+glassbox verify-pkl model.pkl
+```
+
+`verify-pkl` checks its JSON sidecar and artifact hash without deserializing.
+Export fails on unsupported backends and refuses an existing file unless
+`--overwrite` is supplied. Pickle loading can execute code; only load trusted
+exports. Backend support and prediction tolerances are documented in
+[pickle exports](presets-and-pickle.md#optional-pkl-export).
+
 `glassbox features discover DATASET_PREFIX --evidence EDA.json --output
 feature_recommendations.json` consumes a prior `glassbox eda --save-evidence`
 export. EDA must have been run with the intended `--target`; evidence is checked

@@ -5,6 +5,24 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added version-1 experiment presets and explicit portable `.pkl` export.
+  Presets resolve through the existing planner (defaults, preset, CLI overrides,
+  then capability/resource resolution), record content-hash provenance in the
+  Decision Ledger and approval identity, and generate from the frozen plan.
+  Existing EDA presets are unchanged. `glassbox presets list|show|validate`
+  exposes built-ins and strict bounded YAML, including fast classification and
+  regression plus bounded OOC SGD presets. Compatible in-memory sklearn
+  pipelines and in-memory/OOC SGD packages can be exported after package
+  integrity validation. The external JSON sidecar binds export metadata and
+  SHA-256; `glassbox verify-pkl` never deserializes. Native LightGBM/XGBoost and
+  unsupported transformations fail closed. Public classification, regression,
+  and OOC SGD workflows exercise generated plan execution, package prediction,
+  isolated trusted pickle prediction, and sidecar verification. Inference
+  parity uses fixed `1e-6` numeric tolerances; a threshold-adjacent decision
+  boundary may change a discrete label. M5 remains in progress pending clean-
+  machine T2 reproduction and independent third-party trainer acceptance.
+  Full pytest passed: 554 passed, 5 skipped, 2 warnings in 1011.06 seconds;
+  Ruff check/format and strict mypy passed.
 - Added M5 Part 2 entry-point plugin contracts for installed Glassbox trainers
   and analyzers. Metadata-only discovery powers `glassbox plugins list`; named
   inspection/validation loads only the selected trusted distribution. The
