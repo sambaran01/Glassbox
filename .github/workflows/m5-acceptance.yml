@@ -61,7 +61,15 @@ jobs:
           "$RUNNER_TEMP/canonical-venv/bin/glassbox" plan "$dataset" --target target --model logistic --family linear --memory-gb 2 --threads 1 --time-minutes 30 --seed 512 --exclude row_id --output-yaml "$bundle/plan.yaml" --format json > "$bundle/plan.json"
           "$RUNNER_TEMP/canonical-venv/bin/glassbox" plan-validate "$bundle/plan.yaml" > "$bundle/plan-validation.json"
           "$RUNNER_TEMP/canonical-venv/bin/glassbox" plan-approve "$bundle/plan.yaml" > "$bundle/plan-approval.json"
-          "$RUNNER_TEMP/canonical-venv/bin/glassbox" run --plan "$bundle/plan.yaml" --out "$bundle/canonical-package" --yes > "$bundle/training.log" 2>&1
+          set +e
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" run --plan "$bundle/plan.yaml" --out "$bundle/canonical-package" --yes > "$RUNNER_TEMP/m5-training.log" 2>&1
+          training_status=$?
+          set -e
+          sed "s#${RUNNER_TEMP}#<RUNNER_TEMP>#g" "$RUNNER_TEMP/m5-training.log" > "$bundle/training.log"
+          if [ "$training_status" -ne 0 ]; then
+            cat "$bundle/training.log"
+            exit "$training_status"
+          fi
           "$RUNNER_TEMP/canonical-venv/bin/glassbox" verify "$bundle/canonical-package" > "$bundle/integrity-report.json"
           cp benchmarks/specs/m5-acceptance-v1.json "$bundle/"
           cp benchmarks/m5-acceptance-INSTRUCTIONS.md "$bundle/"

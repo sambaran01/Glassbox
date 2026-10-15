@@ -12,6 +12,24 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## In progress
 
+- M5 Part 4: froze `benchmarks/specs/m5-acceptance-v1.json` and added a
+  deterministic 6K-row fixture, portable acceptance bundle instructions, and
+  a two-runner Ubuntu workflow. A package publication leak found during bundle
+  inspection was fixed: new `metadata/dataset.json` files omit the local
+  `storage_uri` while retaining dataset/schema fingerprints. A fresh, separate
+  non-editable Python 3.12.10 Windows environment passed T2 with generated
+  `training.py`, exact dataset identity, zero metric/prediction differences,
+  and a clean package scan. The independent `glassbox-example-plugins` 0.1.0
+  wheel passed public trainer discovery/validation, approved generated
+  training, 6K raw prediction, integrity, and T2; the feature-only analyzer
+  smoke test returned a namespaced result without a target column. These are
+  clean-environment/local results, not clean-machine evidence. The Ubuntu
+  workflow has not run because these commits remain unpushed; CI is pending,
+  M5 remains **In progress**, and no hosted run ID is claimed. Full pytest:
+  561 passed, 3 skipped, 2 warnings in 1,050.24 seconds. Ruff check/format and
+  strict mypy on the changed package module and configured core/engine modules
+  passed. See [the M5 final acceptance audit](docs/audits/m5-final-acceptance.md).
+
 - M5 Part 2: entry-point-based trainer and analyzer plugin architecture is
   implemented and locally verified. Full pytest passed: 536 passed, 5 skipped.
   Ruff check/format, strict mypy on affected modules, and changed-document link

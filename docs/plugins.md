@@ -132,3 +132,15 @@ failure-isolated scheduler, cache, Decision Ledger, and report bundle.
 a separately installable distribution containing a CPU decision-tree trainer
 and deterministic numeric-summary analyzer. It demonstrates both entry-point
 groups without changing built-in registration source.
+
+## M5 independent acceptance status
+
+The `glassbox-example-plugins` 0.1.0 wheel was built and installed as a
+separate distribution in a fresh local environment. Public discovery,
+inspection, validation, approved generated trainer execution, package
+integrity, 6,000-row raw prediction, and T2 replay passed. The analyzer smoke
+test used a registered feature-only dataset; its report contained the
+namespaced result and no target column. This is local clean-environment
+evidence, not independent clean-machine acceptance. The two-runner Ubuntu
+workflow and pending status are recorded in the
+[M5 acceptance audit](audits/m5-final-acceptance.md).

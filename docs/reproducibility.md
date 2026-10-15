@@ -82,3 +82,14 @@ safe: deserialization can execute code. See
 ## Dataset identity
 
 Datasets are identified by hashes, never filenames. A changed dataset becomes a new `dataset_version`; `glassbox profile-diff v1 v2` shows what changed.
+
+## M5 final acceptance status
+
+The frozen fixture and Ubuntu acceptance workflow are documented in the
+[M5 final acceptance audit](audits/m5-final-acceptance.md). Local Windows
+wheel-build and T2 replay passed in separate non-editable Python 3.12
+environments, with generated-script execution and zero validation metric and
+prediction differences. The independently installed example trainer also
+passed T2 locally. These are clean-environment results on one computer. The
+hosted Ubuntu clean-machine workflow has not run, so M5 remains in progress and
+no clean-machine reproduction is claimed.

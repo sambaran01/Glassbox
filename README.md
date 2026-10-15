@@ -13,6 +13,14 @@ should only be used with trusted packages; see
 [the tier and evidence contract](docs/reproducibility.md). M5 remains in
 progress.
 
+M5 also provides installed trainer/analyzer plugins, versioned experiment
+presets, and explicit `.pkl` export with a non-deserializing SHA-256 sidecar
+check. The M5 final acceptance fixture and separate-runner Ubuntu workflow are
+documented in [the acceptance audit](docs/audits/m5-final-acceptance.md).
+Local T2 reproduction and the separately installed example trainer passed in
+fresh environments on Windows; hosted clean-machine T2/plugin verification is
+still pending, so M5 remains in progress.
+
 M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
 `SGDRegressor`, LightGBM `Sequence`, or optional XGBoost external memory. The

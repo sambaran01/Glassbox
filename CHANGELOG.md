@@ -5,6 +5,18 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added the M5 v1 clean-machine acceptance contract, deterministic 6K-row
+  binary fixture, bundle instructions, and a two-runner Ubuntu workflow that
+  builds a canonical package and replays it with T2 on a separate hosted
+  runner, then exercises the separately packaged trainer/analyzer plugins.
+  Local Python 3.12.10 clean-environment T2 and plugin workflows passed with
+  zero metric and validation-prediction differences. A portability issue found
+  while preparing the bundle was fixed by omitting the host-local dataset
+  storage URI from newly published `metadata/dataset.json`; dataset/schema
+  identities remain intact. Full pytest passed (561 passed, 3 skipped, 2
+  warnings), Ruff and strict mypy passed. The hosted workflow has not executed
+  because changes remain unpushed; no clean-machine result is claimed and M5
+  remains in progress.
 - Added version-1 experiment presets and explicit portable `.pkl` export.
   Presets resolve through the existing planner (defaults, preset, CLI overrides,
   then capability/resource resolution), record content-hash provenance in the
