@@ -1,10 +1,12 @@
 # M5 final acceptance audit
 
 **Status: In progress.** The local clean-environment replay and independently
-installed example plugin passed. The hosted Ubuntu clean-machine workflow is
-implemented but has not run: the acceptance commits remain local and were not
-pushed. A local virtual environment is not counted as an independent clean
-machine.
+installed example plugin passed. The acceptance workflow commits are present
+on the fetched `origin/main` at `ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`.
+The hosted run status and artifacts could not be independently inspected from
+this environment: GitHub CLI is not installed, and unauthenticated GitHub
+Actions/API requests return 404. No hosted success or failure is claimed. A
+local virtual environment is not counted as an independent clean machine.
 
 ## Frozen acceptance contract
 
@@ -128,11 +130,32 @@ registered dataset, and performs the T2 verifier check. It also installs the
 independent plugin wheels, exercises the trainer package and analyzer, asserts
 their identities/results, and uploads reports and environment logs.
 
-**Execution status: pending.** No run ID, job ID, runner OS version, CI commit,
-or hosted test result is claimed. The branch has not been pushed, and no
-GitHub Actions runtime is available from this environment. A workflow file is
-not evidence of a passing run. M5 cannot close until a real hosted run passes
-and its artifacts are reviewed.
+**Execution status: unverified.** The fetched `origin/main` points to
+`ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`, which includes the workflow and
+acceptance changes. No run ID, job ID, runner OS version, or hosted test result
+could be retrieved here: `gh` is not installed, the unauthenticated Actions
+API and workflow page return 404, and no authenticated GitHub Actions client is
+available. This means the run may have been queued or completed, but its
+outcome and artifacts are not established by this audit. The workflow was
+reviewed locally: it uses two `ubuntu-latest` jobs, Python 3.12, a built
+non-editable Glassbox wheel, an artifact handoff to a second job without
+checkout, generated T2 replay assertions, a separately installed plugin wheel,
+public plugin discovery/inspect/validate, trainer package prediction and T2,
+analyzer smoke assertions, and artifact upload. These static checks do not
+constitute hosted execution evidence.
+
+To retrieve evidence with an authenticated GitHub CLI, run:
+
+```bash
+gh run list --repo sambaran01/Glassbox --workflow m5-acceptance.yml --branch main --limit 10
+gh run view RUN_ID --repo sambaran01/Glassbox --json databaseId,headSha,status,conclusion,jobs,url
+gh run download RUN_ID --repo sambaran01/Glassbox --name m5-clean-machine-results --dir m5-clean-machine-results
+```
+
+If no run exists, trigger the workflow with
+`gh workflow run m5-acceptance.yml --repo sambaran01/Glassbox --ref main`, then
+inspect that run and its uploaded evidence. M5 cannot close until a real
+hosted run passes and its reports are reviewed.
 
 ## Verdict and limitations
 
@@ -141,8 +164,8 @@ and its artifacts are reviewed.
 | Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, and portable package metadata path fix |
 | Locally verified | Full suite, generated canonical package, T2 comparisons, and separately installed trainer/analyzer public workflows |
 | Clean-environment verified | Yes, on two fresh non-editable environments on the same Windows 11 machine |
-| Clean-machine verified | No; hosted Ubuntu workflow has not executed |
-| Third-party trainer | Locally verified from its separate wheel; clean-machine verification pending |
+| Clean-machine verified | No hosted execution result is independently verified |
+| Third-party trainer | Locally verified from its separate wheel; hosted acceptance unverified |
 | M5 verdict | **In progress** |
 
 The demonstrated model is the built-in in-memory logistic trainer on this

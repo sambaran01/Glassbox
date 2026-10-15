@@ -23,9 +23,12 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
   wheel passed public trainer discovery/validation, approved generated
   training, 6K raw prediction, integrity, and T2; the feature-only analyzer
   smoke test returned a namespaced result without a target column. These are
-  clean-environment/local results, not clean-machine evidence. The Ubuntu
-  workflow has not run because these commits remain unpushed; CI is pending,
-  M5 remains **In progress**, and no hosted run ID is claimed. Full pytest:
+  clean-environment/local results, not clean-machine evidence. The acceptance
+  workflow commits are present on fetched `origin/main` at
+  `ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`, but hosted run status and
+  artifacts could not be inspected: GitHub CLI is unavailable and
+  unauthenticated Actions requests return 404. M5 remains **In progress**;
+  no hosted run ID or result is claimed. Full pytest:
   561 passed, 3 skipped, 2 warnings in 1,050.24 seconds. Ruff check/format and
   strict mypy on the changed package module and configured core/engine modules
   passed. See [the M5 final acceptance audit](docs/audits/m5-final-acceptance.md).

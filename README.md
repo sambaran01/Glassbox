@@ -19,7 +19,8 @@ check. The M5 final acceptance fixture and separate-runner Ubuntu workflow are
 documented in [the acceptance audit](docs/audits/m5-final-acceptance.md).
 Local T2 reproduction and the separately installed example trainer passed in
 fresh environments on Windows; hosted clean-machine T2/plugin verification is
-still pending, so M5 remains in progress.
+not yet independently verified, so M5 remains in progress. See the acceptance
+audit for current run-access status.
 
 M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
