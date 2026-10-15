@@ -9,7 +9,7 @@ glassbox ingest PATH [--footer auto|off] [--null-token X]... [--no-default-null-
 glassbox derive DATASET_PREFIX [--where EXPR]... [--keep-columns a,b] [--drop-columns a,b] [--drop-pattern GLOB]... [--protect-column NAME]... [--name TEXT] [--dry-run] [--format text|json]
 glassbox datasets list [--limit N] [--format text|json] [--quiet]
 glassbox profile PATH_OR_PREFIX [--target TARGET] [--force] [--limit N] [--only-flagged] [--format text|json] [--quiet]
-glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--model sgd_classifier|sgd_regressor] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--output-yaml PATH] [--limit N] [--format text|json] [--quiet]
+glassbox plan DATASET_PREFIX --target TARGET [--family linear|gbdt] [--model MODEL] [--training-mode auto|in_memory|out_of_core] [--out-of-core] [--memory-gb GB] [--threads N] [--time-minutes N] [--exclude COLUMN] [--exclude-pattern GLOB]... [--exclude-file PATH] [--include COLUMN] [--explain-memory] [--output-yaml PATH] [--limit N] [--format text|json] [--quiet]
 glassbox plan-validate PLAN.yaml [--quiet]
 glassbox plan-approve PLAN.yaml [--actor user] [--quiet]
 glassbox plan-override PLAN.yaml --field FIELD --value JSON --reason TEXT [--quiet]
@@ -35,6 +35,32 @@ human-readable progress/output. Ingest accepts repeatable `--null-token`,
 `--lenient`. Long ingest/profile/plan/run stages report start and elapsed time
 to stderr. Ctrl-C cleans staging/processes, marks active work cancelled, and
 returns exit code 130.
+
+### Training mode planning (M4 Part 6)
+
+For a new mode-aware plan, select one registered model and request a mode:
+
+```text
+glassbox plan DATASET_PREFIX --target TARGET --model lightgbm \
+  --training-mode auto --memory-gb 2 --threads 1 --output-yaml plan.yaml
+glassbox plan-validate plan.yaml
+glassbox plan-approve plan.yaml
+glassbox run --plan plan.yaml
+```
+
+`auto` resolves before approval. The planner prefers `IN_MEMORY` if the fixed
+model and its in-memory route are admitted; otherwise it may resolve to a
+compatible `OUT_OF_CORE` route. `in_memory` and `out_of_core` are explicit
+requests and fail if unsupported or inadmissible. Planning output shows the
+request, resolution, reason, estimates, budget, host-memory snapshot, and
+rejected alternatives. The saved plan includes the complete decision evidence.
+Generated execution uses the frozen resolution and fails runtime admission if
+conditions changed; it never falls back to another mode. The approval identity
+covers the planner decision. Existing plans without this field keep legacy
+semantics. `--out-of-core` remains supported for its existing explicit
+LightGBM/XGBoost route; it conflicts with `--training-mode auto` and
+`in_memory`. `--training-mode` requires `--model`. See
+[M4 Part 6](milestones/M4.md#part-6-resource-aware-training-mode-selection).
 
 `ingest` stores the normalized dataset, registers its metadata version, creates
 an ingestion run, and persists ingestion decisions to that run's ledger. Ledger

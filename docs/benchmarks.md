@@ -1606,3 +1606,68 @@ optional, use `tempfile`, `Path`, `psutil`, and subprocess APIs with POSIX-safe
 paths, and avoid Windows-only production branches in the new sampler. The
 Ubuntu GitHub Actions workflow exists, but was not run for this task. Linux /
 POSIX runtime behavior remains unverified.
+
+## M4 Part 6: resource-aware mode planning
+
+### Planning snapshots
+
+On clean commit `ad5ab3f8b200b8a12b30a0f4480896d027c74046` (`dirty=false`),
+Windows 11 build `10.0.26300`, Python `3.12.10`, a deterministic 5,000-row
+binary fixture (seed 512, two numeric features), a 2 GiB budget, and one
+thread, public `plan --training-mode auto` produced:
+
+| Fixed model | Request / resolution | Estimated peak bytes | Planning host available bytes | Plan command wall | Decision |
+|---|---|---:|---:|---:|---|
+| Logistic | auto / IN_MEMORY | 376,700,354 | 2,123,804,672 | 0.272 s | in-memory only registered route |
+| SGDClassifier | auto / OUT_OF_CORE | 335,715,392 | 2,116,214,784 | 0.231 s | selected trainer only registers OOC |
+
+Both choices include a stable decision identity. The same 5K source fingerprint
+was `962bee101e9b9dd838e22225f435e63d47b87a12f825972acf4350ac55775205`.
+The host availability values are volatile planning snapshots, not reservations.
+This measurement demonstrates the registered capability preference and
+single-mode case; deterministic constrained-resource auto resolution is
+covered with injected unit snapshots rather than host memory pressure.
+
+### Generated auto-mode lifecycle
+
+The clean-tree command
+`python -m pytest tests/integration/test_training_mode_cli.py tests/integration/test_out_of_core_sgd_cli.py -q`
+completed **4 passed in 36.54 s**. The outer process-tree measurement was
+38.20 s and sampled peak RSS/Windows working set was 428.70 MiB. Host available
+RAM was 2,291,429,376 bytes before, 1,973,321,728 minimum sampled, and
+2,389,467,136 after. The tests planned, approved, and executed automatic
+in-memory Logistic and LightGBM choices and an automatic out-of-core SGD
+choice, then checked generated package/config identities and manifest status;
+the fourth test rejects conflicting legacy/new flags. This is an integration
+test measurement, not a standalone model-quality benchmark.
+
+### Generated out-of-core package/replay lifecycle
+
+The existing clean-tree 10K SGD benchmark was rerun on the same commit with
+seed 512, 2 GiB, one thread, classification and regression. The public plan
+path resolves the SGD-only backend to OOC; the Part 6 CLI integration above
+separately verifies the `auto` request. The benchmark's two-task outer wall was
+35.14 s, worker wall 32.24 s, and sampled concurrent process-tree RSS was
+425.63 MiB (Windows working-set sample also 425.63 MiB). It verified package
+manifests, raw prediction, isolated generated replay, and an ordered
+`partial_fit` reference. Prediction, coefficient, and validation metric
+differences were zero. Each task used 6,000 training and 2,000 validation rows
+from a 10,000-row fixture; each used 4,096-row batches and 10 epochs/20
+updates. Package sizes were 390,652 bytes (classification) and 388,211 bytes
+(regression). The classification validation ROC-AUC/AP were 1.0/1.0 and
+log-loss 0.06755; regression RMSE was 0.15343 and R² 0.99203. These are fixture
+results, not generalization claims.
+
+Planning-time estimates and observed RSS are different quantities. The mode
+planner compares existing backend estimates with the configured 70% budget
+limit and planning-time host/scratch snapshots; runtime admission checks again
+without changing the approved mode. LightGBM/XGBoost native allocations are
+not hard-bounded by these estimates. This work does not establish the M4
+2-million-row exit criterion, Linux/POSIX behavior, or out-of-core search.
+
+The full suite after the final source change passed **508 tests, 2 skipped, 2
+existing warnings in 734.74 s**. Repository Ruff check/format and strict mypy
+on 14 affected source modules passed. The initial direct `pytest.exe -q`
+entry-point invocation failed collection because the repository root was not
+on `sys.path`; the authoritative full run used
+`.venv\Scripts\python.exe -m pytest -q` and passed.

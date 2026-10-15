@@ -5,6 +5,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added M4 Part 6 approval-bound training mode planning. New plans can request
+  `auto`, `in_memory`, or `out_of_core` for an explicitly selected registered
+  trainer; the planner records capability, estimate, budget, planning-time host
+  RAM/scratch snapshots, reason, and rejected alternatives in the Ledger and
+  executable plan identity. Generated execution uses the frozen resolution
+  and fails admission rather than switching. Legacy plans retain their prior
+  behavior. Mode selection remains limited to the supported registered
+  trainers; out-of-core search, Linux/POSIX verification, scale calibration,
+  and the 2M-row M4 exit criterion remain outstanding.
 - Added M4 Part 4 explicit approved XGBoost external-memory training for binary
   classification and regression using XGBoost 3.1.1's public `DataIter` and
   `ExtMemQuantileDMatrix` CPU histogram path. Generated execution reuses the

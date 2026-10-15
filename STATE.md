@@ -2,13 +2,13 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-14
+**Last updated:** 2026-10-15
 **Current milestone:** M4 Out-of-core training (in progress)
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–5 implement verified Parquet shards/`BatchSource`, generated incremental SGD, explicitly selected LightGBM Sequence, explicitly selected XGBoost external-memory training, and corrected process-tree memory diagnostics. The GBDT native Dataset/histogram estimates are not hard memory guarantees. The 2M-row exit criterion, Linux/POSIX verification, out-of-core search, and general planner auto-selection remain pending.
+**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–6 implement verified Parquet shards/`BatchSource`, generated incremental SGD, LightGBM Sequence, XGBoost external-memory training, corrected process-tree memory diagnostics, and approval-bound resource-aware mode planning. The GBDT native Dataset/histogram estimates are not hard memory guarantees. The 2M-row exit criterion, Linux/POSIX verification, out-of-core search, and broader scale calibration remain pending.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD and LightGBM Sequence, explicit generated XGBoost external-memory training, and corrected process-tree memory accounting; large-scale validation remains outstanding.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD/LightGBM/XGBoost training, corrected process-tree memory accounting, and approval-bound mode selection; large-scale validation remains outstanding.
 
 ## Done
 
@@ -90,6 +90,8 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 - [x] M4 Part 4 implementation: optional XGBoost 3.1.1 uses public `DataIter`/`ExtMemQuantileDMatrix` with CPU `hist` over verified training shards. Explicit approved binary-classification/regression generated plans execute training and batched validation, training-only incremental numeric preprocessing, isolated temporary cache directories, conservative memory/scratch-disk admission, UBJ packaging, raw-input inference, and isolated generated replay. Categorical/datetime/M3 preprocessing, multiclass, GPU, custom objectives, out-of-core search, and automatic trainer substitution are rejected. External memory does not guarantee bounded native RAM.
 - [x] M4 Part 4: clean-tree XGBoost 3.1.1 external-memory benchmark on `c385f0e5953fca0e74491b47bf04d8dd7aa45d5a` (`dirty=false`): 10K binary/regression public CLI workflows, 2 GB, one thread; outer wall 32.687 s, sampled process-tree RSS 448.67 MiB, observed run cache 81,904 / 81,888 bytes (both cleaned), and exact in-memory-reference predictions. The original 1,738.61 MiB working-set value was a sum of individual process lifetime peaks, not a concurrent measurement. See the corrected Part 5 rerun and full-suite results in [benchmark evidence](docs/benchmarks.md#m4-part-5--memory-accounting-and-lifecycle-admission).
 - [x] M4 Part 5: corrected sampled concurrent RSS/working-set accounting, per-process lifetime peak reporting, and host available-memory sampling; fixed watchdog traversal so previously observed child processes remain monitored after their parent exits. Added a test-only admission precondition for generated native lifecycle tests; production admission and watchdog limits are unchanged. Full pytest: 495 passed, 2 skipped in 672.52 s. Ruff check/format and strict mypy on changed modules passed. Clean-tree 10K Windows reruns at `77ec0a5a279786ce7e3b8cc19ddf0d697bc5ec2b` (`dirty=false`) measured 441.94 MiB LightGBM and 445.41 MiB XGBoost sampled process-tree RSS and working set. Linux/POSIX runtime verification remains pending. See [M4 Part 5 evidence](docs/benchmarks.md#corrected-clean-tree-backend-measurements).
+- [x] M4 Part 6: registered trainer capabilities define mode eligibility. New plans request `auto`, `in_memory`, or `out_of_core`; estimates, configured limits, planning-time RAM/scratch snapshots, alternatives, assumptions, and frozen resolution are recorded in the Ledger and approval-bound plan. Generated execution uses only the approved resolution and may fail runtime admission without switching. `--out-of-core` remains compatible; legacy plans without a mode decision preserve prior identity and behavior. See [ADR-0009](docs/adr/0009-approval-bound-training-mode-planning.md).
+- [x] M4 Part 6 verification: full pytest **508 passed, 2 skipped, 2 warnings in 734.74 s**; Ruff check/format passed; strict mypy passed on 14 affected modules. Focused mode/schema/generated-path tests: 48 passed in 75.30 s. Clean-tree 5K planner snapshots on `ad5ab3f8b200b8a12b30a0f4480896d027c74046` resolved Logistic auto to in-memory (376,700,354-byte estimate, 0.272 s plan) and SGD auto to out-of-core (335,715,392-byte estimate, 0.231 s plan), at 2 GiB/one thread. A 10K generated mode lifecycle test (auto in-memory Logistic/LightGBM and auto OOC SGD) took 38.20 s outer wall / 428.70 MiB sampled process-tree RSS; the clean 10K SGD package/replay benchmark on that commit took 35.14 s / 425.63 MiB. See [Part 6 evidence](docs/benchmarks.md#m4-part-6-resource-aware-mode-planning).
 
 ## In progress
 
@@ -103,16 +105,16 @@ batched evaluation, planner mode selection. Exit criterion: a 2M-row run
 completes under a tight memory cap with metrics within tolerance of the
 in-memory run.” Existing DataEngine/Parquet, resource-budget, planner,
 generated-training, and reproducibility components are foundations, not proof
-of the M4 exit criterion. Parts 1–5 implement verified Parquet shards/
-`BatchSource`, generated incremental SGD, explicitly selected generated
-LightGBM Sequence, XGBoost external-memory training, and corrected sampled
-process-tree diagnostics. Native
+of the M4 exit criterion. Parts 1–6 implement verified Parquet shards/
+`BatchSource`, generated incremental SGD, LightGBM Sequence, XGBoost
+external-memory training, corrected sampled process-tree diagnostics, and
+approval-bound mode selection. Native
 Dataset/bin/histogram storage can still be substantial; estimates are not hard
 bounds. The clean 10K benchmarks establish small-fixture behavior only, not the
 2M-row exit criterion. A full Windows suite passed after host availability
 recovered; generated GBDT lifecycle tests now have a test-only RAM precondition.
-Linux/POSIX runtime verification, out-of-core search, general planner
-auto-selection, and scale calibration remain outstanding.
+Linux/POSIX runtime verification, out-of-core search, broader preprocessing
+compatibility, and scale calibration remain outstanding.
 
 ## Deferred and unresolved backlog
 

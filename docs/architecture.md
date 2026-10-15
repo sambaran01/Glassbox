@@ -98,10 +98,10 @@ training artifact in M1 part 4.
 
 ## Process model
 
-M4 Parts 1–4 provide `engine.batches.BatchSource`, an atomic Parquet shard
+M4 Parts 1–6 provide `engine.batches.BatchSource`, an atomic Parquet shard
 writer, and approved generated-training routes for incremental binary SGD,
-explicitly selected LightGBM Sequence, and XGBoost external memory. The experiment orchestrator resolves
-the existing split and publishes train and validation shards; generated code
+LightGBM Sequence, and XGBoost external memory. The experiment orchestrator
+resolves the existing split and publishes train and validation shards; generated code
 fits the supported incremental preprocessing state and executes the approved
 trainer. SGD performs ordered `partial_fit` updates. LightGBM reads ordered
 Parquet row groups via `engine.lightgbm_sequence.ShardSequence`, which uses a
@@ -115,9 +115,13 @@ uses disk, but native allocations are not hard bounded by the iterator. The
 existing process-tree watchdog and scratch-disk preflight remain active. Split-aware
 shard callers provide existing split identity and row indices. The standalone
 shard CLI publishes the explicit `all` partition because reusable split
-indices are not persisted. See [M4](milestones/M4.md) for identity, resource,
-and evaluation boundaries. LightGBM/XGBoost out-of-core search and automatic
-planner mode selection are not implemented.
+indices are not persisted. M4 Part 6 adds pre-approval `auto`, `in_memory`,
+and `out_of_core` planning for an explicitly selected trainer. The resolved
+mode and estimate inputs are approval-bound; generated execution does not
+recalculate the choice and may only reject at runtime. Legacy plans without a
+mode decision retain their existing behavior. LightGBM/XGBoost out-of-core
+search remains unsupported. See [M4](milestones/M4.md) for identity, resource,
+and evaluation boundaries.
 
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
 

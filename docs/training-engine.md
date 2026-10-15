@@ -23,6 +23,7 @@ class Trainer(Protocol):
     name: str
     tasks: tuple[str, ...]
     family: str
+    supports_in_memory: bool
     supports_out_of_core: bool
 
     def eligible(self, profile, budget) -> Eligibility: ...
@@ -98,15 +99,38 @@ for the package contract.
 |---|---|---|
 | IN_MEMORY | features fit the budget | load selected columns as float32 |
 | SAMPLED | model needs memory and data does not fit (Random Forest, HistGB) | deterministic stratified sample; ledger records it |
-| OUT_OF_CORE | explicitly approved binary SGD plan | generated script streams train/validation shards through `BatchSource` and calls `partial_fit` |
+| OUT_OF_CORE | explicitly approved supported trainer, or `auto` resolves to it | generated script streams approved train/validation shards through the selected SGD, LightGBM, or XGBoost backend |
 
-For the currently implemented in-memory planning path, `SAMPLED` uses the
-largest deterministic nested train sample that the calibrated peak-RSS estimate
-places below 70% of the budget, with a 50,000-row minimum. Validation and test
-remain full-size and are transformed separately. If even the minimum sample
-does not fit, the in-memory planner fails. Automatic selection of out-of-core
-mode is not enabled; users must explicitly build and approve one of the supported
-binary SGD plans described below.
+Legacy plans and planning calls without `--training-mode` keep their previous
+behavior. New mode-aware plans can request `auto`, `in_memory`, or
+`out_of_core` with `--training-mode` and an explicit `--model`. Planning checks
+the registered trainer's task/mode capabilities, existing mode estimators, the
+configured 70% admission fraction, planning-time available RAM, and scratch
+disk where required. `auto` prefers in-memory when that fixed model's
+in-memory route is admitted; otherwise it may choose a compatible admitted
+out-of-core route. It never changes the model family, preprocessing, or
+hyperparameters. The concrete mode, request, estimator inputs, resource
+snapshots, policy version, capability identity, reasons, and rejected
+alternatives are written into the pending plan and Decision Ledger. The
+canonical approval hash covers this decision. See
+[ADR-0009](adr/0009-approval-bound-training-mode-planning.md).
+
+Generated execution uses the resolved approved mode. Existing admission and
+watchdog checks run again at execution; if the approved route no longer fits,
+the run fails rather than switching modes. Planning-time RAM and scratch
+snapshots are evidence, not reservations, and estimates are not hard RSS
+guarantees, especially for native LightGBM/XGBoost allocations. Explicit
+`--out-of-core` remains supported and conflicts with `--training-mode auto` or
+`in_memory`.
+
+The existing in-memory planning path can still use `SAMPLED`; it is not a
+resolution produced by the new three-mode selector. The in-memory planner uses
+the largest deterministic nested train sample that the calibrated peak-RSS
+estimate places below 70% of the budget, with a 50,000-row minimum. Validation
+and test remain full-size and are transformed separately. If even the minimum
+sample does not fit, the in-memory planner fails. A mode-aware `in_memory`
+request is rejected if that legacy planner would silently change it to
+`SAMPLED`.
 
 The planner estimates process peak RSS from the imported-process baseline, raw
 projected frame, float32 transformed matrix, 100,000-row transform scratch,

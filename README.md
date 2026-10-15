@@ -2,11 +2,11 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or in explicitly selected out-of-core modes, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: bounded shard access, generated out-of-core SGD, and explicit LightGBM Sequence and XGBoost external-memory training are implemented; larger-scale behavior and the 2M-row exit criterion remain unverified.
+Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: bounded shard access, generated SGD/LightGBM/XGBoost out-of-core training, and approval-bound resource-aware mode planning are implemented; larger-scale behavior and the 2M-row exit criterion remain unverified.
 
 > **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. See [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
 
-M4 Parts 1–3 provide deterministic Parquet shards, a manifest-verified Arrow
+M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
 `SGDRegressor`, LightGBM `Sequence`, or optional XGBoost external memory. The
 XGBoost mode requires XGBoost 3.1.1 from `requirements-extras.txt` and uses the
@@ -30,7 +30,7 @@ bounds. Local fixtures do not establish the M4 2M-row exit criterion. See
 - Cleans data non-destructively and exports a cleaned dataset
 - Recommends explainable feature transformations from saved EDA evidence; discovery is advisory and does not apply transformations
 - Trains Logistic/Linear, LightGBM, HistGradientBoosting, Random Forest and optional XGBoost
-- Plans in-memory and sampled training; explicitly supports approved incremental SGD out-of-core runs for binary classification and regression
+  - Plans legacy in-memory/sampled runs and supports approval-bound `--training-mode auto|in_memory|out_of_core` for an explicitly selected trainer; generated plans freeze and execute the resolved mode
 - Compares experiments by a metric you choose, with bootstrap confidence intervals
 - Packages model, code, config, metadata, reports and a verifiable manifest
 
