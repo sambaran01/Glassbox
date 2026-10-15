@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import platform
 import shutil
 import subprocess
@@ -260,10 +261,13 @@ def _workflow(root: Path, source: Path, memory_gb: int) -> dict[str, Any]:
         plan_evidence["plan_identity"],
     ]
     replay_started = time.perf_counter()
+    replay_environment = dict(os.environ)
+    replay_environment.pop("GLASSBOX_HOME", None)
+    replay_environment["PYTHONDONTWRITEBYTECODE"] = "1"
     replay = subprocess.run(
         replay_command,
         cwd=isolated,
-        env={"PYTHONDONTWRITEBYTECODE": "1"},
+        env=replay_environment,
         capture_output=True,
         text=True,
         check=False,
