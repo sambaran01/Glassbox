@@ -14,14 +14,17 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import psutil
-import pyarrow as pa
-import pyarrow.parquet as pq
-
-from benchmarks.harness import measure_subprocess
-
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+import numpy as np  # noqa: E402
+import psutil  # noqa: E402
+import pyarrow as pa  # noqa: E402
+import pyarrow.parquet as pq  # noqa: E402
+
+from benchmarks.harness import measure_subprocess  # noqa: E402
+
 SPEC_PATH = ROOT / "benchmarks" / "specs" / "m4-acceptance-v1.json"
 ROWS = 2_000_000
 SEED = 512
