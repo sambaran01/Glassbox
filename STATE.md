@@ -3,12 +3,12 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-15
-**Current milestone:** M4 Out-of-core training (in progress)
-**Overall status:** M0 and M1 are complete. M2 local functional requirements are verified, including per-home cross-process coordination and conservative crash recovery; cloud-scale validation, POSIX lock verification, Lending Club H3, and the 33-row lineage discrepancy remain pending. M3 is complete within the documented, locally verified Windows fixture scope, including explicit recommendation review/import into a pending plan and approved generated execution. M4 Parts 1–8 implement verified Parquet shards/`BatchSource`, generated incremental SGD, LightGBM Sequence, XGBoost external-memory training, corrected process-tree memory diagnostics, approval-bound resource-aware mode planning and bounded OOC search. The 2M-row SGD acceptance run and full-scale in-memory comparison passed under the documented Windows watchdog configuration. Linux/POSIX runtime verification remains pending; GBDT native Dataset/histogram estimates are not hard memory guarantees.
+**Current milestone:** M5 Reproducibility and plugins (not started)
+**Overall status:** M0, M1, M3, and M4 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under the documented watchdog configuration. The user reports the Ubuntu/POSIX integration job passed (run `38716262384`, job `116359572214`); run metadata was inaccessible for independent verification. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first, service layer later), Decision Ledger, generate-then-execute artifacts, cost-model planner, successive-halving experiments, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open only for its documented cloud/host verification and data-lineage items. M3 is complete within the locally verified Windows fixture scope. M4 is in progress with verified shards, generated incremental SGD/LightGBM/XGBoost training, corrected process-tree memory accounting, approval-bound mode selection and search, and a passing 2M-row Windows SGD/reference acceptance run. Linux/POSIX runtime verification remains outstanding.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is next and remains Not started.
 
 ## Done
 
@@ -96,7 +96,7 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
 
 ## In progress
 
-- M2 remains in progress for the unresolved cloud-scale, POSIX lock, Lending Club H3, and 33-row lineage items. See [M2 reliability audit](docs/audits/m2-reliability-audit.md).
+- M2 remains in progress for cloud/host pressure at scale, Lending Club H3, and the 33-row lineage discrepancy. POSIX coordinator tests are included in the user-reported M4 Ubuntu job; its run metadata was unavailable for independent inspection. See [M2 reliability audit](docs/audits/m2-reliability-audit.md).
 
 ### M4 implementation status
 
@@ -116,16 +116,20 @@ its full-scale in-memory ordered-update reference; coefficients, predictions,
 probabilities, and metrics met frozen tolerances. The measured RSS and complete
 acceptance evidence are in [the final audit](docs/audits/m4-final-acceptance.md)
 and [benchmarks](docs/benchmarks.md).
-The 2M SGD exit criterion is passed for this configuration. Linux/POSIX runtime
-verification remains pending and M4 stays In progress until that existing
-verification item is resolved. No 2M LightGBM/XGBoost claim is made.
+The user reports that the Ubuntu Linux/POSIX integration job passed;
+run-specific SHA and JUnit results could not be independently inspected. M4 is
+**Done** for its documented exit criterion. The 2M claim applies to this SGD
+configuration only; no 2M LightGBM/XGBoost claim is made. The watchdog is not
+an OS-enforced hard cap, and sampled RSS may miss short-lived peaks.
 
 ## Deferred and unresolved backlog
 
 1. **M2 data lineage:** resolve the 33-row Lending Club discrepancy
    (2,260,701 versus 2,260,668) without rewriting source evidence.
-2. **M2 cloud/host validation:** POSIX lock behavior, host pressure at scale,
-   cloud-scale 1M+ workloads, and the Lending Club H3 Logistic/LightGBM matrix.
+2. **M2 cloud/host validation:** host pressure at scale, cloud-scale 1M+
+   workloads, and the Lending Club H3 Logistic/LightGBM matrix. POSIX
+   coordinator behavior is covered by the user-reported M4 CI job; its run
+   metadata was not independently verified.
 3. **M3 follow-up backlog (not M3 closure blockers):** dataset-wide duplicate detection,
    row deduplication, full-record test overlap, sparse streaming export,
    disk-full and exhaustive publication-boundary recovery. Mode B remains

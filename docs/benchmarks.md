@@ -1796,8 +1796,10 @@ relative for metrics. No tolerance was changed after results were observed.
 
 The original 2M-row M4 exit criterion is passed for the documented Windows
 SGD configuration. This result does not establish 2M-row capacity for
-LightGBM/XGBoost. The focused Ubuntu/Python 3.12 job was added to
-`.github/workflows/ci.yml`, but could not be triggered or inspected in this
-environment; Linux/POSIX runtime verification remains pending. See the
-[acceptance audit](audits/m4-final-acceptance.md) for plan and partition
-identities, complete metric differences, environment snapshots, and status.
+LightGBM/XGBoost. The user reports that the focused Ubuntu/Python 3.12 job
+passed (run `38716262384`, job `116359572214`); the job's run-specific commit,
+Ubuntu image, and test count could not be independently retrieved. The
+[acceptance audit](audits/m4-final-acceptance.md) records its verified scope,
+evidence provenance, plan and partition identities, metric differences, and
+limitations. M4 is Done for the documented scope; no general 2M guarantee is
+claimed for LightGBM/XGBoost.

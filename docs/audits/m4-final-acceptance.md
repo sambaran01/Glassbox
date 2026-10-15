@@ -3,6 +3,7 @@
 **Audit date:** 2026-10-15  
 **Acceptance specification:** [`benchmarks/specs/m4-acceptance-v1.json`](../../benchmarks/specs/m4-acceptance-v1.json) (`glassbox.m4_acceptance.v1`, revision 1)  
 **Benchmark code commit:** `29d9fe173b2df473177df47da9c8b86d9d7a913a` (clean tree)  
+**Benchmark evidence clarification commit:** `0bbc6968a65cb9708b4f26f17caf8365e13639dd` (documents separately measured source generation and workflow timing)
 **Dataset generator commit:** `289d0af126f465f680d140e1b05f1480f62749e0` (clean tree)  
 The audit and documentation changes are committed after the measured benchmark commit; see the final Git log for the report commit.
 
@@ -13,9 +14,9 @@ The audit and documentation changes are committed after the measured benchmark c
 | Acceptance harness | Implemented | Explicit `--confirm-2m`, fixed 2M/seed/budget contract, output/scratch separation, and hash-verified resume in `benchmarks/m4_acceptance.py`. |
 | Local acceptance | Passed | Windows 11 / Python 3.12.10 generated, registered, approved, trained, predicted, and replayed the exact 2M-row dataset. |
 | Scale criterion | Passed on this measured configuration | 2M OOC SGD completed under the predeclared sampled RSS threshold; the actually in-memory reference matched within frozen tolerances. This is observed watchdog evidence, not an OS-enforced cap. |
-| Linux/POSIX runtime | Pending / unverified | Focused Ubuntu CI is implemented, but no workflow run was available to inspect. A workflow file is not a passing Linux run. |
+| Linux/POSIX runtime | Passed (user-reported Actions result; metadata not independently verified) | Run `38716262384`, job `116359572214`, reported successful in about four minutes. Run URL: [Linux POSIX and out-of-core integration](https://github.com/sambaran01/Glassbox/actions/runs/38716262384/job/116359572214). The current workflow definition covers the POSIX and out-of-core cases listed below; GitHub run metadata was inaccessible from this environment. |
 | LightGBM/XGBoost at 2M | Not attempted | M4's large-scale acceptance backend is SGD; these backends remain small-fixture verified only. |
-| M4 status | In progress | The 2M exit criterion is now measured and passes. Linux/POSIX runtime remains on the existing M4 verification list and has not been verified. |
+| M4 status | Done | The 2M Windows SGD/reference criterion passed, and the user reports the required Ubuntu/POSIX integration job passed. Run-specific commit, Ubuntu image version, and JUnit count remain independently unverified. |
 
 ## Environment
 
@@ -107,10 +108,10 @@ The published package passed `verify_manifest`. The manifest file SHA-256 was `4
 
 ## Linux CI
 
-- Workflow: `.github/workflows/ci.yml`, job `linux-ooc`, `ubuntu-latest`, Python 3.12.
-- Focused scope: coordinator/POSIX locking and process watchdog tests; shard and BatchSource; generated SGD; LightGBM Sequence and Dataset cleanup; XGBoost external-memory/cache cleanup; package inference and replay; generated out-of-core search integrations. The workflow installs `requirements-extras.txt` and uploads JUnit results.
-- Workflow commit: included in the local acceptance implementation commits.
-- Run identifier / Ubuntu version / results: **pending**. `gh` was unavailable, the workflow was not triggered or inspected, and no push was made. Linux/POSIX runtime verification is therefore unverified.
+- Workflow/job: `.github/workflows/ci.yml`, `linux-ooc` (“Linux POSIX and out-of-core integration”), `ubuntu-latest`; the workflow pins Python 3.12 and installs `requirements-extras.txt`.
+- User-reported result: successful, approximately four minutes; run ID `38716262384`, job ID `116359572214`; [job URL](https://github.com/sambaran01/Glassbox/actions/runs/38716262384/job/116359572214).
+- Independently inspected workflow scope: coordinator locking/startup/ownership/recovery (`test_coordinator.py`); process timeout, memory watchdog, and descendant termination (`test_artifacts_runner.py`); verified shard and BatchSource behavior; generated SGD training; LightGBM Sequence, generated training/prediction and Dataset cleanup; XGBoost external-memory/cache lifecycle; and public generated SGD and search CLI integrations, including packaged prediction/replay assertions.
+- GitHub run pages/API returned 404 from this environment. The run's commit SHA, resolved Ubuntu image version, JUnit/test count, and raw logs could not be independently verified; none are inferred here. The benchmark code commit remains `29d9fe173b2df473177df47da9c8b86d9d7a913a`; the Actions run's SHA is unknown, so same-commit equivalence is not claimed.
 
 ## Verification and remaining status
 
@@ -121,4 +122,4 @@ The published package passed `verify_manifest`. The manifest file SHA-256 was `4
 - Existing full-suite fault coverage includes low-memory/scratch admission, ingest disk-space preflight, watchdog timeout and descendant termination, forced coordinator termination/staging recovery, corrupt shard manifests, and package integrity corruption. This benchmark did not deliberately exhaust host RAM or physical disk. The acceptance generator removes its owned temporary Parquet file on a caught exception; a forced process kill during generation was not separately injected.
 - No 2M LightGBM or XGBoost experiment was attempted; the local acceptance spec selects SGD only.
 - Full 2M scale criterion: **passed** for the declared Windows/SGD configuration, including full-scale in-memory equivalence, integrity, package, raw-input prediction, and isolated replay.
-- M4 milestone: **In progress** pending the existing Linux/POSIX runtime verification item. The 2M-row exit criterion itself is no longer pending. Broader backend scale behavior remains unverified; no general 2M guarantee is claimed for LightGBM or XGBoost.
+- M4 milestone: **Done** for the roadmap's documented 2M-row SGD/reference criterion, with Linux/POSIX integration success recorded as user-reported Actions evidence. Broader backend scale behavior remains unverified; no general 2M guarantee is claimed for LightGBM or XGBoost. The watchdog is not an OS-enforced hard cap, and sampled RSS may miss short-lived peaks.

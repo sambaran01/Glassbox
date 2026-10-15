@@ -2,9 +2,9 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is in progress: its 2M-row Windows SGD run passed against a full-scale in-memory equivalent under the frozen 2 GiB watchdog configuration; Linux/POSIX runtime verification remains pending. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
+Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is Done within its documented scope: the 2M-row Windows SGD run passed against a full-scale in-memory equivalent, and the Ubuntu/POSIX integration success is user-reported. The configured watchdog is not an OS-enforced hard memory cap, and 2M-row behavior is not established for LightGBM/XGBoost. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
 
-> **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud-scale validation, Linux lock checks, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. See [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
+> **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud/host validation, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. The POSIX coordinator integration pass is user-reported; see [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
 
 M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
@@ -20,8 +20,7 @@ M4 Part 7 adds approval-bound successive-halving search for binary
 classification and regression with out-of-core SGD, LightGBM, and XGBoost.
 Search uses fixed versioned parameter grids, at most four candidates and eight
 rungs, sequential isolated generated trials, and validation-only ranking.
-Native LightGBM/XGBoost allocations remain estimates rather than hard bounds;
-Linux/POSIX runtime verification remains open.
+Native LightGBM/XGBoost allocations remain estimates rather than hard bounds.
 
 ## Why Glassbox
 

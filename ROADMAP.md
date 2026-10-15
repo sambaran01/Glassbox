@@ -16,7 +16,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M1 | Walking skeleton | 2-4 | Done |
 | M2 | Intelligence | 5-7 | In progress |
 | M3 | Data products (clean, features) | 8-9 | Done |
-| M4 | Out-of-core training | 10-12 | In progress |
+| M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Not started |
 | M6 | Service layer (API, jobs, UI) | 15-17 | Not started |
 | M7 | Cloud and operations | 18-20 | Not started |
@@ -49,7 +49,7 @@ Details: [docs/milestones/M3.md](docs/milestones/M3.md).
 
 Scope: shard writer, `BatchSource`, LightGBM `Sequence`, XGBoost external memory, SGD models, batched evaluation, planner mode selection.
 Exit criterion: a 2M-row run completes under a tight memory cap with metrics within tolerance of the in-memory run.
-Parts 1–4 implementation status and limits: [docs/milestones/M4.md](docs/milestones/M4.md). The shard writer, `BatchSource`, generated incremental SGD, explicitly selected LightGBM Sequence, and explicitly selected XGBoost `DataIter`/`ExtMemQuantileDMatrix` paths are verified on small Windows fixtures. Both native GBDT backends still allocate native Dataset and histogram state; the memory estimates are not hard bounds. Out-of-core search, general planner mode selection, Linux/POSIX verification, scale calibration, and the 2M-row exit criterion remain outstanding.
+M4 is complete against the original 2M-row criterion. The Windows 11/Python 3.12 SGD workflow completed 2,000,000 rows under the frozen 2 GiB watchdog configuration, and a full-scale in-memory ordered-update reference met the predeclared tolerances. The user reports the Ubuntu/POSIX integration job succeeded (run `38716262384`, job `116359572214`); run-specific commit and JUnit metadata were unavailable for independent verification. See [the final acceptance audit](docs/audits/m4-final-acceptance.md). The 2M evidence applies to SGD only; LightGBM/XGBoost are integration-verified on smaller fixtures, and their native Dataset/histogram memory remains estimated rather than hard-bounded. Sampled RSS and the process watchdog do not establish an OS-enforced memory cap.
 
 ### M5 Reproducibility and plugins
 
