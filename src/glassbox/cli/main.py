@@ -6,12 +6,14 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Literal, ParamSpec, TypeVar, cast
 
+import psutil
 import typer
 
 from glassbox import __version__
@@ -39,6 +41,7 @@ from glassbox.modeling.preprocessing.planner import (
 from glassbox.modeling.preprocessing.spec import ModelFamily, PreprocessingConfig
 from glassbox.modeling.problem import ProblemConfig, detect_problem
 from glassbox.modeling.split import SplitSpec, make_split, resolve_split_strategy
+from glassbox.modeling.training_mode import TrainingModeDecision
 from glassbox.orchestration.columns import expand_exclusions
 from glassbox.orchestration.coordinator import (
     CoordinationError,
@@ -59,6 +62,7 @@ from glassbox.plans import (
     validate_executable_compatibility,
 )
 from glassbox.plans.schema import PlanDecision
+from glassbox.plans.training_mode import plan_training_mode
 from glassbox.profiling import (
     ClassifierConfig,
     ProfilerConfig,
@@ -1570,6 +1574,9 @@ def plan(
     family: ModelFamily = typer.Option("linear", "--family"),  # noqa: B008
     model_name: str | None = typer.Option(None, "--model"),
     out_of_core: bool = typer.Option(False, "--out-of-core"),
+    training_mode: Literal["auto", "in_memory", "out_of_core"] | None = typer.Option(
+        None, "--training-mode"
+    ),
     output_format: str = typer.Option("text", "--format"),
     memory_gb: float | None = typer.Option(None, "--memory-gb"),
     threads: int | None = typer.Option(None, "--threads"),
@@ -1589,10 +1596,21 @@ def plan(
     quiet: bool = typer.Option(False, "--quiet"),
 ) -> None:
     """Detect a problem and plan a portable preprocessing specification."""
+    if out_of_core and training_mode in {"auto", "in_memory"}:
+        raise typer.BadParameter(
+            "--out-of-core conflicts with --training-mode auto or in_memory"
+        )
     if out_of_core and model_name not in {"lightgbm", "xgboost"}:
         raise typer.BadParameter(
             "--out-of-core requires --model lightgbm or --model xgboost"
         )
+    if training_mode is not None and model_name is None:
+        raise typer.BadParameter("--training-mode requires an explicit --model")
+    mode_request = training_mode or (
+        "out_of_core"
+        if out_of_core or model_name in {"sgd_classifier", "sgd_regressor"}
+        else None
+    )
     if output_format not in {"text", "json"}:
         raise typer.BadParameter("format must be text or json")
     if len(dataset_prefix) < 8 or re.fullmatch(r"[0-9a-fA-F]+", dataset_prefix) is None:
@@ -1753,6 +1771,7 @@ def plan(
                             "mean"
                             if model_name in {"sgd_classifier", "sgd_regressor"}
                             or out_of_core
+                            or mode_request == "out_of_core"
                             else "median"
                         )
                     ),
@@ -1762,6 +1781,71 @@ def plan(
                     },
                     ledger=ledger,
                 )
+                mode_decision: TrainingModeDecision | None = None
+                resolved_out_of_core = out_of_core or model_name in {
+                    "sgd_classifier",
+                    "sgd_regressor",
+                }
+                if mode_request is not None:
+                    split_digest = hashlib.sha256(
+                        json.dumps(
+                            split_resolution.spec.model_dump(mode="json"),
+                            sort_keys=True,
+                            separators=(",", ":"),
+                        ).encode("utf-8")
+                    )
+                    split_digest.update(split_result.train_indices.tobytes())
+                    split_digest.update(split_result.valid_indices.tobytes())
+                    host_snapshot = psutil.virtual_memory()
+                    scratch_snapshot = shutil.disk_usage(settings.home)
+                    mode_decision = plan_training_mode(
+                        requested_mode=mode_request,
+                        model_name=model_name or "",
+                        dataset_identity=dataset_hash,
+                        schema_identity=schema_hash,
+                        split_identity=split_digest.hexdigest(),
+                        profile=profile_result,
+                        problem=problem,
+                        preprocessing=preprocessing,
+                        train_rows=len(split_result.train_indices),
+                        validation_rows=len(split_result.valid_indices),
+                        budget=budget,
+                        planning_host_available_bytes=int(host_snapshot.available),
+                        planning_scratch_available_bytes=int(scratch_snapshot.free),
+                    )
+                    resolved_out_of_core = mode_decision.resolved_mode == "OUT_OF_CORE"
+                    if resolved_out_of_core:
+                        preprocessing = preprocessing.model_copy(
+                            update={
+                                "numeric_impute_strategy": "mean",
+                                "training_mode": "OUT_OF_CORE",
+                                "nan_policy": "impute_and_indicate",
+                            }
+                        )
+                    ledger.record(
+                        stage="training_mode",
+                        subject=model_name or "selected_model",
+                        decision=(
+                            f"requested={mode_decision.requested_mode}; "
+                            f"resolved={mode_decision.resolved_mode}"
+                        ),
+                        reasons=[
+                            mode_decision.reason,
+                            *(
+                                [
+                                    "The resolved out-of-core configuration uses "
+                                    "training-fitted mean imputation, as required "
+                                    "by the approved streaming preprocessor"
+                                ]
+                                if resolved_out_of_core
+                                else []
+                            ),
+                        ],
+                        evidence=mode_decision.model_dump(mode="json"),
+                        alternatives=mode_decision.rejected_alternatives,
+                        confidence=0.8,
+                        overridable=False,
+                    )
                 if model_name in {"sgd_classifier", "sgd_regressor"}:
                     if (
                         model_name == "sgd_classifier"
@@ -1805,7 +1889,7 @@ def plan(
                         ],
                         evidence={"estimated_incremental_peak_bytes": estimate},
                     )
-                elif out_of_core and model_name == "lightgbm":
+                elif resolved_out_of_core and model_name == "lightgbm":
                     if problem.task not in {"binary_classification", "regression"}:
                         raise InvalidConfigError(
                             "out-of-core LightGBM supports binary classification "
@@ -1864,7 +1948,7 @@ def plan(
                             "admission_limit_bytes": allowed,
                         },
                     )
-                elif out_of_core and model_name == "xgboost":
+                elif resolved_out_of_core and model_name == "xgboost":
                     if problem.task not in {"binary_classification", "regression"}:
                         raise InvalidConfigError(
                             "out-of-core XGBoost supports binary classification "
@@ -1948,6 +2032,16 @@ def plan(
                         budget,
                         ledger=ledger,
                     )
+                    if (
+                        mode_decision is not None
+                        and mode_decision.resolved_mode == "IN_MEMORY"
+                        and preprocessing.training_mode != "IN_MEMORY"
+                    ):
+                        raise ResourceEstimateError(
+                            "the frozen in-memory mode no longer admits the full "
+                            "training partition; create a new plan with a smaller "
+                            "budget or an explicitly compatible out-of-core mode"
+                        )
                 run_entries = ledger.query()
                 problem_reasons = next(
                     (
@@ -1991,6 +2085,11 @@ def plan(
                 "memory_estimate_bytes": estimate,
                 "memory_budget_gb": budget.memory_gb,
                 "training_mode": preprocessing.training_mode,
+                "training_mode_decision": (
+                    mode_decision.model_dump(mode="json")
+                    if mode_decision is not None
+                    else None
+                ),
                 "training_rows_used": train_rows_used,
                 "fits_in_memory": fits,
                 "memory_warning": fit_reason,
@@ -2029,8 +2128,11 @@ def plan(
                     includes=include or [],
                     ledger=ledger,
                     model_name=model_name,
-                    out_of_core_lightgbm=out_of_core and model_name == "lightgbm",
-                    out_of_core_xgboost=out_of_core and model_name == "xgboost",
+                    out_of_core_lightgbm=resolved_out_of_core
+                    and model_name == "lightgbm",
+                    out_of_core_xgboost=resolved_out_of_core
+                    and model_name == "xgboost",
+                    training_mode_decision=mode_decision,
                 )
                 review_plan = plan_from_configurations(
                     reference=dataset_hash,
@@ -2099,6 +2201,11 @@ def plan(
             f"{estimate:,} bytes / 70% budget "
             f"{int(budget.memory_gb * 1024**3 * 0.7):,} bytes"
         )
+        if mode_decision is not None:
+            safe_echo(
+                f"Requested mode: {mode_decision.requested_mode}; resolved: "
+                f"{mode_decision.resolved_mode}; {mode_decision.reason}"
+            )
         if fit_reason:
             safe_echo(f"Warning: {fit_reason}")
         if explain_memory and document["memory_explanation"] is not None:

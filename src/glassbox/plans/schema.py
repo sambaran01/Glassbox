@@ -137,11 +137,26 @@ class PlanDocument(BaseModel):
 
     def validate_consistency(self) -> PlanDocument:
         columns = set(self.dataset.columns)
+        from glassbox.modeling.trainers import default_registry
+
+        trainer_registry = default_registry()
         targets = {config.problem.target for config in self.configurations.values()}
         tasks = {config.problem.task for config in self.configurations.values()}
         if len(targets) != 1 or len(tasks) != 1:
             raise ValueError("all candidate configurations must share target and task")
         for name, config in self.configurations.items():
+            trainer = trainer_registry.get(name)
+            if config.problem.task not in trainer.tasks:
+                raise ValueError(
+                    f"{name}: trainer does not support task {config.problem.task!r}"
+                )
+            if (
+                config.training_mode == "OUT_OF_CORE"
+                and not trainer.supports_out_of_core
+            ):
+                raise ValueError(f"{name}: trainer does not support out-of-core mode")
+            if config.training_mode != "OUT_OF_CORE" and not trainer.supports_in_memory:
+                raise ValueError(f"{name}: trainer does not support in-memory mode")
             if config.dataset_hash != self.dataset.fingerprint:
                 raise ValueError(f"{name}: dataset fingerprint does not match plan")
             if config.schema_hash != self.dataset.schema_fingerprint:
@@ -152,6 +167,26 @@ class PlanDocument(BaseModel):
                 raise ValueError(f"{name}: preprocessing target does not match problem")
             if config.primary_metric != config.problem.primary_metric:
                 raise ValueError(f"{name}: primary metric does not match problem")
+            if config.training_mode_decision is not None:
+                decision = config.training_mode_decision
+                if decision.selected_model not in self.configurations:
+                    raise ValueError(
+                        f"{name}: planner decision's selected model is absent"
+                    )
+                if (
+                    decision.dataset_identity != self.dataset.fingerprint
+                    or decision.schema_identity != self.dataset.schema_fingerprint
+                ):
+                    raise ValueError(
+                        f"{name}: planner decision dataset identity does not match plan"
+                    )
+                if decision.task != config.problem.task:
+                    raise ValueError(f"{name}: planner decision task does not match")
+                selected_config = self.configurations[decision.selected_model]
+                if selected_config.training_mode != decision.resolved_mode:
+                    raise ValueError(
+                        f"{name}: selected model mode does not match planner decision"
+                    )
             if (
                 config.problem.task == "binary_classification"
                 and config.problem.positive_class not in config.problem.classes
@@ -413,6 +448,8 @@ def executable_payload(plan: PlanDocument) -> dict[str, Any]:
             payload.pop("lightgbm_sequence", None)
         if payload.get("xgboost_external_memory") is None:
             payload.pop("xgboost_external_memory", None)
+        if payload.get("training_mode_decision") is None:
+            payload.pop("training_mode_decision", None)
         configurations[name] = payload
     return {
         "schema_version": plan.schema_version,
@@ -446,6 +483,7 @@ def validate_executable_compatibility(plan: PlanDocument) -> None:
         "incremental_training",
         "lightgbm_sequence",
         "xgboost_external_memory",
+        "training_mode_decision",
         "primary_metric",
         "code_version",
     )

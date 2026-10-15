@@ -17,6 +17,7 @@ class LightGBMTrainer:
     name = "lightgbm"
     tasks = ("binary_classification", "multiclass_classification", "regression")
     family: TrainerFamily = "gbdt"
+    supports_in_memory = True
     supports_out_of_core = True
     notes = (
         "Deterministic row-wise LightGBM; no class weights to preserve "

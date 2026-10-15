@@ -20,6 +20,7 @@ class SGDClassifierTrainer:
     name = "sgd_classifier"
     tasks = ("binary_classification",)
     family: TrainerFamily = "incremental"
+    supports_in_memory = False
     supports_out_of_core = True
     notes = "Binary SGDClassifier trained with bounded partial_fit batches."
 
@@ -68,6 +69,7 @@ class SGDRegressorTrainer:
     name = "sgd_regressor"
     tasks = ("regression",)
     family: TrainerFamily = "incremental"
+    supports_in_memory = False
     supports_out_of_core = True
     notes = "Squared-error SGDRegressor trained with bounded partial_fit batches."
 

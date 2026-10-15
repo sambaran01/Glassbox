@@ -18,6 +18,10 @@ from glassbox.modeling.preprocessing.spec import PreprocessingSpec, TrainingMode
 from glassbox.modeling.problem import ProblemSpec
 from glassbox.modeling.search import SearchSpec
 from glassbox.modeling.split import SplitSpec
+from glassbox.modeling.training_mode import (
+    TrainingModeDecision,
+    verify_training_mode_decision,
+)
 
 
 class ModelSpec(BaseModel):
@@ -52,6 +56,9 @@ class ExperimentConfig(BaseModel):
     split: SplitSpec
     preprocessing: PreprocessingSpec
     training_mode: TrainingMode
+    # Absent on legacy plans so their canonical identities and behavior remain
+    # unchanged. New mode-planned documents bind the resolved mode and evidence.
+    training_mode_decision: TrainingModeDecision | None = None
     sample_rows: int | None = None
     sample_seed: int | None = None
     model: ModelSpec
@@ -73,6 +80,17 @@ class ExperimentConfig(BaseModel):
 
     @model_validator(mode="after")
     def valid_incremental_mode(self) -> ExperimentConfig:
+        if self.training_mode_decision is not None:
+            if self.training_mode not in {"IN_MEMORY", "OUT_OF_CORE"}:
+                raise ValueError(
+                    "a resolved training mode decision cannot use legacy SAMPLED mode"
+                )
+            if self.training_mode_decision.resolved_mode != self.training_mode:
+                raise ValueError(
+                    "resolved training mode does not match its planner decision"
+                )
+            if not verify_training_mode_decision(self.training_mode_decision):
+                raise ValueError("training mode decision identity is invalid")
         if self.training_mode == "OUT_OF_CORE":
             if self.preprocessing.training_mode != "OUT_OF_CORE":
                 raise ValueError(
@@ -279,6 +297,8 @@ class ExperimentConfig(BaseModel):
             config.pop("lightgbm_sequence", None)
         if config.get("xgboost_external_memory") is None:
             config.pop("xgboost_external_memory", None)
+        if config.get("training_mode_decision") is None:
+            config.pop("training_mode_decision", None)
         payload = json.dumps(
             config,
             sort_keys=True,

@@ -20,6 +20,7 @@ class DummyTrainer:
     name = "dummy"
     tasks = ("binary_classification", "multiclass_classification", "regression")
     family: TrainerFamily = "baseline"
+    supports_in_memory = True
     supports_out_of_core = False
     notes = "Stratified/prior classification baseline or mean regression baseline."
 

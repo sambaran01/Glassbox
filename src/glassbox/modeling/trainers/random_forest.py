@@ -20,6 +20,7 @@ class RandomForestTrainer:
     name = "random_forest"
     tasks = ("binary_classification", "multiclass_classification", "regression")
     family: TrainerFamily = "linear"
+    supports_in_memory = True
     supports_out_of_core = False
     notes = "Bounded depth, leaf size and tree count; in-memory only."
 

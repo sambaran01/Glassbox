@@ -24,6 +24,7 @@ from glassbox.modeling.problem import ProblemSpec
 from glassbox.modeling.search import SearchSpec
 from glassbox.modeling.split import SplitSpec
 from glassbox.modeling.trainers import default_registry
+from glassbox.modeling.training_mode import TrainingModeDecision
 from glassbox.profiling.models import ColumnClassification, DatasetProfile
 
 
@@ -46,6 +47,7 @@ def build_candidate_configurations(
     model_name: str | None = None,
     out_of_core_lightgbm: bool = False,
     out_of_core_xgboost: bool = False,
+    training_mode_decision: TrainingModeDecision | None = None,
 ) -> dict[str, ExperimentConfig]:
     """Reuse the production preprocessing, trainer, and memory planners."""
     from glassbox.experiments.run_experiment import (
@@ -58,6 +60,8 @@ def build_candidate_configurations(
     if model_name is not None and model_name not in {
         "logistic",
         "lightgbm",
+        "random_forest",
+        "hist_gradient_boosting",
         "sgd_classifier",
         "sgd_regressor",
         "xgboost",
@@ -198,6 +202,7 @@ def build_candidate_configurations(
                 update={"training_mode": training_mode}
             ),
             training_mode=cast(TrainingMode, training_mode),
+            training_mode_decision=training_mode_decision,
             sample_rows=rows_used,
             sample_seed=seed,
             model=item["model"],

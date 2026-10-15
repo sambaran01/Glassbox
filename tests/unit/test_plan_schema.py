@@ -27,6 +27,7 @@ from glassbox.modeling.preprocessing.spec import ExcludedColumn, PreprocessingSp
 from glassbox.modeling.problem import ProblemSpec
 from glassbox.modeling.search import SearchSpec
 from glassbox.modeling.split import SplitSpec
+from glassbox.modeling.training_mode import resolve_training_mode
 from glassbox.plans import (
     MAX_PLAN_BYTES,
     PlanDataset,
@@ -854,3 +855,50 @@ def test_pending_recommendation_plan_publication_is_no_overwrite(
     publish_pending_plan(draft, destination)
     with pytest.raises(ValueError, match="already exists"):
         publish_pending_plan(draft, destination)
+
+
+def test_resolved_training_mode_is_approval_bound() -> None:
+    plan = _plan()
+    decision = resolve_training_mode(
+        requested_mode="auto",
+        selected_model="logistic",
+        task="binary_classification",
+        dataset_identity=plan.dataset.fingerprint,
+        schema_identity=plan.dataset.schema_fingerprint,
+        preprocessing_identity="c" * 64,
+        model_estimate_identity="f" * 64,
+        split_identity="d" * 64,
+        training_rows=60,
+        validation_rows=20,
+        tasks=("binary_classification",),
+        supports_in_memory=True,
+        supports_out_of_core=False,
+        capability_id="e" * 64,
+        estimated_in_memory_peak_bytes=100,
+        estimated_out_of_core_peak_bytes=None,
+        configured_budget_bytes=2 * 1024**3,
+        configured_threads=1,
+        configured_time_minutes=10.0,
+        planning_host_available_bytes=4 * 1024**3,
+        host_headroom_bytes=0,
+    )
+    configs = {
+        name: config.model_copy(update={"training_mode_decision": decision})
+        for name, config in plan.configurations.items()
+    }
+    proposed = plan.model_copy(
+        update={
+            "configurations": configs,
+            "suggested_configurations": configs,
+        }
+    ).validate_consistency()
+    approved = approve_plan(proposed, actor="test")
+    changed_decision = decision.model_copy(update={"resolved_mode": "OUT_OF_CORE"})
+    changed_configs = {
+        name: config.model_copy(update={"training_mode_decision": changed_decision})
+        for name, config in approved.configurations.items()
+    }
+    changed = approved.model_copy(update={"configurations": changed_configs})
+    assert plan_identity(changed) != plan_identity(approved)
+    with pytest.raises(ValueError, match="approval|hash"):
+        validate_approved_plan(changed)

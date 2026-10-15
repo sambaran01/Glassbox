@@ -95,7 +95,8 @@ def test_approved_xgboost_external_memory_generated_lifecycle(
             "target",
             "--model",
             "xgboost",
-            "--out-of-core",
+            "--training-mode",
+            "auto",
             "--memory-gb",
             "2",
             "--threads",
@@ -115,6 +116,9 @@ def test_approved_xgboost_external_memory_generated_lifecycle(
     config = draft.configurations["xgboost"]
     assert draft.approval.status == "pending"
     assert config.training_mode == "OUT_OF_CORE"
+    assert config.training_mode_decision is not None
+    assert config.training_mode_decision.requested_mode == "auto"
+    assert config.training_mode_decision.resolved_mode == "OUT_OF_CORE"
     assert config.xgboost_external_memory is not None
     assert config.model.params["tree_method"] == "hist"
     assert config.model.early_stopping["enabled"] is False

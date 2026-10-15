@@ -20,6 +20,7 @@ class HistGradientBoostingTrainer:
     name = "hist_gradient_boosting"
     tasks = ("binary_classification", "multiclass_classification", "regression")
     family: TrainerFamily = "gbdt"
+    supports_in_memory = True
     supports_out_of_core = False
     notes = "Histogram boosting with capped iterations and leaf nodes; in-memory only."
 

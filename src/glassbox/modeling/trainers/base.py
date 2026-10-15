@@ -36,6 +36,7 @@ class Trainer(Protocol):
     name: str
     tasks: tuple[str, ...]
     family: TrainerFamily
+    supports_in_memory: bool
     supports_out_of_core: bool
     notes: str
 

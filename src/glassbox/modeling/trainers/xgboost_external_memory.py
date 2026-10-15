@@ -16,6 +16,7 @@ class XGBoostExternalMemoryTrainer:
     name = "xgboost"
     tasks = ("binary_classification", "regression")
     family: TrainerFamily = "gbdt"
+    supports_in_memory = False
     supports_out_of_core = True
     notes = "Explicit CPU histogram external-memory mode only; no in-memory fallback."
 

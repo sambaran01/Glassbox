@@ -52,6 +52,8 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
             "target",
             "--model",
             "sgd_classifier",
+            "--training-mode",
+            "auto",
             "--memory-gb",
             "2",
             "--threads",
@@ -74,6 +76,11 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
         config.training_mode == "OUT_OF_CORE"
         for config in draft.configurations.values()
     )
+    decision = draft.configurations["sgd_classifier"].training_mode_decision
+    assert decision is not None
+    assert decision.requested_mode == "auto"
+    assert decision.resolved_mode == "OUT_OF_CORE"
+    assert decision.selected_model == "sgd_classifier"
     validated = runner.invoke(app, ["plan-validate", str(plan_path)], env=env)
     assert validated.exit_code == 0, validated.output + str(validated.exception)
     approved = runner.invoke(app, ["plan-approve", str(plan_path)], env=env)

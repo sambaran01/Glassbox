@@ -22,6 +22,7 @@ class LogisticTrainer:
     name = "logistic"
     tasks = ("binary_classification", "multiclass_classification", "regression")
     family: TrainerFamily = "linear"
+    supports_in_memory = True
     supports_out_of_core = False
     notes = "LBFGS, max_iter=2000; linear inputs receive train-fitted robust scaling."
     convergence_warning = ConvergenceWarning
