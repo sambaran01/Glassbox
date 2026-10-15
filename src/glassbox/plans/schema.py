@@ -21,6 +21,16 @@ from glassbox.modeling.experiment import ExperimentConfig
 
 MAX_PLAN_BYTES = 2 * 1024 * 1024
 _REFERENCE = re.compile(r"^[A-Za-z0-9_.-]{1,160}$")
+_SUPPORTED_MODELS = {
+    "dummy",
+    "logistic",
+    "lightgbm",
+    "random_forest",
+    "hist_gradient_boosting",
+    "sgd_classifier",
+    "sgd_regressor",
+    "xgboost",
+}
 
 
 class PlanDataset(BaseModel):
@@ -112,19 +122,11 @@ class PlanDocument(BaseModel):
     ) -> dict[str, ExperimentConfig]:
         if any(name != config.model.name for name, config in value.items()):
             raise ValueError("configuration keys must match each model name")
-        supported = {
-            "dummy",
-            "logistic",
-            "lightgbm",
-            "random_forest",
-            "hist_gradient_boosting",
-            "sgd_classifier",
-            "sgd_regressor",
-            "xgboost",
-        }
-        unsupported = sorted(set(value) - supported)
-        if unsupported:
-            raise ValueError(f"unsupported model families: {unsupported}")
+        unsupported = sorted(set(value) - _SUPPORTED_MODELS)
+        for name in unsupported:
+            config = value[name]
+            if not isinstance(config.model.params.get("__glassbox_plugin__"), dict):
+                raise ValueError(f"unsupported model families: {unsupported}")
         return value
 
     @field_validator("decisions")
@@ -145,6 +147,35 @@ class PlanDocument(BaseModel):
         if len(targets) != 1 or len(tasks) != 1:
             raise ValueError("all candidate configurations must share target and task")
         for name, config in self.configurations.items():
+            if name not in _SUPPORTED_MODELS:
+                binding = config.model.params.get("__glassbox_plugin__")
+                plugin_config = config.model.params.get("__glassbox_plugin_config__")
+                if not isinstance(binding, dict) or not isinstance(plugin_config, dict):
+                    raise ValueError(
+                        f"{name}: plugin identity/configuration is missing"
+                    )
+                trainer_registry.register_plugin(name)
+                trainer = trainer_registry.get(name)
+                if getattr(trainer, "plugin_binding", None) != binding:
+                    raise ValueError(f"{name}: installed plugin identity changed")
+                from glassbox.plugins.registry import validate_structured_config
+
+                plugin_impl = getattr(trainer, "plugin", None)
+                if plugin_impl is None:
+                    raise ValueError(f"{name}: trainer plugin adapter is invalid")
+                if (
+                    validate_structured_config(plugin_impl, plugin_config)
+                    != plugin_config
+                ):
+                    raise ValueError(f"{name}: plugin configuration is not canonical")
+                if not trainer.supports_in_memory:
+                    raise ValueError(f"{name}: plugin does not support in-memory mode")
+                if config.search.strategy == "successive_halving":
+                    raise ValueError(f"{name}: trainer plugins do not support search")
+                if config.training_mode == "OUT_OF_CORE":
+                    raise ValueError(
+                        f"{name}: plugin out-of-core execution is unsupported"
+                    )
             trainer = trainer_registry.get(name)
             if config.problem.task not in trainer.tasks:
                 raise ValueError(

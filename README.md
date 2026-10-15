@@ -238,3 +238,14 @@ rows without exposing values, and never removes rows. See the
 ## License
 
 To be decided. See [STATE.md](STATE.md), open questions.
+
+## Plugins (M5 in progress)
+
+Glassbox supports installed trainer and analyzer extensions through the
+`glassbox.trainers` and `glassbox.analyzers` Python entry-point groups. Plugin
+metadata listing does not import code; inspecting, validating, selecting, or
+running a plugin does. Plugins are trusted installed Python code, not sandboxed
+extensions. The current generated trainer adapter supports CPU in-memory
+sklearn-style estimators; unsupported plugin modes and search fail closed.
+See the [plugin development guide](docs/plugins.md) and the independent
+[example distribution](examples/third_party_plugins/README.md).

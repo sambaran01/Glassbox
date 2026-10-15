@@ -55,11 +55,15 @@ M4 is complete against the original 2M-row criterion. The Windows 11/Python 3.12
 
 Scope: manifest with SHA-256 hashes, `glassbox verify`, tiers T1/T2/T3, presets, trainer and analyzer plugin registry via entry points, `.pkl` export.
 Exit criterion: a package reproduces on a clean machine at tier T2; an example third-party trainer plugin works.
+Details: [M5 milestone](docs/milestones/M5.md).
 Part 1 currently provides offline integrity verification and explicit
 generated-source reproduction for in-memory and colocated out-of-core
 single-model packages. Search rung replay, complete T1 prediction evidence,
-plugin registries, presets, `.pkl` export, clean-machine T2 acceptance and
-third-party trainer acceptance remain outstanding.
+presets, `.pkl` export, and clean-machine T2 acceptance remain outstanding.
+M5 Part 2 adds entry-point trainer and analyzer plugins, with an independently
+installed CPU in-memory trainer demonstrated through the public lifecycle and
+namespaced analyzer integration; OOC trainer plugins and plugin search are not
+supported.
 
 ### M6 Service layer
 

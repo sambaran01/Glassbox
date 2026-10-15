@@ -192,9 +192,12 @@ def generate_sources(
     evaluation_source = _template(
         "evaluation.py.j2", {"evaluation_source": _portable_source(evaluation)}
     )
+    plugin_binding = getattr(trainer, "plugin_binding", None)
     fragment = trainer.render_code(model_spec)
     estimator_class = (
         "None"
+        if plugin_binding is not None
+        else "None"
         if model_spec.name == "xgboost"
         else "DummyRegressor"
         if model_spec.name == "dummy" and spec.problem.task == "regression"
@@ -222,6 +225,8 @@ def generate_sources(
         else "LGBMClassifier"
     )
     imports = [line for line in fragment.imports if "early_stopping" not in line]
+    if plugin_binding is not None:
+        imports = ["from glassbox.plugins.runtime import build_estimator"]
     if model_spec.name == "dummy":
         imports = []
     training_source = _template(
@@ -232,6 +237,7 @@ def generate_sources(
             "hashing_source": _portable_source(hashing),
             "feature_engineering_enabled": feature_engineering_enabled,
             "out_of_core_enabled": spec.training_mode == "OUT_OF_CORE",
+            "plugin_enabled": plugin_binding is not None,
         },
     )
     # Correct the standalone evaluation script's config location for both its
@@ -323,7 +329,11 @@ def generate_sources(
             or (filename == "out_of_core.py" and spec.training_mode == "OUT_OF_CORE")
             or (
                 filename in {"training.py", "predict.py"}
-                and (feature_engineering_enabled or spec.training_mode == "OUT_OF_CORE")
+                and (
+                    feature_engineering_enabled
+                    or spec.training_mode == "OUT_OF_CORE"
+                    or plugin_binding is not None
+                )
             ),
         )
         for column in columns:

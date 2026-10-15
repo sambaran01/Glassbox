@@ -5,6 +5,21 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added M5 Part 2 entry-point plugin contracts for installed Glassbox trainers
+  and analyzers. Metadata-only discovery powers `glassbox plugins list`; named
+  inspection/validation loads only the selected trusted distribution. The
+  existing trainer/analyzer registries and budgeted EDA scheduler are reused.
+  Trainer plugin identity, installed distribution/version, capabilities, and
+  structured config bind into plan/package identity; generated `training.py`
+  uses a stable runtime adapter and existing resource admission/watchdog.
+  Namespaced analyzers integrate with the existing result bundle. A separate
+  installable CPU tree/numeric-summary example distribution is included. The
+  current plugin trainer adapter supports in-memory non-search estimators only;
+  OOC plugin modes fail closed. The independently installed example passed
+  public discovery/validation, generated trainer execution, package prediction,
+  T1/T2 verification, and namespaced EDA. Final local verification passed:
+  536 tests passed, 5 skipped; Ruff check/format, strict mypy on affected
+  modules, and changed-document link checks passed. M5 remains in progress.
 - Added the M5 Part 1 `glassbox verify` command. No tier defaults to offline
   SHA-256 integrity verification; explicit T1/T2/T3 requests never downgrade,
   require exact registered input identity and internally consistent approved

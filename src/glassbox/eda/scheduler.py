@@ -27,6 +27,7 @@ def _config_hash(context: AnalysisContext, analyzer: Analyzer, plan: Any) -> str
             "config": config,
             "analyzer": analyzer.name,
             "version": analyzer.version,
+            "plugin_identity": getattr(analyzer, "plugin_binding", None),
             "mode": plan.mode.value,
             "columns": plan.columns,
             "memory_gb": context.budget.memory_gb,

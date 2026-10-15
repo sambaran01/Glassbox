@@ -59,6 +59,7 @@ from glassbox.features.runtime import (
 {{hashing_source}}
 
 MODEL_CLASS = {{estimator_class}}
+PLUGIN_ENABLED = {{plugin_enabled}}
 
 
 def _progress(stage: str, **details: object) -> None:
@@ -563,7 +564,15 @@ def main() -> int:
     params.pop("threads", None)
     params.pop("input_features", None)
     params.pop("dataset_rows", None)
-    if model_spec["name"] == "dummy":
+    if PLUGIN_ENABLED:
+        if "__glassbox_plugin__" not in model_spec["params"]:
+            raise ValueError("approved plugin identity is missing from model config")
+        plugin_binding = dict(model_spec["params"]["__glassbox_plugin__"])
+        plugin_binding["plugin_config"] = model_spec["params"].get(
+            "__glassbox_plugin_config__"
+        )
+        estimator = build_estimator(plugin_binding)
+    elif model_spec["name"] == "dummy":
         if problem["task"] == "regression":
             estimator = DummyRegressor(
                 **{k: v for k, v in params.items() if k in {"strategy", "constant"}}

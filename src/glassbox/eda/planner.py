@@ -42,12 +42,23 @@ def plan_analyses(
     drafts: list[LedgerDraft] = []
     plans: list[AnalyzerPlan] = []
     for analyzer in analyzers:
+        missing_columns = sorted(
+            set(getattr(analyzer, "required_columns", ()))
+            - {item.name for item in context.profile.column_profiles}
+        )
+        if missing_columns:
+            raise ValueError(
+                f"analyzer {analyzer.name!r} requires missing columns: "
+                f"{missing_columns}"
+            )
         estimate = analyzer.estimate(context)
         eligible_roles = set(getattr(analyzer, "roles", ()))
+        target_access = bool(getattr(analyzer, "requires_target", True))
         candidates = [
             column
             for column in context.profile.column_profiles
             if not eligible_roles or roles.get(column.name) in eligible_roles
+            if target_access or column.name != context.target
         ]
         candidates.sort(
             key=lambda item: (
@@ -59,7 +70,9 @@ def plan_analyses(
         selected = candidates[:column_cap]
         skipped = {
             item.name: (
-                f"role {roles.get(item.name, 'UNKNOWN')} is outside this analyzer"
+                "target access is not declared by this analyzer"
+                if not target_access and item.name == context.target
+                else f"role {roles.get(item.name, 'UNKNOWN')} is outside this analyzer"
             )
             for item in context.profile.column_profiles
             if item not in candidates
@@ -175,6 +188,7 @@ def plan_analyses(
                     "columns_skipped": skipped,
                     "remaining_time_seconds": time_before,
                     "memory_limit_bytes": memory_limit,
+                    "plugin_identity": getattr(analyzer, "plugin_binding", None),
                 },
             }
         )

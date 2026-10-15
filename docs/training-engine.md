@@ -16,6 +16,19 @@ explicitly selected and approved.
 
 Kernel SVM and KNN are rejected for large data, with the reason logged. New trainers register through Python entry points.
 
+### Third-party trainer plugins (M5 Part 2)
+
+Installed CPU in-memory trainers can register with the `glassbox.trainers`
+entry-point group. The selected trainer must implement the existing
+`Trainer` planning/resource seam plus structured config validation and declare
+matching task/mode/capability metadata. The plan binds the installed
+distribution version and implementation identity. Generated `training.py`
+resolves the selected plugin through Glassbox's runtime adapter; it never embeds
+plugin source. The estimator must implement `fit`/`predict` and use the
+approved `threads` and `seed`. Existing process-tree admission/watchdog and
+package integrity checks remain active. Plugin OOC and search modes are
+currently rejected. See the [plugin guide](plugins.md).
+
 ## Trainer protocol
 
 ```python

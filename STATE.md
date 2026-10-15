@@ -8,10 +8,22 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is **In progress**. Part 1 now includes offline package integrity checks and explicit generated-source reproduction tiers; plugin registries, presets, `.pkl` export, and clean-machine acceptance remain future M5 work.
+The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is **In progress**. Part 1 provides offline package integrity checks and explicit generated-source reproduction tiers. Part 2's entry-point trainer/analyzer plugin architecture and independent example distribution are implemented and verified locally. Presets, `.pkl` export, and clean-machine acceptance remain future M5 work.
 
 ## In progress
 
+- M5 Part 2: entry-point-based trainer and analyzer plugin architecture is
+  implemented and locally verified. Full pytest passed: 536 passed, 5 skipped.
+  Ruff check/format, strict mypy on affected modules, and changed-document link
+  checks passed. Discovery is metadata-only and lazy;
+  the selected CPU in-memory trainer runs through generated `training.py`, with
+  plugin/distribution/config identity in approved config and package hashes.
+  Analyzer plugins use the existing budgeted scheduler with namespaced results.
+  Separate third-party example distribution is present. Out-of-core plugin
+  execution, plugin search, `.pkl` export, and clean-machine T2 acceptance
+  remain outstanding. A separate installed example distribution passed public
+  plugin discovery/validation, generated training, package prediction, T1/T2
+  verification, and namespaced EDA execution. M5 remains in progress.
 - M5 Part 1: public `glassbox verify` with separate offline integrity mode,
   strict SHA-256 manifest/path validation, canonical approved-plan evidence,
   bounded generated-script replay for approved in-memory and colocated

@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glassbox-example-plugins"
+version = "0.1.0"
+description = "Independent trainer and analyzer plugins for Glassbox"
+requires-python = ">=3.11"
+dependencies = ["glassbox>=0.0.1", "scikit-learn>=1.3"]
+
+[project.entry-points."glassbox.trainers"]
+example_tree = "glassbox_example.trainer:plugin"
+
+[project.entry-points."glassbox.analyzers"]
+example_numeric_summary = "glassbox_example.analyzer:plugin"
+
+[tool.setuptools.packages.find]
+where = ["src"]

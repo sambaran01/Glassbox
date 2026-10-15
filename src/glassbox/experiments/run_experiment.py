@@ -777,7 +777,31 @@ def run_experiment(
                 groups=groups,
             )
         timings["profile_and_problem_detection"] = time.perf_counter() - profile_started
-        registry = default_registry()
+        builtin_names = {
+            "dummy",
+            "logistic",
+            "lightgbm",
+            "random_forest",
+            "hist_gradient_boosting",
+            "sgd_classifier",
+            "sgd_regressor",
+            "xgboost",
+        }
+        selected_model_names = (
+            set(approved_configurations)
+            if approved_plan is not None
+            else set(models or ["dummy", "logistic", "lightgbm"])
+        )
+        plugin_names = sorted(selected_model_names - builtin_names)
+        if plugin_names and approved_plan is None:
+            raise InvalidConfigError(
+                "trainer plugins require an explicitly approved plan"
+            )
+        if len(plugin_names) > 1:
+            raise InvalidConfigError(
+                "a run may select at most one trainer plugin per approved plan"
+            )
+        registry = default_registry(plugin_id=plugin_names[0] if plugin_names else None)
         planning_started = time.perf_counter()
         requested_names = (
             []

@@ -84,6 +84,15 @@ budgets, coordinator admission and process-tree watchdog handling. A monitored
 subprocess is not an OS security sandbox. Reports claim only a tier whose
 environment, dataset, approval and comparison evidence passed.
 
+M5 adds lazy entry-point discovery for trainer and analyzer extensions through
+`glassbox.trainers` and `glassbox.analyzers`. Metadata listing does not import
+plugins; only explicit selection loads a plugin. Trainer plugins bridge into
+the existing per-caller `TrainerRegistry`; approved identity is frozen in the
+model configuration and generated `training.py` calls a stable runtime
+adapter. Analyzer plugins use the existing `Analyzer` budget planner and
+scheduler and publish namespaced result IDs. See [plugin contracts](plugins.md)
+and [ADR-0010](adr/0010-entry-point-plugin-runtime.md).
+
 The M1 modeling package separates target rules (`modeling/problem.py`), the
 copyable deterministic split core (`modeling/split.py`), and preprocessing
 specification, planning, portable transformers, sklearn builder and projected

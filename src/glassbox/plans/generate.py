@@ -56,8 +56,7 @@ def build_candidate_configurations(
         _select_shared_rows,
     )
 
-    registry = default_registry()
-    if model_name is not None and model_name not in {
+    built_in_models = {
         "logistic",
         "lightgbm",
         "random_forest",
@@ -65,8 +64,21 @@ def build_candidate_configurations(
         "sgd_classifier",
         "sgd_regressor",
         "xgboost",
-    }:
-        raise ValueError(f"unsupported planned model {model_name!r}")
+    }
+    registry = default_registry(
+        plugin_id=(
+            model_name
+            if model_name is not None and model_name not in built_in_models
+            else None
+        )
+    )
+    selected_trainer = registry.get(model_name) if model_name is not None else None
+    if (
+        selected_trainer is not None
+        and getattr(selected_trainer, "plugin_binding", None) is not None
+        and search.strategy == "successive_halving"
+    ):
+        raise ValueError("trainer plugins do not currently support search")
     if model_name == "sgd_classifier" and problem.task != "binary_classification":
         raise ValueError("sgd_classifier requires a binary classification target")
     if model_name == "sgd_regressor" and problem.task != "regression":
@@ -93,6 +105,11 @@ def build_candidate_configurations(
     candidates: list[dict[str, Any]] = []
     for name in candidate_names:
         trainer = registry.get(name)
+        eligibility = trainer.eligible(profile, problem, budget)
+        if not eligibility.ok:
+            raise ValueError(
+                f"trainer {name!r} is ineligible: " + "; ".join(eligibility.reasons)
+            )
         selected_family: ModelFamily = "gbdt" if trainer.family == "gbdt" else "linear"
         preprocessing = family_plans.get(selected_family)
         if preprocessing is None:
@@ -113,6 +130,26 @@ def build_candidate_configurations(
             )
             family_plans[selected_family] = preprocessing
         model = _model_spec(name, trainer, profile, problem, budget, seed)
+        plugin_binding = getattr(trainer, "plugin_binding", None)
+        if plugin_binding is not None:
+            if not trainer.supports_in_memory:
+                raise ValueError(
+                    f"plugin trainer {name!r} does not support the generated "
+                    "in-memory adapter"
+                )
+            model = model.model_copy(
+                update={
+                    "params": {
+                        **model.params,
+                        "__glassbox_plugin__": plugin_binding,
+                        "__glassbox_plugin_config__": {
+                            **model.params,
+                            "threads": budget.threads,
+                            "seed": seed,
+                        },
+                    }
+                }
+            )
         if out_of_core_lightgbm or out_of_core_xgboost:
             params = {**model.params, "n_estimators": 100}
             if out_of_core_xgboost:

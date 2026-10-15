@@ -26,7 +26,29 @@ glassbox features recommendations list --recommendations FILE --evidence EDA.jso
 glassbox features recommendations import --recommendations FILE --evidence EDA.json --plan PLAN.yaml --select ID[,ID...] --output DRAFT.yaml [--parameters-json FILE]
 glassbox data shard DATASET_PREFIX --output DIR [--rows-per-shard N] [--batch-rows N] [--max-batch-mb MB] [--memory-gb GB] [--threads N]
 glassbox data verify-shards SHARD_DIR [--dataset-fingerprint SHA256] [--split-identity ID]
+glassbox plugins list [--format text|json]
+glassbox plugins inspect PLUGIN_ID
+glassbox plugins validate PLUGIN_ID
 ```
+
+### Trainer and analyzer plugins (M5 Part 2)
+
+`glassbox plugins list` inspects installed entry-point metadata without
+importing third-party modules. `inspect` and `validate` import the named plugin
+and execute package initialization code. To plan a supported trainer, use the
+ordinary approval lifecycle with `--model PLUGIN_ID`, for example
+`glassbox plan DATASET_PREFIX --target y --model example_tree --output-yaml
+PLAN.yaml`, followed by `plan-validate`, `plan-approve`, and `run --plan`.
+Select analyzers using their namespaced EDA ID, such as
+`glassbox eda DATASET_PREFIX --analyzers plugin.example_numeric_summary`.
+
+Plugin IDs, config, distribution/version, API and implementation versions,
+capabilities, dependencies, resource declarations, and execution mode are
+bound to the approved plan or EDA evidence. Installed plugins are trusted
+Python code; subprocess monitoring is not sandboxing. The M5 Part 2 runtime
+currently supports CPU in-memory trainer plugins without search. Out-of-core,
+GPU, and unsupported capability claims are rejected. See the
+[plugin development guide](plugins.md).
 
 `--limit` bounds text tables (default 40 rows); `--limit 0` shows all text
 rows. Profile text supports `--only-flagged` for review/exclusion/unknown

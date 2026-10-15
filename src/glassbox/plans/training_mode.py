@@ -41,9 +41,10 @@ def plan_training_mode(
     budget: ResourceBudget,
     planning_host_available_bytes: int,
     planning_scratch_available_bytes: int,
+    plugin_id: str | None = None,
 ) -> TrainingModeDecision:
     """Estimate the named trainer's supported modes and freeze one decision."""
-    registry = default_registry()
+    registry = default_registry(plugin_id=plugin_id)
     trainer = registry.get(model_name)
     eligibility = trainer.eligible(profile, problem, budget)
     if not eligibility.ok:

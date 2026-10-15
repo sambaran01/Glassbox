@@ -108,6 +108,47 @@ def integrity_report(package_dir: str | Path) -> dict[str, Any]:
                 metadata_issues.append("config is missing model/preprocessing")
             elif model_config.get("name") != model_metadata.get("name"):
                 metadata_issues.append("model name differs from model metadata")
+            plugin_binding = (
+                model_config.get("params", {}).get("__glassbox_plugin__")
+                if isinstance(model_config.get("params", {}), dict)
+                else None
+            )
+            plugin_config = (
+                model_config.get("params", {}).get("__glassbox_plugin_config__")
+                if isinstance(model_config.get("params", {}), dict)
+                else None
+            )
+            if plugin_binding is not None:
+                required_plugin_fields = {
+                    "plugin_id",
+                    "kind",
+                    "api_version",
+                    "implementation_version",
+                    "distribution",
+                    "distribution_version",
+                    "entry_point",
+                    "capabilities",
+                    "required_dependencies",
+                    "configuration_schema",
+                }
+                if (
+                    not isinstance(plugin_binding, dict)
+                    or not required_plugin_fields.issubset(plugin_binding)
+                    or plugin_binding.get("plugin_id") != model_config.get("name")
+                    or plugin_binding.get("kind") != "trainer"
+                    or not isinstance(plugin_config, dict)
+                ):
+                    metadata_issues.append(
+                        "approved trainer plugin metadata is inconsistent"
+                    )
+                elif not isinstance(environment.get("packages"), dict) or environment[
+                    "packages"
+                ].get(plugin_binding.get("distribution")) != plugin_binding.get(
+                    "distribution_version"
+                ):
+                    metadata_issues.append(
+                        "plugin distribution version differs from packaged environment"
+                    )
             if not isinstance(metrics.get("validation"), dict):
                 metadata_issues.append("metrics has no validation object")
             if not isinstance(environment.get("packages"), dict):
@@ -315,6 +356,36 @@ def reproduce_package(
             ],
         )
     config = _strict_json(root / "config" / "config.json")
+    model_config = config.get("model", {})
+    model_params = (
+        model_config.get("params", {}) if isinstance(model_config, dict) else {}
+    )
+    plugin_binding = (
+        model_params.get("__glassbox_plugin__")
+        if isinstance(model_params, dict)
+        else None
+    )
+    if plugin_binding is not None:
+        try:
+            from glassbox.plugins.runtime import validate_binding
+
+            validate_binding(plugin_binding)
+        except Exception as exc:
+            return _report(
+                requested=tier,
+                achieved=None,
+                status="unsupported",
+                package=root,
+                checks=checks
+                + [
+                    _check(
+                        "plugin.identity",
+                        "unsupported",
+                        "The approved trainer plugin is unavailable or incompatible: "
+                        + f"{type(exc).__name__}: {exc}",
+                    )
+                ],
+            )
     try:
         config_for_hash = dict(config)
         config_for_hash.pop("validation_threshold", None)

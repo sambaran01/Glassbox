@@ -82,13 +82,107 @@ models_app = typer.Typer(no_args_is_help=True)
 experiments_app = typer.Typer(no_args_is_help=True)
 features_app = typer.Typer(no_args_is_help=True)
 recommendations_app = typer.Typer(no_args_is_help=True)
+plugins_app = typer.Typer(no_args_is_help=True)
 app.add_typer(datasets_app, name="datasets")
 app.add_typer(data_app, name="data")
 app.add_typer(ledger_app, name="ledger")
 app.add_typer(models_app, name="models")
 app.add_typer(experiments_app, name="experiments")
 app.add_typer(features_app, name="features")
+app.add_typer(plugins_app, name="plugins")
 features_app.add_typer(recommendations_app, name="recommendations")
+
+
+@plugins_app.command("list")
+def plugins_list_command(output_format: str = typer.Option("text", "--format")) -> None:
+    """List installed plugin metadata without importing plugin code."""
+    from glassbox.plugins.registry import discover_plugins
+
+    if output_format not in {"text", "json"}:
+        raise typer.BadParameter("format must be text or json")
+    entries = [item.__dict__ for item in discover_plugins()]
+    if output_format == "json":
+        safe_echo(json.dumps(entries, ensure_ascii=True, sort_keys=True))
+    elif not entries:
+        safe_echo("No Glassbox plugins are installed.")
+    else:
+        for item in entries:
+            safe_echo(
+                f"{item['plugin_id']}\t{item['kind']}\t"
+                f"{item['distribution'] or 'unknown'}\t"
+                f"{item['distribution_version'] or 'unknown'}\t{item['status']}"
+            )
+
+
+@plugins_app.command("inspect")
+def plugins_inspect_command(plugin_id: str) -> None:
+    """Load one trusted plugin and display its declared capabilities."""
+    from glassbox.plugins.registry import discover_plugins, load_plugin, plugin_identity
+
+    try:
+        entries = [item for item in discover_plugins() if item.plugin_id == plugin_id]
+        if len(entries) != 1:
+            raise ValueError("plugin is missing or ambiguous")
+        plugin, entry, metadata = load_plugin(plugin_id, kind=entries[0].kind)
+        payload = {
+            **plugin_identity(entry, metadata),
+            "display_name": metadata.display_name,
+            "contract_members": sorted(
+                name
+                for name in (
+                    "validate_config",
+                    "eligible",
+                    "default_params",
+                    "estimate_memory_bytes",
+                    "build_estimator",
+                    "estimate",
+                    "run",
+                )
+                if hasattr(plugin, name)
+            ),
+        }
+        safe_echo(json.dumps(payload, ensure_ascii=True, sort_keys=True, indent=2))
+    except Exception as exc:
+        raise typer.BadParameter(f"plugin inspection failed: {exc}") from exc
+
+
+@plugins_app.command("validate")
+def plugins_validate_command(plugin_id: str) -> None:
+    """Validate one plugin contract and its installed dependencies."""
+    from glassbox.plugins.registry import (
+        discover_plugins,
+        load_plugin,
+        validate_plugin_dependencies,
+    )
+
+    try:
+        entries = [item for item in discover_plugins() if item.plugin_id == plugin_id]
+        if len(entries) != 1:
+            raise ValueError("plugin is missing or ambiguous")
+        plugin, entry, metadata = load_plugin(plugin_id, kind=entries[0].kind)
+        methods = (
+            (
+                "validate_config",
+                "eligible",
+                "default_params",
+                "estimate_memory_bytes",
+                "build_estimator",
+            )
+            if metadata.kind == "trainer"
+            else ("estimate", "run")
+        )
+        missing = [
+            name for name in methods if not callable(getattr(plugin, name, None))
+        ]
+        dependencies = validate_plugin_dependencies(metadata)
+        if missing or dependencies:
+            raise ValueError(f"missing methods={missing}; dependencies={dependencies}")
+        safe_echo(
+            f"Plugin {plugin_id} is valid ({entry.distribution} "
+            f"{entry.distribution_version}, API {metadata.api_version})."
+        )
+    except Exception as exc:
+        raise typer.BadParameter(f"plugin validation failed: {exc}") from exc
 
 
 @app.command("verify")
@@ -1220,11 +1314,26 @@ def predict_command(
     model_file = package_dir / "model" / "model.joblib"
     package_config_path = package_dir / "config" / "config.json"
     if package_config_path.is_file():
-        package_model_name = (
-            json.loads(package_config_path.read_text(encoding="utf-8"))
-            .get("model", {})
-            .get("name")
+        package_model = json.loads(package_config_path.read_text(encoding="utf-8")).get(
+            "model", {}
         )
+        package_model_name = package_model.get("name")
+        params = package_model.get("params", {})
+        plugin_binding = (
+            params.get("__glassbox_plugin__") if isinstance(params, dict) else None
+        )
+        if plugin_binding is not None:
+            try:
+                from glassbox.plugins.runtime import validate_binding
+
+                validate_binding(plugin_binding)
+            except Exception as exc:
+                safe_echo(
+                    f"Required trainer plugin is unavailable or changed: {exc}",
+                    err=True,
+                    quiet=quiet,
+                )
+                raise typer.Exit(code=2) from exc
         if package_model_name == "xgboost":
             model_file = package_dir / "model" / "model.ubj"
     try:
@@ -1918,6 +2027,22 @@ def plan(
                         budget=budget,
                         planning_host_available_bytes=int(host_snapshot.available),
                         planning_scratch_available_bytes=int(scratch_snapshot.free),
+                        plugin_id=(
+                            model_name
+                            if model_name is not None
+                            and model_name
+                            not in {
+                                "dummy",
+                                "logistic",
+                                "lightgbm",
+                                "random_forest",
+                                "hist_gradient_boosting",
+                                "sgd_classifier",
+                                "sgd_regressor",
+                                "xgboost",
+                            }
+                            else None
+                        ),
                     )
                     resolved_out_of_core = mode_decision.resolved_mode == "OUT_OF_CORE"
                     if resolved_out_of_core:
@@ -2677,10 +2802,20 @@ def eda(
         "correlation": CorrelationAnalyzer,
         "leakage": LeakageAnalyzer,
     }
+    from glassbox.plugins.registry import discover_plugins
+
+    plugin_analyzer_ids = {
+        item.plugin_id
+        for item in discover_plugins()
+        if item.kind == "analyzer" and item.status == "discoverable"
+    }
+    available.update({f"plugin.{plugin_id}": None for plugin_id in plugin_analyzer_ids})
     if "all" in selected and selected != ["all"]:
         raise typer.BadParameter("analyzers 'all' cannot be combined with names")
     if selected == ["all"]:
-        selected = list(available)
+        selected = [
+            name for name, analyzer in available.items() if analyzer is not None
+        ]
     if not selected or set(selected) - set(available):
         raise typer.BadParameter(
             "analyzers must be all or a comma-separated subset of: "
@@ -2733,7 +2868,7 @@ def eda(
         if leakage_pattern is not None
         else preset_config.leakage_patterns
     )
-    analysis_metadata = {
+    analysis_metadata: dict[str, Any] = {
         "preset": preset_name,
         "preset_identity": preset_config.identity if preset_name is not None else None,
         "preset_schema_version": preset_config.schema_version,
@@ -2829,7 +2964,26 @@ def eda(
                     dataset_ref,
                     storage=storage,
                 )
-                objects: list[Analyzer] = [available[name]() for name in selected]
+                from glassbox.eda.analyzer import AnalyzerRegistry
+
+                analyzer_registry = AnalyzerRegistry()
+                for analyzer_type in available.values():
+                    if analyzer_type is not None:
+                        analyzer_registry.register(analyzer_type())
+                for name in selected:
+                    if name.startswith("plugin."):
+                        from glassbox.plugins.eda import load_analyzer_adapter
+
+                        adapter = load_analyzer_adapter(name.removeprefix("plugin."))
+                        analyzer_registry.register(adapter)
+                objects: list[Analyzer] = [
+                    analyzer_registry.get(name) for name in selected
+                ]
+                analysis_metadata["plugin_bindings"] = [
+                    binding
+                    for item in objects
+                    if (binding := getattr(item, "plugin_binding", None)) is not None
+                ]
                 target_problem: dict[str, Any] | None = None
                 target_problem_error: str | None = None
                 if target and "target" in selected:
@@ -2870,6 +3024,9 @@ def eda(
                     json.dumps(
                         {
                             "analyzers": selected,
+                            "plugin_bindings": analysis_metadata.get(
+                                "plugin_bindings", []
+                            ),
                             "target": target,
                             "sentinel_values": sentinel_values,
                             "leakage_patterns": resolved_patterns,
@@ -2930,6 +3087,9 @@ def eda(
                         "leakage_max_features": preset_config.leakage_max_features,
                         "leakage_max_probes": preset_config.leakage_max_probes,
                         "analysis_metadata": {
+                            "plugin_bindings": analysis_metadata.get(
+                                "plugin_bindings", []
+                            ),
                             "preset": preset_name,
                             "preset_identity": preset_config.identity
                             if preset_name is not None
@@ -2954,6 +3114,21 @@ def eda(
                     context,
                     time_budget_seconds=min(600.0, budget.time_minutes * 60.0),
                 )
+                for item in objects:
+                    binding = getattr(item, "plugin_binding", None)
+                    if binding is not None:
+                        ledger.record(
+                            stage="analysis_configuration",
+                            subject=item.name,
+                            decision="selected_entry_point_plugin",
+                            reasons=[
+                                "The user explicitly selected this installed "
+                                "analyzer plugin"
+                            ],
+                            evidence={"plugin_identity": binding},
+                            actor="system",
+                            overridable=False,
+                        )
                 active_estimates = [
                     item.estimate.est_peak_bytes
                     for item in plan.items

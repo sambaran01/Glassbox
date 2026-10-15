@@ -258,6 +258,25 @@ def build_package(
             package_requirements["lightgbm"] = "lightgbm"
         if model_name == "xgboost":
             package_requirements["xgboost"] = "xgboost"
+        model_config = package_config.get("model", {})
+        model_params = (
+            model_config.get("params", {}) if isinstance(model_config, dict) else {}
+        )
+        plugin_binding = (
+            model_params.get("__glassbox_plugin__")
+            if isinstance(model_params, dict)
+            else None
+        )
+        if isinstance(plugin_binding, dict):
+            distribution = plugin_binding.get("distribution")
+            version = plugin_binding.get("distribution_version")
+            if not isinstance(distribution, str) or not isinstance(version, str):
+                raise ValueError("approved plugin distribution identity is incomplete")
+            installed_version = metadata.version(distribution)
+            if installed_version != version:
+                raise ValueError("installed plugin version changed before packaging")
+            package_requirements[distribution] = distribution
+            package_requirements["glassbox"] = "glassbox"
         lines = [
             f"{name}=={metadata.version(distribution)}"
             for name, distribution in sorted(package_requirements.items())
