@@ -350,7 +350,7 @@ def _verify_partition_identity(
             expected_split_identity=manifest.split_identity,
         )
         observed_rows = 0
-        for batch in batch_source.iter_batches(100_000, columns=["row_id", "target"]):
+        for batch in batch_source.iter_batches(4_096, columns=["row_id", "target"]):
             ids = batch.column("row_id").to_numpy(zero_copy_only=False)
             targets = batch.column("target").to_numpy(zero_copy_only=False)
             if np.any(ids < 0) or np.any(ids >= ROWS):
