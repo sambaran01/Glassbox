@@ -25,7 +25,7 @@ import psutil  # noqa: E402
 import pyarrow as pa  # noqa: E402
 import pyarrow.parquet as pq  # noqa: E402
 
-from benchmarks.harness import measure_subprocess  # noqa: E402
+from benchmarks.harness import SubprocessResult, measure_subprocess  # noqa: E402
 
 SPEC_PATH = ROOT / "benchmarks" / "specs" / "m4-acceptance-v1.json"
 ROWS = 2_000_000
@@ -551,7 +551,7 @@ def _tree_bytes(path: Path) -> int:
 
 def _measure_lifecycle(
     command: list[str], *, cwd: Path, scratch: Path
-) -> tuple[Any, int]:
+) -> tuple[SubprocessResult, int]:
     """Measure subprocess memory and sampled bytes under this run's scratch dir."""
     started = time.time()
     stop = threading.Event()
