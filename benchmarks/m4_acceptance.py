@@ -383,6 +383,8 @@ def _verify_partition_identity(
 
 
 def _worker(args: argparse.Namespace) -> int:
+    if args.output_dir is None or args.scratch_dir is None:
+        raise ValueError("output and scratch directories are required")
     output = args.output_dir.resolve()
     scratch = args.scratch_dir.resolve()
     if (
@@ -495,8 +497,8 @@ def main() -> int:
     parser.add_argument("--memory-gb", type=int, default=2)
     parser.add_argument("--threads", type=int, default=1)
     parser.add_argument("--seed", type=int, default=SEED)
-    parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--scratch-dir", type=Path, required=True)
+    parser.add_argument("--output-dir", type=Path)
+    parser.add_argument("--scratch-dir", type=Path)
     parser.add_argument("--minimum-available-bytes", type=int, default=MEMORY_FLOOR)
     parser.add_argument("--confirm-2m", action="store_true")
     parser.add_argument("--generate-worker", type=Path)
@@ -513,6 +515,8 @@ def main() -> int:
             return 1
     if not args.confirm_2m:
         parser.error("the 2M workflow requires explicit --confirm-2m opt-in")
+    if args.output_dir is None or args.scratch_dir is None:
+        parser.error("the 2M workflow requires --output-dir and --scratch-dir")
     if not args.worker:
         command = [
             sys.executable,
