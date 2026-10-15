@@ -1766,6 +1766,13 @@ alignment was checked. Test labels were not used for model or metric selection.
 | Verified shard count / bytes | 20 / 35,276,821 |
 | Package bytes | 300,388 |
 
+The 88.619 s lifecycle starts with a previously generated source. The source
+generation stage was measured separately at 2.455 s outer wall (1.846 s
+generator worker time), then reused only after row-count and SHA-256 checks.
+No single uninterrupted generation-through-replay wall time was observed, so
+these stage measurements are reported separately rather than summed as an
+observed total.
+
 The existing 85% process-tree watchdog threshold for 2 GiB is 1,825,361,100
 bytes. The observed concurrent RSS was below it, and no watchdog termination
 occurred. The watchdog is not an OS-enforced memory cap; the measurement is

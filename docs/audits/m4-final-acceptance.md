@@ -27,6 +27,7 @@ The audit and documentation changes are committed after the measured benchmark c
 - During source generation, host-available RAM was `1,543,892,992` bytes before, `1,469,374,464` bytes minimum sampled, and `1,541,525,504` bytes after.
 - Key dependency versions: NumPy 2.5.3, pandas 3.0.6, scikit-learn 1.9.1, PyArrow 25.0.1, LightGBM 4.7.0. SGD was the only acceptance backend.
 - Benchmark process ran on clean commit `29d9fe1`; the data was generated on clean commit `289d0af`. Generator semantics and specification were unchanged between those commits. The final run reused the source only after rechecking its exact row count and SHA-256.
+- Source generation and the final approved workflow were measured separately: the successful generated lifecycle used `--resume` on the already hash-verified source. Therefore 88.619 s is the workflow wall time after source verification, not a single uninterrupted generation-plus-training measurement. Generation's separate outer process measurement was 2.455 s.
 - No WSL2, Docker Desktop, Linux distribution, or operating system was installed.
 
 ## Frozen dataset and split
