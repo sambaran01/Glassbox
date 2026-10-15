@@ -348,19 +348,14 @@ def _in_memory_reference(
     train_source = ParquetShardBatchSource(train_shards)
     validation_source = ParquetShardBatchSource(validation_shards)
     columns = [*preprocessing.included_columns, preprocessing.target]
+    train_batches = list(train_source.iter_batches(batch_rows, columns=columns))
+    valid_batches = list(validation_source.iter_batches(batch_rows, columns=columns))
+    train_batch_sizes = [batch.num_rows for batch in train_batches]
     train_frame = pd.concat(
-        [
-            batch.to_pandas()
-            for batch in train_source.iter_batches(batch_rows, columns=columns)
-        ],
-        ignore_index=True,
+        [batch.to_pandas() for batch in train_batches], ignore_index=True
     )
     valid_frame = pd.concat(
-        [
-            batch.to_pandas()
-            for batch in validation_source.iter_batches(batch_rows, columns=columns)
-        ],
-        ignore_index=True,
+        [batch.to_pandas() for batch in valid_batches], ignore_index=True
     )
     names = list(preprocessing.included_columns)
     x_train = preprocessor.transform(train_frame.loc[:, names])
@@ -398,30 +393,52 @@ def _in_memory_reference(
             random_state=int(config["seed"]),
             shuffle=False,
         )
+    offset = 0
+    x_train_batches: list[np.ndarray[Any, Any]] = []
+    for batch_size in train_batch_sizes:
+        x_train_batches.append(x_train[offset : offset + batch_size])
+        offset += batch_size
+    if offset != len(y_train):
+        raise RuntimeError("in-memory reference training rows differ from shards")
+    first_update = True
     for _ in range(settings.epochs):
-        for start in range(0, len(y_train), settings.batch_rows):
-            end = start + settings.batch_rows
-            if task == "classification" and start == 0 and _ == 0:
+        offset = 0
+        for batch_size, x_batch in zip(train_batch_sizes, x_train_batches, strict=True):
+            end = offset + batch_size
+            if task == "classification" and first_update:
                 estimator.partial_fit(
-                    x_train[start:end], y_train[start:end], classes=np.array([0, 1])
+                    x_batch, y_train[offset:end], classes=np.array([0, 1])
                 )
             else:
-                estimator.partial_fit(x_train[start:end], y_train[start:end])
+                estimator.partial_fit(x_batch, y_train[offset:end])
+            first_update = False
+            offset = end
     packaged_estimator = joblib.load(package / "model" / "model.joblib")
     coefficient_difference = float(
         np.max(np.abs(estimator.coef_ - packaged_estimator.coef_))
     )
-    if coefficient_difference > 1e-12:
+    intercept_difference = float(
+        np.max(np.abs(estimator.intercept_ - packaged_estimator.intercept_))
+    )
+    if coefficient_difference > 1e-10 or intercept_difference > 1e-10:
         raise RuntimeError("in-memory ordered partial_fit coefficient mismatch")
-    if not np.array_equal(
-        estimator.predict(x_valid), packaged_estimator.predict(x_valid)
-    ):
+    reference_predictions = estimator.predict(x_valid)
+    packaged_predictions = packaged_estimator.predict(x_valid)
+    prediction_difference = float(
+        np.max(np.abs(reference_predictions - packaged_predictions))
+    )
+    if prediction_difference > 1e-10:
         raise RuntimeError("in-memory ordered partial_fit predictions differ")
+    probability_difference: float | None = None
     if task == "classification":
         classes = config["problem"]["classes"]
         positive_label = config["problem"].get("positive_class") or classes[-1]
         positive_index = classes.index(positive_label)
         scores = estimator.predict_proba(x_valid)[:, positive_index]
+        packaged_scores = packaged_estimator.predict_proba(x_valid)[:, positive_index]
+        probability_difference = float(np.max(np.abs(scores - packaged_scores)))
+        if probability_difference > 1e-10:
+            raise RuntimeError("in-memory ordered partial_fit probabilities differ")
         positive_targets = (y_valid == positive_index).astype(np.int64)
         threshold = tune_threshold(positive_targets, scores)
         predictions = np.where(scores >= threshold, positive_index, 1 - positive_index)
@@ -433,6 +450,9 @@ def _in_memory_reference(
             positive_class=positive_index,
             threshold=threshold,
         )
+        from sklearn.metrics import log_loss  # type: ignore[import-untyped]
+
+        reference_metrics["log_loss"] = float(log_loss(y_valid, scores))
     else:
         predictions = estimator.predict(x_valid)
         reference_metrics = compute_metrics("regression", y_valid, predictions)
@@ -446,12 +466,24 @@ def _in_memory_reference(
         and isinstance(value, (int, float))
         and isinstance(packaged_metrics[name], (int, float))
     }
+    for name, difference in metric_differences.items():
+        expected = float(packaged_metrics[name])
+        if abs(difference) > 1e-12 + 1e-10 * abs(expected):
+            raise RuntimeError(
+                f"in-memory validation metric {name} exceeds frozen tolerance"
+            )
     return {
         "max_coefficient_abs_difference": coefficient_difference,
-        "prediction_equal": True,
+        "max_intercept_abs_difference": intercept_difference,
+        "max_prediction_abs_difference": prediction_difference,
+        "max_probability_abs_difference": probability_difference,
         "validation_metric_differences": metric_differences,
         "reference_rows_materialized": len(train_frame) + len(valid_frame),
-        "comparison_scope": "same ordered partial_fit schedule, not estimator.fit",
+        "train_batch_sizes": train_batch_sizes,
+        "comparison_scope": (
+            "in-memory train and validation materialization with the same exact "
+            "shard batch boundaries and ordered partial_fit schedule"
+        ),
     }
 
 

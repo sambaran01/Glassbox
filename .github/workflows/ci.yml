@@ -5,6 +5,37 @@ on:
   pull_request:
 
 jobs:
+  linux-ooc:
+    name: Linux POSIX and out-of-core integration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install -e .
+      - run: python -m pip install -r requirements-extras.txt
+      - name: Focused POSIX and out-of-core tests
+        run: >-
+          python -m pytest -q
+          tests/unit/test_coordinator.py
+          tests/unit/test_artifacts_runner.py
+          tests/unit/test_batch_source.py
+          tests/unit/test_incremental_sgd.py
+          tests/unit/test_out_of_core_lightgbm_cli.py
+          tests/integration/test_out_of_core_sgd_cli.py
+          tests/integration/test_out_of_core_search_cli.py
+          --junitxml=linux-ooc-results.xml
+      - name: Save Linux test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-ooc-pytest-results
+          path: linux-ooc-results.xml
+          if-no-files-found: ignore
   checks:
     runs-on: ubuntu-latest
     strategy:

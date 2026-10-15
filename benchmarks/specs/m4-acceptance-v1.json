@@ -1,0 +1,97 @@
+{
+  "schema_version": "glassbox.m4_acceptance.v1",
+  "spec_revision": 1,
+  "dataset": {
+    "rows": 2000000,
+    "seed": 512,
+    "chunk_rows": 50000,
+    "format": "parquet",
+    "compression": "zstd",
+    "feature_order": ["signal_a", "signal_b", "signal_c", "member_flag"],
+    "row_identity": {"name": "row_id", "dtype": "int64", "values": "0..rows-1"},
+    "target": {"name": "target", "dtype": "int8", "classes": [0, 1]},
+    "dtypes": {
+      "row_id": "int64",
+      "signal_a": "float32 nullable",
+      "signal_b": "float32 nullable",
+      "signal_c": "float32 nullable",
+      "member_flag": "bool",
+      "target": "int8"
+    },
+    "missing_rates": {"signal_a": 0.1, "signal_b": 0.15, "signal_c": 0.08},
+    "algorithm": "m4_acceptance_v1: NumPy default_rng(SeedSequence([seed, chunk_index])); draw three standard-normal float32 latent features, a Bernoulli(0.3) boolean, independent Bernoulli null masks, then Bernoulli labels using sigmoid(1.1*signal_a - 0.75*signal_b + 0.45*signal_c + 0.55*member_flag + 0.7*missing_a - 0.5*missing_b); write ordered Arrow batches and retain latent values only within each chunk"
+  },
+  "split": {
+    "strategy": "stratified",
+    "train_fraction": 0.6,
+    "validation_fraction": 0.2,
+    "test_fraction": 0.2,
+    "seed": 512,
+    "source": "existing approved Glassbox split implementation",
+    "test_labels_for_selection": false
+  },
+  "model": {
+    "family": "SGDClassifier",
+    "loss": "log_loss",
+    "epochs": 10,
+    "batch_rows": 4096,
+    "alpha": 0.0001,
+    "penalty": "l2",
+    "learning_rate": "constant",
+    "eta0": 0.01,
+    "power_t": 0.5,
+    "seed": 512,
+    "shuffle": false,
+    "threads": 1
+  },
+  "preprocessing": {
+    "numeric_imputation": "training-only mean",
+    "numeric_scaling": "training-only standard scaling",
+    "missingness_indicators": "Glassbox indicators for features above the approved 5% null-share threshold",
+    "feature_order": ["signal_a", "signal_b", "signal_c", "member_flag"],
+    "reference_statistics_source": "frozen preprocessing state fitted by the approved generated OOC run"
+  },
+  "resources": {
+    "configured_memory_gib": 2,
+    "threads": 1,
+    "time_minutes": 120,
+    "minimum_available_disk_bytes": 1073741824,
+    "admission_estimate_fraction": 0.7,
+    "watchdog_fraction": 0.85,
+    "maximum_observed_process_tree_rss_bytes": 1825361100,
+    "os_enforced_memory_limit": false,
+    "sampling_interval_seconds": 0.05,
+    "host_available_memory_floor_bytes": 536870912,
+    "notes": "Existing planner, CLI admission, and process-tree watchdog remain authoritative. The watchdog is not an OS-enforced memory limit; measured RSS below its threshold is observed acceptance evidence, not a hard guarantee."
+  },
+  "metrics": {
+    "primary": "roc_auc",
+    "additional": ["average_precision", "log_loss"],
+    "definitions": "existing glassbox.modeling.evaluation metric implementations",
+    "tolerances": {
+      "coefficient_intercept_absolute": 1e-10,
+      "probability_prediction_absolute": 1e-10,
+      "metric_absolute": 1e-12,
+      "metric_relative": 1e-10
+    }
+  },
+  "reference": {
+    "implementation": "In-memory materialization of the exact approved train and validation BatchSource rows followed by the same fitted preprocessor and ordered sklearn.partial_fit schedule; no test rows or labels are read.",
+    "minimum_host_available_bytes_before_materialization": 1073741824,
+    "requires_full_scale_execution": true
+  },
+  "acceptance_conditions": [
+    "Exactly 2000000 generated and registered source rows with contiguous unique row_id values and matching integrity hash.",
+    "Approved generated OUT_OF_CORE training.py completes without resource failure or fallback.",
+    "The observed concurrent process-tree RSS does not exceed the predeclared watchdog acceptance threshold; report this as observed, not an OS hard limit.",
+    "Train, validation, and test partitions are disjoint, exhaustive, identity verified, and maintain feature-target row alignment.",
+    "A full-scale in-memory reference executes with the same data, frozen training preprocessing, model, seed, batch boundaries, updates, and order.",
+    "Model coefficients/intercept, validation probabilities, and validation metrics satisfy the frozen tolerances.",
+    "Package manifest, raw-input prediction, and isolated generated replay verify successfully."
+  ],
+  "non_goals": [
+    "No 2M-row LightGBM or XGBoost requirement on this host.",
+    "No GPU, hyperparameter search, or test-label use for model selection.",
+    "No automatic reduction in rows, epochs, threads, or memory budget."
+  ]
+}
