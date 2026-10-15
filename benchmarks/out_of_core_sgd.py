@@ -450,9 +450,15 @@ def _in_memory_reference(
             positive_class=positive_index,
             threshold=threshold,
         )
-        from sklearn.metrics import log_loss  # type: ignore[import-untyped]
-
-        reference_metrics["log_loss"] = float(log_loss(y_valid, scores))
+        clipped_scores = np.clip(
+            scores, np.finfo(np.float64).eps, 1.0 - np.finfo(np.float64).eps
+        )
+        reference_metrics["log_loss"] = float(
+            np.mean(
+                -positive_targets * np.log(clipped_scores)
+                - (1 - positive_targets) * np.log1p(-clipped_scores)
+            )
+        )
     else:
         predictions = estimator.predict(x_valid)
         reference_metrics = compute_metrics("regression", y_valid, predictions)
