@@ -26,7 +26,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   generated training and package integrity, but failed when the workflow tried
   to parse the verifier's human summary as JSON. The replay/plugin job was
   skipped. The local correction writes the verifier's atomic JSON report with
-  `--output`; hosted T2 and plugin acceptance remain pending.
+  `--output`; the next hosted run (run
+  [38870239528](https://github.com/sambaran01/Glassbox/actions/runs/38870239528),
+  commit `93432e450992136c8b31145b9b648c335ffeaf57`) passed plugin T2 with zero
+  metric and prediction differences but failed canonical prediction comparison
+  on the validation score column. The verifier incorrectly reported the
+  canonical T2 result as passed despite that failed check. The replay/plugin
+  job also parsed a human integrity summary as JSON. Local corrections address
+  status aggregation, mismatch diagnostics, and plugin JSON output; hosted
+  canonical T2 acceptance remains pending.
 - Added version-1 experiment presets and explicit portable `.pkl` export.
   Presets resolve through the existing planner (defaults, preset, CLI overrides,
   then capability/resource resolution), record content-hash provenance in the

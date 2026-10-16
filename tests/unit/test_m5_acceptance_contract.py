@@ -65,3 +65,13 @@ def test_m5_acceptance_jobs_bind_single_thread_resource_budget() -> None:
         in canonical_script
     )
     assert "integrity-summary.txt" in canonical_script
+
+    plugin_script = "\n".join(
+        step.get("run", "")
+        for step in workflow["jobs"]["clean-machine-reproduction"]["steps"]
+    )
+    assert (
+        'verify "$workspace/plugin-package" --output "$workspace/integrity.json"'
+        in plugin_script
+    )
+    assert "integrity-summary.txt" in plugin_script

@@ -846,11 +846,13 @@ def reproduce_package(
         reproduced_metrics = _strict_json(output / "metrics.json").get("validation", {})
         tolerance = {"T1": 0.0, "T2": 1e-10, "T3": 0.05}[tier]
         comparisons = _compare_metrics(original_metrics, reproduced_metrics, tolerance)
-        passed = bool(comparisons) and all(item["passed"] for item in comparisons)
+        metrics_passed = bool(comparisons) and all(
+            item["passed"] for item in comparisons
+        )
         checks.append(
             {
                 "id": "comparison.validation_metrics",
-                "result": "passed" if passed else "failed",
+                "result": "passed" if metrics_passed else "failed",
                 "evidence": {"tolerance_relative": tolerance, "metrics": comparisons},
             }
         )
@@ -866,27 +868,25 @@ def reproduce_package(
         )
         if preview_path.is_file() and reproduced_reference.is_file():
             if preview_path == full_reference:
-                checks.append(
-                    _compare_prediction_files(
-                        preview_path,
-                        reproduced_reference,
-                        tolerance,
-                        exact=tier == "T1",
-                    )
+                prediction_check = _compare_prediction_files(
+                    preview_path,
+                    reproduced_reference,
+                    tolerance,
+                    exact=tier == "T1",
                 )
             else:
-                checks.append(
-                    _compare_previews(preview_path, reproduced_reference, tolerance)
+                prediction_check = _compare_previews(
+                    preview_path, reproduced_reference, tolerance
                 )
+            checks.append(prediction_check)
+            passed = _reproduction_comparisons_pass(metrics_passed, prediction_check)
         else:
-            checks.append(
-                _check(
-                    "comparison.prediction_preview",
-                    "missing_evidence",
-                    "Packaged or reproduced validation prediction preview is "
-                    "unavailable",
-                )
+            prediction_check = _check(
+                "comparison.prediction_preview",
+                "missing_evidence",
+                "Packaged or reproduced validation prediction preview is unavailable",
             )
+            checks.append(prediction_check)
             passed = False
         final_status: VerifyStatus = "passed" if passed else "failed"
         return _report(
@@ -926,6 +926,13 @@ def reproduce_package(
                 "wall_seconds": run.wall_seconds,
             },
         )
+
+
+def _reproduction_comparisons_pass(
+    metrics_passed: bool, prediction_check: dict[str, Any]
+) -> bool:
+    """Require both the metric and applicable prediction comparisons to pass."""
+    return metrics_passed and prediction_check.get("result") == "passed"
 
 
 def _compare_metrics(
@@ -1085,10 +1092,24 @@ def _compare_prediction_files(
                 except (TypeError, ValueError):
                     matches = np.array_equal(left, right)
             if not matches:
+                try:
+                    difference = np.abs(left.astype(float) - right.astype(float))
+                    mismatch_difference: float | None = float(
+                        np.nanmax(difference, initial=0.0)
+                    )
+                except (TypeError, ValueError):
+                    mismatch_difference = None
                 return {
                     "id": "comparison.validation_predictions",
                     "result": "failed",
-                    "evidence": {"column": name, "rows_compared": compared_rows},
+                    "evidence": {
+                        "column": name,
+                        "rows_compared": compared_rows,
+                        "mismatch_batch_rows": expected_batch.num_rows,
+                        "maximum_absolute_difference": mismatch_difference,
+                        "tolerance_relative": tolerance,
+                        "tolerance_absolute": 1e-12,
+                    },
                 }
             try:
                 difference = np.abs(left.astype(float) - right.astype(float))

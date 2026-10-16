@@ -26,18 +26,23 @@ The design for Glassbox v2.1 is finished: layered architecture (core library and
   clean-environment/local results, not clean-machine evidence. The acceptance
   hosted run `38756308330` on commit `ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`
   failed before training because ingest used the default 4 threads on a
-  2-logical-CPU runner. Corrected run `38869003793` on
-  `dcc81cbc2d6ce352f50b6e263b242737cefdbdc6` completed canonical generated
-  training and package integrity verification, then failed because the
-  workflow parsed the human-readable verifier summary as JSON. Its replay/plugin
-  job was skipped. The downloaded 646 KB bundle hash matches the Actions
-  digest; the audit records its dataset/package identities and metrics. A local
-  workflow/test correction uses the existing `glassbox verify --output` JSON
-  report option; hosted T2 and plugin acceptance remain pending. M5 remains
-  **In progress**; no successful hosted acceptance is claimed. Full pytest:
-  561 passed, 3 skipped, 2 warnings in 1,050.24 seconds. Ruff check/format and
-  strict mypy on the changed package module and configured core/engine modules
-  passed. See [the M5 final acceptance audit](docs/audits/m5-final-acceptance.md).
+  2-logical-CPU runner. Corrected runs `38869003793` and `38870239528` exposed
+  acceptance issues. Run `38870239528` on
+  `93432e450992136c8b31145b9b648c335ffeaf57` completed canonical generated
+  training and package integrity. Its T2 metrics matched exactly, but its
+  validation score comparison failed; the verifier incorrectly reported
+  `status: passed` / `achieved_tier: T2` because it did not fold prediction
+  comparison results into its final status. The plugin's own T2 report passed
+  all checks with 0.0 metric and prediction differences, and its public
+  generated-training/prediction lifecycle and analyzer smoke test produced the
+  expected artifacts. The replay/plugin job failed because its final assertion
+  parsed human-readable integrity output as JSON. Local corrections address
+  verifier status aggregation, mismatch diagnostics, and plugin JSON output;
+  they are not pushed. Full pytest on the constrained host reported 560 passed,
+  4 failed, 3 skipped, 2 warnings in 975.95 seconds; all four failures were
+  LightGBM planning admission rejections because available memory was below its
+  estimate. Limits were not weakened. M5 remains **In progress**. See
+  [the M5 final acceptance audit](docs/audits/m5-final-acceptance.md).
 
 - M5 Part 2: entry-point-based trainer and analyzer plugin architecture is
   implemented and locally verified. Full pytest passed: 536 passed, 5 skipped.

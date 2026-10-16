@@ -161,7 +161,7 @@ jobs:
           "$RUNNER_TEMP/plugin-venv/bin/glassbox" plan-approve "$workspace/plugin-plan.yaml" > "$workspace/plan-approval.json"
           "$RUNNER_TEMP/plugin-venv/bin/glassbox" run --plan "$workspace/plugin-plan.yaml" --out "$workspace/plugin-package" --yes > "$workspace/training.log" 2>&1
           "$RUNNER_TEMP/plugin-venv/bin/glassbox" predict "$workspace/plugin-package" --input "$bundle/dataset.csv" --output "$workspace/predictions.csv" > "$workspace/predict.log"
-          "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify "$workspace/plugin-package" > "$workspace/integrity.json"
+          "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify "$workspace/plugin-package" --output "$workspace/integrity.json" > "$workspace/integrity-summary.txt"
           "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify "$workspace/plugin-package" --tier T2 --dataset "$dataset" --output "$workspace/plugin-t2.json" > "$workspace/plugin-t2-summary.txt"
           python - "$bundle/dataset.csv" "$workspace/analyzer-features.csv" <<'PY'
           import csv

@@ -1,12 +1,12 @@
 # M5 final acceptance audit
 
 **Status: In progress.** Local clean-environment replay and independently
-installed example plugin passed. The hosted workflow ran and failed on
-`ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`; the failure is a workflow resource
-configuration defect before canonical package creation. The browser-authenticated
-Actions page and uploaded artifact were inspected. No hosted T2 or hosted
-plugin acceptance is claimed. A local virtual environment is not counted as an
-independent clean machine.
+installed example plugin passed. Hosted run `38870239528` produced a passing
+plugin T2 report, but the canonical T2 prediction check failed even though the
+verifier incorrectly reported an overall pass. The replay/plugin job also
+failed in its final integrity-report assertion. Artifacts and job logs were
+downloaded and inspected. M5 remains **In progress**. A local virtual
+environment is not counted as an independent clean machine.
 
 ## Frozen acceptance contract
 
@@ -205,10 +205,69 @@ existing atomic JSON-report interface and does not alter the frozen acceptance
 contract or weaken verification. The correction and a regression assertion are
 prepared locally; a hosted rerun is still required. M5 remains **In progress**.
 
-The repository's fetched `origin/main` is
-`dcc81cbc2d6ce352f50b6e263b242737cefdbdc6`. The report-output correction is
-local and unpushed. Once its commit is published with user authorization, rerun
-the workflow and inspect the evidence with:
+### Hosted Ubuntu run — plugin T2 passed; canonical prediction comparison failed
+
+Run [38870239528](https://github.com/sambaran01/Glassbox/actions/runs/38870239528),
+run ID `38870239528`, tested commit
+`93432e450992136c8b31145b9b648c335ffeaf57`. The canonical job
+`116872359583` succeeded in 1m 9s. The replay/plugin job `116872768303` failed
+after 1m 48s; total run duration was 3m 3s. Both ran on hosted Ubuntu
+24.04.5/Python 3.12.15, x86_64, with the recorded Glassbox dependencies,
+including NumPy 2.5.4, pandas 3.0.6, PyArrow 26.0.0, and scikit-learn 1.9.1.
+
+The canonical package manifest SHA-256 and T2 package identity are
+`d064f7f1a84ecf7aec8f5122ee06a8cc86497105474bb99e6ab110812e22309b`. Dataset
+identity is
+`208f1cf3d9d93de03198696fd3ec44a2fb5dcfe8898f901b711782e8296bea5c`; source
+CSV SHA-256 is
+`bd881fda967946156cebe41fbdbf4fe450a7b43567df589deb1b59b329619037`. The
+canonical report records generated `source/training.py` replay and all numeric
+validation metric differences as `0.0`, within the frozen `1e-10` relative /
+`1e-12` absolute policy. Its full validation prediction check **failed** on the
+`score` column at the first batch (`rows_compared: 0`). The report did not
+record the numeric score difference, so its magnitude cannot be independently
+read from this artifact. Although that report says `status: passed` and
+`achieved_tier: T2`, its own failed prediction check means this is not a
+successful canonical T2 reproduction. The verifier incorrectly based its
+overall status on metrics alone; the local correction now requires both metric
+and prediction checks to pass and records the maximum numeric difference on a
+mismatch. No tolerance was changed.
+
+The independent plugin report records a genuine T2 pass for package identity
+`312725695c50faecb06a5fc804dcce1ba19a2fb39656412d306839db101ea93c`. All five
+checks passed; validation metric differences and maximum prediction difference
+were `0.0` over 1,200 rows under the same frozen tolerance. The separately
+installed `glassbox-example-plugins` 0.1.0 distribution was discovered through
+both entry points, validated, included in the approved plan/package identity,
+and its generated trainer produced the package. Raw-input prediction produced
+6,000 rows. The plugin's offline integrity summary says `Verification passed`.
+The analyzer ran as `plugin.example_numeric_summary`, produced namespaced
+structured results, and declared `requires_target: false`; the reported result
+contains only the four feature columns.
+
+The replay/plugin job failed in its final reporting assertion because the
+workflow redirected the human-readable plugin integrity summary to
+`plugin/integrity.json` and then parsed it as JSON. The downloaded
+`m5-canonical-acceptance-bundle` artifact (ID `12032806897`, 647 KB) has SHA-256
+`db1aefffe729263122baaef7bf68111ecf47701ae2696f386cf15216986b6666`. The
+downloaded `m5-clean-machine-results` artifact (ID `12032467958`, 886 KB) has
+SHA-256 `43fe8288035104a5a0a0c6ae7b8bab48f43cc6a70848ff311125b394cf61021d`;
+both local hashes match the Actions digests. The local workflow correction
+uses `--output` for the plugin JSON integrity report and writes human output to
+a separate summary file. This fixes the job assertion, but does not fix the
+failed canonical prediction comparison. Focused verification, acceptance, and
+replay tests passed (17 passed, 1 skipped); Ruff, formatting, strict mypy,
+changed-document links, and `git diff --check` passed. The full local pytest run
+reported 560 passed, 4 failed, and 3 skipped in 975.95 seconds. All four
+failures were LightGBM tests rejected by resource admission because host
+available memory (about 1.05–1.23 GB) was below the planner's approximately
+1.275 GB requirement. No limits were weakened. M5 remains **In progress**.
+
+The pushed `origin/main` is
+`93432e450992136c8b31145b9b648c335ffeaf57`. The verifier-status, mismatch
+diagnostic, and plugin JSON-report corrections are local and unpushed. After
+those changes are reviewed and published with user authorization, rerun the
+workflow and inspect the evidence with:
 
 ```bash
 gh run list --repo sambaran01/Glassbox --workflow m5-acceptance.yml --branch main --limit 10
@@ -225,22 +284,23 @@ hosted run passes and its reports are reviewed.
 
 | Evidence category | Result |
 |---|---|
-| Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, portable package metadata fix; local JSON-report workflow correction prepared |
+| Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, portable package metadata fix; local verifier/workflow corrections prepared |
 | Locally verified | Windows clean-environment generated package, T2 comparisons, and separately installed trainer/analyzer public workflows |
 | Clean-environment verified | Yes, on two fresh non-editable environments on the same Windows 11 machine |
-| Hosted workflow | Run 38869003793 created and integrity-checked the canonical package, then failed on the JSON-report assertion; replay/plugin job skipped |
-| Clean-machine verified | No; no successful hosted T2 report exists |
-| Third-party trainer | Locally verified from its separate wheel; hosted job was skipped |
+| Hosted workflow | Run 38870239528: canonical generated training/package passed; canonical T2 prediction check failed despite an incorrect overall `passed` status; plugin T2 passed; replay/plugin job failed on integrity JSON parsing |
+| Clean-machine verified | No; the canonical report contains a failed prediction comparison and must not count as T2 pass |
+| Third-party trainer | Hosted entry-point discovery, generated training, package, raw prediction, and plugin T2 report passed; job's final integrity JSON assertion failed |
 | M5 verdict | **In progress** |
 
 The demonstrated model is the built-in in-memory logistic trainer on this
 fixture; this does not establish clean-machine support for every backend.
-Cross-platform numerical behavior remains unverified because the Ubuntu
-replay job has not run.
+Cross-platform prediction equivalence is not established: the hosted canonical
+score comparison failed and its maximum difference was not captured by that
+report. The replay job did run; the third-party plugin's T2 report passed.
 Native LightGBM/XGBoost behavior and search replay evidence retain their
 existing limitations. T2 pins the package distributions recorded by the
 canonical artifact; it permits platform/Python differences and does not claim
 bitwise identity. The process-tree watchdog is not an OS-enforced resource
 limit. Pickle loading remains executable and is never part of integrity-only
-verification. M5 remains open for hosted clean-machine T2 reproduction and
-independent third-party trainer evidence.
+verification. M5 remains open for a passing canonical prediction comparison
+and a fully green hosted replay/plugin job after the report-output fix.

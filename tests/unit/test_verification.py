@@ -185,3 +185,37 @@ def test_complete_prediction_comparison_is_batched(tmp_path: Path) -> None:
     assert result["result"] == "passed"
     assert result["evidence"]["rows"] == 70_000
     assert result["evidence"]["batch_rows"] == 65_536
+
+
+def test_reproduction_requires_prediction_comparison_to_pass() -> None:
+    from glassbox.orchestration.verification import (
+        _reproduction_comparisons_pass,
+    )
+
+    assert not _reproduction_comparisons_pass(
+        True, {"id": "comparison.validation_predictions", "result": "failed"}
+    )
+    assert _reproduction_comparisons_pass(
+        True, {"id": "comparison.validation_predictions", "result": "passed"}
+    )
+    assert not _reproduction_comparisons_pass(
+        False, {"id": "comparison.validation_predictions", "result": "passed"}
+    )
+
+
+def test_prediction_mismatch_reports_bounded_numeric_difference(
+    tmp_path: Path,
+) -> None:
+    from glassbox.orchestration.verification import _compare_prediction_files
+
+    left = tmp_path / "left.parquet"
+    right = tmp_path / "right.parquet"
+    pq.write_table(pa.table({"score": [0.2, 0.4]}), left)
+    pq.write_table(pa.table({"score": [0.2001, 0.4]}), right)
+
+    result = _compare_prediction_files(left, right, 1e-10, exact=False)
+
+    assert result["result"] == "failed"
+    assert result["evidence"]["column"] == "score"
+    assert result["evidence"]["mismatch_batch_rows"] == 2
+    assert result["evidence"]["maximum_absolute_difference"] == pytest.approx(1e-4)
