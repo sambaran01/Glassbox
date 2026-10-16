@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, ApiError, type DatasetRecord, type JobRecord, type PlanConfiguration, type ResultRecord } from "../lib/api";
+import { api, ApiError, type DatasetRecord, type JobArtifactList, type JobRecord, type PlanConfiguration, type ResultRecord } from "../lib/api";
 import { getRecentUploads, rememberUpload } from "../lib/uploads";
 import { useJob } from "../hooks/useJob";
 import { JobProgress } from "../components/JobProgress";
@@ -20,7 +20,10 @@ function useWorkspaceData() {
 
 function errorText(error: unknown): string {
   if (!(error instanceof ApiError)) return error instanceof Error ? error.message : "The request failed.";
+  if (error.code === "result_unavailable") return "This job is marked successful, but its persisted result is missing or inaccessible. The queue stores status and result together; retry the read, then inspect the worker and API logs if it persists.";
+  if (error.code === "result_artifact_unavailable") return "The job result exists, but its report file is missing or unreadable. Retry the read, then inspect the job's artifact storage.";
   if (error.status === 409) return `${error.message} The selected resource may have changed; reload it and review the current state.`;
+  if (error.code === "request_timeout") return `${error.message} Retry the result request or check that the API and shared Glassbox home are responsive.`;
   if (error.status === 413) return "The upload is larger than the configured service limit.";
   if (error.status === 422) return `${error.message}${typeof error.details === "string" ? ` ${error.details}` : " Check the submitted values and file format."}`;
   if (error.status === 503) return "The configured job backend is unavailable. Check the API and database readiness.";
@@ -500,9 +503,36 @@ export function ExperimentDetailPage() {
   const { experimentId = "" } = useParams();
   const experiment = useQuery({ queryKey: ["experiment", experimentId], queryFn: ({ signal }) => api.experiment(experimentId, signal) });
   const runs = useQuery({ queryKey: ["experiment-runs", experimentId], queryFn: ({ signal }) => api.experimentRuns(experimentId, signal), enabled: experiment.isSuccess });
+  const jobs = useQuery({ queryKey: ["experiment-jobs", experimentId], queryFn: ({ signal }) => api.experimentJobs(experimentId, signal), enabled: experiment.isSuccess });
+  const datasets = useQuery({ queryKey: ["datasets"], queryFn: ({ signal }) => api.datasets(signal), enabled: experiment.isSuccess });
   if (experiment.isPending) return <Loading />;
   if (experiment.error) return <><PageHeading title="Experiment" /><QueryError error={experiment.error} retry={() => void experiment.refetch()} /></>;
-  return <><PageHeading eyebrow="EXPERIMENT" title={experiment.data.id} description="Frozen experiment metadata and the run metrics returned by the Glassbox service." actions={<Link className="button button-secondary" to="/experiments">All experiments</Link>} />{runs.isPending ? <Loading /> : runs.error ? <QueryError error={runs.error} retry={() => void runs.refetch()} /> : <><Panel title="Experiment record"><div className="metadata-grid"><Meta label="Task" value={humanize(experiment.data.task)} /><Meta label="Status" value={humanize(experiment.data.status)} /><Meta label="Seed" value={String(experiment.data.seed)} /><Meta label="Configuration hash" value={`${experiment.data.config_hash.slice(0, 20)}…`} mono /><Meta label="Created" value={formatDate(experiment.data.created_at)} /><Meta label="Finished" value={formatDate(experiment.data.finished_at)} /></div></Panel><Panel title="Model runs"><DataTable headers={["Model", "Status", "Run time", "Peak RSS", "Metrics"]} rows={runs.data} renderRow={(run) => <tr key={run.id}><td><strong>{humanize(run.model)}</strong></td><td>{humanize(run.status)}</td><td>{run.train_seconds == null ? "—" : `${run.train_seconds.toFixed(2)} s`}</td><td>{run.peak_rss_mb == null ? "—" : `${run.peak_rss_mb.toFixed(1)} MiB`}</td><td><JsonTree value={parseJson(run.metrics_json)} /></td></tr>} empty={<EmptyState title="No run records" description="No model run summary is available for this experiment." />} /></Panel></>}</>;
+  if (runs.isPending || jobs.isPending || datasets.isPending) return <Loading />;
+  if (runs.error) return <><PageHeading title={experiment.data.id} /><QueryError error={runs.error} retry={() => void runs.refetch()} /></>;
+  if (jobs.error) return <><PageHeading title={experiment.data.id} /><QueryError error={jobs.error} retry={() => void jobs.refetch()} /></>;
+  if (datasets.error) return <><PageHeading title={experiment.data.id} /><QueryError error={datasets.error} retry={() => void datasets.refetch()} /></>;
+  const dataset = (datasets.data ?? []).find((item) => item.id === experiment.data.dataset_version_id);
+  return <>
+    <PageHeading eyebrow="EXPERIMENT" title={experiment.data.id} description="Frozen experiment metadata, recorded model metrics, and links to the persisted training artifacts." actions={<Link className="button button-secondary" to="/experiments">All experiments</Link>} />
+    <Panel title="Experiment record" action={dataset && <Link className="button button-secondary" to={`/datasets/${dataset.dataset_hash}`}>Open dataset</Link>}>
+      <div className="metadata-grid">
+        <Meta label="Task" value={humanize(experiment.data.task)} />
+        <Meta label="Status" value={humanize(experiment.data.status)} />
+        <Meta label="Dataset" value={dataset?.name ?? experiment.data.dataset_version_id} />
+        <Meta label="Seed" value={String(experiment.data.seed)} />
+        <Meta label="Configuration hash" value={experiment.data.config_hash} mono />
+        <Meta label="Created" value={formatDate(experiment.data.created_at)} />
+        <Meta label="Finished" value={formatDate(experiment.data.finished_at)} />
+      </div>
+    </Panel>
+    <Panel title="Model runs">
+      <DataTable headers={["Model", "Status", "Run time", "Peak RSS", "Metrics"]} rows={runs.data ?? []} renderRow={(run) => <tr key={run.id}><td><strong>{humanize(run.model)}</strong></td><td>{humanize(run.status)}</td><td>{run.train_seconds == null ? "—" : `${run.train_seconds.toFixed(2)} s`}</td><td>{run.peak_rss_mb == null ? "—" : `${run.peak_rss_mb.toFixed(1)} MiB`}</td><td><JsonTree value={parseJson(run.metrics_json)} /></td></tr>} empty={<EmptyState title="No run records" description="No model run summary is available for this experiment." />} />
+    </Panel>
+    <Panel title="Training jobs and artifacts">
+      <p className="panel-intro">These jobs are matched by the experiment identity recorded in a manifest-verified Glassbox package. Open a job to inspect metrics, the approved plan, Decision Ledger, and downloadable package files.</p>
+      <DataTable headers={["Job", "Status", "Attempts", "Updated", ""]} rows={jobs.data ?? []} renderRow={(item) => <tr key={item.id}><td><Link className="table-link mono" to={`/jobs/${item.id}`}>{item.id.slice(0, 14)}…</Link></td><td><StatusBadge status={item.status} /></td><td>{item.attempts}</td><td>{formatDate(item.updated_at)}</td><td><Link className="table-link" to={`/jobs/${item.id}`}>Results & artifacts →</Link></td></tr>} empty={<EmptyState title="No training package is linked" description="The experiment record has no completed package in the recent durable job window." />} />
+    </Panel>
+  </>;
 }
 
 function parseJson(value: string): unknown {
@@ -593,11 +623,24 @@ export function JobsPage() {
 export function JobPage() {
   const { jobId = "" } = useParams();
   const job = useJob(jobId);
+  const succeeded = job.data?.status === "SUCCEEDED";
   const supportedResults = ["eda", "training", "verification", "prediction"];
+  const hasTypedResult = Boolean(job.data && supportedResults.includes(job.data.kind));
+  const summary = useQuery({
+    queryKey: ["job-result-summary", jobId],
+    queryFn: ({ signal }) => api.jobResult(jobId, signal),
+    enabled: succeeded,
+    retry: false,
+  });
   const result = useQuery({
     queryKey: ["result", job.data?.kind, jobId],
     queryFn: ({ signal }) => api.result(job.data!.kind as "eda" | "training" | "verification" | "prediction", jobId, signal),
-    enabled: job.data?.status === "SUCCEEDED" && supportedResults.includes(job.data.kind),
+    enabled: succeeded && hasTypedResult,
+  });
+  const artifacts = useQuery({
+    queryKey: ["job-artifacts", jobId],
+    queryFn: ({ signal }) => api.artifacts(jobId, signal),
+    enabled: succeeded && job.data?.kind !== "ingest" && supportedResults.includes(job.data?.kind ?? ""),
   });
   return (
     <>
@@ -605,21 +648,83 @@ export function JobPage() {
       {job.isPending ? <Loading /> : job.error ? <QueryError error={job.error} retry={() => void job.refetch()} /> : (
         <>
           <JobProgress job={job.data} live={job.streamConnected} />
-          {result.isPending && <Loading label="Loading safe result summary…" />}
-          {result.error && <QueryError error={result.error} retry={() => void result.refetch()} />}
+          {succeeded && <>
+            {summary.isPending && summary.fetchStatus === "fetching" && <Loading label="Loading persisted job summary…" />}
+            {summary.error && <QueryError error={summary.error} retry={() => void summary.refetch()} />}
+            {summary.data && <JobSummaryResult summary={summary.data} kind={job.data.kind} />}
+          </>}
           {job.data.kind === "training" && job.data.status === "SUCCEEDED" ? <Tabs defaultValue="training" className="training-tabs">
             <TabsList aria-label="Training and verification"><TabsTrigger value="training">Training results</TabsTrigger><TabsTrigger value="verification">Package verification</TabsTrigger></TabsList>
-            <TabsContent value="training">{result.data && <div id="result"><ResultView result={result.data} kind={job.data.kind} /></div>}</TabsContent>
+            <TabsContent value="training">
+              {result.isPending && result.fetchStatus === "fetching" && <Loading label="Loading verified training metrics…" />}
+              {result.error && <QueryError error={result.error} retry={() => void result.refetch()} />}
+              {result.data && <div id="result"><ResultView result={result.data} kind={job.data.kind} /></div>}
+              <ArtifactsPanel jobId={job.data.id} query={artifacts} />
+            </TabsContent>
             <TabsContent value="verification"><VerificationPanel trainingJobId={job.data.id} /></TabsContent>
-          </Tabs> : result.data && <div id="result"><ResultView result={result.data} kind={job.data.kind} /></div>}
+          </Tabs> : hasTypedResult && <>
+            {result.isPending && result.fetchStatus === "fetching" && <Loading label={`Loading ${humanize(job.data.kind).toLowerCase()} report…`} />}
+            {result.error && <QueryError error={result.error} retry={() => void result.refetch()} />}
+            {result.data && <div id="result"><ResultView result={result.data} kind={job.data.kind} /></div>}
+              {supportedResults.includes(job.data.kind) && <ArtifactsPanel jobId={job.data.id} query={artifacts} />}
+          </>}
         </>
       )}
     </>
   );
 }
+
+function JobSummaryResult({ summary, kind }: { summary: ResultRecord; kind: string }) {
+  if (kind === "ingest") {
+    const dataset = summary.dataset;
+    if (!dataset) {
+      return <Panel title="Ingestion result" className="result-panel"><EmptyState title="Dataset details are unavailable" description={summary.dataset_message ?? "The ingestion job completed, but its registered dataset could not be resolved."} /></Panel>;
+    }
+    return <Panel title="Ingested dataset" className="result-panel" action={<Link className="button button-secondary" to={`/datasets/${dataset.dataset_hash}`}>Open dataset</Link>}>
+      <p className="panel-intro">Registered content identity and schema from the completed ingestion. Missing-value analysis is available from EDA, not this ingestion summary.</p>
+      <div className="metadata-grid">
+        <Meta label="Dataset" value={dataset.name} />
+        <Meta label="Rows · columns" value={`${dataset.rows.toLocaleString()} · ${dataset.columns}`} />
+        <Meta label="Source format" value={dataset.format.toUpperCase()} />
+        <Meta label="Source file" value={formatBytes(dataset.source_size_bytes)} />
+        <Meta label="Stored data" value={formatBytes(dataset.stored_size_bytes)} />
+        <Meta label="Ingestion time" value={summary.wall_seconds == null ? "Not recorded" : `${summary.wall_seconds.toFixed(2)} s`} />
+        <Meta label="Peak sampled RSS" value={summary.peak_rss_mb == null ? "Not recorded" : `${summary.peak_rss_mb.toFixed(1)} MiB`} />
+        <Meta label="Dataset SHA-256" value={dataset.dataset_hash} mono />
+      </div>
+      {dataset.schema.length > 0 && <div className="table-wrap ingestion-schema"><DataTable headers={["Column", "Detected type", "Nullable"]} rows={dataset.schema} renderRow={(column) => <tr key={column.name}><td>{column.name}</td><td>{column.logical_type}</td><td>{column.nullable == null ? "Unknown" : column.nullable ? "Yes" : "No"}</td></tr>} empty={<EmptyState title="Schema unavailable" description="No schema summary was recorded." />} /></div>}
+      {dataset.schema_truncated && <p className="small-note">The API limits this result preview to 200 columns. Open the dataset to continue review.</p>}
+      {dataset.warnings.length > 0 && <div className="warning-note">{dataset.warnings.map((warning) => <p key={warning}>{warning}</p>)}</div>}
+      <details className="ingestion-decisions"><summary>Recorded ingestion decisions ({dataset.ingestion_decisions.length})</summary><p className="small-note">These are persisted ingestion decisions, not EDA recommendations or training transformations.</p><JsonTree value={dataset.ingestion_decisions} /></details>
+      <p className="small-note">Registration identity · <code className="mono">{dataset.id}</code></p>
+    </Panel>;
+  }
+  return <Panel title={`${humanize(kind)} execution summary`} className="result-panel"><div className="metadata-grid">
+    <Meta label="Operation" value={summary.operation ? humanize(summary.operation) : humanize(kind)} />
+    <Meta label="Terminal state" value={summary.status ? humanize(summary.status) : "Succeeded"} />
+    <Meta label="Attempt" value={summary.attempt == null ? "Not recorded" : String(summary.attempt)} />
+    <Meta label="Execution time" value={summary.wall_seconds == null ? "Not recorded" : `${summary.wall_seconds.toFixed(2)} s`} />
+    <Meta label="Peak sampled RSS" value={summary.peak_rss_mb == null ? "Not recorded" : `${summary.peak_rss_mb.toFixed(1)} MiB`} />
+  </div></Panel>;
+}
+
+function ArtifactsPanel({ jobId, query }: { jobId: string; query: ReturnType<typeof useQuery<JobArtifactList>> }) {
+  if (query.isPending && query.fetchStatus === "fetching") return <Loading label="Loading persisted artifact references…" />;
+  if (query.error) return <QueryError error={query.error} retry={() => void query.refetch()} />;
+  const artifacts = query.data?.artifacts ?? [];
+  return <Panel title="Artifacts" className="result-panel">
+    <p className="panel-intro">Files are read from this job’s persisted result. Training package files are checked against their manifest before access. Integrity confirms file identity, not model quality or leakage-free features.</p>
+    {artifacts.length ? <ul className="artifact-list">{artifacts.map((artifact) => <li key={artifact.id}>
+      <div><strong>{artifact.label}</strong><span className="small-note">{artifact.available === false ? artifact.unavailable_message ?? "This persisted artifact is unavailable." : `${artifact.filename} · ${formatBytes(artifact.size_bytes)}${artifact.id === "model-package" ? " uncompressed contents; ZIP size varies" : ""}${artifact.identity_sha256 ? ` · ${artifact.id === "model-package" ? "Manifest SHA-256" : "SHA-256"} ${artifact.identity_sha256}` : ""}`}</span></div>
+      {artifact.available === false ? <span className="small-note">Unavailable</span> : <a className="button button-secondary artifact-download" href={api.artifactUrl(jobId, artifact.id)} download={artifact.filename}>Download</a>}
+    </li>)}</ul> : <EmptyState title="No downloadable artifacts" description="This completed job does not have a supported persisted artifact." />}
+    {query.data?.pickle_export && <p className="small-note pickle-note">{query.data.pickle_export.message} Pickle files can execute code when loaded; use only trusted exports.</p>}
+  </Panel>;
+}
+
 function ResultView({ result, kind }: { result: ResultRecord; kind: string }) {
   const title = `${humanize(kind)} result`;
-  return <Panel title={title} className="result-panel"><div className="result-meta"><span>{result.operation ? humanize(result.operation) : "Verified job artifact"}</span>{result.achieved_tier && <span className="tier-tag">{result.achieved_tier}</span>}{result.verification_status && <StatusBadge status={result.verification_status} />}</div><JsonTree value={result.artifact ?? result} /></Panel>;
+  return <Panel title={title} className="result-panel"><div className="result-meta"><span>{result.operation ? humanize(result.operation) : "Verified job artifact"}</span>{result.achieved_tier && <span className="tier-tag">{result.achieved_tier}</span>}{result.verification_status && <StatusBadge status={result.verification_status} />}</div>{kind === "training" && <p className="warning-note integrity-scope-note">Package integrity confirms that stored bytes match the manifest. It does not establish model quality or rule out feature leakage. Review the approved plan and Decision Ledger before treating this run as suitable for use; historical runs may predate target-aware leakage review.</p>}{result.artifact == null ? <EmptyState title="No report artifact was stored" description="The job completed, but this workflow did not persist an additional typed report." /> : <JsonTree value={result.artifact} />}</Panel>;
 }
 
 function VerificationPanel({ trainingJobId }: { trainingJobId: string }) {
@@ -645,7 +750,7 @@ export function PredictionsPage() {
   const predict = useMutation({ mutationFn: () => api.predict(trainingId, uploadId), onSuccess: (job) => { void queryClient.invalidateQueries({ queryKey: ["jobs"] }); void navigate(`/jobs/${job.id}`); } });
   const packages = (jobs.data ?? []).filter((job) => job.kind === "training" && job.status === "SUCCEEDED");
   return <><PageHeading eyebrow="INFERENCE" title="Predictions" description="Select a verified training package and submit raw CSV or Parquet input through the existing Glassbox prediction workflow." />
-    <div className="prediction-layout"><Panel title="1 · Choose a package"><FormLabel htmlFor="training-package">Completed training jobs</FormLabel><Select id="training-package" value={trainingId} onChange={(event) => setTrainingId(event.target.value)}><option value="">Select a successful training job</option>{packages.map((job) => <option key={job.id} value={job.id}>{job.id.slice(0, 12)}… · {formatDate(job.updated_at)}</option>)}</Select>{!jobs.isPending && !packages.length && <p className="small-note">No completed training package is available yet. Approve a plan and submit training first.</p>}</Panel>
+    <div className="prediction-layout"><Panel title="1 · Choose a package"><p className="warning-note integrity-scope-note">Successful status and package integrity do not establish model quality or exclude data leakage. Older training jobs may predate target-aware review. Open the job and inspect its approved plan and Decision Ledger before using a package.</p><FormLabel htmlFor="training-package">Completed training jobs</FormLabel><Select id="training-package" value={trainingId} onChange={(event) => setTrainingId(event.target.value)}><option value="">Select a successful training job</option>{packages.map((job) => <option key={job.id} value={job.id}>{job.id.slice(0, 12)}… · {formatDate(job.updated_at)}</option>)}</Select>{!jobs.isPending && !packages.length && <p className="small-note">No completed training package is available yet. Approve a plan and submit training first.</p>}</Panel>
       <Panel title="2 · Choose raw input"><p className="panel-intro">Prediction accepts an upload ID created by the dataset upload endpoint. Uploading here also queues ingestion; prediction reads the original raw upload using the package schema.</p><FormLabel htmlFor="prediction-upload">Upload CSV or Parquet</FormLabel><Input id="prediction-upload" className="file-input" type="file" accept=".csv,.parquet" onChange={(event) => { const candidate = event.currentTarget.files?.[0]; if (!candidate) return; const ext = candidate.name.toLowerCase().split(".").pop(); if (ext !== "csv" && ext !== "parquet") { setFile(null); setFileError("Choose a CSV or Parquet file."); return; } if (candidate.size > MAX_UPLOAD_BYTES) { setFile(null); setFileError("This file exceeds the 100 MiB upload limit."); return; } setFile(candidate); setFileError(null); }} />{file && <div className="selected-file"><span aria-hidden="true">▤</span><span><strong>{file.name}</strong><small>{formatBytes(file.size)}</small></span></div>}{fileError && <div role="alert" className="form-error">{fileError}</div>}<div className="inline-actions"><Button variant="secondary" disabled={!file || upload.isPending} onClick={() => { if (file) { setUploadProgress(0); upload.mutate(file); } }}>{upload.isPending ? `Uploading ${uploadProgress ?? 0}%` : "Upload prediction input"}</Button></div>{upload.error && <div role="alert" className="form-error">{errorText(upload.error)}</div>}
         <FormLabel htmlFor="existing-upload">Or use a recent upload from this browser session</FormLabel><Select id="existing-upload" value={uploadId} onChange={(event) => setUploadId(event.target.value)}><option value="">Select a raw upload</option>{uploads.map((item) => <option key={item.uploadId} value={item.uploadId}>{item.filename} · {item.uploadId.slice(0, 8)}</option>)}</Select>{uploadId && <div className="upload-picked"><span className="status-dot" />Raw upload ready · {uploads.find((item) => item.uploadId === uploadId)?.filename ?? uploadId}</div>}
       </Panel><Panel title="3 · Submit prediction"><div className="schema-hint"><strong>Input schema</strong><p>The server verifies the uploaded columns against the frozen package schema. Do not include the training target. Mismatches fail with a Glassbox validation error.</p></div><Button disabled={!trainingId || !uploadId || predict.isPending} onClick={() => predict.mutate()}>{predict.isPending ? "Submitting job…" : "Submit prediction job"}</Button>{predict.error && <div role="alert" className="form-error">{errorText(predict.error)}</div>}</Panel></div>

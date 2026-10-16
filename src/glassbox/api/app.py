@@ -19,10 +19,17 @@ from typing import Annotated, Any, cast
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
+from glassbox.api.artifacts import (
+    ArtifactAccessError,
+    create_package_archive,
+    get_job_artifact,
+    list_job_artifacts,
+)
 from glassbox.api.config import ServiceConfig
 from glassbox.core.settings import Settings
 from glassbox.ingest.formats import detect_format
@@ -45,6 +52,7 @@ _SAFE_RESULT_FIELDS = {
     "verification_status",
     "achieved_tier",
 }
+_SAFE_SCHEMA_BYTES = 1024 * 1024
 
 
 class _BodyLimitExceeded(Exception):
@@ -202,6 +210,188 @@ def _safe_home_path(value: str, home: Path, *, field: str) -> Path:
             ),
         )
     return resolved
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        while chunk := stream.read(1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _training_jobs_for_experiment(
+    jobs: list[Job], experiment_id: str, home: Path
+) -> list[dict[str, object]]:
+    """Find only training jobs whose verified package records this experiment."""
+    from glassbox.artifacts.package import verify_manifest
+
+    matches: list[dict[str, object]] = []
+    for job in jobs:
+        if (
+            job.kind != "training"
+            or job.status is not JobStatus.SUCCEEDED
+            or job.result is None
+        ):
+            continue
+        raw_package = job.result.get("package_path")
+        if not isinstance(raw_package, str):
+            continue
+        try:
+            package = _safe_home_path(raw_package, home, field="package_path")
+            experiment_record = _safe_home_path(
+                str(package / "metadata" / "experiment.json"),
+                home,
+                field="experiment metadata",
+            )
+            if not package.is_dir() or experiment_record.stat().st_size > 64 * 1024:
+                continue
+            detail = json.loads(experiment_record.read_text(encoding="utf-8"))
+        except (HTTPException, OSError, UnicodeError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(detail, dict) or detail.get("experiment_id") != experiment_id:
+            continue
+        if verify_manifest(package):
+            continue
+        matches.append(_job_document(job))
+    return matches
+
+
+def _ingestion_dataset_summary(
+    job: Job, metadata: MetadataStore, home: Path, max_source_bytes: int
+) -> dict[str, object] | None:
+    """Resolve a completed ingest result to its registered content identity."""
+    if job.result is None:
+        return None
+    raw_path = job.result.get("input_path")
+    if not isinstance(raw_path, str):
+        return None
+    try:
+        source = _safe_home_path(raw_path, home, field="input_path")
+    except HTTPException:
+        return None
+    if not source.is_file():
+        return None
+    try:
+        source_size = source.stat().st_size
+    except OSError:
+        return None
+    if source_size > max_source_bytes:
+        return None
+    try:
+        source_digest = _sha256_file(source)
+        versions = [
+            row
+            for row in metadata.list_datasets()
+            if row.get("source_sha256") == source_digest
+        ]
+    except (OSError, RuntimeError):
+        return None
+    if len(versions) != 1:
+        return None
+
+    version = versions[0]
+    dataset_hash = version.get("dataset_hash")
+    if (
+        not isinstance(dataset_hash, str)
+        or re.fullmatch(r"[0-9a-f]{64}", dataset_hash) is None
+    ):
+        return None
+    dataset_root = home / "datasets" / dataset_hash
+    try:
+        schema_path = _safe_home_path(
+            str(dataset_root / "schema.json"), home, field="dataset schema"
+        )
+        metadata_path = _safe_home_path(
+            str(dataset_root / "metadata.json"), home, field="dataset metadata"
+        )
+        if (
+            schema_path.stat().st_size > _SAFE_SCHEMA_BYTES
+            or metadata_path.stat().st_size > _SAFE_SCHEMA_BYTES
+        ):
+            return None
+        schema_document = json.loads(schema_path.read_text(encoding="utf-8"))
+        stored_metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
+    except (HTTPException, OSError, UnicodeError, ValueError, json.JSONDecodeError):
+        return None
+
+    raw_columns = (
+        schema_document.get("columns") if isinstance(schema_document, dict) else None
+    )
+    columns: list[dict[str, object]] = []
+    if isinstance(raw_columns, list):
+        for column in raw_columns[:200]:
+            if not isinstance(column, dict):
+                continue
+            name, logical_type, nullable = (
+                column.get("name"),
+                column.get("logical_type"),
+                column.get("nullable"),
+            )
+            if isinstance(name, str) and isinstance(logical_type, str):
+                columns.append(
+                    {
+                        "name": name[:256],
+                        "logical_type": logical_type[:80],
+                        "nullable": nullable if isinstance(nullable, bool) else None,
+                    }
+                )
+
+    report = stored_metadata.get("ingest_report", {})
+    if not isinstance(report, dict):
+        report = {}
+    warnings: list[str] = []
+    malformed_rows = report.get("malformed_rows")
+    footer_rows = report.get("footer_rows")
+    if isinstance(malformed_rows, int) and malformed_rows > 0:
+        warnings.append(
+            f"{malformed_rows} malformed row(s) were reported during ingestion."
+        )
+    if isinstance(footer_rows, int) and footer_rows > 0:
+        warnings.append(f"{footer_rows} trailing footer row(s) were detected.")
+    raw_decisions = report.get("decisions", [])
+    decisions: list[dict[str, object]] = []
+    if isinstance(raw_decisions, list):
+        for decision in raw_decisions[:50]:
+            if not isinstance(decision, dict):
+                continue
+            entry = {
+                key: decision[key]
+                for key in (
+                    "subject",
+                    "decision",
+                    "reasons",
+                    "evidence",
+                    "confidence",
+                    "alternatives",
+                )
+                if key in decision
+            }
+            decisions.append(entry)
+
+    name = job.result.get("source_name")
+    if not isinstance(name, str) or not name.strip():
+        name = version.get("name")
+    format_name = report.get("format")
+    if not isinstance(format_name, str):
+        format_name = source.suffix.lower().lstrip(".")
+    return {
+        "id": version.get("id"),
+        "dataset_hash": dataset_hash,
+        "schema_hash": version.get("schema_hash"),
+        "name": str(name)[:255],
+        "rows": version.get("rows"),
+        "columns": version.get("columns"),
+        "format": format_name,
+        "source_size_bytes": source_size,
+        "stored_size_bytes": version.get("size_bytes"),
+        "schema": columns,
+        "schema_truncated": len(raw_columns) > 200
+        if isinstance(raw_columns, list)
+        else False,
+        "warnings": warnings,
+        "ingestion_decisions": decisions,
+    }
 
 
 def _event_id(job: Job) -> str:
@@ -445,6 +635,90 @@ def create_app(
             )
         return _job_document(job)
 
+    @app.get("/api/v1/jobs/{job_id}/artifacts")
+    async def get_job_artifacts(job_id: str, request: Request) -> dict[str, object]:
+        if not _JOB_ID.fullmatch(job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, job_id)
+        if job is None:
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        try:
+            artifacts = await run_in_threadpool(list_job_artifacts, job, config.home)
+        except ArtifactAccessError as exc:
+            raise HTTPException(
+                status_code=exc.status_code, detail=_error(exc.code, exc.message)
+            ) from exc
+        return {
+            "job_id": job.id,
+            "artifacts": [item.document(job.id) for item in artifacts],
+            "pickle_export": {
+                "available": False,
+                "message": (
+                    "Pickle export is not created for jobs or exposed by this service. "
+                    "Use the CLI to explicitly export a compatible, trusted package."
+                ),
+            }
+            if job.kind == "training"
+            else None,
+        }
+
+    @app.get("/api/v1/jobs/{job_id}/artifacts/{artifact_id}")
+    async def download_job_artifact(
+        job_id: str, artifact_id: str, request: Request
+    ) -> FileResponse:
+        if not _JOB_ID.fullmatch(job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, job_id)
+        if job is None:
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        try:
+            artifact = await run_in_threadpool(
+                get_job_artifact, job, config.home, artifact_id
+            )
+            path = artifact.path
+            if artifact.package_root is not None:
+                path = await run_in_threadpool(
+                    create_package_archive, artifact.package_root, config.home
+                )
+            if path is None or not path.is_file():
+                raise ArtifactAccessError(
+                    "artifact_unavailable", "Artifact is unavailable."
+                )
+        except ArtifactAccessError as exc:
+            raise HTTPException(
+                status_code=exc.status_code, detail=_error(exc.code, exc.message)
+            ) from exc
+        except OSError as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=_error(
+                    "artifact_unavailable", "The artifact could not be read right now."
+                ),
+            ) from exc
+        headers = {"Cache-Control": "no-store"}
+        if artifact.identity_sha256 is not None:
+            headers["X-Glassbox-Artifact-Identity"] = artifact.identity_sha256
+        background = (
+            BackgroundTask(path.unlink, missing_ok=True)
+            if artifact.package_root is not None
+            else None
+        )
+        return FileResponse(
+            path,
+            media_type=artifact.media_type,
+            filename=artifact.filename,
+            headers=headers,
+            background=background,
+        )
+
     @app.post("/api/v1/jobs/{job_id}/cancel")
     async def cancel_job(job_id: str, request: Request) -> dict[str, object]:
         if not _JOB_ID.fullmatch(job_id):
@@ -489,6 +763,23 @@ def create_app(
         }
         result["job_id"] = job.id
         result["kind"] = job.kind
+        if job.kind == "ingest":
+            dataset = await run_in_threadpool(
+                _ingestion_dataset_summary,
+                job,
+                request.app.state.metadata,
+                config.home,
+                config.upload_limit_bytes,
+            )
+            result["dataset"] = dataset
+            result["dataset_status"] = (
+                "available" if dataset is not None else "unavailable"
+            )
+            if dataset is None:
+                result["dataset_message"] = (
+                    "The registered dataset could not be resolved from the "
+                    "stored ingestion input."
+                )
         return result
 
     @app.get("/api/v1/results/{result_kind}/{job_id}")
@@ -769,6 +1060,32 @@ def create_app(
         return [
             {key: row.get(key) for key in fields if key in row} for row in rows[:limit]
         ]
+
+    @app.get("/api/v1/experiments/{experiment_id}/jobs")
+    async def get_experiment_jobs(
+        experiment_id: str, request: Request
+    ) -> list[dict[str, object]]:
+        if not _EXPERIMENT_ID.fullmatch(experiment_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        if (
+            await run_in_threadpool(
+                request.app.state.metadata.get_experiment, experiment_id
+            )
+            is None
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        jobs = await run_in_threadpool(
+            request.app.state.queue.list, limit=config.max_jobs_per_request
+        )
+        return await run_in_threadpool(
+            _training_jobs_for_experiment, jobs, experiment_id, config.home
+        )
 
     @app.post("/api/v1/plans", status_code=status.HTTP_202_ACCEPTED)
     async def create_plan(
@@ -1078,8 +1395,8 @@ def create_app(
         file: Annotated[UploadFile, File()],
         idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     ) -> JSONResponse:
-        name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-        suffix = Path(name).suffix.lower()
+        supplied_name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        suffix = Path(supplied_name).suffix.lower()
         if suffix not in {".csv", ".parquet"}:
             raise HTTPException(
                 status_code=422,
@@ -1087,6 +1404,12 @@ def create_app(
                     "unsupported_upload", "Only CSV and Parquet uploads are supported."
                 ),
             )
+        clean_name = "".join(
+            character for character in supplied_name if character.isprintable()
+        )
+        stem = Path(clean_name).stem or "dataset"
+        max_stem_length = max(1, 255 - len(suffix))
+        source_name = f"{stem[:max_stem_length]}{suffix}"
         upload_id = uuid.uuid4().hex
         temporary = uploads / f".{upload_id}.partial"
         published = uploads / f"{upload_id}{suffix}"
@@ -1132,7 +1455,12 @@ def create_app(
             os.link(temporary, published)
             temporary.unlink()
             payload = validate_job_payload(
-                "ingest", {"schema_version": 1, "input_path": str(published)}
+                "ingest",
+                {
+                    "schema_version": 1,
+                    "input_path": str(published),
+                    "source_name": source_name,
+                },
             )
             job = await enqueue(
                 request,

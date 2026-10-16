@@ -65,6 +65,13 @@ Native LightGBM/XGBoost allocations remain estimates rather than hard bounds.
 - Compares experiments by a metric you choose, with bootstrap confidence intervals
 - Packages model, code, config, metadata, reports and a verifiable manifest
 
+In the browser, completed job pages show stage-specific results and safe
+downloads for persisted artifacts. Ingestion opens the registered dataset;
+training exposes the exact generated script and manifest-verified model
+package. Glassbox does not automatically export pickle files. See
+[Frontend and Compose setup](docs/frontend-and-compose.md) and the
+[HTTP API artifact contract](docs/api.md#result-summaries-and-artifact-access).
+
 Not included: text/NLP, time-series modeling, geospatial, images, neural networks.
 
 ## Quickstart (planned interface)

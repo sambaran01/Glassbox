@@ -298,6 +298,19 @@ input:not([type="checkbox"]):not([type="file"]), select, textarea { padding-righ
 .json-null, .json-muted { color: hsl(var(--muted-foreground)); font-size: 11px; }
 .result-meta { color: hsl(var(--muted-foreground)); font-size: 11px; }
 .tier-tag { border: 1px solid hsl(var(--border)); color: hsl(var(--foreground)); background: hsl(var(--muted)); font-size: 10px; }
+.ingestion-schema { margin-top: 18px; border: 1px solid hsl(var(--border)); }
+.ingestion-decisions { margin-top: 16px; border-top: 1px solid hsl(var(--border)); padding-top: 12px; }
+.ingestion-decisions > summary { color: hsl(var(--foreground)); cursor: pointer; font-size: 12px; font-weight: 550; }
+.ingestion-decisions > .small-note { margin: 8px 0; }
+.artifact-list { display: grid; margin: 0; padding: 0; list-style: none; }
+.artifact-list li { display: flex; align-items: center; justify-content: space-between; gap: 14px; border-bottom: 1px solid hsl(var(--border)); padding: 12px 0; }
+.artifact-list li:first-child { padding-top: 2px; }
+.artifact-list li:last-child { border-bottom: 0; }
+.artifact-list li > div { display: grid; min-width: 0; gap: 4px; }
+.artifact-list li > div > strong { color: hsl(var(--foreground)); font-size: 13px; font-weight: 550; }
+.artifact-list li .small-note { overflow-wrap: anywhere; }
+.artifact-download { flex: 0 0 auto; text-decoration: none; }
+.pickle-note { margin: 12px 0 0; border-top: 1px solid hsl(var(--border)); padding-top: 12px; }
 .filter-select { color: hsl(var(--muted-foreground)); font-size: 12px; }
 .filter-select select { min-height: 34px; font-size: 12px; }
 .dialog-overlay { animation: overlay-in .15s ease-out; }
@@ -391,6 +404,7 @@ input:not([type="checkbox"]):not([type="file"]), select, textarea { padding-righ
   .metadata-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .job-latest-stage { display: none; }
   .json-field { grid-template-columns: 1fr; gap: 5px; }
+  .artifact-list li { align-items: flex-start; flex-direction: column; }
   .dialog-content { padding: 22px 18px 18px; }
   .dialog-actions { align-items: stretch; flex-direction: column-reverse; }
   .approval-dialog-identity > div { grid-template-columns: 1fr; }

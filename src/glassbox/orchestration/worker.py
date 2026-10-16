@@ -32,6 +32,7 @@ class IngestPayload(_Payload):
     input_path: str
     footer: Literal["auto", "trailing", "off"] = "auto"
     lenient: bool = False
+    source_name: str | None = Field(default=None, max_length=255)
 
 
 class EdaPayload(_Payload):
@@ -390,6 +391,8 @@ class WorkerRuntime:
             if payload.lenient:
                 command.append("--lenient")
             metadata["input_path"] = str(source)
+            if payload.source_name is not None:
+                metadata["source_name"] = payload.source_name
         elif isinstance(payload, EdaPayload):
             budget = ResourceBudget(
                 memory_gb=payload.memory_gb,

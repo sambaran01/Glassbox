@@ -5,6 +5,27 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Job result and artifact access: successful ingestion results resolve to the
+  registered dataset by source SHA-256 and show bounded identity/schema
+  metadata in the browser. Job pages expose only fixed, persisted artifacts;
+  training downloads are manifest-verified and include the exact executed
+  `training.py` plus a portable ZIP of the existing model package. Pickle is
+  not automatically exported. Experiment details link matching training jobs
+  only after package identity verification.
+- Fixed completed ingestion result panels remaining in a skeleton state: the
+  disabled typed-result query was pending but idle, while ingestion has no
+  typed ML result endpoint. The UI now independently fetches the generic
+  persisted job summary and provides explicit error and unavailable states.
+- M6 result and artifact acceptance (2026-10-17): reproduced and fixed the
+  stuck result panel for the original persisted ingestion job. Its result now
+  includes registered dataset identity, dimensions, bounded schema and
+  recorded ingestion telemetry, and opens the dataset directly. Job pages
+  expose manifest-verified persisted artifacts, including the exact executed
+  training script and a ZIP of the portable package. Browser-tested the
+  original job after refresh, current Bike Sharing and Bank Marketing artifact
+  access, real downloads, and the full PostgreSQL-backed M6 workflow with
+  volume-preserving Compose recreation. M6 remains In Progress; hosted CI and
+  durable trust invalidation for historical packages remain pending.
 - Real-world dataset validation (2026-10-16): exercised all 12 discovered Adult,
   Bank, Bank Additional, Bike Sharing, CoverType, Iris, and Wine inputs through
   the real PostgreSQL-backed API/worker pipelines where supported. Added the

@@ -4,7 +4,9 @@ The optional FastAPI service submits jobs to the existing SQLite or PostgreSQL
 `JobQueue`. Separately managed Glassbox workers execute the allowlisted CLI
 workflows through the existing monitored subprocess boundary. API request
 handlers do not run EDA, training, verification, or prediction algorithms.
-This phase does not add authentication, React, or Docker Compose.
+The optional React client and Docker Compose deployment use this service as the
+same queue-backed boundary; the API still does not execute ML work in request
+handlers.
 
 ## Install and start
 
@@ -52,12 +54,15 @@ All endpoints use `/api/v1`.
 | POST | `/jobs/{id}/cancel` | Requests durable cancellation |
 | GET | `/jobs/{id}/events` | Streams latest durable progress/status snapshots as SSE |
 | GET | `/jobs/{id}/result` | Reads safe scalar result metadata |
+| GET | `/jobs/{id}/artifacts` | Lists fixed, job-scoped persisted artifacts |
+| GET | `/jobs/{id}/artifacts/{artifact_id}` | Downloads one allowlisted artifact by identity |
 | POST | `/datasets/upload` | Streams CSV/Parquet to owned upload storage and queues ingestion |
 | GET | `/datasets` | Lists bounded registered dataset metadata |
 | GET | `/datasets/{dataset_id}` | Reads a dataset by unambiguous hash prefix |
 | GET | `/experiments?dataset_id=HASH&limit=100` | Lists safe experiment summaries |
 | GET | `/experiments/{experiment_id}` | Reads one experiment summary |
 | GET | `/experiments/{experiment_id}/runs` | Reads bounded model/run metrics |
+| GET | `/experiments/{experiment_id}/jobs` | Finds recent successful, manifest-verified training jobs for the experiment |
 | POST | `/plans` | Queues plan generation for a registered dataset |
 | GET | `/plans/{plan_job_id}` | Inspects the generated plan identity and approval state |
 | POST | `/plans/{plan_job_id}/validate` | Queues existing CLI plan validation |
@@ -95,12 +100,34 @@ findings remain review signals and are never dropped automatically. The browser
 requires EDA for the selected target, displays review-worthy findings, and
 requires acknowledgement before it enables plan generation when findings exist.
 
+## Result summaries and artifact access
+
 Known results are read from the job record and its known artifact location.
-Training metrics are returned only after package manifest verification.
-Prediction output is limited to 100 rows and 1 MiB. EDA and verification JSON
-are capped at 1 MiB. Result retrieval does not deserialize pickle/joblib or run
-generated source. Absolute filesystem paths are not returned in result
-responses.
+Ingestion summaries resolve a registered dataset only when the persisted input
+SHA-256 matches its registration record; the response includes bounded schema,
+source/stored sizes, and recorded ingestion decisions. It does not calculate
+missing-value statistics; those belong to EDA. Training metrics are returned
+only after package manifest verification. Prediction output is limited to 100
+rows and 1 MiB. EDA and verification JSON are capped at 1 MiB. Result
+retrieval does not deserialize pickle/joblib or run generated source. Absolute
+filesystem paths are not returned in result responses.
+
+Artifact downloads use fixed identifiers associated with a successful job;
+clients never submit paths. Training artifacts are listed and verified against
+the package manifest before access. The portable package download is a ZIP
+transport of the existing verified package files plus `manifest.json`; its
+`X-Glassbox-Artifact-Identity` header is the manifest SHA-256, while individual
+files carry their manifest SHA-256. A missing or invalid package fails closed.
+Artifact responses are streamed from persisted files and do not expose
+absolute paths. Pickle export is not generated automatically or exposed by the
+service; explicitly exported pickle files can execute code when loaded.
+
+Experiment job lookup is bounded to the newest
+`GLASSBOX_API_MAX_JOBS_PER_REQUEST` queue records (100 by default, configurable
+up to 1,000) and returns only completed training jobs whose package manifest
+and recorded experiment identity match the requested experiment. Older runs
+may remain available from job history without appearing in this convenience
+list.
 
 ## Example workflow
 
@@ -144,6 +171,13 @@ Request bodies are capped at 1 MiB by default; uploads have a separate byte
 limit. Oversized requests return 413, schema errors 422, missing resources
 404, conflicts 409, and backend unavailability 503. Internal tracebacks,
 credentials, and filesystem paths are not included in error responses.
+
+The browser's successful-job summary request has a 30-second deadline and
+does not retry automatically. Queue status and result are committed in one
+terminal transition, so a 409 for a missing successful result is surfaced as
+an unavailable durable result rather than retried as eventual consistency.
+Users can retry the read explicitly. SSE snapshot updates do not reset this
+job-ID-scoped query.
 
 ## Phase 5 system acceptance
 

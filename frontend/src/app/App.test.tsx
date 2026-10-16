@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import { api, ApiError, type DatasetRecord, type JobRecord, type PlanEnvelope } from "../lib/api";
+import { api, ApiError, type DatasetRecord, type JobRecord, type PlanEnvelope, type ResultRecord } from "../lib/api";
 import { TestEventSource } from "../test/setup";
 
 const sampleDataset: DatasetRecord = {
@@ -75,8 +75,11 @@ beforeEach(() => {
   vi.spyOn(api, "experiments");
   vi.spyOn(api, "experiment");
   vi.spyOn(api, "experimentRuns");
+  vi.spyOn(api, "experimentJobs");
   vi.spyOn(api, "jobs");
   vi.spyOn(api, "job");
+  vi.spyOn(api, "jobResult");
+  vi.spyOn(api, "artifacts");
   vi.spyOn(api, "result");
   vi.spyOn(api, "submitJob");
   vi.spyOn(api, "createPlan");
@@ -95,8 +98,11 @@ beforeEach(() => {
   apiMock.experiments.mockResolvedValue([]);
   apiMock.experiment.mockResolvedValue({ id: "EXP-2026-00001", dataset_version_id: "ds1", task: "binary_classification", config_hash: "b".repeat(64), status: "SUCCEEDED", seed: 42, created_at: "2026-10-16T10:00:00Z", finished_at: null });
   apiMock.experimentRuns.mockResolvedValue([]);
+  apiMock.experimentJobs.mockResolvedValue([]);
   apiMock.jobs.mockResolvedValue([]);
   apiMock.job.mockImplementation(async (id) => job(id, "ingest", "SUCCEEDED"));
+  apiMock.jobResult.mockResolvedValue({ job_id: "job-1", kind: "ingest", status: "succeeded", operation: "ingest", attempt: 1, wall_seconds: 1.25, peak_rss_mb: 42 });
+  apiMock.artifacts.mockResolvedValue({ job_id: "job-1", artifacts: [], pickle_export: null });
   apiMock.result.mockResolvedValue({ job_id: "job-1", artifact: { rows: 120, columns: ["feature", "target"] } });
   apiMock.submitJob.mockResolvedValue(job("eda-job", "eda", "QUEUED"));
   apiMock.createPlan.mockResolvedValue(job("plan-job", "plan", "QUEUED"));
@@ -330,6 +336,7 @@ describe("Glassbox browser workflow", () => {
     apiMock.result.mockResolvedValue({ job_id: "training-job", artifact: { primary_metric: "roc_auc", value: 0.75 } });
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Training result" })).toBeInTheDocument();
+    expect(await screen.findByText(/integrity confirms that stored bytes match the manifest/i)).toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: "Package verification" }));
     const verifyTier = screen.getByLabelText("Verification request");
     await user.selectOptions(verifyTier, "T2");
@@ -340,6 +347,93 @@ describe("Glassbox browser workflow", () => {
     expect(submit).toBeEnabled();
     await user.click(submit);
     await waitFor(() => expect(apiMock.verify).toHaveBeenCalledWith("training-job", { tier: "T2", execute_generated_code: true, dataset: "0123456789abcdef" }));
+  });
+
+  it("renders a completed ingestion result without treating a disabled typed query as loading", async () => {
+    window.history.replaceState({}, "", "/jobs/ingest-job#result");
+    apiMock.job.mockResolvedValue(job("ingest-job", "ingest", "SUCCEEDED"));
+    apiMock.jobResult.mockResolvedValue({
+      job_id: "ingest-job",
+      kind: "ingest",
+      status: "succeeded",
+      operation: "ingest",
+      attempt: 1,
+      wall_seconds: 2.5,
+      peak_rss_mb: 44,
+      dataset_status: "available",
+      dataset: {
+        id: "version-1",
+        dataset_hash: sampleDataset.dataset_hash,
+        schema_hash: sampleDataset.schema_hash,
+        name: "fixture.csv",
+        rows: 120,
+        columns: 3,
+        format: "csv",
+        source_size_bytes: 2048,
+        stored_size_bytes: 1024,
+        schema: [{ name: "feature", logical_type: "double", nullable: false }],
+        schema_truncated: false,
+        warnings: [],
+        ingestion_decisions: [{ subject: "source_format", decision: "csv" }],
+      },
+    });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Ingested dataset" })).toBeInTheDocument();
+    expect(screen.getByText("120 · 3")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open dataset" })).toHaveAttribute("href", `/datasets/${sampleDataset.dataset_hash}`);
+    expect(screen.getByText("Recorded ingestion decisions (1)")).toBeInTheDocument();
+    expect(screen.queryByText("Loading safe result summary…")).not.toBeInTheDocument();
+    expect(apiMock.result).not.toHaveBeenCalled();
+  });
+
+  it("shows a result request error with a working retry action", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/jobs/ingest-error");
+    apiMock.job.mockResolvedValue(job("ingest-error", "ingest", "SUCCEEDED"));
+    const result: ResultRecord = { job_id: "ingest-error", kind: "ingest", status: "succeeded", dataset_status: "unavailable", dataset_message: "The registered dataset could not be resolved from the stored ingestion input." };
+    apiMock.jobResult.mockRejectedValueOnce(new ApiError("A successful job result is not available.", 409, "result_unavailable"));
+    apiMock.jobResult.mockResolvedValueOnce(result);
+    render(<App />);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This job is marked successful, but its persisted result is missing or inaccessible.");
+    expect(screen.queryByText("Loading persisted job summary…")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(apiMock.jobResult).toHaveBeenCalledTimes(2));
+    expect(await screen.findByText("The registered dataset could not be resolved from the stored ingestion input.")).toBeInTheDocument();
+  });
+
+  it("offers job-scoped artifact downloads for a completed training package", async () => {
+    window.history.replaceState({}, "", "/jobs/training-artifacts");
+    apiMock.job.mockResolvedValue(job("training-artifacts", "training", "SUCCEEDED"));
+    apiMock.result.mockResolvedValue({ job_id: "training-artifacts", artifact: { validation: { accuracy: 0.75 } } });
+    apiMock.artifacts.mockResolvedValue({
+      job_id: "training-artifacts",
+      artifacts: [{ id: "training-script", label: "Generated training.py", filename: "training.py", content_type: "text/x-python", size_bytes: 512, identity_sha256: "a".repeat(64), download_url: "/api/v1/jobs/training-artifacts/artifacts/training-script" }],
+      pickle_export: { available: false, message: "A pickle export is not created for this job." },
+    });
+    render(<App />);
+    const link = await screen.findByRole("link", { name: "Download" });
+    expect(link).toHaveAttribute("href", "/api/v1/jobs/training-artifacts/artifacts/training-script");
+    expect(link).toHaveAttribute("download", "training.py");
+    expect(await screen.findByText(/Pickle files can execute code/)).toBeInTheDocument();
+  });
+
+  it("links experiment records to their verified training job and dataset", async () => {
+    window.history.replaceState({}, "", "/experiments/EXP-2026-00001");
+    apiMock.experiment.mockResolvedValue({
+      id: "EXP-2026-00001",
+      dataset_version_id: sampleDataset.id,
+      task: "binary_classification",
+      config_hash: "b".repeat(64),
+      status: "SUCCEEDED",
+      seed: 42,
+      created_at: "2026-10-16T10:00:00Z",
+      finished_at: null,
+    });
+    apiMock.experimentJobs.mockResolvedValue([job("training-job", "training", "SUCCEEDED")]);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Training jobs and artifacts" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open dataset" })).toHaveAttribute("href", `/datasets/${sampleDataset.dataset_hash}`);
+    expect(screen.getByRole("link", { name: "Results & artifacts →" })).toHaveAttribute("href", "/jobs/training-job");
   });
 
   it("renders prediction outputs returned by the service", async () => {
@@ -356,6 +450,7 @@ describe("Glassbox browser workflow", () => {
     apiMock.jobs.mockResolvedValue([]);
     render(<App />);
     expect(await screen.findByText(/No completed training package is available yet/)).toBeInTheDocument();
+    expect(screen.getByText(/Older training jobs may predate target-aware review/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Submit prediction job" })).toBeDisabled();
   });
 

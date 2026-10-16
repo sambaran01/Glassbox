@@ -175,6 +175,16 @@ Glassbox home before an ingestion job is submitted. Plans and approvals invoke
 the existing CLI workflow as allowlisted worker jobs, and training requires
 the persisted approved plan identity.
 
+Job result summaries and artifact downloads remain separate, job-scoped reads
+over the queue's persisted result and the existing `GLASSBOX_HOME`. The UI
+loads summaries by job ID independently of SSE snapshots; a disabled typed
+result query is not treated as loading. Successful ingestion summaries bind
+to registered datasets by source SHA-256 and return bounded schema/evidence
+only. Artifact identifiers resolve through a fixed allowlist, and training
+files are checked against the package manifest before download. Integrity
+verification is not a model trust, leakage, or quality status; no durable
+package invalidation state exists yet.
+
 SSE reads durable job snapshots from the selected queue using threadpool
 offloading. Its event ID combines job ID and the persisted `updated_at`
 timestamp. Since queue storage retains only the latest progress snapshot and

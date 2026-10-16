@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 
 import httpx
 import pytest
@@ -61,6 +65,14 @@ def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None
         _request(app, "GET", f"/api/v1/jobs/{ingest_id}").json()["status"]
         == "SUCCEEDED"
     )
+    ingestion_result = _request(app, "GET", f"/api/v1/jobs/{ingest_id}/result")
+    assert ingestion_result.status_code == 200
+    assert ingestion_result.json()["dataset"]["rows"] == 80
+    assert ingestion_result.json()["dataset"]["columns"] == 2
+    assert ingestion_result.json()["dataset"]["name"] == "fixture.csv"
+    assert ingestion_result.json()["dataset"]["format"] == "csv"
+    assert ingestion_result.json()["dataset"]["schema"]
+    assert str(home) not in ingestion_result.text
     dataset = _request(app, "GET", "/api/v1/datasets").json()[0]
     dataset_prefix = dataset["dataset_hash"][:12]
 
@@ -82,6 +94,13 @@ def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None
     ).json()
     assert worker.once()["status"] == JobStatus.SUCCEEDED.value
     assert _request(app, "GET", f"/api/v1/results/eda/{eda['id']}").status_code == 200
+    eda_artifacts = _request(app, "GET", f"/api/v1/jobs/{eda['id']}/artifacts").json()
+    assert [item["id"] for item in eda_artifacts["artifacts"]] == ["eda-report"]
+    eda_download = _request(
+        app, "GET", f"/api/v1/jobs/{eda['id']}/artifacts/eda-report"
+    )
+    assert eda_download.status_code == 200
+    assert b'"results"' in eda_download.content
     assert (
         "event: succeeded"
         in _request(app, "GET", f"/api/v1/jobs/{eda['id']}/events").text
@@ -144,6 +163,9 @@ def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None
         _request(app, "GET", f"/api/v1/experiments/{experiment_id}").status_code == 200
     )
     assert _request(app, "GET", f"/api/v1/experiments/{experiment_id}/runs").json()
+    experiment_jobs = _request(app, "GET", f"/api/v1/experiments/{experiment_id}/jobs")
+    assert experiment_jobs.status_code == 200
+    assert training_job["id"] in {item["id"] for item in experiment_jobs.json()}
 
     assert (
         _request(
@@ -165,6 +187,13 @@ def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None
         ).status_code
         == 200
     )
+    verification_download = _request(
+        app,
+        "GET",
+        f"/api/v1/jobs/{verification_job['id']}/artifacts/verification-report",
+    )
+    assert verification_download.status_code == 200
+    assert b"integrity" in verification_download.content
 
     prediction_job = _request(
         app,
@@ -178,8 +207,90 @@ def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None
     )
     assert predictions.status_code == 200
     assert len(predictions.json()["artifact"]["rows"]) == 80
+    prediction_download = _request(
+        app,
+        "GET",
+        f"/api/v1/jobs/{prediction_job['id']}/artifacts/predictions",
+    )
+    assert prediction_download.status_code == 200
+    assert prediction_download.headers["content-type"].startswith("text/csv")
     assert (
         "event: succeeded"
         in _request(app, "GET", f"/api/v1/jobs/{prediction_job['id']}/events").text
+    )
+
+    artifacts = _request(app, "GET", f"/api/v1/jobs/{training_job['id']}/artifacts")
+    assert artifacts.status_code == 200
+    artifact_document = artifacts.json()
+    artifact_ids = {item["id"] for item in artifact_document["artifacts"]}
+    assert {
+        "training-script",
+        "model-package",
+        "manifest",
+        "metrics",
+        "configuration",
+        "decision-ledger",
+        "approved-plan",
+    } <= artifact_ids
+    assert artifact_document["pickle_export"]["available"] is False
+    queue_training = jobs.get(training_job["id"])
+    assert queue_training is not None and queue_training.result is not None
+    package = Path(str(queue_training.result["package_path"]))
+    expected_script = (package / "source" / "training.py").read_bytes()
+    script_response = _request(
+        app,
+        "GET",
+        f"/api/v1/jobs/{training_job['id']}/artifacts/training-script",
+    )
+    manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
+    assert script_response.status_code == 200
+    assert script_response.content == expected_script
+    assert script_response.headers["content-disposition"].endswith(
+        'filename="training.py"'
+    )
+    assert (
+        script_response.headers["x-glassbox-artifact-identity"]
+        == manifest["files"]["source/training.py"]["sha256"]
+    )
+    archive_response = _request(
+        app,
+        "GET",
+        f"/api/v1/jobs/{training_job['id']}/artifacts/model-package",
+    )
+    assert archive_response.status_code == 200
+    with ZipFile(BytesIO(archive_response.content)) as archive:
+        assert archive.read("source/training.py") == expected_script
+        assert "manifest.json" in archive.namelist()
+    assert (
+        _request(
+            app,
+            "GET",
+            f"/api/v1/jobs/{training_job['id']}/artifacts/not-an-artifact",
+        ).status_code
+        == 404
+    )
+    script_path = package / "source" / "training.py"
+    try:
+        script_path.unlink()
+        missing = _request(
+            app,
+            "GET",
+            f"/api/v1/jobs/{training_job['id']}/artifacts/training-script",
+        )
+        assert missing.status_code == 409
+        assert missing.json()["error"]["code"] == "package_integrity_failure"
+        script_path.write_bytes(expected_script + b"# changed\n")
+        corrupted = _request(
+            app,
+            "GET",
+            f"/api/v1/jobs/{training_job['id']}/artifacts/training-script",
+        )
+        assert corrupted.status_code == 409
+        assert corrupted.json()["error"]["code"] == "package_integrity_failure"
+    finally:
+        script_path.write_bytes(expected_script)
+    assert (
+        hashlib.sha256(expected_script).hexdigest()
+        == manifest["files"]["source/training.py"]["sha256"]
     )
     metadata.close()

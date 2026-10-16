@@ -412,8 +412,11 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   expect(Number.isFinite(trainingMetrics.test.roc_auc)).toBe(true);
   expect(Number.isFinite(trainingMetrics.validation?.accuracy)).toBe(true);
   expect(Number.isFinite(trainingMetrics.validation?.roc_auc)).toBe(true);
-  await expect(page.locator(".result-panel")).toContainText(/roc auc/i);
-  await expect(page.locator(".result-panel")).toContainText(String(trainingMetrics.test.accuracy));
+  const trainingResultPanel = page
+    .locator("section.result-panel")
+    .filter({ has: page.getByRole("heading", { name: "Training result" }) });
+  await expect(trainingResultPanel).toContainText(/roc auc/i);
+  await expect(trainingResultPanel).toContainText(String(trainingMetrics.test.accuracy));
 
   await page.getByRole("tab", { name: "Package verification" }).click();
   await page.getByLabel("Verification request").selectOption("integrity");
@@ -439,8 +442,11 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   expect(verificationArtifact.requested_tier).toBe("integrity");
   expect(verificationArtifact.checks.length).toBeGreaterThan(0);
   expect(verificationArtifact.checks.every((check) => check.result === "passed")).toBe(true);
-  await expect(page.locator(".result-panel")).toContainText("integrity");
-  await expect(page.locator(".result-panel")).toContainText("passed");
+  const verificationResultPanel = page
+    .locator("section.result-panel")
+    .filter({ has: page.getByRole("heading", { name: "Verification result" }) });
+  await expect(verificationResultPanel).toContainText("integrity");
+  await expect(verificationResultPanel).toContainText("passed");
 
   const packageIdentityScript = [
     "import hashlib, json, os, sys",
@@ -617,7 +623,10 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
     await expect(page.getByRole("heading", { name: "Prediction result" })).toBeVisible();
     const persistedPrediction = await apiJson<ResultEnvelope>(page, `/results/prediction/${predictionJob.id}`);
     expect(persistedPrediction.artifact).toEqual(predictionArtifact);
-    await expect(page.locator(".result-panel")).toContainText(String(predictionArtifact.rows[0]?.prediction));
+    const predictionResultPanel = page
+      .locator("section.result-panel")
+      .filter({ has: page.getByRole("heading", { name: "Prediction result" }) });
+    await expect(predictionResultPanel).toContainText(String(predictionArtifact.rows[0]?.prediction));
     expect((await apiJson<DatasetRecord>(page, `/datasets/${dataset!.dataset_hash}`)).dataset_hash).toBe(dataset!.dataset_hash);
     for (const id of [trainingJob.id, verificationJob.id, predictionJob.id]) {
       expect((await apiJson<JobSnapshot>(page, `/jobs/${id}`)).status).toBe("SUCCEEDED");

@@ -138,6 +138,38 @@ limit or a security sandbox. Trusted verification tiers execute generated
 package code. Prediction loads joblib/pickle model artifacts; use only trusted
 packages.
 
+## Result summaries and artifact access
+
+`GET /api/v1/jobs/{id}/result` exposes bounded result metadata for successful
+jobs. Ingestion results include a registered dataset summary only when the
+persisted input hash matches the registered source identity. The summary
+contains the available schema and ingestion decisions; it does not imply that
+EDA or training has run. Missing-value statistics are produced by EDA.
+
+`GET /api/v1/jobs/{id}/artifacts` and its fixed-identifier download route expose
+only artifacts associated with that successful job. Training files are
+manifest-verified before they are listed or downloaded. The `training-script`
+is the stored executed `source/training.py`; the `model-package` is a ZIP
+transport of the verified package and its manifest, not a newly trained model.
+The manifest SHA-256 is returned in `X-Glassbox-Artifact-Identity` for the
+package download; individual package file identities come from the manifest.
+The service does not create pickle exports. Pickle/joblib loading can execute
+code and remains an explicit trusted-user CLI operation.
+
+EDA reports, verification reports, and raw prediction CSVs can be downloaded
+using the identifiers returned by the artifact listing. Unknown IDs, missing
+files, symlink escapes, and invalid training manifests fail closed. The API
+does not accept a filesystem path from the caller and does not include internal
+paths in responses. Generated training, configuration, preprocessing
+metadata, Decision Ledger export, approved plan (when still valid), and
+manifest are exposed where they exist in the package. Missing optional files
+are not fabricated.
+
+The experiment convenience endpoint checks at most the newest
+`GLASSBOX_API_MAX_JOBS_PER_REQUEST` jobs (100 by default, configurable up to
+1,000) and links successful training packages only when their verified manifest names
+the requested experiment. Older jobs remain accessible through job history.
+
 ## PostgreSQL integration tests
 
 The real-database suite is isolated from SQLite unit tests. It skips unless

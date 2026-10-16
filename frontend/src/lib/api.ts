@@ -169,6 +169,43 @@ export interface ResultRecord {
   verification_status?: string;
   achieved_tier?: string | null;
   artifact?: JsonValue;
+  dataset?: IngestionResultDataset | null;
+  dataset_status?: "available" | "unavailable";
+  dataset_message?: string;
+}
+
+export interface IngestionResultDataset {
+  id: string;
+  dataset_hash: string;
+  schema_hash: string;
+  name: string;
+  rows: number;
+  columns: number;
+  format: string;
+  source_size_bytes: number;
+  stored_size_bytes: number;
+  schema: { name: string; logical_type: string; nullable: boolean | null }[];
+  schema_truncated: boolean;
+  warnings: string[];
+  ingestion_decisions: Record<string, JsonValue>[];
+}
+
+export interface JobArtifact {
+  id: string;
+  label: string;
+  filename: string;
+  content_type: string;
+  size_bytes: number;
+  identity_sha256: string | null;
+  available?: boolean;
+  unavailable_message?: string | null;
+  download_url: string;
+}
+
+export interface JobArtifactList {
+  job_id: string;
+  artifacts: JobArtifact[];
+  pickle_export: { available: boolean; message: string } | null;
 }
 
 export class ApiError extends Error {
@@ -188,31 +225,66 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 async function request<T>(
   path: string,
   init: RequestInit = {},
+  timeoutMs?: number,
 ): Promise<T> {
-  let response: Response;
+  const externalSignal = init.signal;
+  const controller = timeoutMs === undefined ? undefined : new AbortController();
+  let timedOut = false;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  const relayAbort = () => controller?.abort(externalSignal?.reason);
+  if (controller && externalSignal) {
+    if (externalSignal.aborted) relayAbort();
+    else externalSignal.addEventListener("abort", relayAbort, { once: true });
+  }
+  if (controller && timeoutMs !== undefined) {
+    timeout = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+  const cleanup = () => {
+    if (timeout !== undefined) clearTimeout(timeout);
+    if (controller && externalSignal) {
+      externalSignal.removeEventListener("abort", relayAbort);
+    }
+  };
   try {
-    response = await fetch(`${API_BASE}${path}`, {
+    const response = await fetch(`${API_BASE}${path}`, {
       ...init,
+      ...(controller ? { signal: controller.signal } : {}),
       headers: { Accept: "application/json", ...init.headers },
     });
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null);
+      const errorBody =
+        typeof body === "object" && body !== null && "error" in body
+          ? (body as { error: { code?: string; message?: string; details?: unknown } }).error
+          : undefined;
+      throw new ApiError(
+        errorBody?.message ?? `Request failed (${response.status}).`,
+        response.status,
+        errorBody?.code ?? "request_failed",
+        errorBody?.details,
+      );
+    }
+    return (await response.json()) as T;
   } catch (error) {
+    if (timedOut) {
+      throw new ApiError(
+        `The job result request timed out after ${Math.round((timeoutMs ?? 30_000) / 1_000)} seconds.`,
+        0,
+        "request_timeout",
+      );
+    }
+    if (error instanceof ApiError) throw error;
     if (error instanceof DOMException && error.name === "AbortError") throw error;
-    throw new ApiError("The Glassbox service could not be reached.", 0, "network_error");
+    if (error instanceof TypeError) {
+      throw new ApiError("The Glassbox service could not be reached.", 0, "network_error");
+    }
+    throw error;
+  } finally {
+    cleanup();
   }
-  if (!response.ok) {
-    const body: unknown = await response.json().catch(() => null);
-    const errorBody =
-      typeof body === "object" && body !== null && "error" in body
-        ? (body as { error: { code?: string; message?: string; details?: unknown } }).error
-        : undefined;
-    throw new ApiError(
-      errorBody?.message ?? `Request failed (${response.status}).`,
-      response.status,
-      errorBody?.code ?? "request_failed",
-      errorBody?.details,
-    );
-  }
-  return (await response.json()) as T;
 }
 
 function jsonBody(value: unknown): RequestInit {
@@ -224,6 +296,9 @@ export const api = {
   ready: (signal?: AbortSignal) => request<{ status: string; queue: string }>("/api/v1/ready", { signal }),
   jobs: (signal?: AbortSignal) => request<JobRecord[]>("/api/v1/jobs?limit=100", { signal }),
   job: (id: string, signal?: AbortSignal) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(id)}`, { signal }),
+  jobResult: (id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/result`, { signal }, 30_000),
+  artifacts: (id: string, signal?: AbortSignal) => request<JobArtifactList>(`/api/v1/jobs/${encodeURIComponent(id)}/artifacts`, { signal }),
+  artifactUrl: (id: string, artifactId: string) => `${API_BASE}/api/v1/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(artifactId)}`,
   cancelJob: (id: string) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   submitJob: (kind: string, payload: Record<string, unknown>) => request<JobRecord>("/api/v1/jobs", jsonBody({ kind, payload })),
   datasets: (signal?: AbortSignal) => request<DatasetRecord[]>("/api/v1/datasets?limit=100", { signal }),
@@ -231,6 +306,7 @@ export const api = {
   experiments: (signal?: AbortSignal) => request<ExperimentRecord[]>("/api/v1/experiments?limit=100", { signal }),
   experiment: (id: string, signal?: AbortSignal) => request<ExperimentRecord>(`/api/v1/experiments/${encodeURIComponent(id)}`, { signal }),
   experimentRuns: (id: string, signal?: AbortSignal) => request<ExperimentRun[]>(`/api/v1/experiments/${encodeURIComponent(id)}/runs?limit=100`, { signal }),
+  experimentJobs: (id: string, signal?: AbortSignal) => request<JobRecord[]>(`/api/v1/experiments/${encodeURIComponent(id)}/jobs`, { signal }),
   createPlan: (datasetPrefix: string, target: string, excludeColumns: string[] = []) => request<JobRecord>("/api/v1/plans", jsonBody({ dataset_prefix: datasetPrefix, target, exclude_columns: excludeColumns })),
   plan: (id: string, signal?: AbortSignal) => request<PlanEnvelope>(`/api/v1/plans/${encodeURIComponent(id)}`, { signal }),
   validatePlan: (id: string) => request<JobRecord>(`/api/v1/plans/${encodeURIComponent(id)}/validate`, { method: "POST" }),

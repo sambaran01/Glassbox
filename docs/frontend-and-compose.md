@@ -192,6 +192,55 @@ was the Phase 4 smoke, not the independent acceptance. `npm audit` reported
 zero known dependency vulnerabilities after moving to Tailwind CSS 4.3.3 and
 its Vite plugin.
 
+## Job results and artifacts
+
+Open a completed job from **Jobs**, the dataset workflow, or an experiment's
+**Training jobs and artifacts** table. The job page loads its persisted result
+summary independently of SSE. A disabled typed-result query is not considered
+loading; result requests that fail show a retry action, and a completed job
+without a stage-specific report shows an explicit empty state. Ingestion jobs
+show the registered dataset identity, actual dimensions, source and stored
+sizes, bounded schema, recorded ingestion decisions, and an **Open dataset**
+action. EDA-only statistics such as missing-value counts appear after EDA.
+
+Training job pages list only persisted files validated against that package's
+manifest. Download **Generated training.py** to retrieve the exact stored
+script that was executed, or choose **Portable model package (ZIP)** for the
+verified package plus manifest. File hashes come from the package manifest;
+the package download header identifies the manifest. Approved plans,
+configuration, metrics, preprocessing metadata, Decision Ledger export, and
+manifest are listed when present. EDA reports, verification reports, and
+prediction CSV outputs are available from their corresponding successful job.
+Glassbox does not automatically create a `.pkl` file. The UI explains that
+explicit pickle exports are a trusted-user operation because loading one can
+execute code. The service does not discover or serve separately exported
+pickle files; the explicit `glassbox export-pkl` and `glassbox verify-pkl` CLI
+workflow remains documented in [training](training-engine.md#optional-fitted-model-pickle-export).
+
+The **Decision Ledger** shown in a plan is recommendation evidence; recorded
+ingestion decisions are labeled separately. An approved plan is the frozen
+configuration accepted by the user, while package metadata and the stored
+generated script describe what was executed. A recommendation alone is not
+evidence that a transformation was applied. The current UI links verified
+training jobs from experiments when they are found among the newest
+`GLASSBOX_API_MAX_JOBS_PER_REQUEST` records (100 by default, up to 1,000);
+older records remain available in global job history.
+
+Successful status and manifest integrity are not trust revocation or model
+quality signals. The real-world campaign retains an earlier Bike Sharing run
+(`b7998fa04f16473ea480e3e10d83ce1e`) whose plan included `casual` and
+`registered`, direct components of target `cnt`; it remains in durable history
+for audit and is not deleted. Corrected runs excluded those fields through an
+approved target-aware plan. Glassbox does not yet persist an artifact
+invalidation/trust status, so a historical successful package can still be
+selected for prediction. Training results and prediction selection now warn
+that integrity verifies bytes only and direct users to inspect the approved
+plan and Decision Ledger. The smallest durable follow-up is an explicit
+review-required/revoked trust record keyed by package-manifest identity,
+including reason and actor, surfaced consistently by job detail, experiment
+links, and package selection; changing the historical job status would
+misrepresent execution history.
+
 ## M6 Phase 5 acceptance
 
 Run the independent full-flow acceptance after starting the real Compose web
