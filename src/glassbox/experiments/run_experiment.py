@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import shutil
 import subprocess
 import sys
@@ -37,6 +38,7 @@ from glassbox.modeling.incremental import (
     IncrementalPreprocessor,
     incremental_memory_estimate,
 )
+from glassbox.modeling.labels import encode_class_labels
 from glassbox.modeling.preprocessing.memory import MIN_SAMPLED_ROWS
 from glassbox.modeling.preprocessing.planner import (
     estimate_memory_bytes,
@@ -2046,6 +2048,85 @@ def run_experiment(
             (source_dir / "config.json").write_text(
                 config_json, encoding="utf-8", newline="\n"
             )
+            diagnostic_context_path = source_dir / "diagnostic-context.json"
+            if config.training_mode == "OUT_OF_CORE" and name != "dummy":
+                class_distribution: dict[str, dict[str, int]] = {}
+                if problem.task != "regression":
+                    encoded_labels = encode_class_labels(labels, list(problem.classes))
+                    for partition_name, partition_indices in (
+                        ("train", split.train_indices),
+                        ("validation", split.valid_indices),
+                    ):
+                        counts = np.bincount(
+                            encoded_labels[partition_indices],
+                            minlength=len(problem.classes),
+                        )
+                        class_distribution[partition_name] = {
+                            str(label): int(counts[index])
+                            for index, label in enumerate(problem.classes)
+                        }
+                eligible_rows = len(non_null_rows)
+                diagnostic_context = {
+                    "strategy": split_resolution.spec.strategy,
+                    "seed": split_resolution.spec.seed,
+                    "identity": out_of_core_split_identity,
+                    "counts": {
+                        "original": int(profile.rows),
+                        "eligible": int(eligible_rows),
+                        "excluded": int(profile.rows - eligible_rows),
+                        "train": int(len(split.train_indices)),
+                        "validation": int(len(split.valid_indices)),
+                        "test": int(split.test_set.count),
+                        "omitted": int(
+                            eligible_rows
+                            - len(split.train_indices)
+                            - len(split.valid_indices)
+                            - split.test_set.count
+                        ),
+                        "training_rows_used": int(rows_used),
+                    },
+                    "percentages": {
+                        key: round(value / max(eligible_rows, 1) * 100.0, 6)
+                        for key, value in (
+                            ("train", len(split.train_indices)),
+                            ("validation", len(split.valid_indices)),
+                            ("test", split.test_set.count),
+                        )
+                    },
+                    "stratification": {
+                        "requested": split_resolution.spec.strategy == "stratified",
+                        "applied": split_resolution.spec.strategy == "stratified"
+                        and split.fallback_reason is None,
+                        "fallback_reason": split.fallback_reason,
+                    },
+                    "class_distribution": class_distribution,
+                    "cross_validation": {
+                        "status": "not_executed",
+                        "reason": (
+                            "This approved run used a single holdout split, not "
+                            "k-fold cross-validation."
+                        ),
+                    },
+                    "leakage_checks": {
+                        "status": "not_performed",
+                        "reason": (
+                            "The generated run does not perform row-overlap, "
+                            "group-leakage, or temporal-leakage audits."
+                        ),
+                    },
+                }
+                diagnostic_context_path.write_text(
+                    json.dumps(
+                        diagnostic_context,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        indent=2,
+                        allow_nan=False,
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
             output_dir = source_dir / "output"
             command = [
                 sys.executable,
@@ -2059,7 +2140,14 @@ def run_experiment(
                 str(budget.threads),
                 "--skip-hash-check",
                 "--runner-hash-verified",
+                "--experiment-id",
+                experiment_id,
             ]
+            if plan_identity is not None:
+                command.extend(["--plan-identity", plan_identity])
+            training_job_id = os.environ.get("GLASSBOX_JOB_ID")
+            if training_job_id:
+                command.extend(["--training-job-id", training_job_id])
             if config.training_mode == "OUT_OF_CORE" and name != "dummy":
                 assert out_of_core_split_identity is not None
                 command.extend(
@@ -2072,10 +2160,10 @@ def run_experiment(
                         out_of_core_split_identity,
                         "--partition-identity",
                         validation_partition_digest.hexdigest(),
+                        "--diagnostic-context",
+                        str(diagnostic_context_path),
                     ]
                 )
-                if plan_identity is not None:
-                    command.extend(["--plan-identity", plan_identity])
             try:
                 result = runner(
                     command,
@@ -2590,6 +2678,22 @@ def run_experiment(
                 for entry in ledger.query(include_superseded=True)
             ],
         }
+        diagnostics_path = winner_output / "diagnostics.json"
+        if diagnostics_path.is_file():
+            diagnostics_document = json.loads(
+                diagnostics_path.read_text(encoding="utf-8")
+            )
+            from glassbox.modeling.diagnostics import validate_diagnostics_report
+
+            validate_diagnostics_report(diagnostics_document)
+            metadata_files["diagnostics.json"] = diagnostics_document
+        else:
+            raise DataError("generated winner omitted its diagnostics report")
+        importance_path = winner_output / "feature_importance.json"
+        if importance_path.is_file():
+            metadata_files["feature-importance.json"] = json.loads(
+                importance_path.read_text(encoding="utf-8")
+            )
         feature_state_path = winner_output / "feature_engineering_state.json"
         if (
             winner_config.feature_engineering is not None
@@ -2670,6 +2774,7 @@ def run_experiment(
                     "preprocessing.py",
                     "evaluation.py",
                     "predict.py",
+                    "diagnostics.py",
                 )
             },
         }

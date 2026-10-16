@@ -230,6 +230,7 @@ def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None
         "metrics",
         "configuration",
         "decision-ledger",
+        "diagnostics",
         "approved-plan",
     } <= artifact_ids
     assert artifact_document["pickle_export"]["available"] is False
@@ -243,6 +244,20 @@ def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None
         f"/api/v1/jobs/{training_job['id']}/artifacts/training-script",
     )
     manifest = json.loads((package / "manifest.json").read_text(encoding="utf-8"))
+    diagnostics_response = _request(
+        app,
+        "GET",
+        f"/api/v1/jobs/{training_job['id']}/artifacts/diagnostics",
+    )
+    assert diagnostics_response.status_code == 200
+    diagnostics_document = diagnostics_response.json()
+    assert diagnostics_document["schema_version"] == 1
+    assert diagnostics_document["provenance"]["approved_plan_identity"]
+    assert diagnostics_document["partitions"]["test"]["status"] == "exact"
+    assert (
+        diagnostics_response.headers["x-glassbox-artifact-identity"]
+        == manifest["files"]["metadata/diagnostics.json"]["sha256"]
+    )
     assert script_response.status_code == 200
     assert script_response.content == expected_script
     assert script_response.headers["content-disposition"].endswith(

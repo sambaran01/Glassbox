@@ -208,7 +208,7 @@ export interface JobArtifactList {
   pickle_export: { available: boolean; message: string } | null;
 }
 
-export type JsonArtifactId = "configuration" | "metrics" | "preprocessing" | "decision-ledger" | "manifest";
+export type JsonArtifactId = "configuration" | "metrics" | "preprocessing" | "decision-ledger" | "diagnostics" | "feature-importance" | "manifest";
 
 export class ApiError extends Error {
   constructor(

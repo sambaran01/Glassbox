@@ -5,6 +5,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Versioned model diagnostics are produced by the approved generated training
+  execution and included in the manifest-verified package. The report records
+  dataset/plan/model provenance, exact split metadata, bounded training and
+  regression visual samples, classification confusion/support, measured
+  generalization comparisons, native estimator history when available, and
+  native feature importance where supported. The experiment workspace adds a
+  Diagnostics tab with readable partition tables, accessible SVG plots,
+  normalized/count confusion matrix controls, warnings, and fixed-ID JSON
+  downloads. Out-of-core sampled prediction diagnostics are explicitly marked;
+  no refit or SHAP computation is performed. See
+  [model diagnostics](docs/model-diagnostics.md) and [ADR-0011](docs/adr/0011-versioned-training-diagnostics.md).
 - Precision ML Workstation UI refinement: the Overview now leads with a compact
   record-count strip and recent-job table, followed by concise dataset and
   experiment lists. Dataset rows prefer recorded source filenames and retain

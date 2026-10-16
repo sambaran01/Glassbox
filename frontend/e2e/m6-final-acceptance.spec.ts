@@ -198,11 +198,13 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
 
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
+  const startsDark = (await page.locator("html").getAttribute("class"))?.split(/\s+/).includes("dark") ?? false;
+  if (startsDark) await page.getByRole("button", { name: "Switch to light mode" }).click();
   await page.screenshot({ path: test.info().outputPath("m6-acceptance-desktop.png"), fullPage: true });
   await page.getByRole("button", { name: "Switch to dark mode" }).click();
   await expect.poll(() => page.locator("html").getAttribute("class")).toContain("dark");
   await page.screenshot({ path: test.info().outputPath("m6-acceptance-dark.png"), fullPage: true });
-  await page.getByRole("button", { name: "Switch to light mode" }).click();
+  if (!startsDark) await page.getByRole("button", { name: "Switch to light mode" }).click();
 
   await page.getByRole("link", { name: "Upload dataset" }).first().click();
   await page.getByLabel("Dataset file").setInputFiles({
@@ -589,6 +591,36 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
     task: "binary_classification",
     seed: 42,
   });
+
+  await page.goto(`/experiments/${experiment.id}`);
+  await page.getByRole("tab", { name: "Diagnostics" }).click();
+  await expect(page.getByRole("heading", { name: "Model diagnostics" })).toBeVisible();
+  for (const width of [375, 768, 1280, 1440, 1920]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await expect(page.getByRole("heading", { name: "Confusion matrix" })).toBeVisible();
+    if (width === 375) {
+      const tableRegions = await page.locator(".diagnostics-data-table-wrap").evaluateAll((elements) =>
+        elements.map((element) => ({
+          right: element.getBoundingClientRect().right,
+          visible: element.clientWidth,
+          content: element.scrollWidth,
+          overflowX: getComputedStyle(element).overflowX,
+        })),
+      );
+      expect(tableRegions.length).toBeGreaterThan(0);
+      for (const region of tableRegions) {
+        expect(region.right).toBeLessThanOrEqual(width);
+        expect(region.content).toBeGreaterThanOrEqual(region.visible);
+        expect(region.overflowX).toMatch(/auto|scroll/);
+      }
+      await page.screenshot({ path: test.info().outputPath("m6-diagnostics-mobile.png"), fullPage: true });
+    }
+    if (width === 1440) {
+      await page.screenshot({ path: test.info().outputPath("m6-diagnostics-desktop.png"), fullPage: true });
+    }
+  }
+
   const allSuccessful = [upload.ingestion_job.id, edaId!, planJob.id, validationJob.id, approvalJob.id, trainingJob.id, verificationJob.id, predictionJob.id];
   expect(new Set(allSuccessful).size).toBe(allSuccessful.length);
   for (const id of allSuccessful) {

@@ -122,6 +122,14 @@ Artifact responses are streamed from persisted files and do not expose
 absolute paths. Pickle export is not generated automatically or exposed by the
 service; explicitly exported pickle files can execute code when loaded.
 
+Successful training package artifact lists may include fixed IDs `diagnostics`
+and `feature-importance`. Both resolve to persisted JSON files in package
+metadata only after the manifest verifies; the latter is listed only when the
+estimator produced supported native importance values. The report schema and
+the scope of exact and sampled measurements are documented in
+[model diagnostics](model-diagnostics.md). These endpoints do not load the
+model or recompute diagnostics.
+
 Experiment job lookup is bounded to the newest
 `GLASSBOX_API_MAX_JOBS_PER_REQUEST` queue records (100 by default, configurable
 up to 1,000) and returns only completed training jobs whose package manifest

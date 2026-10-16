@@ -12,6 +12,31 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Model diagnostics extension (2026-10-17): approved generated training now
+  persists schema-v1, provenance-bound diagnostics and supported native feature
+  importance into the package before manifest creation. Diagnostics include
+  recorded split support, bounded deterministic training/plot samples,
+  validation and post-selection test evidence, cautious generalization signals,
+  confusion/residual views, and estimator history only when the actual fit
+  provides it. Out-of-core sampled validation predictions are explicitly
+  marked while standard full-partition metrics remain separate. A new
+  experiment Diagnostics tab renders the manifest-verified report and optional
+  full importance artifact. A fresh Iris CSV was run through Chromium, React,
+  FastAPI, PostgreSQL 16, the separate worker, and generated training; the
+  diagnostics tab rendered its manifest-verified report. Target-aware EDA
+  flagged the numeric `target` alias and the approved plan explicitly excluded
+  it. Test accuracy was 0.9333 and macro-F1 0.9327; native coefficient
+  importance was available and Logistic iteration history was truthfully
+  unavailable. The focused Python selection passed 67 tests, including the
+  API-to-worker artifact checks. The M6 browser acceptance passed locally
+  against PostgreSQL 16, including API restart/SSE reconnection, integrity
+  verification, raw prediction, invalid-schema failure, cancellation, and
+  container recreation with persistent volumes. A full Python suite completed
+  with 605 passed, 14 skipped, and two host-memory admission failures; both
+  exact failures passed in isolation when memory headroom was available. The
+  unchanged admission checks failed closed during the full run. Hosted CI
+  remains unverified. ADR-0011 records the scope. M6 remains In progress.
+
 - M5 final acceptance: Hosted Ubuntu run 38878005806 tested commit `27be2eeec066b70523397048cd9baf6c9efd0a1a` on Ubuntu 24.04.5/Python 3.12.15. Both canonical and replay/plugin jobs passed, including corrected analyzer assertion. Canonical T2 executed generated `source/training.py` and compared all 1,200 validation rows with zero prediction and metric differences under frozen `rtol=1e-10`, `atol=1e-12`. The separately installed `glassbox-example-plugins` 0.1.0 trainer passed approved generated training, package publication, 6,000-row raw prediction, integrity, and T2 replay. The analyzer produced namespaced streaming output without target access. See `docs/audits/m5-final-acceptance.md` for run and artifact details.
 - M5 Part 3: Versioned experiment presets and explicit portable pickle export are implemented. Preset provenance binds through the planner and approval; compatible sklearn pipelines and SGD artifacts use an external SHA-256 sidecar verified without deserialization. Classification, regression, and out-of-core SGD public workflows passed. Native LightGBM/XGBoost exports and unsupported transformations fail closed.
 - M5 Part 2: Installed trainer/analyzer plugins use entry points and existing registries/schedulers. Metadata discovery is lazy; selected plugins run through approved generated training, resource admission, package verification, and namespaced EDA. The CPU in-memory example trainer is independently packaged; out-of-core plugins and plugin search remain unsupported.
@@ -144,7 +169,7 @@ locally; hosted acceptance remains pending.
 - [x] M6 Phase 4 implementation: React browser workspace and Docker Compose local deployment.
 - [x] M6 Phase 5 local acceptance: browser workflow, package integrity, prediction, PostgreSQL, cancellation, and restart persistence passed locally. Hosted CI remains pending; M6 stays In progress.
 - [x] Real-world dataset validation on Windows 11/Python 3.12: all 12 discovered tabular inputs received an explicit disposition; 10 trainable variants completed actual approved worker training, package integrity verification, and raw-input prediction. A browser retest exposed unsafe targetless plan generation; the UI now requires target-aware EDA and records explicit user exclusions in frozen plans. Corrected Bike day regression and Bank full binary/medium-size plans completed training through Chromium; Wine Red previously completed browser verification and prediction. Dataset inventory, metrics, resource observations, limitations, and six fixed defects are recorded in [the campaign report](docs/benchmarks/real-world-datasets.md).
-- [!] Latest full pytest for the real-data follow-up: **594 passed, 12 skipped, 1 failed** in 1,192.92 s. One LightGBM binary approved out-of-core admission check observed 1,267,806,208 bytes versus the unchanged 1,275,081,088-byte requirement and failed closed. The exact test passed in isolation in 45.67 s when 2.05 GiB was available. No admission thresholds were weakened; the full run is not all green. Earlier 592/12/2 host-pressure evidence and the Compose-active ingestion admission failure remain in the campaign report.
+- [!] Earlier full pytest for the real-data follow-up: **594 passed, 12 skipped, 1 failed** in 1,192.92 s. One LightGBM binary approved out-of-core admission check observed 1,267,806,208 bytes versus the unchanged 1,275,081,088-byte requirement and failed closed. The exact test passed in isolation in 45.67 s when 2.05 GiB was available. No admission thresholds were weakened; see the later diagnostics follow-up below for the latest full-suite result.
 - [x] Workflow-fix verification: focused API tests **8 passed**, frontend typecheck/lint/unit tests (**19 passed**), production build, and `npm audit` (0 vulnerabilities) passed. The Phase 4 smoke and M6 Playwright acceptance passed against actual Chromium, React, FastAPI, PostgreSQL 16, and the separate worker; the acceptance recreated services while retaining volumes. Corrected Bike day and Bank full target-aware browser plans completed approved generated training. No hosted workflow was run.
 
 - M2 remains in progress for cloud/host pressure at scale, Lending Club H3, and the 33-row lineage discrepancy. POSIX coordinator tests are included in the user-reported M4 Ubuntu job; its run metadata was unavailable for independent inspection. See [M2 reliability audit](docs/audits/m2-reliability-audit.md).

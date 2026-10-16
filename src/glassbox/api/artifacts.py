@@ -37,6 +37,18 @@ _PACKAGE_FILES: tuple[tuple[str, str, str, str], ...] = (
         "metadata/ledger.json",
         "application/json",
     ),
+    (
+        "diagnostics",
+        "Model diagnostics report",
+        "metadata/diagnostics.json",
+        "application/json",
+    ),
+    (
+        "feature-importance",
+        "Full feature importance report",
+        "metadata/feature-importance.json",
+        "application/json",
+    ),
 )
 _MAX_PACKAGE_BYTES = 2 * 1024**3
 

@@ -6,6 +6,7 @@ import "@fontsource-variable/geist-mono";
 import "./styles.css";
 import "./design.css";
 import "./refinement.css";
+import "./diagnostics.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

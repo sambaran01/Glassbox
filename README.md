@@ -322,3 +322,14 @@ extensions. The current generated trainer adapter supports CPU in-memory
 sklearn-style estimators; unsupported plugin modes and search fail closed.
 See the [plugin development guide](docs/plugins.md) and the independent
 [example distribution](examples/third_party_plugins/README.md).
+
+## Model diagnostics
+
+Approved generated training packages can contain a versioned diagnostics
+report with partition evidence, bounded classification/regression plots,
+native estimator history where the fit recorded it, and supported native
+feature importance. Open an experiment and select **Diagnostics** to inspect
+the manifest-verified report and download its JSON artifacts. Samples and
+unsupported measurements are labelled explicitly; these reports do not run a
+second fit or claim SHAP/causal explanations. See the
+[model diagnostics guide](docs/model-diagnostics.md).

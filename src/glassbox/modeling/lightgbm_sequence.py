@@ -423,12 +423,14 @@ def train_lightgbm_sequence(
     valid_set.construct()
     dataset_construction = time.perf_counter() - construction_started
     fit_started = time.perf_counter()
+    evaluation_history: dict[str, dict[str, list[float]]] = {}
     booster = lgb.train(
         params,
         train_set,
         num_boost_round=rounds,
         valid_sets=[valid_set],
         valid_names=["validation"],
+        callbacks=[lgb.record_evaluation(evaluation_history)],
     )
     fit_model = time.perf_counter() - fit_started
     predict_started = time.perf_counter()
@@ -526,6 +528,7 @@ def train_lightgbm_sequence(
         "feature_names": feature_names,
         "model_params": params,
         "num_boost_round": rounds,
+        "evaluation_history": evaluation_history,
         "lightgbm_version": lgb.__version__,
         "preprocessing_identity": hashlib.sha256(
             _canonical(experiment.preprocessing.model_dump(mode="json"))

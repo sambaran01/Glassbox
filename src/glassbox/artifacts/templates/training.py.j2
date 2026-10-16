@@ -26,6 +26,15 @@ from evaluation import (
     predict_in_batches,
     tune_threshold,
 )
+from diagnostics import (
+    classification_diagnostics,
+    compute_feature_importance,
+    deterministic_sample_indices,
+    extract_learning_history,
+    generalization_assessment,
+    regression_diagnostics,
+    validate_diagnostics_report,
+)
 from preprocessing import (
     build_preprocessor_from_dict,
     decode_class_labels,
@@ -123,6 +132,9 @@ def main() -> int:
     parser.add_argument("--expected-train-source-identity")
     parser.add_argument("--expected-validation-source-identity")
     parser.add_argument("--plan-identity")
+    parser.add_argument("--experiment-id")
+    parser.add_argument("--training-job-id")
+    parser.add_argument("--diagnostic-context", type=Path)
     args = parser.parse_args()
     started = time.perf_counter()
     source_dir = Path(__file__).resolve().parent
@@ -172,6 +184,9 @@ def main() -> int:
             expected_validation_source_identity=args.expected_validation_source_identity,
             plan_identity=args.plan_identity,
             hash_verified_by_runner=args.runner_hash_verified,
+            experiment_id=args.experiment_id,
+            training_job_id=args.training_job_id,
+            diagnostic_context=args.diagnostic_context,
         )
         _progress(
             "complete",
@@ -720,6 +735,236 @@ def main() -> int:
     )
     feature_names = (
         [] if is_dummy else [str(name) for name in transformer.get_feature_names_out()]
+    )
+
+    diagnostic_train_count = min(len(train_rows), 2_000)
+    diagnostic_train_indices = deterministic_sample_indices(
+        len(train_rows), maximum=diagnostic_train_count, seed=int(config["seed"])
+    )
+    diagnostic_train_rows = train_rows[diagnostic_train_indices]
+    if is_dummy:
+        diagnostic_y_train = np.asarray(y_train)[diagnostic_train_indices]
+        diagnostic_X_train = np.zeros((len(diagnostic_y_train), 1), dtype=np.float32)
+    else:
+        diagnostic_X_train, diagnostic_y_train, _ = load_features_from_parquet(
+            args.data, preprocessing, problem, diagnostic_train_rows
+        )
+        if problem["task"] != "regression":
+            diagnostic_y_train = encode_class_labels(
+                diagnostic_y_train, list(problem["classes"])
+            )
+    diagnostic_train_predicted = predict_in_batches(
+        pipeline, diagnostic_X_train, 50_000
+    )
+    diagnostic_train_scores = None
+    if problem["task"] != "regression" and hasattr(pipeline, "predict_proba"):
+        diagnostic_train_scores = predict_in_batches(
+            pipeline, diagnostic_X_train, 50_000, method="predict_proba"
+        )
+        if problem["task"] == "binary_classification":
+            diagnostic_classes = np.asarray(pipeline.classes_)
+            positive_code = positive_class_code(problem)
+            positive_index = int(np.flatnonzero(diagnostic_classes == positive_code)[0])
+            positive_score = diagnostic_train_scores[:, positive_index]
+            negative_code = next(
+                value for value in diagnostic_classes if value != positive_code
+            )
+            diagnostic_train_predicted = np.where(
+                positive_score >= float(threshold), positive_code, negative_code
+            )
+    diagnostic_train_metrics = compute_metrics(
+        problem["task"],
+        diagnostic_y_train,
+        diagnostic_train_predicted,
+        diagnostic_train_scores,
+        positive_class_code(problem),
+        threshold,
+    )
+    diagnostic_baseline_metrics = None
+    if problem["task"] == "regression":
+        baseline_value = float(np.mean(np.asarray(y_train, dtype=np.float64)))
+        diagnostic_baseline_metrics = compute_metrics(
+            problem["task"],
+            y_valid,
+            np.full(len(y_valid), baseline_value, dtype=np.float64),
+        )
+    elif len(problem["classes"]) > 0:
+        train_label_counts = np.bincount(
+            np.asarray(y_train, dtype=np.int64), minlength=len(problem["classes"])
+        )
+        baseline_code = int(np.argmax(train_label_counts))
+        diagnostic_baseline_metrics = compute_metrics(
+            problem["task"],
+            y_valid,
+            np.full(len(y_valid), baseline_code, dtype=np.int64),
+            positive_class=positive_class_code(problem),
+        )
+    diagnostic_classification_train = (
+        classification_diagnostics(
+            diagnostic_y_train,
+            diagnostic_train_predicted,
+            list(problem["classes"]),
+        )
+        if problem["task"] != "regression"
+        else None
+    )
+    diagnostic_classification_validation = (
+        classification_diagnostics(y_valid, y_pred, list(problem["classes"]))
+        if problem["task"] != "regression"
+        else None
+    )
+    diagnostic_regression_train = (
+        regression_diagnostics(
+            diagnostic_y_train,
+            diagnostic_train_predicted,
+            seed=int(config["seed"]),
+        )
+        if problem["task"] == "regression"
+        else None
+    )
+    diagnostic_regression_validation = (
+        regression_diagnostics(y_valid, y_pred, seed=int(config["seed"]))
+        if problem["task"] == "regression"
+        else None
+    )
+    feature_importance = compute_feature_importance(
+        estimator, feature_names, str(model_spec["name"])
+    )
+    feature_importance_path = out_dir / "feature_importance.json"
+    if feature_importance["status"] == "available":
+        feature_importance_path.write_text(
+            json.dumps(feature_importance, ensure_ascii=False, indent=2, allow_nan=False)
+            + "\n",
+            encoding="utf-8",
+        )
+    classes = list(problem["classes"])
+    class_distributions: dict[str, dict[str, int]] = {}
+    if problem["task"] != "regression":
+        for partition_name, partition_indices in (
+            ("train", train_indices),
+            ("validation", valid_indices),
+        ):
+            codes = np.asarray(labels[partition_indices], dtype=np.int64)
+            counts = np.bincount(codes, minlength=len(classes))
+            class_distributions[partition_name] = {
+                str(label): int(counts[index]) for index, label in enumerate(classes)
+            }
+    original_rows = int(pq.ParquetFile(args.data).metadata.num_rows)
+    diagnostic_counts = {
+        "original": original_rows,
+        "eligible": int(len(labels)),
+        "excluded": int(original_rows - len(labels)),
+        "train": int(len(train_indices)),
+        "validation": int(len(valid_indices)),
+        "test": int(len(test_indices)),
+        "omitted": int(
+            len(labels) - len(train_indices) - len(valid_indices) - len(test_indices)
+        ),
+        "training_rows_used": int(len(train_selection)),
+    }
+    diagnostic_context = {
+        "split": {
+            "strategy": str(config["split"]["strategy"]),
+            "seed": int(config["split"]["seed"]),
+            "identity": partition_identity,
+            "counts": diagnostic_counts,
+            "percentages": {
+                name: round(count / max(len(labels), 1) * 100.0, 6)
+                for name, count in (
+                    ("train", len(train_indices)),
+                    ("validation", len(valid_indices)),
+                    ("test", len(test_indices)),
+                )
+            },
+            "stratification": {
+                "requested": config["split"]["strategy"] == "stratified",
+                "applied": config["split"]["strategy"] == "stratified"
+                and fallback is None,
+                "fallback_reason": fallback,
+            },
+            "class_distribution": class_distributions,
+            "cross_validation": {
+                "status": "not_executed",
+                "reason": "This approved run used a single holdout split, not k-fold cross-validation.",
+            },
+            "leakage_checks": {
+                "status": "not_performed",
+                "reason": "The generated run does not perform row-overlap, group-leakage, or temporal-leakage audits.",
+            },
+        }
+    }
+    diagnostic_report = {
+        "schema_version": 1,
+        "provenance": {
+            "dataset_identity": str(config["dataset_hash"]),
+            "schema_identity": str(config["schema_hash"]),
+            "experiment_identity": args.experiment_id,
+            "approved_plan_identity": args.plan_identity,
+            "model_identity": str(model_spec["name"]),
+            "model_configuration_sha256": hashlib.sha256(
+                json.dumps(model_spec, sort_keys=True, separators=(",", ":")).encode(
+                    "utf-8"
+                )
+            ).hexdigest(),
+            "training_job_identity": args.training_job_id,
+            "task": str(problem["task"]),
+            "training_mode": str(config["training_mode"]),
+            "metric_definitions": {
+                "primary_metric": str(problem["primary_metric"]),
+                "metric_direction": str(problem["metric_direction"]),
+            },
+        },
+        "split": diagnostic_context["split"],
+        "partitions": {
+            "train": {
+                "status": "sampled",
+                "rows": int(diagnostic_train_count),
+                "source_partition_rows": int(len(train_rows)),
+                "sampling": "deterministic uniform sample without replacement",
+                "seed": int(config["seed"]),
+                "metrics": diagnostic_train_metrics,
+                "classification": diagnostic_classification_train,
+                "regression": diagnostic_regression_train,
+            },
+            "validation": {
+                "status": "exact",
+                "rows": int(len(y_valid)),
+                "metrics": metrics,
+                "classification": diagnostic_classification_validation,
+                "regression": diagnostic_regression_validation,
+            },
+            "test": {
+                "status": "pending_final_evaluation",
+                "rows": int(len(test_indices)),
+                "metrics": None,
+                "classification": None,
+                "regression": None,
+            },
+        },
+        "learning_curve": extract_learning_history(estimator),
+        "generalization": generalization_assessment(
+            diagnostic_train_metrics,
+            metrics,
+            primary_metric=str(problem["primary_metric"]),
+            metric_direction=str(problem["metric_direction"]),
+            validation_rows=len(y_valid),
+            baseline_validation=diagnostic_baseline_metrics,
+        ),
+        "feature_importance": {
+            key: value
+            for key, value in feature_importance.items()
+            if key != "entries"
+        }
+        | {"entries": feature_importance.get("entries", [])[:100]},
+        "warnings": list(warning_messages),
+    }
+    validate_diagnostics_report(diagnostic_report)
+    (out_dir / "diagnostics.json").write_text(
+        json.dumps(
+            diagnostic_report, ensure_ascii=False, indent=2, allow_nan=False
+        )
+        + "\n",
+        encoding="utf-8",
     )
     feature_info = (
         {"input": [], "output": [], "reason": preprocessing["feature_use_reason"]}

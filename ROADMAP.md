@@ -91,7 +91,7 @@ Exit criterion: one-command deploy; the 2M-row benchmark repeated on cloud with 
 
 ## Later (not scheduled)
 
-Optuna tuning, SHAP and feature importance reports, drift monitoring using stored profiles, Polars engine, AWS Batch, multi-user roles, text and time-series support.
+Optuna tuning, SHAP-based attribution, drift monitoring using stored profiles, Polars engine, AWS Batch, multi-user roles, text and time-series support. Versioned native model diagnostics and estimator-native feature importance are available for supported generated training runs; they do not imply SHAP or causal attribution.
 
 ## Changing the roadmap
 

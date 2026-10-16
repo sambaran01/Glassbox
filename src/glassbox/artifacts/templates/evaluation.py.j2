@@ -17,6 +17,9 @@ from preprocessing import (
     positive_class_code,
     split_indices,
 )
+from diagnostics import (
+    append_test_partition,
+)
 
 {{evaluation_source}}
 
@@ -72,6 +75,7 @@ def main() -> int:
             + "\n",
             encoding="utf-8",
         )
+        _append_test_diagnostics(args.out, config, result, None, None)
         marker.write_text(
             json.dumps({"evaluated": True, "rows": result.get("rows")}, indent=2),
             encoding="utf-8",
@@ -189,6 +193,7 @@ def main() -> int:
     (args.out / "metrics.json").write_text(
         json.dumps(validation_metrics, allow_nan=False, indent=2), encoding="utf-8"
     )
+    _append_test_diagnostics(args.out, config, result, y_test, prediction)
     print(
         json.dumps(
             {"stage": "final_evaluation", "rows": len(y_test), "metrics": result}
@@ -196,6 +201,36 @@ def main() -> int:
         flush=True,
     )
     return 0
+
+
+def _append_test_diagnostics(
+    output: Path,
+    config: dict[str, object],
+    test_metrics: dict[str, object],
+    actual: object | None,
+    predicted: object | None,
+) -> None:
+    path = output / "diagnostics.json"
+    if not path.is_file() or actual is None or predicted is None:
+        return
+    report = json.loads(path.read_text(encoding="utf-8"))
+    problem = config["problem"]
+    assert isinstance(problem, dict)
+    append_test_partition(
+        report,
+        actual,
+        predicted,
+        test_metrics,
+        task=str(problem["task"]),
+        class_labels=list(problem.get("classes", [])),
+        seed=int(config.get("seed", 42)),
+        primary_metric=str(problem["primary_metric"]),
+        metric_direction=str(problem["metric_direction"]),
+    )
+    path.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
 
 
 if __name__ == "__main__":

@@ -234,7 +234,7 @@ class WorkerRuntime:
             run_result = run_subprocess(
                 command,
                 cwd=cwd,
-                env=self._child_environment(budget),
+                env=self._child_environment(budget, job_id=job.id),
                 timeout=budget.time_minutes * 60,
                 budget=budget,
                 on_progress=lambda item: self._queue_progress(
@@ -550,14 +550,19 @@ class WorkerRuntime:
             raise ValueError(f"{field} must identify an existing directory")
         return path
 
-    def _child_environment(self, budget: ResourceBudget) -> dict[str, str]:
-        return {
+    def _child_environment(
+        self, budget: ResourceBudget, *, job_id: str | None = None
+    ) -> dict[str, str]:
+        environment = {
             "GLASSBOX_HOME": str(self.settings.home.resolve()),
             "GLASSBOX_MEMORY_GB": str(budget.memory_gb),
             "GLASSBOX_THREADS": str(budget.threads),
             "GLASSBOX_TIME_MINUTES": str(budget.time_minutes),
             "PYTHONDONTWRITEBYTECODE": "1",
         }
+        if job_id is not None:
+            environment["GLASSBOX_JOB_ID"] = job_id
+        return environment
 
     @staticmethod
     def _queue_progress(

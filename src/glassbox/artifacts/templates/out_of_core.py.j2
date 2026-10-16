@@ -28,6 +28,16 @@ from glassbox.modeling.incremental_config import (
 )
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.modeling.evaluation import compute_metrics, compute_bootstrap_intervals
+from diagnostics import (
+    append_test_partition,
+    classification_diagnostics,
+    compute_feature_importance,
+    extract_learning_history,
+    generalization_assessment,
+    mark_sampled_prediction_scope,
+    regression_diagnostics,
+    validate_diagnostics_report,
+)
 
 
 def _runtime_config(payload: dict[str, Any]) -> SimpleNamespace:
@@ -65,6 +75,182 @@ def _runtime_config(payload: dict[str, Any]) -> SimpleNamespace:
     )
 
 
+def _write_diagnostics(
+    output: Path,
+    config: SimpleNamespace,
+    result: dict[str, Any],
+    *,
+    context_path: Path | None,
+    partition_identity: str,
+    plan_identity: str | None,
+    experiment_id: str | None,
+    training_job_id: str | None,
+    model: Any,
+    feature_names: list[str],
+) -> None:
+    if context_path is not None:
+        context_document = json.loads(context_path.read_text(encoding="utf-8"))
+        split = context_document
+    else:
+        train_rows = int(result.get("rows_per_epoch", 0))
+        validation_rows = int(
+            result.get("validation_rows", len(result.get("y_validation", [])))
+        )
+        total = train_rows + validation_rows
+        split = {
+            "strategy": "unknown",
+            "seed": config.seed,
+            "identity": partition_identity,
+            "counts": {
+                "original": total,
+                "eligible": total,
+                "excluded": 0,
+                "train": train_rows,
+                "validation": validation_rows,
+                "test": 0,
+                "omitted": 0,
+                "training_rows_used": train_rows,
+            },
+            "percentages": {
+                "train": train_rows / max(total, 1) * 100.0,
+                "validation": validation_rows / max(total, 1) * 100.0,
+                "test": 0.0,
+            },
+            "stratification": {
+                "requested": False,
+                "applied": False,
+                "fallback_reason": "split context was not provided to direct generated execution",
+            },
+            "class_distribution": {},
+            "cross_validation": {
+                "status": "not_executed",
+                "reason": "The generated run used a single holdout split.",
+            },
+            "leakage_checks": {
+                "status": "not_performed",
+                "reason": "Partition overlap and group/temporal leakage were not audited by this generated run.",
+            },
+        }
+    if not isinstance(split, dict) or not isinstance(split.get("counts"), dict):
+        raise ValueError("out-of-core diagnostic split context is invalid")
+
+    counts = split["counts"]
+    actual = np.asarray(result.get("y_validation", []))
+    predicted = np.asarray(result.get("predictions_validation", []))
+    if actual.size != predicted.size:
+        raise ValueError("out-of-core diagnostic validation arrays do not align")
+    validation_rows = int(counts.get("validation", actual.size))
+    validation_metrics = dict(result.get("metrics", {}))
+    classification = (
+        classification_diagnostics(actual, predicted, config.problem.classes)
+        if config.problem.task != "regression" and actual.size
+        else None
+    )
+    regression = (
+        regression_diagnostics(actual, predicted, seed=config.seed)
+        if config.problem.task == "regression" and actual.size
+        else None
+    )
+    validation_exact = int(actual.size) == validation_rows
+    if not validation_exact:
+        mark_sampled_prediction_scope(
+            classification,
+            regression,
+            source_partition_rows=validation_rows,
+        )
+    importance = compute_feature_importance(
+        model, feature_names, str(config.model.name)
+    )
+    importance_path = output / "feature_importance.json"
+    if importance["status"] == "available":
+        importance_path.write_text(
+            json.dumps(importance, ensure_ascii=False, indent=2, allow_nan=False)
+            + "\n",
+            encoding="utf-8",
+        )
+    learning = result.get("evaluation_history")
+    if not isinstance(learning, dict):
+        learning = extract_learning_history(model)
+    training_metrics: dict[str, Any] | None = None
+    report = {
+        "schema_version": 1,
+        "provenance": {
+            "dataset_identity": str(config.dataset_hash),
+            "schema_identity": str(config.schema_hash),
+            "experiment_identity": experiment_id,
+            "approved_plan_identity": plan_identity,
+            "model_identity": str(config.model.name),
+            "training_job_identity": training_job_id,
+            "task": str(config.problem.task),
+            "training_mode": "OUT_OF_CORE",
+            "metric_definitions": {
+                "primary_metric": str(config.primary_metric),
+                "metric_direction": str(
+                    "minimize"
+                    if str(config.primary_metric).lower()
+                    in {"mae", "mse", "rmse", "log_loss"}
+                    else "maximize"
+                ),
+            },
+        },
+        "split": split,
+        "partitions": {
+            "train": {
+                "status": "unavailable",
+                "rows": int(counts.get("train", 0)),
+                "metrics": training_metrics,
+                "reason": (
+                    "This out-of-core trainer did not execute a post-fit training "
+                    "partition scoring pass. No training values are inferred."
+                ),
+                "classification": None,
+                "regression": None,
+            },
+            "validation": {
+                "status": "exact" if validation_exact else "sampled",
+                "rows": int(actual.size),
+                "source_partition_rows": validation_rows,
+                "sampling": None
+                if validation_exact
+                else "existing bounded validation prediction sample",
+                "metrics": validation_metrics,
+                "classification": classification,
+                "regression": regression,
+            },
+            "test": {
+                "status": "pending_final_evaluation",
+                "rows": int(counts.get("test", 0)),
+                "metrics": None,
+                "classification": None,
+                "regression": None,
+            },
+        },
+        "learning_curve": learning,
+        "generalization": generalization_assessment(
+            training_metrics,
+            validation_metrics,
+            primary_metric=str(config.primary_metric),
+            metric_direction=str(
+                "minimize"
+                if str(config.primary_metric).lower()
+                in {"mae", "mse", "rmse", "log_loss"}
+                else "maximize"
+            ),
+            validation_rows=validation_rows,
+        ),
+        "feature_importance": {
+            key: value for key, value in importance.items() if key != "entries"
+        }
+        | {"entries": importance.get("entries", [])[:100]},
+        "warnings": [],
+    }
+    validate_diagnostics_report(report)
+    (output / "diagnostics.json").write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+        encoding="utf-8",
+    )
+
+
 def execute_training(
     payload: dict[str, Any],
     *,
@@ -77,6 +263,9 @@ def execute_training(
     expected_validation_source_identity: str | None,
     plan_identity: str | None,
     hash_verified_by_runner: bool,
+    experiment_id: str | None = None,
+    training_job_id: str | None = None,
+    diagnostic_context: Path | None = None,
 ) -> dict[str, Any]:
     """Fit the generated estimator using only the approved shard partitions."""
     config = _runtime_config(payload)
@@ -235,6 +424,18 @@ def execute_training(
             + "\n",
             encoding="utf-8",
         )
+        _write_diagnostics(
+            output,
+            config,
+            result,
+            context_path=diagnostic_context,
+            partition_identity=partition_identity,
+            plan_identity=plan_identity,
+            experiment_id=experiment_id,
+            training_job_id=training_job_id,
+            model=result["booster"],
+            feature_names=list(result["feature_names"]),
+        )
         return run_info
     if config.xgboost_external_memory is not None:
         from glassbox.modeling.xgboost_external_memory import (
@@ -359,6 +560,18 @@ def execute_training(
             )
             + "\n",
             encoding="utf-8",
+        )
+        _write_diagnostics(
+            output,
+            config,
+            result,
+            context_path=diagnostic_context,
+            partition_identity=partition_identity,
+            plan_identity=plan_identity,
+            experiment_id=experiment_id,
+            training_job_id=training_job_id,
+            model=result["booster"],
+            feature_names=list(result["feature_names"]),
         )
         return run_info
     settings = config.incremental_training
@@ -490,6 +703,18 @@ def execute_training(
         )
         + "\n",
         encoding="utf-8",
+    )
+    _write_diagnostics(
+        output,
+        config,
+        result,
+        context_path=diagnostic_context,
+        partition_identity=partition_identity,
+        plan_identity=plan_identity,
+        experiment_id=experiment_id,
+        training_job_id=training_job_id,
+        model=result["estimator"],
+        feature_names=list(result["preprocessor"].feature_names),
     )
     return run_info
 
@@ -673,4 +898,27 @@ def evaluate_test_batches(
             str(index): label for index, label in enumerate(config.problem.classes)
         }
     metrics["rows"] = len(y_test)
+    diagnostics_path = model_dir.parent / "diagnostics.json"
+    if diagnostics_path.is_file():
+        report = json.loads(diagnostics_path.read_text(encoding="utf-8"))
+        append_test_partition(
+            report,
+            y_test,
+            predictions,
+            metrics,
+            task=config.problem.task,
+            class_labels=config.problem.classes,
+            seed=config.seed,
+            primary_metric=str(config.primary_metric),
+            metric_direction=(
+                "minimize"
+                if str(config.primary_metric).lower()
+                in {"mae", "mse", "rmse", "log_loss"}
+                else "maximize"
+            ),
+        )
+        diagnostics_path.write_text(
+            json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n",
+            encoding="utf-8",
+        )
     return metrics

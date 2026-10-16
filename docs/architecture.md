@@ -157,6 +157,18 @@ cache directories and LightGBM native Dataset lifetimes are per trial; native
 GBDT memory estimates are not hard limits. See [M4](milestones/M4.md) for
 identity, resource, and evaluation boundaries.
 
+Approved generated training also writes the versioned diagnostics report from
+the same fitted estimator and its existing partition evaluations. Training
+visual samples are deterministic and capped; validation predictions from
+out-of-core trainers are marked sampled when only a bounded sample is returned.
+The generated final evaluator appends test diagnostics only during the normal
+single-use test evaluation. Native learning history and native feature
+importance are included only when the estimator exposes them; no second fit is
+run. Reports and optional full importance listings are packaged under
+`metadata/` and read only through fixed, manifest-verified job artifact IDs.
+See [model diagnostics](model-diagnostics.md) and
+[ADR-0011](adr/0011-versioned-training-diagnostics.md).
+
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
 
 M6 Phase 1 implements the persistent local `JobQueue` seam over the existing

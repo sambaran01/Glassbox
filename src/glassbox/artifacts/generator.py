@@ -29,6 +29,7 @@ from glassbox.features import (
     specs as feature_specs,
 )
 from glassbox.ingest.formats import _sample_csv_dialect
+from glassbox.modeling import diagnostics as diagnostics_runtime
 from glassbox.modeling import evaluation, labels
 from glassbox.modeling import incremental as incremental_runtime
 from glassbox.modeling import incremental_config as incremental_config_runtime
@@ -59,6 +60,7 @@ _ALLOWED_ROOTS = {
     "collections",
     "ctypes",
     "csv",
+    "diagnostics",
     "gc",
     "datetime",
     "hashlib",
@@ -154,7 +156,7 @@ def generate_sources(
     model_spec: ModelSpec,
     trainer: Trainer,
 ) -> tuple[dict[str, str], str]:
-    """Render four safe Python files and canonical JSON config contents.
+    """Render portable training, diagnostics, evaluation, and preprocessing sources.
 
     Dataset names, target names, paths and feature values remain JSON data. The
     estimator class is selected from the trusted trainer implementation while
@@ -256,6 +258,7 @@ def generate_sources(
         "preprocessing.py": preprocessing_source,
         "evaluation.py": evaluation_source,
         "predict.py": predict_source,
+        "diagnostics.py": _portable_module_source(diagnostics_runtime),
     }
     if spec.model.name == "xgboost":
         from glassbox.modeling import xgboost_external_memory as xgboost_training
