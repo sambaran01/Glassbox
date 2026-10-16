@@ -770,8 +770,10 @@ def main() -> int:
             "hit_max_iter": bool(
                 n_iter is not None and n_iter >= int(estimator.max_iter)
             ),
-            "positive_rate_train": float(
-                np.mean(np.asarray(y_train) == positive_class_code(problem))
+            "positive_rate_train": (
+                float(np.mean(np.asarray(y_train) == positive_class_code(problem)))
+                if problem["task"] == "binary_classification"
+                else None
             ),
             "validation_score_std": float(np.std(y_score))
             if y_score is not None
@@ -783,10 +785,22 @@ def main() -> int:
             "coefficient_dtype": str(np.asarray(estimator.coef_).dtype),
             "largest_coefficients": [
                 {
-                    "feature": feature_names[int(index)],
+                    "feature": feature_names[int(index) % len(feature_names)],
                     "coefficient": float(coefficients[int(index)]),
+                    **(
+                        {
+                            "class": str(
+                                problem["classes"][
+                                    int(index) // len(feature_names)
+                                ]
+                            )
+                        }
+                        if coefficients.size > len(feature_names)
+                        else {}
+                    ),
                 }
                 for index in order
+                if feature_names
             ],
             "transformed_groups": group_stats,
         }

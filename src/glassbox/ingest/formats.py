@@ -14,6 +14,7 @@ from glassbox.core.errors import DataError, MissingFileError
 InputFormat = Literal["csv", "parquet"]
 _PARQUET_MAGIC = b"PAR1"
 _HEADER_BYTES = 64 * 1024
+_CSV_DELIMITERS = (",", ";", "\t", "|")
 
 
 @dataclass(frozen=True)
@@ -25,6 +26,88 @@ class TrailingSummaryRow:
     non_empty_fields: int
     fill_ratio: float
     byte_offset: int | None = None
+
+
+@dataclass(frozen=True)
+class CsvDelimiterEvidence:
+    """Bounded evidence used to select a conventional CSV delimiter."""
+
+    delimiter: str
+    sample_records: int
+    field_count: int
+    consistency: float
+
+
+def _sample_csv_dialect(path: str | Path) -> tuple[str, int, int, float]:
+    """Return a delimiter and bounded evidence from consistent record widths."""
+    import csv as standard_csv
+    from collections import Counter
+
+    source = Path(path)
+    delimiters = (",", ";", "\t", "|")
+    maximum_records = 256
+    candidates: list[tuple[float, int, int, str, int]] = []
+    for priority, delimiter in enumerate(delimiters):
+        widths: list[int] = []
+        try:
+            with source.open("r", encoding="utf-8-sig", newline="") as stream:
+                reader = standard_csv.reader(stream, delimiter=delimiter, strict=True)
+                for row in reader:
+                    if row:
+                        widths.append(len(row))
+                    if len(widths) >= maximum_records:
+                        break
+        except (OSError, UnicodeDecodeError, standard_csv.Error):
+            continue
+        if not widths:
+            continue
+        counts = Counter(widths)
+        field_count, consistent_records = counts.most_common(1)[0]
+        consistency = consistent_records / len(widths)
+        if field_count >= 2 and consistency >= 0.95:
+            candidates.append(
+                (consistency, field_count, -priority, delimiter, len(widths))
+            )
+    if candidates:
+        consistency, field_count, _, delimiter, sample_records = max(
+            candidates, key=lambda candidate: candidate[:3]
+        )
+        return delimiter, sample_records, field_count, consistency
+    return ",", 0, 1, 0.0
+
+
+def detect_csv_delimiter(path: str | Path) -> CsvDelimiterEvidence:
+    """Select a conventional delimiter from consistent bounded record widths.
+
+    Comma remains the compatibility default when no candidate yields at least
+    two consistently parsed fields. Each candidate reads at most 256 logical
+    records, so dialect detection does not scale with file size.
+    """
+    delimiter, sample_records, field_count, consistency = _sample_csv_dialect(path)
+    return CsvDelimiterEvidence(
+        delimiter=delimiter,
+        sample_records=sample_records,
+        field_count=field_count,
+        consistency=consistency,
+    )
+
+
+def normalize_csv_delimiter(
+    source: str | Path, destination: str | Path, delimiter: str
+) -> None:
+    """Stream a non-comma CSV into the comma-delimited ingestion pipeline."""
+    if delimiter not in _CSV_DELIMITERS:
+        raise DataError("Unsupported CSV delimiter")
+    try:
+        with Path(source).open("r", encoding="utf-8-sig", newline="") as input_stream:
+            reader = csv.reader(input_stream, delimiter=delimiter, strict=True)
+            with Path(destination).open(
+                "w", encoding="utf-8", newline=""
+            ) as output_stream:
+                writer = csv.writer(output_stream, delimiter=",", lineterminator="\n")
+                writer.writerows(reader)
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise DataError(f"Could not normalize CSV delimiter: {exc}") from exc
 
 
 def detect_trailing_summary_rows(

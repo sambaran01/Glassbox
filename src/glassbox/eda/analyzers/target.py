@@ -210,7 +210,9 @@ class TargetAnalyzer:
                         ),
                         columns=[target],
                         evidence={
-                            "counts": counts,
+                            "counts": {
+                                str(label): count for label, count in counts.items()
+                            },
                             "ratio": ratio,
                             "prevalence": prevalence,
                             "confidence": 1.0,
@@ -233,7 +235,9 @@ class TargetAnalyzer:
                         ),
                         columns=[target],
                         evidence={
-                            "counts": counts,
+                            "counts": {
+                                str(label): count for label, count in counts.items()
+                            },
                             "minimum": split_min,
                             "confidence": 1.0,
                             "requires_user_approval": True,

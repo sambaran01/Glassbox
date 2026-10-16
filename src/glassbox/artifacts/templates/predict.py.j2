@@ -17,6 +17,8 @@ from preprocessing import (
     positive_class_code,
 )
 
+{{ csv_dialect_source }}
+
 
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -69,11 +71,31 @@ def main() -> int:
             missing = sorted(set(required) - set(parquet.schema_arrow.names))
             batches = parquet.iter_batches(batch_size=args.chunk_rows, columns=required)
     elif args.input.suffix.lower() == ".csv":
-        reader = csv.open_csv(args.input, read_options=csv.ReadOptions(block_size=max(args.chunk_rows * 64, 1 << 20)), convert_options=csv.ConvertOptions(include_columns=required if required else None))
+        parse_options = csv.ParseOptions(
+            delimiter=_sample_csv_dialect(args.input)[0]
+        )
+        read_options = csv.ReadOptions(
+            block_size=max(args.chunk_rows * 64, 1 << 20)
+        )
+        reader = csv.open_csv(
+            args.input,
+            read_options=read_options,
+            parse_options=parse_options,
+            convert_options=csv.ConvertOptions(
+                include_columns=required if required else None
+            ),
+        )
         if is_dummy:
             if not reader.schema.names:
                 raise SystemExit("Dummy prediction requires a non-empty input")
-            reader = csv.open_csv(args.input, read_options=csv.ReadOptions(block_size=max(args.chunk_rows * 64, 1 << 20)), convert_options=csv.ConvertOptions(include_columns=[reader.schema.names[0]]))
+            reader = csv.open_csv(
+                args.input,
+                read_options=read_options,
+                parse_options=parse_options,
+                convert_options=csv.ConvertOptions(
+                    include_columns=[reader.schema.names[0]]
+                ),
+            )
             missing = []
         else:
             missing = sorted(set(required) - set(reader.schema.names))

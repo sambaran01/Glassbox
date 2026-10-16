@@ -1,3 +1,4 @@
+import json
 import time
 from datetime import UTC, datetime
 from pathlib import Path
@@ -17,6 +18,7 @@ from glassbox.eda.analyzers.quality import QualityAnalyzer
 from glassbox.eda.analyzers.target import TargetAnalyzer
 from glassbox.eda.models import AnalysisMode, AnalysisStatus
 from glassbox.eda.planner import AnalyzerPlan, plan_analyses
+from glassbox.eda.scheduler import run_analyses
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
 from glassbox.ledger import InMemoryLedgerStore, Ledger
@@ -381,6 +383,31 @@ def test_target_exact_class_distribution_excludes_null_and_whitespace(
         assert summary["class_counts"] == {"no": 1, "yes": 2}
         assert summary["missing_target_count"] == 2
         assert summary["class_prevalence"] == {"no": 1 / 3, "yes": 2 / 3}
+    finally:
+        engine.close()
+
+
+def test_numeric_class_labels_are_json_safe_in_decision_ledger(
+    tmp_path: Path,
+) -> None:
+    context, engine = _context(
+        tmp_path,
+        pa.table({"label": [1] * 95 + [2] * 5}),
+        {"label": ColumnRole.TARGET},
+    )
+    context.target = "label"
+    analyzer = TargetAnalyzer()
+    plan = plan_analyses([analyzer], context)
+    try:
+        bundle = run_analyses(plan, context)
+        result = bundle.results[0]
+        assert result.columns["label"]["class_counts"] == {"1": 95, "2": 5}
+        findings = context.ledger.query(stage="eda_findings")
+        imbalance = next(
+            item for item in findings if item.decision == "imbalanced_target"
+        )
+        assert imbalance.evidence["counts"] == {"1": 95, "2": 5}
+        assert json.loads(context.ledger.export_json())
     finally:
         engine.close()
 

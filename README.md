@@ -107,6 +107,12 @@ commits are not yet on the remote branch, so hosted acceptance is not claimed.
 See the
 [M6 final acceptance fixture and evidence](docs/acceptance/m6-final-v1.md).
 
+Real-world dataset campaign: 12 discovered files were inventoried and exercised
+through ingestion/EDA, with supervised workflows trained, integrity-verified,
+and predicted where the current plan contract allowed. See the [measured dataset
+report](docs/benchmarks/real-world-datasets.md) for per-file disposition,
+metrics, resource readings, defects fixed, and the host-memory caveat.
+
 ## Documentation
 
 Start at [docs/index.md](docs/index.md). Key documents:

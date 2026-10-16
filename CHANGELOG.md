@@ -5,6 +5,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Real-world dataset validation (2026-10-16): exercised all 12 discovered Adult,
+  Bank, Bank Additional, Bike Sharing, CoverType, Iris, and Wine inputs through
+  the real PostgreSQL-backed API/worker pipelines where supported. Added the
+  measurements, data dispositions, limitations, and retest evidence to
+  [the real-world dataset report](docs/benchmarks/real-world-datasets.md).
+  The run exposed and fixed bounded CSV dialect handling, numeric-label EDA
+  evidence serialization, multiclass coefficient diagnostics, generated
+  semicolon prediction parsing, and stale API DNS resolution in the Compose
+  web proxy. The original files remain unchanged; the White Wine supervised
+  plan remains rejected because a target class has only five rows.
 - M6 Phase 4 UI refinement: added Tailwind CSS design tokens and local
   shadcn-style primitives, a responsive collapsible sidebar, breadcrumbs,
   persisted light/dark themes, accessible plan-approval and cancellation

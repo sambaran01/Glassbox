@@ -383,9 +383,11 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   }).toBe("RUNNING");
   await expect(page.getByText("RUNNING", { exact: true }).first()).toBeVisible();
 
-  // Restart only the API while the independently managed worker continues.
-  // Chromium's EventSource reconnects the same stream with its last durable ID.
-  compose("restart", "api");
+  // Recreate only the API while the independently managed worker continues.
+  // Re-creation may change its container IP; the web proxy must resolve the
+  // Compose service name dynamically, and Chromium must reconnect from its
+  // last durable event ID.
+  compose("up", "-d", "--no-deps", "--force-recreate", "api");
   await waitForApi(page);
   await expect.poll(() => sawReconnectHeader, { timeout: 20_000, intervals: [250, 500, 1000] }).toBe(true);
   await waitForSuccess(page, trainingJob.id, "training");

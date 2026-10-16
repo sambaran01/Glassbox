@@ -7,7 +7,7 @@ LAYER 3  EXPERIENCE (built last)
   React UI | FastAPI | Docker Compose | AWS + Terraform
 ------------------------------------------------------------
 LAYER 2  ORCHESTRATION
-  JobQueue (SQLite -> Redis/SQS) | Subprocess runner
+  JobQueue (SQLite/PostgreSQL) | Subprocess runner
   MetadataStore (SQLite -> PostgreSQL) | Storage (Local -> S3)
 ------------------------------------------------------------
 LAYER 1  CORE ENGINE (library + CLI, no servers)
@@ -19,7 +19,7 @@ LAYER 1  CORE ENGINE (library + CLI, no servers)
 ## End-to-end flow
 
 ```text
-CSV/Parquet
+CSV (bounded dialect detection) / Parquet
   -> Ingest (stream to Parquet, ZSTD)
   -> Register (dataset_hash, schema_hash, version)
   -> Profile (batched DuckDB aggregates)
@@ -205,6 +205,14 @@ This demonstrates only single-host local-volume behavior, not a distributed
 filesystem or multi-host metadata safety. Hosted PostgreSQL/browser CI is still
 pending for the unpushed M6 commits. See the
 [M6 final acceptance specification](acceptance/m6-final-v1.md).
+
+The real-data campaign also exercised semicolon-delimited Bank and Wine inputs.
+CSV delimiter detection is bounded to a sample and its evidence participates
+in the ingest cache identity. Generated prediction sources use the same
+detector so installed packages can consume those raw CSVs without depending on
+the Glassbox source checkout. The Compose Nginx proxy resolves the API service
+name with Docker DNS and a bounded TTL, so recreating the API container does
+not leave the UI proxy pinned to its former IP address.
 
 ### Local CLI coordination and recovery
 

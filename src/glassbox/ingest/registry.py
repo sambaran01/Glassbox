@@ -22,7 +22,12 @@ from glassbox.ingest.convert import (
     promote_numeric_varchars,
 )
 from glassbox.ingest.decisions import IngestDecision, IngestReport
-from glassbox.ingest.formats import detect_format, detect_trailing_summary_rows
+from glassbox.ingest.formats import (
+    detect_csv_delimiter,
+    detect_format,
+    detect_trailing_summary_rows,
+    normalize_csv_delimiter,
+)
 from glassbox.ingest.hashing import (
     dataset_hash,
     parquet_schema,
@@ -46,7 +51,7 @@ DEFAULT_NULL_TOKENS = [
     "#N/A",
 ]
 IngestFooterMode = Literal["auto", "trailing", "off"]
-INGEST_VERSION = "m1-real-data-hardening-2"
+INGEST_VERSION = "m1-real-data-hardening-3"
 
 
 class IngestSourceIndex(Protocol):
@@ -62,13 +67,17 @@ class IngestSourceIndex(Protocol):
 
 
 def _options_hash(
-    footer: IngestFooterMode, null_tokens: list[str], lenient: bool
+    footer: IngestFooterMode,
+    null_tokens: list[str],
+    lenient: bool,
+    csv_delimiter: str,
 ) -> str:
     payload = json.dumps(
         {
             "footer": footer,
             "null_tokens": null_tokens,
             "lenient": lenient,
+            "csv_delimiter": csv_delimiter,
             "ingest_version": INGEST_VERSION,
         },
         sort_keys=True,
@@ -226,7 +235,6 @@ def ingest_dataset(
             + (null_tokens or [])
         )
     )
-    options_hash = _options_hash(footer, effective_null_tokens, lenient)
     staging: Path | None = None
     try:
         input_format = detect_format(source, settings.max_input_gb, validate_utf8=False)
@@ -239,6 +247,15 @@ def ingest_dataset(
             )
         else:
             source_digest = source_sha256(source)
+        delimiter_evidence = (
+            detect_csv_delimiter(source) if input_format == "csv" else None
+        )
+        options_hash = _options_hash(
+            footer,
+            effective_null_tokens,
+            lenient,
+            delimiter_evidence.delimiter if delimiter_evidence is not None else "",
+        )
         if source_index is not None:
             cached_hash = source_index.find_ingest_source(source_digest, options_hash)
             if cached_hash is not None:
@@ -267,6 +284,55 @@ def ingest_dataset(
                 evidence={"filename_extension_ignored": True},
             )
         ]
+        conversion_source = source
+        if delimiter_evidence is not None:
+            delimiter_name = {
+                ",": "comma",
+                ";": "semicolon",
+                "\t": "tab",
+                "|": "pipe",
+            }[delimiter_evidence.delimiter]
+            decisions.append(
+                IngestDecision(
+                    subject="csv_delimiter",
+                    decision=delimiter_name,
+                    reasons=(
+                        [
+                            "A bounded sample had consistent field counts "
+                            "for this delimiter"
+                        ]
+                        if delimiter_evidence.sample_records
+                        else [
+                            "No alternative delimiter had a consistent "
+                            "multi-field sample; "
+                            "the legacy comma default was retained"
+                        ]
+                    ),
+                    confidence=(
+                        delimiter_evidence.consistency
+                        if delimiter_evidence.sample_records
+                        else 1.0
+                    ),
+                    alternatives=[
+                        "comma",
+                        "semicolon",
+                        "tab",
+                        "pipe",
+                    ],
+                    evidence={
+                        "delimiter": delimiter_evidence.delimiter,
+                        "sample_records": delimiter_evidence.sample_records,
+                        "field_count": delimiter_evidence.field_count,
+                        "consistency": delimiter_evidence.consistency,
+                        "normalized_to_comma": delimiter_evidence.delimiter != ",",
+                    },
+                )
+            )
+            if delimiter_evidence.delimiter != ",":
+                conversion_source = staging / "delimiter-normalized.csv"
+                normalize_csv_delimiter(
+                    source, conversion_source, delimiter_evidence.delimiter
+                )
         target_root = settings.home / "datasets"
         check_disk_space(source_size, target_root, settings.min_free_disk_factor)
         parquet_path = staging / "data.parquet"
@@ -277,13 +343,13 @@ def ingest_dataset(
             if input_format == "csv":
                 detected_footer = (
                     detect_trailing_summary_rows(
-                        source, physical_line_count=physical_line_count
+                        conversion_source, physical_line_count=physical_line_count
                     )
                     if footer in {"auto", "trailing"}
                     else []
                 )
                 conversion = convert_csv_to_parquet(
-                    source,
+                    conversion_source,
                     parquet_path,
                     engine,
                     null_tokens=effective_null_tokens,

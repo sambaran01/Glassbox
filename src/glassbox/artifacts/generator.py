@@ -28,6 +28,7 @@ from glassbox.features import (
 from glassbox.features import (
     specs as feature_specs,
 )
+from glassbox.ingest.formats import _sample_csv_dialect
 from glassbox.modeling import evaluation, labels
 from glassbox.modeling import incremental as incremental_runtime
 from glassbox.modeling import incremental_config as incremental_config_runtime
@@ -247,6 +248,7 @@ def generate_sources(
         {
             "feature_engineering_enabled": feature_engineering_enabled,
             "out_of_core_enabled": spec.training_mode == "OUT_OF_CORE",
+            "csv_dialect_source": inspect.getsource(_sample_csv_dialect),
         },
     )
     source_files = {

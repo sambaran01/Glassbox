@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -125,6 +126,33 @@ def test_csv_round_trip_and_repeat_identity(tmp_path: Path) -> None:
     assert not (settings.home / source.name).exists()
     table = pq.read_table(storage.dataset_path(first.dataset_hash) / "data.parquet")
     assert table.to_pylist() == [{"id": 1, "name": "Ada"}, {"id": 2, "name": "Lin"}]
+
+
+def test_quoted_semicolon_csv_is_stream_normalized_and_ledgered(
+    tmp_path: Path,
+) -> None:
+    content = 'id;"feature;description";label\n1;"red;green";"A, B"\n2;blue;C\n'
+    source = tmp_path / "semicolon.csv"
+    source.write_text(content, encoding="utf-8")
+    settings = _settings(tmp_path)
+    storage = LocalDatasetStorage(settings.home)
+
+    report = ingest_dataset(source, storage, settings, _budget())
+
+    assert report.rows == 2
+    assert report.columns == 3
+    assert report.source_sha256 == hashlib.sha256(source.read_bytes()).hexdigest()
+    assert source.read_text(encoding="utf-8") == content
+    delimiter = next(
+        decision for decision in report.decisions if decision.subject == "csv_delimiter"
+    )
+    assert delimiter.decision == "semicolon"
+    assert delimiter.evidence["normalized_to_comma"] is True
+    table = pq.read_table(storage.dataset_path(report.dataset_hash) / "data.parquet")
+    assert table.to_pylist() == [
+        {"id": 1, "feature;description": "red;green", "label": "A, B"},
+        {"id": 2, "feature;description": "blue", "label": "C"},
+    ]
 
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows forbids quotes in filenames")
