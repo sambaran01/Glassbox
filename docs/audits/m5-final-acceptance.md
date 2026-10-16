@@ -159,17 +159,56 @@ the downloaded ZIP hash matched. Its contents were only `dataset.csv`,
 registered Glassbox dataset identity, canonical package/hash, T2 report,
 metric comparison, prediction comparison, or plugin artifacts were produced.
 
-The local workflow correction sets job-level `GLASSBOX_MEMORY_GB=2`,
-`GLASSBOX_THREADS=1`, and `GLASSBOX_TIME_MINUTES=30` in both Ubuntu jobs so
-coordinator admission for ingest, replay, and analyzer work uses the approved
-limits. A focused regression test asserts these settings. This fix still needs
-to be pushed and exercised by a new hosted run; it does not change the frozen
-acceptance specification or establish acceptance.
+The correction sets job-level `GLASSBOX_MEMORY_GB=2`, `GLASSBOX_THREADS=1`,
+and `GLASSBOX_TIME_MINUTES=30` in both Ubuntu jobs. It was pushed in commit
+`dcc81cbc2d6ce352f50b6e263b242737cefdbdc6` and addressed the admission error:
+the second canonical job completed ingestion, plan validation/approval,
+generated training, package publication, and the package integrity check.
 
-The repository's fetched `origin/main` is currently
-`aeee2a927d0e066e8d6c210e02e550037e75ccaf`; the workflow correction is local
-until its commit is published. After authorized publication, inspect the new
-run with:
+### Hosted Ubuntu run — canonical bundle created; workflow assertion failed
+
+Run [38869003793](https://github.com/sambaran01/Glassbox/actions/runs/38869003793),
+run ID `38869003793`, tested commit
+`dcc81cbc2d6ce352f50b6e263b242737cefdbdc6` on `main`. The hosted runner was
+Ubuntu 24.04.5 LTS with Python 3.12.15. Canonical job ID `116868396480` failed
+after 1m 7s; clean-machine replay/plugin job ID `116868779832` was skipped.
+The warning about `ubuntu-latest` moving to Ubuntu 26 is informational and did
+not cause this failure.
+
+The canonical job completed the public `glassbox ingest`, `plan`,
+`plan-validate`, `plan-approve`, and `run` commands. Generated training
+produced a logistic package with validation ROC-AUC `0.7667802105063797`,
+average precision `0.7460151688989993`, and log loss `1.0935992002487183`.
+The public offline verifier printed `Verification passed` for the package.
+The registered dataset identity is
+`208f1cf3d9d93de03198696fd3ec44a2fb5dcfe8898f901b711782e8296bea5c`; the source
+CSV SHA-256 remains
+`bd881fda967946156cebe41fbdbf4fe450a7b43567df589deb1b59b329619037`. The
+canonical package manifest SHA-256 is
+`bfc44939a927d39bca391f85315f30df141bb98d35f345c5416661d90c1a537f`.
+
+The exact failure was in workflow reporting, after package verification:
+`glassbox verify PACKAGE` writes its human-readable summary to stdout, but the
+workflow redirected that text to `integrity-report.json` and then called
+`json.load()` on it. The step failed with
+`JSONDecodeError: Expecting value: line 1 column 1 (char 0)` (exit code 1).
+The downloaded `m5-canonical-acceptance-bundle` artifact (GitHub artifact ID
+`12032520718`, 646 KB) has SHA-256
+`a317080a669338a928953454710f29e17eee3c2f35f443fde76f1ac4e34e49f6`, matching
+the Actions digest. It contains the package and run evidence, but no successful
+T2 report or plugin results because the second job was skipped. This run does
+not satisfy either hosted acceptance requirement.
+
+The smallest correction is to pass `--output "$bundle/integrity-report.json"`
+to `glassbox verify` and redirect the human summary separately. That uses the
+existing atomic JSON-report interface and does not alter the frozen acceptance
+contract or weaken verification. The correction and a regression assertion are
+prepared locally; a hosted rerun is still required. M5 remains **In progress**.
+
+The repository's fetched `origin/main` is
+`dcc81cbc2d6ce352f50b6e263b242737cefdbdc6`. The report-output correction is
+local and unpushed. Once its commit is published with user authorization, rerun
+the workflow and inspect the evidence with:
 
 ```bash
 gh run list --repo sambaran01/Glassbox --workflow m5-acceptance.yml --branch main --limit 10
@@ -186,21 +225,22 @@ hosted run passes and its reports are reviewed.
 
 | Evidence category | Result |
 |---|---|
-| Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, portable package metadata fix; local job-resource fix prepared |
+| Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, portable package metadata fix; local JSON-report workflow correction prepared |
 | Locally verified | Windows clean-environment generated package, T2 comparisons, and separately installed trainer/analyzer public workflows |
 | Clean-environment verified | Yes, on two fresh non-editable environments on the same Windows 11 machine |
-| Hosted workflow | Failed during initial ingest before training; corrected workflow has not been run |
+| Hosted workflow | Run 38869003793 created and integrity-checked the canonical package, then failed on the JSON-report assertion; replay/plugin job skipped |
 | Clean-machine verified | No; no successful hosted T2 report exists |
 | Third-party trainer | Locally verified from its separate wheel; hosted job was skipped |
 | M5 verdict | **In progress** |
 
 The demonstrated model is the built-in in-memory logistic trainer on this
 fixture; this does not establish clean-machine support for every backend.
-Cross-platform numerical behavior remains unverified until the Ubuntu run.
+Cross-platform numerical behavior remains unverified because the Ubuntu
+replay job has not run.
 Native LightGBM/XGBoost behavior and search replay evidence retain their
 existing limitations. T2 pins the package distributions recorded by the
 canonical artifact; it permits platform/Python differences and does not claim
 bitwise identity. The process-tree watchdog is not an OS-enforced resource
 limit. Pickle loading remains executable and is never part of integrity-only
-verification. M5 remains open for the hosted clean-machine T2 reproduction and
+verification. M5 remains open for hosted clean-machine T2 reproduction and
 independent third-party trainer evidence.

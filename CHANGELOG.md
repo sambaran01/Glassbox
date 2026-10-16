@@ -20,7 +20,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   budget and Glassbox defaulted to four threads on a two-logical-CPU runner.
   The replay/plugin job was skipped. A local workflow correction sets the
   approved resource environment in both jobs; a successful rerun is still
-  required before M5 can close.
+  required before M5 can close. The rerun
+  ([run 38869003793](https://github.com/sambaran01/Glassbox/actions/runs/38869003793),
+  commit `dcc81cbc2d6ce352f50b6e263b242737cefdbdc6`) completed canonical
+  generated training and package integrity, but failed when the workflow tried
+  to parse the verifier's human summary as JSON. The replay/plugin job was
+  skipped. The local correction writes the verifier's atomic JSON report with
+  `--output`; hosted T2 and plugin acceptance remain pending.
 - Added version-1 experiment presets and explicit portable `.pkl` export.
   Presets resolve through the existing planner (defaults, preset, CLI overrides,
   then capability/resource resolution), record content-hash provenance in the

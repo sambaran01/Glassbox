@@ -56,3 +56,12 @@ def test_m5_acceptance_jobs_bind_single_thread_resource_budget() -> None:
         assert job["env"]["GLASSBOX_MEMORY_GB"] == "2"
         assert job["env"]["GLASSBOX_THREADS"] == "1"
         assert job["env"]["GLASSBOX_TIME_MINUTES"] == "30"
+
+    canonical_script = "\n".join(
+        step.get("run", "") for step in workflow["jobs"]["canonical-bundle"]["steps"]
+    )
+    assert (
+        'verify "$bundle/canonical-package" --output "$bundle/integrity-report.json"'
+        in canonical_script
+    )
+    assert "integrity-summary.txt" in canonical_script

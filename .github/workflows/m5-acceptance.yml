@@ -74,7 +74,7 @@ jobs:
             cat "$bundle/training.log"
             exit "$training_status"
           fi
-          "$RUNNER_TEMP/canonical-venv/bin/glassbox" verify "$bundle/canonical-package" > "$bundle/integrity-report.json"
+          "$RUNNER_TEMP/canonical-venv/bin/glassbox" verify "$bundle/canonical-package" --output "$bundle/integrity-report.json" > "$bundle/integrity-summary.txt"
           cp benchmarks/specs/m5-acceptance-v1.json "$bundle/"
           cp benchmarks/m5-acceptance-INSTRUCTIONS.md "$bundle/"
           cp requirements.txt "$bundle/"
