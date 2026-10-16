@@ -5,6 +5,18 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M6 Phase 3 HTTP service implementation: added an optional FastAPI/Uvicorn
+  service factory over the existing SQLite/PostgreSQL queue, bounded request
+  and upload bodies, path-safe CSV/Parquet uploads that enqueue ingestion,
+  job, dataset, and experiment/run routes, worker-backed plan generation/validation/approval,
+  approved training, package verification, prediction, safe result reads, and
+  latest-snapshot SSE with reconnect IDs. Added `glassbox serve` while keeping
+  workers separately managed, plus API docs and HTTP tests. This service has
+  no authentication and is documented for localhost/protected-network use.
+  Windows full pytest passed (590 passed, 10 skipped, 2 warnings); the seven
+  PostgreSQL tests skip locally without the configured database URL.
+  PostgreSQL hosted acceptance remains pending because the workflow changes
+  are unpushed and no hosted run is available to inspect.
 - M6 Phase 2 implementation: added a psycopg 3 optional service extra,
   versioned PostgreSQL queue migrations, JSONB job records, atomic
   `SKIP LOCKED` claims, bounded worker leases, ownership checks, idempotency,

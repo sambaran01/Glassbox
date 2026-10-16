@@ -1,0 +1,296 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Iterator
+from io import BytesIO
+from pathlib import Path
+
+import httpx
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from fastapi import FastAPI
+from starlette.requests import Request
+
+from glassbox.api.app import create_app
+from glassbox.api.config import ServiceConfig
+from glassbox.core.settings import Settings
+from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.sqlite_jobs import SQLiteJobQueue
+
+
+@pytest.fixture
+def api_client(tmp_path: Path) -> Iterator[tuple[FastAPI, Path]]:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    queue = SQLiteJobQueue(metadata.engine)
+    app = create_app(
+        ServiceConfig(settings=settings, sse_poll_seconds=0.1),
+        queue=queue,
+        metadata=metadata,
+    )
+    yield app, settings.home
+    metadata.close()
+
+
+def _request(app: FastAPI, method: str, path: str, **kwargs: object) -> httpx.Response:
+    async def send() -> httpx.Response:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            return await client.request(method, path, **kwargs)
+
+    return asyncio.run(send())
+
+
+def _sse_first_frame(app: FastAPI, job_id: str) -> str:
+    async def read_frame() -> str:
+        route = next(
+            route for route in app.routes if getattr(route, "name", "") == "job_events"
+        )
+
+        async def receive() -> dict[str, object]:
+            return {"type": "http.request", "body": b"", "more_body": False}
+
+        request = Request(
+            {
+                "type": "http",
+                "method": "GET",
+                "path": f"/api/v1/jobs/{job_id}/events",
+                "headers": [],
+                "app": app,
+            },
+            receive,
+        )
+        response = await route.endpoint(job_id, request, None)
+        frame = await response.body_iterator.__anext__()
+        await response.body_iterator.aclose()
+        return str(frame)
+
+    return asyncio.run(read_frame())
+
+
+def test_health_readiness_and_job_lifecycle(
+    api_client: tuple[FastAPI, Path],
+) -> None:
+    app, home = api_client
+    assert _request(app, "GET", "/api/v1/health").json() == {
+        "status": "ok",
+        "service": "glassbox",
+    }
+    assert _request(app, "GET", "/api/v1/ready").status_code == 200
+    source = home / "uploads" / "input.csv"
+    source.write_text("x,y\n1,0\n2,1\n", encoding="utf-8")
+    created = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        headers={"Idempotency-Key": "same-input"},
+        json={
+            "kind": "ingest",
+            "payload": {"schema_version": 1, "input_path": str(source)},
+        },
+    )
+    assert created.status_code == 202
+    job_id = created.json()["id"]
+    assert created.json()["status_url"] == f"/api/v1/jobs/{job_id}"
+    duplicate = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        headers={"Idempotency-Key": "same-input"},
+        json={
+            "kind": "ingest",
+            "payload": {"schema_version": 1, "input_path": str(source)},
+        },
+    )
+    assert duplicate.json()["id"] == job_id
+    conflicting = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        headers={"Idempotency-Key": "same-input"},
+        json={
+            "kind": "ingest",
+            "payload": {
+                "schema_version": 1,
+                "input_path": str(home / "uploads" / "different.csv"),
+            },
+        },
+    )
+    assert conflicting.status_code == 409
+    assert conflicting.json()["error"]["code"] == "idempotency_conflict"
+    assert _request(app, "GET", "/api/v1/jobs").json()[0]["id"] == job_id
+    assert _request(app, "GET", f"/api/v1/jobs/{job_id}").status_code == 200
+    queue = app.state.queue
+    claimed = queue.claim("api-test-worker")
+    assert claimed is not None and claimed.id == job_id
+    queue.heartbeat(
+        job_id,
+        "api-test-worker",
+        {"schema_version": 1, "stage": "ingest", "status": "running", "attempt": 1},
+    )
+    progress_event = _sse_first_frame(app, job_id)
+    assert "event: snapshot" in progress_event
+    assert '"stage":"ingest"' in progress_event
+    assert (
+        _request(app, "POST", f"/api/v1/jobs/{job_id}/cancel").json()["status"]
+        == "RUNNING"
+    )
+    queue.acknowledge_cancellation(job_id, "api-test-worker")
+    events = _request(app, "GET", f"/api/v1/jobs/{job_id}/events")
+    assert "event: cancelled" in events.text
+    event_id = events.text.splitlines()[0].removeprefix("id: ")
+    replay = _request(
+        app, "GET", f"/api/v1/jobs/{job_id}/events", headers={"Last-Event-ID": event_id}
+    )
+    assert "event: cancelled" not in replay.text
+    assert ": heartbeat" in replay.text
+    assert _request(app, "GET", f"/api/v1/jobs/{'0' * 32}").status_code == 404
+    restarted_metadata = SQLiteMetadataStore(home / "glassbox.db")
+    restarted_app = create_app(
+        ServiceConfig(settings=Settings(home=home)),
+        queue=SQLiteJobQueue(restarted_metadata.engine),
+        metadata=restarted_metadata,
+    )
+    assert (
+        _request(restarted_app, "GET", f"/api/v1/jobs/{job_id}").json()["status"]
+        == "CANCELLED"
+    )
+    restarted_metadata.close()
+
+
+def test_submission_validation_and_home_boundary(
+    api_client: tuple[FastAPI, Path],
+) -> None:
+    app, home = api_client
+    bad_kind = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        json={"kind": "shell", "payload": {"schema_version": 1}},
+    )
+    assert bad_kind.status_code == 422
+    assert bad_kind.json()["error"]["code"] == "invalid_job_payload"
+    outside = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        json={
+            "kind": "ingest",
+            "payload": {
+                "schema_version": 1,
+                "input_path": str(home.parent / "outside.csv"),
+            },
+        },
+    )
+    assert outside.status_code == 422
+    assert _request(app, "GET", "/api/v1/ready").status_code == 200
+
+
+def test_csv_upload_is_bounded_and_queues_ingestion(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    queue = SQLiteJobQueue(metadata.engine)
+    app = create_app(
+        ServiceConfig(settings=settings, upload_limit_bytes=64),
+        queue=queue,
+        metadata=metadata,
+    )
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        files={"file": ("..\\..\\small.csv", b"x,y\n1,0\n2,1\n", "text/csv")},
+    )
+    assert response.status_code == 202
+    body = response.json()
+    assert body["size_bytes"] == len(b"x,y\n1,0\n2,1\n")
+    assert len(body["sha256"]) == 64
+    stored = list((settings.home / "uploads").iterdir())
+    assert len(stored) == 1
+    assert stored[0].name.endswith(".csv")
+    assert ".." not in stored[0].name
+
+    too_large = _request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        files={"file": ("big.csv", b"x" * 100, "text/csv")},
+    )
+    assert too_large.status_code == 413
+    assert len(list((settings.home / "uploads").iterdir())) == 1
+    unsupported = _request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        files={"file": ("input.exe", b"x", "application/octet-stream")},
+    )
+    assert unsupported.status_code == 422
+    metadata.close()
+
+
+def test_parquet_upload_is_accepted_and_published(tmp_path: Path) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    queue = SQLiteJobQueue(metadata.engine)
+    app = create_app(
+        ServiceConfig(settings=settings, upload_limit_bytes=1024 * 1024),
+        queue=queue,
+        metadata=metadata,
+    )
+    stream = BytesIO()
+    pq.write_table(pa.table({"feature": [1, 2, 3]}), stream)
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        files={"file": ("data.parquet", stream.getvalue(), "application/octet-stream")},
+    )
+    assert response.status_code == 202
+    files = list((settings.home / "uploads").glob("*.parquet"))
+    assert len(files) == 1
+    assert response.json()["ingestion_job"]["kind"] == "ingest"
+    metadata.close()
+
+
+def test_upload_rejects_content_extension_mismatch(
+    api_client: tuple[FastAPI, Path],
+) -> None:
+    app, home = api_client
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        files={"file": ("data.parquet", b"a,b\n1,2\n", "application/octet-stream")},
+    )
+    assert response.status_code == 422
+    assert list((home / "uploads").iterdir()) == []
+
+
+def test_service_config_rejects_wildcard_credentials() -> None:
+    with pytest.raises(ValueError, match="wildcard"):
+        ServiceConfig(
+            settings=Settings(), cors_origins=("*",), cors_allow_credentials=True
+        )
+
+
+def test_readiness_reports_backend_unavailable(tmp_path: Path) -> None:
+    class UnavailableQueue:
+        def list(self, *, limit: int = 100) -> list[object]:
+            raise ConnectionError("private database details must not escape")
+
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    app = create_app(
+        ServiceConfig(settings=settings),
+        queue=UnavailableQueue(),  # type: ignore[arg-type]
+        metadata=metadata,
+    )
+    response = _request(app, "GET", "/api/v1/ready")
+    assert response.status_code == 503
+    assert response.json()["error"]["code"] == "backend_unavailable"
+    assert "private database details" not in response.text
+    metadata.close()

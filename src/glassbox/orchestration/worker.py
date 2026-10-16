@@ -69,6 +69,20 @@ class PredictionPayload(_Payload):
     output_path: str
 
 
+class PlanPayload(_Payload):
+    dataset_prefix: str = Field(pattern=r"^[0-9a-fA-F]{8,64}$")
+    target: str = Field(min_length=1, max_length=256)
+
+
+class PlanValidationPayload(_Payload):
+    plan_path: str
+
+
+class PlanApprovalPayload(_Payload):
+    plan_path: str
+    expected_plan_identity: str = Field(min_length=64, max_length=64)
+
+
 JobPayload: TypeAlias = Annotated[
     IngestPayload
     | EdaPayload
@@ -83,7 +97,19 @@ _PAYLOAD_TYPES: dict[str, type[_Payload]] = {
     "training": TrainingPayload,
     "verification": VerificationPayload,
     "prediction": PredictionPayload,
+    "plan": PlanPayload,
+    "plan_validation": PlanValidationPayload,
+    "plan_approval": PlanApprovalPayload,
 }
+
+
+def validate_job_payload(kind: str, payload: dict[str, object]) -> dict[str, object]:
+    """Validate an allowlisted worker payload and return its canonical JSON form."""
+    payload_type = _PAYLOAD_TYPES.get(kind)
+    if payload_type is None:
+        raise ValueError(f"unsupported job type {kind!r}")
+    validated = payload_type.model_validate(payload)
+    return cast(dict[str, object], validated.model_dump(mode="json"))
 
 
 class ProgressV1(BaseModel):
@@ -449,6 +475,41 @@ class WorkerRuntime:
                 "--quiet",
             ]
             metadata["prediction_path"] = str(output_path)
+        elif isinstance(payload, PlanPayload):
+            plan_directory = self.settings.home / "plans"
+            plan_directory.mkdir(parents=True, exist_ok=True)
+            destination = plan_directory / f"{job.id}.yaml"
+            if destination.exists():
+                raise ValueError("job plan destination already exists")
+            command = [
+                *base,
+                "plan",
+                payload.dataset_prefix,
+                "--target",
+                payload.target,
+                "--output-yaml",
+                str(destination),
+                "--format",
+                "json",
+                "--quiet",
+            ]
+            metadata["plan_path"] = str(destination)
+        elif isinstance(payload, PlanValidationPayload):
+            plan_path = self._existing_file(payload.plan_path, "plan_path")
+            command = [*base, "plan-validate", str(plan_path), "--quiet"]
+            metadata["plan_path"] = str(plan_path)
+        elif isinstance(payload, PlanApprovalPayload):
+            plan_path = self._existing_file(payload.plan_path, "plan_path")
+            from glassbox.plans.schema import load_plan, plan_identity
+
+            plan = load_plan(plan_path)
+            if plan_identity(plan) != payload.expected_plan_identity:
+                raise ValueError("plan identity changed after review")
+            if plan.approval.status != "pending":
+                raise ValueError("only a pending plan can be approved")
+            command = [*base, "plan-approve", str(plan_path), "--quiet"]
+            metadata["plan_path"] = str(plan_path)
+            metadata["plan_identity"] = payload.expected_plan_identity
         else:
             raise ValueError("unsupported job payload")
         metadata["attempt"] = job.attempts

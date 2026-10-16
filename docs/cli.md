@@ -35,15 +35,21 @@ glassbox jobs show JOB_ID
 glassbox jobs cancel JOB_ID
 glassbox worker once [--worker-id ID]
 glassbox worker run [--worker-id ID]
+glassbox serve [--host 127.0.0.1] [--port 8000]
 ```
 
 Jobs use strict version-1 JSON payloads for ingestion, EDA, approved training,
-verification, and prediction. `worker once` is useful for scripts and
+verification, prediction, plan generation, plan validation, and plan approval.
+`worker once` is useful for scripts and
 deterministic integration tests; `worker run` polls until interrupted. Set
 `GLASSBOX_JOB_BACKEND=postgresql` and `GLASSBOX_DATABASE_URL` to select the
 optional PostgreSQL queue, after installing `.[service]`. The default SQLite
 queue remains local and service-free. Payload contracts, leases, retry policy,
 cancellation, and backend limits are documented in [Job Execution](jobs.md).
+Install the optional `.[service]` extra to use `glassbox serve`; it starts only
+the HTTP API. Start `glassbox worker run` separately. API configuration,
+routes, upload behavior, plan approval and SSE snapshot reconnection are in
+[HTTP API](api.md).
 
 ### Trainer and analyzer plugins (M5 Part 2)
 

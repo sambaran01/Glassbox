@@ -82,11 +82,13 @@ glassbox run data.csv --target churn --preset balanced --budget 20min
 
 Full setup and commands: [docs/development.md](docs/development.md) and [docs/cli.md](docs/cli.md).
 
-For queued workflows, install the optional PostgreSQL driver with
-`python -m pip install -e ".[service]"`, then configure
-`GLASSBOX_JOB_BACKEND=postgresql` and `GLASSBOX_DATABASE_URL`. Local installs
-continue to use SQLite by default. See [job execution](docs/jobs.md) for
-payload formats, worker lifecycle, recovery, and current multi-host limits.
+For the optional HTTP API and PostgreSQL queue, install
+`python -m pip install -e ".[service]"`. Start `glassbox serve` and run
+`glassbox worker run` separately. The server binds to localhost by default.
+PostgreSQL is selected explicitly with `GLASSBOX_JOB_BACKEND=postgresql` and
+`GLASSBOX_DATABASE_URL`; SQLite remains available without configuring a
+database service. See [HTTP API](docs/api.md) and [job execution](docs/jobs.md)
+for routes, payloads, worker lifecycle, recovery, and multi-host limits.
 
 ## Documentation
 

@@ -8,12 +8,15 @@ jobs submit -> JobQueue -> worker -> allowlisted Glassbox CLI -> Runner
 ```
 
 The worker accepts only versioned payloads for `ingest`, `eda`, `training`,
-`verification`, and `prediction`. Payloads are finite JSON objects capped at
-64 KiB. They contain paths and workflow options, never shell commands or
-arbitrary Python. Training references an already approved plan and uses the
-existing generated training route. Verification is integrity-only unless a
-reproduction tier is explicitly authorized. Prediction uses the existing
-package verification, raw-input schema checks, and monitored prediction path.
+`verification`, `prediction`, `plan`, `plan_validation`, and `plan_approval`.
+Payloads are finite JSON objects capped at 64 KiB. They contain paths and
+workflow options, never shell commands or arbitrary Python. Training
+references an already approved plan and uses the existing generated training
+route. Verification is integrity-only unless a reproduction tier is explicitly
+authorized. Prediction uses the existing package verification, raw-input
+schema checks, and monitored prediction path. Plan generation, validation,
+and approval invoke the existing CLI workflows through the same monitored
+subprocess boundary.
 
 ## Queue configuration
 
@@ -89,7 +92,16 @@ it does not drop or rewrite existing metadata tables.
 Progress is a bounded `schema_version: 1` object containing a stage, status,
 optional completed/total units, an optional message, UTC timestamp, and attempt
 number. Unknown duration is left unknown; no percentage is invented. Progress
-is persisted for a later API/SSE reader, which is outside this phase.
+is persisted for API/SSE readers.
+
+The M6 HTTP API reads this latest snapshot and emits SSE event IDs composed of
+the job ID, persisted update timestamp and a digest of the emitted snapshot.
+The queue does not retain an
+event log. Reconnecting with `Last-Event-ID` sends the newest snapshot if it
+has changed; intermediate updates during a disconnect can be coalesced and
+cannot be replayed. Terminal events close the stream. API subscribers poll the
+queue from a threadpool at a bounded interval; the worker is not hosted inside
+the API process.
 
 Cancelling queued work makes it terminal immediately. Cancelling running work
 sets a durable request. The worker polls that request independently of

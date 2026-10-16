@@ -99,6 +99,26 @@ app.add_typer(jobs_app, name="jobs")
 features_app.add_typer(recommendations_app, name="recommendations")
 
 
+@app.command("serve")
+def serve_api(
+    host: str = typer.Option("127.0.0.1", "--host"),
+    port: int = typer.Option(8000, "--port", min=1, max=65535),
+) -> None:
+    """Start the optional HTTP service; workers remain separate processes."""
+    try:
+        import uvicorn
+    except ImportError as exc:
+        safe_echo(
+            "The HTTP service requires the optional dependencies: "
+            "python -m pip install -e '.[service]'",
+            err=True,
+        )
+        raise typer.Exit(code=2) from exc
+    from glassbox.api.app import app_from_environment
+
+    uvicorn.run(app_from_environment, factory=True, host=host, port=port)
+
+
 def _job_payload_json(job: Any) -> dict[str, object]:
     return {
         "id": job.id,

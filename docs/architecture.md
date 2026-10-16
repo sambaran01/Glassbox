@@ -83,7 +83,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `reporting` | Evidence loading/validation, view-model adapters, offline HTML rendering |
 | `orchestration` | `JobQueue` protocol, SQLite and PostgreSQL adapters, lease-aware worker, subprocess runner and watchdog, `MetadataStore` |
 | `cli` | Typer commands |
-| `api` | FastAPI app (M6) |
+| `api` | Optional FastAPI app factory, queue/job resources, bounded uploads and SSE (M6 Phase 3) |
 
 `glassbox verify` defaults to artifact integrity: strict manifest parsing, safe
 relative-path checks, required package layout and SHA-256 validation without
@@ -166,9 +166,23 @@ adds a separate PostgreSQL JSONB job table with transactional row-locked
 `SKIP LOCKED` claims, worker leases, idempotency and retry metadata, plus a
 worker that invokes allowlisted existing CLI workflows in the monitored
 subprocess boundary. PostgreSQL selection is explicit; SQLite remains the
-default and service driver is optional. Dataset metadata and artifacts still
-use `GLASSBOX_HOME`, and the existing per-home lock is not a distributed lock.
-FastAPI, SSE, browser UI and Compose remain later M6 phases.
+default and service dependencies are optional. Dataset metadata and artifacts
+still use `GLASSBOX_HOME`, and the existing per-home lock is not a distributed
+lock. Phase 3 adds a FastAPI factory that uses the same `JobQueue` and
+`WorkerRuntime` boundary; it never starts a worker and does not execute training
+in a request handler. Dataset uploads are bounded and published under the
+Glassbox home before an ingestion job is submitted. Plans and approvals invoke
+the existing CLI workflow as allowlisted worker jobs, and training requires
+the persisted approved plan identity.
+
+SSE reads durable job snapshots from the selected queue using threadpool
+offloading. Its event ID combines job ID and the persisted `updated_at`
+timestamp. Since queue storage retains only the latest progress snapshot and
+not historical events, reconnects can observe the latest state but may skip
+intermediate updates. Terminal events close streams. Service installs use the
+optional dependency extra and bind to localhost by default. There is no API
+authentication or multi-user authorization; deployment is limited to trusted
+local or protected networks until a later phase establishes access control.
 
 ### Local CLI coordination and recovery
 

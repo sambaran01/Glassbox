@@ -1,17 +1,137 @@
-# HTTP API (milestone M6)
+# HTTP API (M6 Phase 3)
 
-FastAPI + Uvicorn. The API only creates jobs and reads results; it never computes inside a request. Previews are capped at 100 rows; charts use binned or sampled data.
+The optional FastAPI service submits jobs to the existing SQLite or PostgreSQL
+`JobQueue`. Separately managed Glassbox workers execute the allowlisted CLI
+workflows through the existing monitored subprocess boundary. API request
+handlers do not run EDA, training, verification, or prediction algorithms.
+This phase does not add authentication, React, or Docker Compose.
 
-```text
-POST /api/v1/datasets                    upload + register (streamed, size-limited)
-GET  /api/v1/datasets/{id}/profile
-POST /api/v1/datasets/{id}/eda           -> job
-GET  /api/v1/datasets/{id}/ledger
-POST /api/v1/experiments                 -> job
-GET  /api/v1/experiments/{id}/runs
-GET  /api/v1/experiments/{id}/compare?metric=f1
-GET  /api/v1/experiments/{id}/artifact   signed download
-GET  /api/v1/jobs/{id}/events            SSE progress
+## Install and start
+
+```powershell
+python -m pip install -e ".[service]"
+glassbox serve
 ```
 
-Authentication, per-user ownership and signed download URLs arrive with the service layer. Request and response models are Pydantic schemas shared with the core where possible.
+The server binds to `127.0.0.1:8000` by default. In another process, start a
+worker:
+
+```powershell
+glassbox worker run
+```
+
+PostgreSQL uses the existing explicit queue settings:
+
+```powershell
+$env:GLASSBOX_JOB_BACKEND = "postgresql"
+$env:GLASSBOX_DATABASE_URL = "postgresql://user:password@localhost/glassbox"
+glassbox serve
+```
+
+The API and worker must use the same `GLASSBOX_HOME` and accessible local
+artifacts. PostgreSQL persists the queue only; it does not make dataset and
+artifact storage distributed. `GLASSBOX_API_CORS_ORIGINS` is a comma-separated
+allowlist. Wildcard origins with credentials are rejected. The Python
+`ServiceConfig` also accepts upload/request limits and the SSE polling interval.
+
+The service has no authentication or per-user ownership. Keep it on localhost
+or behind a trusted network boundary. Do not expose it directly to the public
+internet. CORS is not authentication.
+
+## Endpoints
+
+All endpoints use `/api/v1`.
+
+| Method | Path | Behavior |
+|---|---|---|
+| GET | `/health` | Process health; does not promise database readiness |
+| GET | `/ready` | Queries the selected queue; returns 503 if it is unavailable |
+| POST | `/jobs` | Validates and submits one allowlisted job; returns 202 |
+| GET | `/jobs?limit=100` | Lists bounded job summaries |
+| GET | `/jobs/{id}` | Reads a job summary |
+| POST | `/jobs/{id}/cancel` | Requests durable cancellation |
+| GET | `/jobs/{id}/events` | Streams latest durable progress/status snapshots as SSE |
+| GET | `/jobs/{id}/result` | Reads safe scalar result metadata |
+| POST | `/datasets/upload` | Streams CSV/Parquet to owned upload storage and queues ingestion |
+| GET | `/datasets` | Lists bounded registered dataset metadata |
+| GET | `/datasets/{dataset_id}` | Reads a dataset by unambiguous hash prefix |
+| GET | `/experiments?dataset_id=HASH&limit=100` | Lists safe experiment summaries |
+| GET | `/experiments/{experiment_id}` | Reads one experiment summary |
+| GET | `/experiments/{experiment_id}/runs` | Reads bounded model/run metrics |
+| POST | `/plans` | Queues plan generation for a registered dataset |
+| GET | `/plans/{plan_job_id}` | Inspects the generated plan identity and approval state |
+| POST | `/plans/{plan_job_id}/validate` | Queues existing CLI plan validation |
+| POST | `/plans/{plan_job_id}/approve` | Queues approval bound to the reviewed plan identity |
+| POST | `/plans/{plan_job_id}/training` | Queues training only for a valid approved plan |
+| POST | `/jobs/{training_job_id}/verify` | Queues integrity verification; code tiers need explicit authorization |
+| POST | `/jobs/{training_job_id}/predict` | Queues raw-input prediction for a prior upload |
+| GET | `/results/{eda\|training\|verification\|prediction}/{job_id}` | Reads a known successful result |
+
+Job submissions accept only version-1 worker payloads for ingestion, EDA,
+training, verification, prediction, planning, plan validation, and plan
+approval. Unknown fields and job types are rejected. File references submitted
+to `/jobs` must resolve below `GLASSBOX_HOME`; API-owned plan and upload routes
+generate their own identifiers. Training uses the frozen approved plan. A
+verification tier that executes package code requires `execute_generated_code`
+to be explicitly true. Pickle/joblib artifacts execute code when loaded; only
+use packages from trusted sources.
+
+Dataset upload accepts `.csv` and `.parquet`, checks content against the
+extension, caps file size (100 MiB by default), writes a generated filename to
+`GLASSBOX_HOME/uploads`, computes SHA-256, and atomically publishes the file.
+It returns an ingestion job ID; registration still runs through the ordinary
+ingestion worker. Client filenames are never used as paths. The worker and API
+must share the same home directory.
+
+Plan generation, validation, and approval run as worker jobs. The approval
+request includes the displayed canonical plan identity; the worker checks that
+identity again immediately before calling the existing `plan-approve` CLI
+workflow. The API does not accept a client-supplied approval flag. Training
+submission checks the plan's approval identity and execution route again.
+
+Known results are read from the job record and its known artifact location.
+Training metrics are returned only after package manifest verification.
+Prediction output is limited to 100 rows and 1 MiB. EDA and verification JSON
+are capped at 1 MiB. Result retrieval does not deserialize pickle/joblib or run
+generated source. Absolute filesystem paths are not returned in result
+responses.
+
+## Example workflow
+
+```powershell
+curl.exe -F "file=@data.csv" http://127.0.0.1:8000/api/v1/datasets/upload
+curl.exe http://127.0.0.1:8000/api/v1/jobs/JOB_ID
+curl.exe -N http://127.0.0.1:8000/api/v1/jobs/JOB_ID/events
+```
+
+After ingestion succeeds, use its dataset hash from `GET /datasets`, submit EDA
+with `POST /jobs`, and generate a plan with `POST /plans`. Inspect the returned
+plan identity, validate it, approve using that exact identity, then submit
+training. The training job ID can be used to queue package verification or a
+prediction over a previously uploaded input. Poll status or follow its events
+URL; the API never starts a worker implicitly.
+
+## SSE snapshot contract
+
+Events use `text/event-stream`, a stable ID composed of job ID, persisted
+`updated_at`, and a digest of the emitted snapshot. The JSON version-1 payload
+contains the current job status and latest progress. The queue stores only its
+latest progress snapshot, not a history. On reconnect with `Last-Event-ID`, the
+API sends the current snapshot only when its ID differs. Intermediate updates
+while disconnected may be coalesced and are not replayed or fabricated. A terminal event (`succeeded`,
+`failed`, `cancelled`, or `timed_out`) closes the stream. Comment heartbeats
+are emitted while a snapshot is unchanged. Database reads run in a threadpool,
+and each subscriber polls at the configured bounded interval.
+
+## Errors and limits
+
+Errors have a stable envelope:
+
+```json
+{"error":{"code":"invalid_job_payload","message":"The submitted job payload is invalid."}}
+```
+
+Request bodies are capped at 1 MiB by default; uploads have a separate byte
+limit. Oversized requests return 413, schema errors 422, missing resources
+404, conflicts 409, and backend unavailability 503. Internal tracebacks,
+credentials, and filesystem paths are not included in error responses.

@@ -2,21 +2,30 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import uuid
 from concurrent.futures import ProcessPoolExecutor
 from datetime import timedelta
+from pathlib import Path
 
+import httpx
 import pytest
+from fastapi import FastAPI
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from glassbox.api.app import create_app
+from glassbox.api.config import ServiceConfig
+from glassbox.core.settings import Settings
 from glassbox.orchestration.jobs import JobStatus
+from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.postgres_jobs import (
     PostgreSQLJobQueue,
     migrate_postgresql,
     normalize_postgresql_url,
 )
+from glassbox.orchestration.worker import WorkerRuntime
 
 pytestmark = pytest.mark.postgresql
 
@@ -34,6 +43,18 @@ def _migrate_in_process(url: str) -> bool:
     queue = PostgreSQLJobQueue.connect(url, migrate=True)
     queue.close()
     return True
+
+
+def _api_request(
+    app: FastAPI, method: str, path: str, **kwargs: object
+) -> httpx.Response:
+    async def send() -> httpx.Response:
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url="http://test"
+        ) as client:
+            return await client.request(method, path, **kwargs)
+
+    return asyncio.run(send())
 
 
 def test_concurrent_initial_migrations_from_empty_schema() -> None:
@@ -145,6 +166,60 @@ def test_concurrent_process_claims_are_exclusive(postgres_url: str) -> None:
         )
     assert set(claimed) == expected
     assert len(set(claimed)) == 2
+
+
+def test_api_worker_and_restart_use_postgresql_queue(
+    postgres_url: str, tmp_path: Path
+) -> None:
+    home = tmp_path / "home"
+    settings = Settings(
+        home=home,
+        job_backend="postgresql",
+        database_url=postgres_url,
+        memory_gb=2,
+        threads=1,
+        time_minutes=3,
+    )
+    metadata = SQLiteMetadataStore(home / "glassbox.db")
+    queue = PostgreSQLJobQueue.connect(postgres_url, migrate=False)
+    app = create_app(ServiceConfig(settings=settings), queue=queue, metadata=metadata)
+    uploaded = _api_request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        files={
+            "file": (
+                "tiny.csv",
+                b"feature,target\n"
+                + b"".join(f"{index},{index % 2}\n".encode() for index in range(40)),
+                "text/csv",
+            )
+        },
+    )
+    assert uploaded.status_code == 202
+    job_id = uploaded.json()["ingestion_job"]["id"]
+    outcome = WorkerRuntime(queue, settings, worker_id="postgres-api-worker").once()
+    assert outcome["status"] == JobStatus.SUCCEEDED.value
+    assert (
+        _api_request(app, "GET", f"/api/v1/jobs/{job_id}").json()["status"]
+        == "SUCCEEDED"
+    )
+    assert (
+        "event: succeeded"
+        in _api_request(app, "GET", f"/api/v1/jobs/{job_id}/events").text
+    )
+
+    queue.close()
+    restarted_queue = PostgreSQLJobQueue.connect(postgres_url, migrate=False)
+    restarted_app = create_app(
+        ServiceConfig(settings=settings), queue=restarted_queue, metadata=metadata
+    )
+    assert (
+        _api_request(restarted_app, "GET", f"/api/v1/jobs/{job_id}").json()["status"]
+        == "SUCCEEDED"
+    )
+    restarted_queue.close()
+    metadata.close()
 
 
 def test_lease_ownership_cancel_recovery_and_nonretryable_failure(

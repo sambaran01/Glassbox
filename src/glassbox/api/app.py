@@ -1,0 +1,1252 @@
+"""Versioned HTTP API over the existing durable job queue."""
+
+from __future__ import annotations
+
+import asyncio
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC
+from pathlib import Path
+from typing import Annotated, Any, cast
+
+from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
+from starlette.concurrency import run_in_threadpool
+
+from glassbox.api.config import ServiceConfig
+from glassbox.core.settings import Settings
+from glassbox.ingest.formats import detect_format
+from glassbox.orchestration.jobs import Job, JobQueue, JobStatus
+from glassbox.orchestration.metadata.protocol import MetadataStore
+from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.queue_factory import QueueHandle, open_job_queue
+from glassbox.orchestration.worker import validate_job_payload
+
+_JOB_ID = re.compile(r"^[0-9a-f]{32}$")
+_DATASET_ID = re.compile(r"^[0-9a-fA-F]{8,64}$")
+_EXPERIMENT_ID = re.compile(r"^EXP-\d{4}-\d{5}$")
+_SAFE_RESULT_FIELDS = {
+    "schema_version",
+    "operation",
+    "status",
+    "attempt",
+    "wall_seconds",
+    "peak_rss_mb",
+    "verification_status",
+    "achieved_tier",
+}
+
+
+class _BodyLimitExceeded(Exception):
+    pass
+
+
+class _BodyLimitMiddleware:
+    """Reject oversized bodies while the ASGI server is still streaming them."""
+
+    def __init__(
+        self,
+        app: Any,
+        *,
+        request_limit: int,
+        upload_limit: int,
+    ) -> None:
+        self.app = app
+        self.request_limit = request_limit
+        self.upload_limit = upload_limit
+
+    async def __call__(self, scope: dict[str, Any], receive: Any, send: Any) -> None:
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        path = str(scope.get("path", ""))
+        maximum = (
+            self.upload_limit + 64 * 1024
+            if path == "/api/v1/datasets/upload"
+            else self.request_limit
+        )
+        headers = dict(scope.get("headers", []))
+        content_length = headers.get(b"content-length")
+        if content_length is not None:
+            try:
+                if int(content_length) > maximum:
+                    await self._reject(send)
+                    return
+            except ValueError:
+                await self._reject(send)
+                return
+        received = 0
+
+        async def bounded_receive() -> dict[str, Any]:
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > maximum:
+                    raise _BodyLimitExceeded
+            return cast(dict[str, Any], message)
+
+        try:
+            await self.app(scope, bounded_receive, send)
+        except _BodyLimitExceeded:
+            await self._reject(send)
+
+    @staticmethod
+    async def _reject(send: Any) -> None:
+        payload = json.dumps(
+            _error("request_too_large", "Request body exceeds the configured limit.")
+        ).encode("utf-8")
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 413,
+                "headers": [(b"content-type", b"application/json")],
+            }
+        )
+        await send({"type": "http.response.body", "body": payload})
+
+
+class JobSubmission(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    kind: str = Field(min_length=1, max_length=80)
+    payload: dict[str, Any]
+    idempotency_key: str | None = Field(default=None, min_length=1, max_length=160)
+    max_attempts: int = Field(default=1, ge=1, le=5)
+
+
+class PlanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    dataset_prefix: str = Field(pattern=r"^[0-9a-fA-F]{8,64}$")
+    target: str = Field(min_length=1, max_length=256)
+
+
+class PlanApprovalRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_identity: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class VerificationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    tier: str | None = Field(default=None, pattern=r"^(T1|T2|T3)$")
+    execute_generated_code: bool = False
+    dataset: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{8,64}$")
+
+
+def _error(code: str, message: str, details: object | None = None) -> dict[str, object]:
+    body: dict[str, object] = {"code": code, "message": message}
+    if details is not None:
+        body["details"] = details
+    return {"error": body}
+
+
+def _job_document(job: Job) -> dict[str, object]:
+    return {
+        "id": job.id,
+        "kind": job.kind,
+        "status": job.status.value,
+        "created_at": job.created_at.isoformat(),
+        "updated_at": job.updated_at.isoformat(),
+        "attempts": job.attempts,
+        "progress": job.progress,
+        "failure_reason": job.failure_reason,
+        "cancel_requested": job.cancel_requested,
+    }
+
+
+def _safe_home_path(value: str, home: Path, *, field: str) -> Path:
+    candidate = Path(value).expanduser()
+    lexical = candidate.absolute()
+    current = lexical
+    while current != current.parent:
+        if current.is_symlink():
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_job_payload", f"{field} cannot traverse a symlink"
+                ),
+            )
+        if current == home:
+            break
+        current = current.parent
+    resolved = candidate.resolve(strict=False)
+    if not resolved.is_relative_to(home):
+        raise HTTPException(
+            status_code=422,
+            detail=_error(
+                "invalid_job_payload", f"{field} must be under GLASSBOX_HOME"
+            ),
+        )
+    return resolved
+
+
+def _event_id(job: Job) -> str:
+    updated = job.updated_at
+    if updated.tzinfo is None:
+        updated = updated.replace(tzinfo=UTC)
+    snapshot = json.dumps(
+        {"job": _job_document(job), "progress": job.progress},
+        sort_keys=True,
+        separators=(",", ":"),
+        default=str,
+        allow_nan=False,
+    )
+    digest = hashlib.sha256(snapshot.encode("utf-8")).hexdigest()[:16]
+    timestamp = updated.astimezone(UTC).isoformat(timespec="microseconds")
+    return f"{job.id}:{timestamp}:{digest}"
+
+
+def create_app(
+    config: ServiceConfig,
+    *,
+    queue: JobQueue | None = None,
+    metadata: MetadataStore | None = None,
+) -> FastAPI:
+    """Create an isolated app; API instances never start worker processes."""
+    owned_queue: QueueHandle | None = None
+    if queue is None:
+        owned_queue = open_job_queue(config.settings)
+        queue = owned_queue.queue
+    config.home.mkdir(parents=True, exist_ok=True)
+    uploads = config.home / "uploads"
+    uploads.mkdir(parents=True, exist_ok=True)
+    if uploads.is_symlink() or not uploads.resolve().is_relative_to(config.home):
+        if owned_queue is not None:
+            owned_queue.close_callback()
+        raise ValueError(
+            "upload directory must be an owned directory under GLASSBOX_HOME"
+        )
+    owned_metadata_store: SQLiteMetadataStore | None = None
+    if metadata is None:
+        owned_metadata_store = SQLiteMetadataStore(config.home / "glassbox.db")
+        metadata = owned_metadata_store
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        yield
+        if owned_metadata_store is not None:
+            owned_metadata_store.close()
+        if owned_queue is not None:
+            owned_queue.close_callback()
+
+    app = FastAPI(title="Glassbox Service", version="1", lifespan=lifespan)
+    app.state.config = config
+    app.state.queue = queue
+    app.state.metadata = metadata
+    app.state.uploads = uploads
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(config.cors_origins),
+        allow_credentials=config.cors_allow_credentials,
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type", "Idempotency-Key", "Last-Event-ID"],
+    )
+
+    app.add_middleware(
+        _BodyLimitMiddleware,
+        request_limit=config.max_request_bytes,
+        upload_limit=config.upload_limit_bytes,
+    )
+
+    async def enqueue(
+        request: Request,
+        kind: str,
+        payload: dict[str, object],
+        *,
+        idempotency_key: str | None = None,
+        max_attempts: int = 1,
+        retry_safe: bool = False,
+    ) -> Job:
+        try:
+            return await run_in_threadpool(
+                request.app.state.queue.submit,
+                kind,
+                payload,
+                idempotency_key=idempotency_key,
+                max_attempts=max_attempts,
+                retry_safe=retry_safe,
+                schema_version=1,
+            )
+        except ValueError as exc:
+            conflict = idempotency_key is not None and "idempotency" in str(exc).lower()
+            raise HTTPException(
+                status_code=409 if conflict else 422,
+                detail=_error(
+                    "idempotency_conflict" if conflict else "invalid_job_payload",
+                    "The job could not be submitted.",
+                ),
+            ) from exc
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=_error(
+                    "backend_unavailable", "The configured job backend is unavailable."
+                ),
+            ) from exc
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(_: Request, exc: RequestValidationError) -> JSONResponse:
+        issues = [
+            {"location": [str(part) for part in error["loc"]], "message": error["msg"]}
+            for error in exc.errors()
+        ]
+        return JSONResponse(
+            status_code=422,
+            content=_error(
+                "request_validation_error", "The request is invalid.", issues
+            ),
+        )
+
+    @app.exception_handler(HTTPException)
+    async def http_error(_: Request, exc: HTTPException) -> JSONResponse:
+        detail = exc.detail
+        if isinstance(detail, dict) and "error" in detail:
+            body = detail
+        else:
+            code = {
+                400: "malformed_request",
+                404: "not_found",
+                409: "conflict",
+                413: "upload_too_large",
+                422: "validation_error",
+                429: "request_limited",
+                503: "backend_unavailable",
+            }.get(exc.status_code, "request_failed")
+            body = _error(code, str(detail))
+        return JSONResponse(
+            status_code=exc.status_code, content=body, headers=exc.headers
+        )
+
+    @app.get("/api/v1/health")
+    async def health() -> dict[str, str]:
+        return {"status": "ok", "service": "glassbox"}
+
+    @app.get("/api/v1/ready")
+    async def ready(request: Request) -> dict[str, str]:
+        try:
+            await run_in_threadpool(request.app.state.queue.list, limit=1)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=503,
+                detail=_error(
+                    "backend_unavailable", "The configured job backend is unavailable."
+                ),
+            ) from exc
+        return {"status": "ready", "queue": config.settings.job_backend}
+
+    @app.post("/api/v1/jobs", status_code=status.HTTP_202_ACCEPTED)
+    async def submit_job(
+        body: JobSubmission,
+        request: Request,
+        idempotency_header: Annotated[
+            str | None, Header(alias="Idempotency-Key")
+        ] = None,
+    ) -> JSONResponse:
+        if (
+            idempotency_header
+            and body.idempotency_key
+            and idempotency_header != body.idempotency_key
+        ):
+            raise HTTPException(
+                status_code=400,
+                detail=_error("malformed_request", "Idempotency keys disagree."),
+            )
+        key = idempotency_header or body.idempotency_key
+        try:
+            payload = validate_job_payload(body.kind, body.payload)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_job_payload",
+                    "The submitted job payload is invalid.",
+                    str(exc),
+                ),
+            ) from exc
+        for field in ("input_path", "output_path", "package_path", "plan_path"):
+            value = payload.get(field)
+            if value is not None:
+                payload[field] = str(
+                    _safe_home_path(str(value), config.home, field=field)
+                )
+        if body.kind == "eda":
+            prefix = str(payload["dataset_prefix"])
+            if (
+                len(
+                    await run_in_threadpool(
+                        request.app.state.metadata.find_versions_by_prefix, prefix
+                    )
+                )
+                != 1
+            ):
+                raise HTTPException(
+                    status_code=404,
+                    detail=_error(
+                        "dataset_not_found",
+                        "The referenced dataset is unknown or ambiguous.",
+                    ),
+                )
+        job = await enqueue(
+            request,
+            body.kind,
+            payload,
+            idempotency_key=key,
+            max_attempts=body.max_attempts,
+        )
+        document = _job_document(job)
+        document["status_url"] = f"/api/v1/jobs/{job.id}"
+        document["events_url"] = f"/api/v1/jobs/{job.id}/events"
+        return JSONResponse(status_code=202, content=document)
+
+    @app.get("/api/v1/jobs")
+    async def list_jobs(request: Request, limit: int = 100) -> list[dict[str, object]]:
+        if not 1 <= limit <= config.max_jobs_per_request:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_limit", "limit is outside the supported range."),
+            )
+        jobs = await run_in_threadpool(request.app.state.queue.list, limit=limit)
+        return [_job_document(job) for job in jobs]
+
+    @app.get("/api/v1/jobs/{job_id}")
+    async def get_job(job_id: str, request: Request) -> dict[str, object]:
+        if not _JOB_ID.fullmatch(job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, job_id)
+        if job is None:
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        return _job_document(job)
+
+    @app.post("/api/v1/jobs/{job_id}/cancel")
+    async def cancel_job(job_id: str, request: Request) -> dict[str, object]:
+        if not _JOB_ID.fullmatch(job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        try:
+            job = await run_in_threadpool(request.app.state.queue.cancel, job_id)
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            ) from exc
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("invalid_job_state", "This job cannot be cancelled."),
+            ) from exc
+        return _job_document(job)
+
+    @app.get("/api/v1/jobs/{job_id}/result")
+    async def get_result(job_id: str, request: Request) -> dict[str, object]:
+        if not _JOB_ID.fullmatch(job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, job_id)
+        if job is None:
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        if job.status is not JobStatus.SUCCEEDED or job.result is None:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "result_unavailable", "A successful job result is not available."
+                ),
+            )
+        result = {
+            key: value
+            for key, value in job.result.items()
+            if key in _SAFE_RESULT_FIELDS
+        }
+        result["job_id"] = job.id
+        result["kind"] = job.kind
+        return result
+
+    @app.get("/api/v1/results/{result_kind}/{job_id}")
+    async def typed_result(
+        result_kind: str, job_id: str, request: Request
+    ) -> dict[str, object]:
+        expected_kind = {
+            "eda": "eda",
+            "training": "training",
+            "verification": "verification",
+            "prediction": "prediction",
+        }.get(result_kind)
+        if expected_kind is None or not _JOB_ID.fullmatch(job_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("result_not_found", "Result was not found."),
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, job_id)
+        if job is None or job.kind != expected_kind:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("result_not_found", "Result was not found."),
+            )
+        if job.status is not JobStatus.SUCCEEDED or job.result is None:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "result_unavailable", "A successful result is not available."
+                ),
+            )
+        result = {
+            key: value
+            for key, value in job.result.items()
+            if key in _SAFE_RESULT_FIELDS
+        }
+        artifact: object | None = None
+        path_field = {
+            "eda": "evidence_path",
+            "training": "package_path",
+            "verification": "verification_report",
+            "prediction": "prediction_path",
+        }[result_kind]
+        raw_path = job.result.get(path_field)
+        if isinstance(raw_path, str):
+            path = _safe_home_path(raw_path, config.home, field=path_field)
+            try:
+                if result_kind == "training":
+                    from glassbox.artifacts.package import verify_manifest
+
+                    failures = await run_in_threadpool(verify_manifest, path)
+                    if failures:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "package_integrity_failure",
+                                "The result package failed manifest verification.",
+                            ),
+                        )
+                    metrics_path = path / "metrics.json"
+                    if metrics_path.stat().st_size > 1024 * 1024:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=_error(
+                                "result_too_large",
+                                "Training summary exceeds the response limit.",
+                            ),
+                        )
+                    artifact = json.loads(metrics_path.read_text(encoding="utf-8"))
+                elif result_kind == "prediction":
+                    if path.stat().st_size > 1024 * 1024:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=_error(
+                                "result_too_large",
+                                "Prediction output exceeds the response limit.",
+                            ),
+                        )
+                    text = path.read_text(encoding="utf-8-sig")
+                    rows = list(csv.DictReader(io.StringIO(text)))[:100]
+                    artifact = {"rows": rows, "truncated": len(rows) == 100}
+                else:
+                    if path.stat().st_size > 1024 * 1024:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=_error(
+                                "result_too_large", "Result exceeds the response limit."
+                            ),
+                        )
+                    artifact = json.loads(path.read_text(encoding="utf-8"))
+            except HTTPException:
+                raise
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                raise HTTPException(
+                    status_code=404,
+                    detail=_error(
+                        "result_artifact_unavailable", "Result artifact is unavailable."
+                    ),
+                ) from exc
+        result["job_id"] = job.id
+        result["artifact"] = artifact
+        return result
+
+    @app.get("/api/v1/datasets")
+    async def list_datasets(
+        request: Request, limit: int = 100
+    ) -> list[dict[str, object]]:
+        if not 1 <= limit <= config.max_jobs_per_request:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_limit", "limit is outside the supported range."),
+            )
+        rows = await run_in_threadpool(request.app.state.metadata.list_datasets)
+        safe_rows = []
+        for row in rows[:limit]:
+            safe_rows.append(
+                {
+                    key: row.get(key)
+                    for key in (
+                        "id",
+                        "dataset_hash",
+                        "schema_hash",
+                        "rows",
+                        "columns",
+                        "size_bytes",
+                        "name",
+                        "created_at",
+                    )
+                    if key in row
+                }
+            )
+        return safe_rows
+
+    @app.get("/api/v1/datasets/{dataset_id}")
+    async def get_dataset(dataset_id: str, request: Request) -> dict[str, object]:
+        if not _DATASET_ID.fullmatch(dataset_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("dataset_not_found", "Dataset was not found."),
+            )
+        rows = await run_in_threadpool(
+            request.app.state.metadata.find_versions_by_prefix, dataset_id
+        )
+        if len(rows) != 1:
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "dataset_not_found", "Dataset was not found or is ambiguous."
+                ),
+            )
+        row = rows[0]
+        return {
+            key: row.get(key)
+            for key in (
+                "id",
+                "dataset_hash",
+                "schema_hash",
+                "rows",
+                "columns",
+                "size_bytes",
+                "name",
+                "created_at",
+            )
+            if key in row
+        }
+
+    @app.get("/api/v1/experiments")
+    async def list_experiments(
+        request: Request,
+        dataset_id: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, object]]:
+        if not 1 <= limit <= config.max_jobs_per_request:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_limit", "limit is outside the supported range."),
+            )
+        dataset_version_id = None
+        if dataset_id is not None:
+            if not _DATASET_ID.fullmatch(dataset_id):
+                raise HTTPException(
+                    status_code=404,
+                    detail=_error("dataset_not_found", "Dataset was not found."),
+                )
+            datasets = await run_in_threadpool(
+                request.app.state.metadata.find_versions_by_prefix, dataset_id
+            )
+            if len(datasets) != 1:
+                raise HTTPException(
+                    status_code=404,
+                    detail=_error(
+                        "dataset_not_found", "Dataset was not found or is ambiguous."
+                    ),
+                )
+            dataset_version_id = str(datasets[0]["id"])
+        rows = await run_in_threadpool(
+            request.app.state.metadata.list_experiments, dataset_version_id
+        )
+        safe_fields = (
+            "id",
+            "dataset_version_id",
+            "task",
+            "config_hash",
+            "status",
+            "seed",
+            "created_at",
+            "finished_at",
+        )
+        return [
+            {key: row.get(key) for key in safe_fields if key in row}
+            for row in rows[-limit:]
+        ]
+
+    @app.get("/api/v1/experiments/{experiment_id}")
+    async def get_experiment(experiment_id: str, request: Request) -> dict[str, object]:
+        if not _EXPERIMENT_ID.fullmatch(experiment_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        row = await run_in_threadpool(
+            request.app.state.metadata.get_experiment, experiment_id
+        )
+        if row is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        fields = (
+            "id",
+            "dataset_version_id",
+            "task",
+            "config_hash",
+            "status",
+            "seed",
+            "created_at",
+            "finished_at",
+        )
+        return {key: row.get(key) for key in fields if key in row}
+
+    @app.get("/api/v1/experiments/{experiment_id}/runs")
+    async def get_experiment_runs(
+        experiment_id: str, request: Request, limit: int = 100
+    ) -> list[dict[str, object]]:
+        if not _EXPERIMENT_ID.fullmatch(experiment_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        if not 1 <= limit <= config.max_jobs_per_request:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_limit", "limit is outside the supported range."),
+            )
+        if (
+            await run_in_threadpool(
+                request.app.state.metadata.get_experiment, experiment_id
+            )
+            is None
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        rows = await run_in_threadpool(
+            request.app.state.metadata.list_runs, experiment_id
+        )
+        fields = (
+            "id",
+            "experiment_id",
+            "model",
+            "rung",
+            "metrics_json",
+            "train_seconds",
+            "peak_rss_mb",
+            "status",
+            "created_at",
+        )
+        return [
+            {key: row.get(key) for key in fields if key in row} for row in rows[:limit]
+        ]
+
+    @app.post("/api/v1/plans", status_code=status.HTTP_202_ACCEPTED)
+    async def create_plan(
+        body: PlanRequest,
+        request: Request,
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> JSONResponse:
+        rows = await run_in_threadpool(
+            request.app.state.metadata.find_versions_by_prefix, body.dataset_prefix
+        )
+        if len(rows) != 1:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("dataset_not_found", "Dataset is unknown or ambiguous."),
+            )
+        payload = validate_job_payload(
+            "plan", {"schema_version": 1, **body.model_dump()}
+        )
+        job = await enqueue(
+            request,
+            "plan",
+            payload,
+            idempotency_key=idempotency_key,
+        )
+        document = _job_document(job)
+        document["plan_url"] = f"/api/v1/plans/{job.id}"
+        document["events_url"] = f"/api/v1/jobs/{job.id}/events"
+        return JSONResponse(status_code=202, content=document)
+
+    def plan_file(plan_job_id: str) -> Path:
+        if not _JOB_ID.fullmatch(plan_job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("plan_not_found", "Plan was not found.")
+            )
+        path = config.home / "plans" / f"{plan_job_id}.yaml"
+        if path.is_symlink() or not path.resolve(strict=False).is_relative_to(
+            config.home
+        ):
+            raise HTTPException(
+                status_code=404, detail=_error("plan_not_found", "Plan was not found.")
+            )
+        if not path.is_file():
+            raise HTTPException(
+                status_code=404, detail=_error("plan_not_found", "Plan was not found.")
+            )
+        return path
+
+    @app.get("/api/v1/plans/{plan_job_id}")
+    async def inspect_plan(plan_job_id: str, request: Request) -> dict[str, object]:
+        if not _JOB_ID.fullmatch(plan_job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("plan_not_found", "Plan was not found.")
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, plan_job_id)
+        if job is None or job.kind != "plan":
+            raise HTTPException(
+                status_code=404, detail=_error("plan_not_found", "Plan was not found.")
+            )
+        if job.status is not JobStatus.SUCCEEDED:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("plan_not_ready", "Plan generation has not succeeded."),
+            )
+        path = plan_file(plan_job_id)
+        try:
+            from glassbox.plans.schema import load_plan, plan_identity
+
+            plan = await run_in_threadpool(load_plan, path)
+        except Exception as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_plan", "The generated plan cannot be read."),
+            ) from exc
+        return {
+            "plan_id": plan_job_id,
+            "job_status": job.status.value,
+            "plan_identity": plan_identity(plan),
+            "approval_status": plan.approval.status,
+            "dataset_fingerprint": plan.dataset.fingerprint,
+            "schema_fingerprint": plan.dataset.schema_fingerprint,
+            "configurations": sorted(plan.configurations),
+            "plan": plan.model_dump(mode="json"),
+        }
+
+    @app.post(
+        "/api/v1/plans/{plan_job_id}/validate", status_code=status.HTTP_202_ACCEPTED
+    )
+    async def validate_plan(plan_job_id: str, request: Request) -> JSONResponse:
+        job = await run_in_threadpool(request.app.state.queue.get, plan_job_id)
+        if job is None or job.kind != "plan":
+            raise HTTPException(
+                status_code=404, detail=_error("plan_not_found", "Plan was not found.")
+            )
+        if job.status is not JobStatus.SUCCEEDED:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("plan_not_ready", "Plan generation has not succeeded."),
+            )
+        path = plan_file(plan_job_id)
+        payload = validate_job_payload(
+            "plan_validation", {"schema_version": 1, "plan_path": str(path)}
+        )
+        validation_job = await enqueue(request, "plan_validation", payload)
+        return JSONResponse(status_code=202, content=_job_document(validation_job))
+
+    @app.post(
+        "/api/v1/plans/{plan_job_id}/approve", status_code=status.HTTP_202_ACCEPTED
+    )
+    async def approve_plan_endpoint(
+        plan_job_id: str,
+        body: PlanApprovalRequest,
+        request: Request,
+    ) -> JSONResponse:
+        job = await run_in_threadpool(request.app.state.queue.get, plan_job_id)
+        if job is None or job.kind != "plan" or job.status is not JobStatus.SUCCEEDED:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_not_ready", "A successfully generated plan is required."
+                ),
+            )
+        path = plan_file(plan_job_id)
+        from glassbox.plans.schema import load_plan, plan_identity
+
+        plan = await run_in_threadpool(load_plan, path)
+        if (
+            plan_identity(plan) != body.plan_identity
+            or plan.approval.status != "pending"
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_identity_conflict",
+                    "The reviewed plan identity is stale or no longer pending.",
+                ),
+            )
+        payload = validate_job_payload(
+            "plan_approval",
+            {
+                "schema_version": 1,
+                "plan_path": str(path),
+                "expected_plan_identity": body.plan_identity,
+            },
+        )
+        approval_job = await enqueue(request, "plan_approval", payload)
+        return JSONResponse(status_code=202, content=_job_document(approval_job))
+
+    @app.post(
+        "/api/v1/plans/{plan_job_id}/training", status_code=status.HTTP_202_ACCEPTED
+    )
+    async def submit_approved_training(
+        plan_job_id: str, request: Request
+    ) -> JSONResponse:
+        job = await run_in_threadpool(request.app.state.queue.get, plan_job_id)
+        if job is None or job.kind != "plan" or job.status is not JobStatus.SUCCEEDED:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_not_ready", "A successfully generated plan is required."
+                ),
+            )
+        path = plan_file(plan_job_id)
+        from glassbox.plans.schema import load_plan, validate_approved_plan
+
+        plan = await run_in_threadpool(load_plan, path)
+        try:
+            validate_approved_plan(plan)
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_not_approved", "Training requires a valid approved plan."
+                ),
+            ) from exc
+        payload = validate_job_payload(
+            "training", {"schema_version": 1, "plan_path": str(path)}
+        )
+        training_job = await enqueue(request, "training", payload)
+        return JSONResponse(status_code=202, content=_job_document(training_job))
+
+    @app.post("/api/v1/jobs/{training_job_id}/verify", status_code=202)
+    async def verify_training_result(
+        training_job_id: str,
+        request: Request,
+        body: VerificationRequest | None = None,
+    ) -> JSONResponse:
+        verification = body or VerificationRequest()
+        if verification.tier is not None and not verification.execute_generated_code:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "verification_authorization_required",
+                    "Reproduction tiers require execute_generated_code=true.",
+                ),
+            )
+        if verification.tier is None and (
+            verification.dataset is not None or verification.execute_generated_code
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_verification_request",
+                    "Dataset and code authorization require an explicit tier.",
+                ),
+            )
+        training_job = await run_in_threadpool(
+            request.app.state.queue.get, training_job_id
+        )
+        if (
+            training_job is None
+            or training_job.kind != "training"
+            or training_job.status is not JobStatus.SUCCEEDED
+            or training_job.result is None
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "package_unavailable", "A successful training package is required."
+                ),
+            )
+        package_path = training_job.result.get("package_path")
+        if not isinstance(package_path, str):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("package_unavailable", "Package was not found."),
+            )
+        payload = validate_job_payload(
+            "verification",
+            {
+                "schema_version": 1,
+                "package_path": str(
+                    _safe_home_path(package_path, config.home, field="package_path")
+                ),
+                **verification.model_dump(exclude_none=True),
+            },
+        )
+        verification_job = await enqueue(
+            request,
+            "verification",
+            payload,
+            retry_safe=verification.tier is None,
+        )
+        return JSONResponse(status_code=202, content=_job_document(verification_job))
+
+    @app.post("/api/v1/jobs/{training_job_id}/predict", status_code=202)
+    async def predict_training_result(
+        training_job_id: str,
+        request: Request,
+        upload_id: Annotated[str, Header(alias="X-Glassbox-Upload-ID")],
+    ) -> JSONResponse:
+        if not re.fullmatch(r"[0-9a-f]{32}", upload_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("upload_not_found", "Upload was not found."),
+            )
+        training_job = await run_in_threadpool(
+            request.app.state.queue.get, training_job_id
+        )
+        if (
+            training_job is None
+            or training_job.kind != "training"
+            or training_job.status is not JobStatus.SUCCEEDED
+            or training_job.result is None
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "package_unavailable", "A successful training package is required."
+                ),
+            )
+        package_path = training_job.result.get("package_path")
+        if not isinstance(package_path, str):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("package_unavailable", "Package was not found."),
+            )
+        matches = [
+            path
+            for path in (uploads / f"{upload_id}.csv", uploads / f"{upload_id}.parquet")
+            if path.is_file() and not path.is_symlink()
+        ]
+        if len(matches) != 1:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("upload_not_found", "Upload was not found."),
+            )
+        output_directory = config.home / "predictions"
+        output_directory.mkdir(parents=True, exist_ok=True)
+        output_path = output_directory / f"{uuid.uuid4().hex}.csv"
+        payload = validate_job_payload(
+            "prediction",
+            {
+                "schema_version": 1,
+                "package_path": str(
+                    _safe_home_path(package_path, config.home, field="package_path")
+                ),
+                "input_path": str(matches[0]),
+                "output_path": str(output_path),
+            },
+        )
+        prediction_job = await enqueue(request, "prediction", payload)
+        return JSONResponse(status_code=202, content=_job_document(prediction_job))
+
+    @app.post("/api/v1/datasets/upload", status_code=status.HTTP_202_ACCEPTED)
+    async def upload_dataset(
+        request: Request,
+        file: Annotated[UploadFile, File()],
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> JSONResponse:
+        name = (file.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+        suffix = Path(name).suffix.lower()
+        if suffix not in {".csv", ".parquet"}:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "unsupported_upload", "Only CSV and Parquet uploads are supported."
+                ),
+            )
+        upload_id = uuid.uuid4().hex
+        temporary = uploads / f".{upload_id}.partial"
+        published = uploads / f"{upload_id}{suffix}"
+        digest = hashlib.sha256()
+        written = 0
+        try:
+            descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+            with os.fdopen(descriptor, "wb") as stream:
+                while chunk := await file.read(1024 * 1024):
+                    written += len(chunk)
+                    if written > config.upload_limit_bytes:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=_error(
+                                "upload_too_large",
+                                "Upload exceeds the configured size limit.",
+                            ),
+                        )
+                    digest.update(chunk)
+                    await run_in_threadpool(stream.write, chunk)
+                await run_in_threadpool(stream.flush)
+                await run_in_threadpool(os.fsync, stream.fileno())
+            detected = await run_in_threadpool(
+                detect_format,
+                temporary,
+                max_input_gb=config.upload_limit_bytes / 1024**3,
+            )
+            if detected != suffix[1:]:
+                raise HTTPException(
+                    status_code=422,
+                    detail=_error(
+                        "invalid_upload_content",
+                        "File extension does not match its content.",
+                    ),
+                )
+            if published.exists():
+                raise HTTPException(
+                    status_code=409,
+                    detail=_error(
+                        "upload_conflict", "Upload identifier already exists."
+                    ),
+                )
+            os.link(temporary, published)
+            temporary.unlink()
+            payload = validate_job_payload(
+                "ingest", {"schema_version": 1, "input_path": str(published)}
+            )
+            job = await enqueue(
+                request,
+                "ingest",
+                payload,
+                idempotency_key=idempotency_key,
+            )
+        except HTTPException:
+            temporary.unlink(missing_ok=True)
+            published.unlink(missing_ok=True)
+            raise
+        except Exception as exc:
+            temporary.unlink(missing_ok=True)
+            published.unlink(missing_ok=True)
+            raise HTTPException(
+                status_code=422,
+                detail=_error("upload_failed", "The upload could not be accepted."),
+            ) from exc
+        finally:
+            await file.close()
+        return JSONResponse(
+            status_code=202,
+            content={
+                "upload_id": upload_id,
+                "sha256": digest.hexdigest(),
+                "size_bytes": written,
+                "ingestion_job": _job_document(job),
+            },
+        )
+
+    @app.get("/api/v1/jobs/{job_id}/events")
+    async def job_events(
+        job_id: str,
+        request: Request,
+        last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    ) -> StreamingResponse:
+        if not _JOB_ID.fullmatch(job_id):
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        current = await run_in_threadpool(request.app.state.queue.get, job_id)
+        if current is None:
+            raise HTTPException(
+                status_code=404, detail=_error("job_not_found", "Job was not found.")
+            )
+        cursor = (
+            last_event_id
+            if last_event_id and last_event_id.startswith(f"{job_id}:")
+            else None
+        )
+
+        async def stream() -> AsyncIterator[str]:
+            previous_id = cursor
+            while True:
+                if await request.is_disconnected():
+                    return
+                current_job = await run_in_threadpool(
+                    request.app.state.queue.get, job_id
+                )
+                if current_job is None:
+                    return
+                event_id = _event_id(current_job)
+                terminal = current_job.status in {
+                    JobStatus.SUCCEEDED,
+                    JobStatus.FAILED,
+                    JobStatus.CANCELLED,
+                    JobStatus.TIMED_OUT,
+                }
+                if event_id != previous_id:
+                    event_name = (
+                        current_job.status.value.lower() if terminal else "snapshot"
+                    )
+                    data = {
+                        "schema_version": 1,
+                        "job": _job_document(current_job),
+                        "progress": current_job.progress,
+                    }
+                    encoded = json.dumps(data, separators=(",", ":"), default=str)
+                    yield (f"id: {event_id}\nevent: {event_name}\ndata: {encoded}\n\n")
+                    previous_id = event_id
+                    if terminal:
+                        return
+                else:
+                    yield ": heartbeat\n\n"
+                    if terminal:
+                        return
+                await asyncio.sleep(config.sse_poll_seconds)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    return app
+
+
+def app_from_environment() -> FastAPI:
+    """Convenience ASGI factory for `uvicorn --factory`; localhost is the default."""
+    origins = tuple(
+        origin.strip()
+        for origin in os.environ.get("GLASSBOX_API_CORS_ORIGINS", "").split(",")
+        if origin.strip()
+    )
+    return create_app(
+        ServiceConfig.model_validate(
+            {
+                "settings": Settings(),
+                "cors_origins": origins,
+                "cors_allow_credentials": os.environ.get(
+                    "GLASSBOX_API_CORS_ALLOW_CREDENTIALS", "false"
+                ).lower()
+                in {"true", "1", "yes"},
+                "upload_limit_bytes": int(
+                    os.environ.get(
+                        "GLASSBOX_API_UPLOAD_LIMIT_BYTES",
+                        str(100 * 1024 * 1024),
+                    )
+                ),
+                "max_request_bytes": int(
+                    os.environ.get("GLASSBOX_API_MAX_REQUEST_BYTES", str(1024 * 1024))
+                ),
+                "sse_poll_seconds": float(
+                    os.environ.get("GLASSBOX_API_SSE_POLL_SECONDS", "1.0")
+                ),
+            }
+        )
+    )
