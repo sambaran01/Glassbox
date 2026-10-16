@@ -17,6 +17,12 @@ authorized. Prediction uses the existing package verification, raw-input
 schema checks, and monitored prediction path. Plan generation, validation,
 and approval invoke the existing CLI workflows through the same monitored
 subprocess boundary.
+Plan jobs may include `exclude_columns`, a bounded list of explicit user
+overrides. The planner validates each name against the registered schema and
+freezes those exclusions into the resulting plan. The API and worker reject
+duplicate names and the selected target. Target-aware EDA is a browser workflow
+precondition for plan generation; flagged risks require review acknowledgement,
+but Glassbox does not automatically exclude a feature.
 
 ## Queue configuration
 

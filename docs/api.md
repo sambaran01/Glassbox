@@ -88,6 +88,12 @@ request includes the displayed canonical plan identity; the worker checks that
 identity again immediately before calling the existing `plan-approve` CLI
 workflow. The API does not accept a client-supplied approval flag. Training
 submission checks the plan's approval identity and execution route again.
+Plan generation accepts an optional bounded `exclude_columns` string array.
+These are explicit user-selected exclusions passed to the existing planner;
+unknown names, duplicates, and the target column are rejected. Leakage
+findings remain review signals and are never dropped automatically. The browser
+requires EDA for the selected target, displays review-worthy findings, and
+requires acknowledgement before it enables plan generation when findings exist.
 
 Known results are read from the job record and its known artifact location.
 Training metrics are returned only after package manifest verification.

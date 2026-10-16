@@ -80,9 +80,9 @@ literal `unknown` category is not missing.
 “Training” reports the generated-script worker run. Integrity verification
 checked each package manifest and required artifact hashes. Prediction used
 target-free raw rows and the same published package. API/worker tests covered
-all records; one actual Wine Red workflow was also submitted and inspected
-through Chromium and the React UI. All accepted plans selected the compatible
-Logistic trainer in in-memory mode, with a 2 GiB configured memory budget,
+all records. Wine Red, Bike day, and Bank full were also submitted and
+inspected through Chromium and the React UI. API/worker campaign plans selected
+the compatible Logistic trainer in in-memory mode, with a 2 GiB configured memory budget,
 one thread, and approval-bound time limits of 5–30 minutes. The older
 per-dataset plan files did not
 persist a separate working-set estimate, so that configured cap is not
@@ -145,10 +145,15 @@ candidate set instead.
 | Multiclass generated logistic candidate reported an index failure and could lose to Dummy | Iris training | Flattened multiclass coefficients were aligned to feature names as one binary row | Map flattened coefficient indices to feature and class; omit meaningless binary positive-rate diagnostic for multiclass | `tests/unit/test_class_label_encoding.py` generated multiclass diagnostics | Actual approved Iris retrain selected Logistic and reached 0.9667 test accuracy |
 | Semicolon raw prediction failed schema matching (`age` missing) | Bank full prediction | Generated package prediction parser hard-coded comma | Share bounded dialect detection with ingestion and embed the helper in generated standalone prediction source | `tests/unit/test_class_label_encoding.py` generated prediction on semicolon CSV | Retrained Bank package predicted 20 real rows; all Bank/Wine semicolon raw prediction workflows passed |
 | Web UI returned 502 after API container replacement | Real Compose UI startup/recreation | Nginx resolved `api` once at configuration load and retained the old container IP | Configure Docker DNS resolver with a short TTL and proxy through a variable upstream for both API and SSE locations | `tests/unit/test_deployment_config.py`; M6 Playwright acceptance now force-recreates API during training | Before fix, Nginx logged connection refused to stale `172.18.0.3`; after rebuilt web image, UI/API readiness returned 200 after API recreation |
+| Browser plan workflow allowed planning after targetless EDA and omitted domain exclusions | Bike day and Bank full browser runs | The dataset screen left plan generation enabled after numerical/quality-only EDA; it did not collect target-specific leakage evidence or pass a user exclusion list. Bike `cnt` is the sum of `casual` and `registered`; Bank `duration` is observed after contact. | Require completed EDA for the selected target, show review-worthy leakage evidence and acknowledgement, accept explicit schema-validated exclusions, and pass them through the API/worker to the existing `glassbox plan --exclude` path. No feature is automatically removed. | `frontend/src/app/App.test.tsx` target-aware review test; `tests/unit/test_api.py` plan exclusion validation; real browser retests below | Corrected Bike and Bank plans contain the explicit exclusions; approved generated runs complete, and Bike test R² falls from the invalid 0.99998486 to 0.8096564 |
 
 ## Browser and persistence evidence
 
-- A real Wine Red browser flow passed through the actual UI: original quoted
+- An initial Bike day browser run (plan `2a7a7670c17f08dbaf3ec6a3ed7302a4a7124d3f0d320337dc6437567e646a0c`, job `b7998fa04f16473ea480e3e10d83ce1e`) was reclassified as a defect reproduction, not an accepted model result. It used targetless EDA, included the direct target components `casual` and `registered`, and produced test R² 0.99998486 / RMSE 7.79. This package is not used as an accepted model and was not deleted from the persistent test home. Bank's earlier browser plan (`a8af891df05045094ff9352ad34e95fbc3f379da5c1ec4d08706415911a2591b`, job `b20137fdcb11442582bd88b817849da4`) also omitted the domain exclusion for post-contact `duration`.
+- After the UI/API fix, the real browser workflow was independently rerun on the original Bike day CSV and Bank full semicolon CSV. Bike completed target-aware EDA job `010889597b0e49d290e9624fab0b9987`, reviewed its Decision Ledger, explicitly excluded `casual`, `registered`, and `dteday`, then generated plan `4e270e90c4a5dcd39e16bfb67acd60f966feec3436a2b00e274dd4330a88c6ce` and completed training job `da7a516ccb5c4abc99effe01bac653df`. Its test RMSE was 872.54, MAE 700.16, and R² 0.8096564; train-to-terminal worker time was 21.69 seconds. The planner independently excluded identifier `instant`.
+- Bank full completed target-aware EDA job `2665c5261d4b4efd8812755f1176eb78`; the user explicitly excluded domain-known post-contact `duration`. Plan `7713570c2a024c8115f5f6aec29516df68d6ee77cbbb8ec9a888bdd8b85f2870` records that exclusion as `Excluded by user`; generated training job `968c3e658437421ea720e9f9acd85763` succeeded in 15.56 seconds. Test AP was 0.4416, ROC AUC 0.7777, accuracy 0.8704, precision 0.4488, recall 0.4726, and F1 0.4604. Those values do not establish deployment quality.
+- No comparable peak-RSS samples were retained for these two corrected browser training jobs; the report leaves browser-run RSS unreported rather than inferring it from container statistics.
+- The Wine Red browser flow passed through the actual UI: original quoted
   semicolon CSV upload and SHA-256 response, ingestion, EDA tied to the
   registered dataset hash, plan/Decision Ledger inspection, validation,
   approval bound to the exact frozen plan identity, generated training,
@@ -187,16 +192,18 @@ or that the local single-host artifact volume is safe across multiple hosts.
 
 ## Python suite and host-resource follow-up
 
-The full local run after stopping Compose completed in 1,430.14 seconds:
-**592 passed, 12 skipped, 2 failed**. Both failures were
-`test_approved_ooc_search_runs_generated_trials_and_replays` parametrized for
-LightGBM binary classification and regression. Planning observed 972,898,304
-and 989,519,872 available bytes respectively, below the required
-1,275,081,088 bytes (estimated operation plus headroom). Admission rejected
-both before training. No limit was changed. When Windows later reported 2.03
-GiB free with Compose still stopped, both exact parametrizations passed in an
-isolated rerun: **2 passed, 4 deselected in 88.72 seconds**. This is evidence
-of transient host pressure, not evidence that the full suite passed.
+The latest full local run after stopping Compose completed in 1,192.92 seconds:
+**594 passed, 12 skipped, 1 failed**. The failure was
+`test_approved_ooc_search_runs_generated_trials_and_replays[lightgbm-binary_classification]`.
+Planning observed 1,267,806,208 available bytes against the unchanged
+1,275,081,088-byte requirement (7,274,880 bytes below the estimate plus
+headroom), and rejected the job before training. No limit was changed. After
+the suite, Windows reported 2.05 GiB free; that exact test passed in isolation
+in 45.67 seconds. This points to suite-level host pressure, not a full-suite
+pass or a relaxed admission check. An earlier run failed both LightGBM task
+parametrizations at 972,898,304 and 989,519,872 available bytes; both exact
+cases passed isolated when 2.03 GiB was free (**2 passed, 4 deselected in
+88.72 seconds**).
 
 A separate focused `test_cli_ingest_prints_dataset_summary` run while Compose
 was active also failed closed at 0.40 GiB available against its 0.50 GiB

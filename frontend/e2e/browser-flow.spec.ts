@@ -14,10 +14,14 @@ test("uploads a CSV and completes EDA, plan review, approval, and training", asy
   const registeredDataset = page.getByRole("link", { name: "Open →" }).first();
   await expect(registeredDataset).toBeVisible({ timeout: 30_000 });
   await registeredDataset.click();
-  await page.getByRole("button", { name: "Run numerical + quality EDA" }).click();
+  await page.getByLabel("Target column").fill("target");
+  await page.getByRole("button", { name: "Run target-aware EDA" }).click();
   await expect(page.getByText("EDA report")).toBeVisible({ timeout: 60_000 });
 
-  await page.getByLabel("Target column").fill("target");
+  const riskAcknowledgment = page.getByRole("checkbox", {
+    name: /I reviewed the flagged feature risks/,
+  });
+  if (await riskAcknowledgment.count()) await riskAcknowledgment.check();
   await page.getByRole("button", { name: "Generate plan" }).click();
   await expect(page.getByRole("heading", { name: "Review plan" })).toBeVisible();
   await expect(page.getByText("Canonical identity")).toBeVisible({ timeout: 120_000 });

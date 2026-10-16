@@ -17,6 +17,7 @@ from glassbox.api.config import ServiceConfig
 from glassbox.core.settings import Settings
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.sqlite_jobs import SQLiteJobQueue
+from glassbox.orchestration.worker import validate_job_payload
 
 
 @pytest.fixture
@@ -274,6 +275,41 @@ def test_service_config_rejects_wildcard_credentials() -> None:
     with pytest.raises(ValueError, match="wildcard"):
         ServiceConfig(
             settings=Settings(), cors_origins=("*",), cors_allow_credentials=True
+        )
+
+
+def test_plan_job_payload_validates_explicit_exclusions() -> None:
+    payload = validate_job_payload(
+        "plan",
+        {
+            "schema_version": 1,
+            "dataset_prefix": "a" * 12,
+            "target": "target",
+            "exclude_columns": ["post_outcome", "identifier"],
+        },
+    )
+    assert payload["exclude_columns"] == ["post_outcome", "identifier"]
+
+    with pytest.raises(ValueError, match="duplicates"):
+        validate_job_payload(
+            "plan",
+            {
+                "schema_version": 1,
+                "dataset_prefix": "a" * 12,
+                "target": "target",
+                "exclude_columns": ["feature", "feature"],
+            },
+        )
+
+    with pytest.raises(ValueError, match="target cannot be excluded"):
+        validate_job_payload(
+            "plan",
+            {
+                "schema_version": 1,
+                "dataset_prefix": "a" * 12,
+                "target": "target",
+                "exclude_columns": ["target"],
+            },
         )
 
 

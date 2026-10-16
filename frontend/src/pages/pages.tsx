@@ -144,30 +144,343 @@ export function UploadPage() {
   </>;
 }
 
+interface LeakageReviewFinding {
+  columns: string[];
+  message: string;
+  severity: string;
+  evidence?: { requires_user_approval?: boolean };
+}
+
+interface DatasetEdaArtifact {
+  target?: string | null;
+  classifications?: Record<string, unknown>;
+  results?: {
+    analyzer: string;
+    findings?: LeakageReviewFinding[];
+  }[];
+}
+
 export function DatasetDetailPage() {
   const { datasetId = "" } = useParams();
   const [search, setSearch] = useSearchParams();
   const [target, setTarget] = useState("");
   const [edaJobId, setEdaJobId] = useState(search.get("eda") ?? "");
   const [edaTab, setEdaTab] = useState("run");
+  const [excludedColumns, setExcludedColumns] = useState<string[]>([]);
+  const [additionalExclusions, setAdditionalExclusions] = useState("");
+  const [leakageReviewed, setLeakageReviewed] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const dataset = useQuery({ queryKey: ["dataset", datasetId], queryFn: ({ signal }) => api.dataset(datasetId, signal) });
+  const dataset = useQuery({
+    queryKey: ["dataset", datasetId],
+    queryFn: ({ signal }) => api.dataset(datasetId, signal),
+  });
   const edaJob = useJob(edaJobId || undefined);
-  const edaResult = useQuery({ queryKey: ["result", "eda", edaJobId], queryFn: ({ signal }) => api.result("eda", edaJobId, signal), enabled: edaJob.data?.status === "SUCCEEDED" });
-  const eda = useMutation({ mutationFn: (prefix: string) => api.submitJob("eda", { schema_version: 1, dataset_prefix: prefix, analyzers: ["numerical", "quality"], memory_gb: 2, threads: 1, time_minutes: 30 }), onSuccess: (job) => { setEdaJobId(job.id); setEdaTab("run"); setSearch({ eda: job.id }); void queryClient.invalidateQueries({ queryKey: ["jobs"] }); } });
-  const plan = useMutation({ mutationFn: () => api.createPlan(dataset.data!.dataset_hash.slice(0, 12), target.trim()), onSuccess: (job) => { void queryClient.invalidateQueries({ queryKey: ["jobs"] }); void navigate(`/plans/${job.id}`); } });
+  const edaResult = useQuery({
+    queryKey: ["result", "eda", edaJobId],
+    queryFn: ({ signal }) => api.result("eda", edaJobId, signal),
+    enabled: edaJob.data?.status === "SUCCEEDED",
+  });
+  const eda = useMutation({
+    mutationFn: (input: { datasetPrefix: string; target: string }) =>
+      api.submitJob("eda", {
+        schema_version: 1,
+        dataset_prefix: input.datasetPrefix,
+        ...(input.target
+          ? {
+              target: input.target,
+              analyzers: [
+                "numerical",
+                "categorical",
+                "quality",
+                "target",
+                "correlation",
+                "leakage",
+              ],
+            }
+          : { analyzers: ["numerical", "quality"] }),
+        memory_gb: 2,
+        threads: 1,
+        time_minutes: 30,
+      }),
+    onSuccess: (job) => {
+      setEdaJobId(job.id);
+      setEdaTab("run");
+      setSearch({ eda: job.id });
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+    },
+  });
+  const plan = useMutation({
+    mutationFn: () =>
+      api.createPlan(
+        dataset.data!.dataset_hash.slice(0, 12),
+        target.trim(),
+        resolvedExclusions,
+      ),
+    onSuccess: (job) => {
+      void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      void navigate(`/plans/${job.id}`);
+    },
+  });
+
+  const artifact = edaResult.data?.artifact as DatasetEdaArtifact | undefined;
+  const analyses = artifact?.results ?? [];
+  const leakageAnalysis = analyses.find((result) => result.analyzer === "leakage");
+  const targetAwareEda = Boolean(
+    target.trim() &&
+      artifact?.target === target.trim() &&
+      analyses.some((result) => result.analyzer === "target") &&
+      leakageAnalysis,
+  );
+  const leakageFindings = targetAwareEda
+    ? (leakageAnalysis?.findings ?? []).filter(
+        (finding) =>
+          finding.evidence?.requires_user_approval === true &&
+          finding.columns.length > 0,
+      )
+    : [];
+  const availableColumns = Object.keys(artifact?.classifications ?? {});
+  const manualExclusions = additionalExclusions
+    .split(",")
+    .map((column) => column.trim())
+    .filter(Boolean);
+  const resolvedExclusions = Array.from(
+    new Set([...excludedColumns, ...manualExclusions]),
+  );
+  const invalidExclusions = resolvedExclusions.filter(
+    (column) => column === target.trim() || !availableColumns.includes(column),
+  );
+  const needsLeakageAcknowledgment = leakageFindings.length > 0;
+  const planReady =
+    targetAwareEda &&
+    (!needsLeakageAcknowledgment || leakageReviewed) &&
+    invalidExclusions.length === 0;
+
   useEffect(() => {
-    if (edaJob.data?.status === "SUCCEEDED" && edaResult.data) setEdaTab("result");
+    if (edaJob.data?.status === "SUCCEEDED" && edaResult.data) {
+      setEdaTab("result");
+    }
   }, [edaJob.data?.status, edaResult.data]);
   if (dataset.isPending) return <Loading label="Loading dataset identity…" />;
-  if (dataset.error) return <><PageHeading title="Dataset" /><QueryError error={dataset.error} retry={() => void dataset.refetch()} /></>;
+  if (dataset.error) {
+    return (
+      <>
+        <PageHeading title="Dataset" />
+        <QueryError error={dataset.error} retry={() => void dataset.refetch()} />
+      </>
+    );
+  }
   const record = dataset.data;
-  return <><PageHeading eyebrow="DATASET" title={record.name || "Dataset detail"} description={`Registered dataset · ${record.dataset_hash.slice(0, 16)}…`} actions={<Link className="button button-secondary" to="/datasets">All datasets</Link>} />
-    <div className="detail-grid"><Panel title="Dataset identity"><div className="identity-summary"><span className="dataset-glyph large" aria-hidden="true">▤</span><div><h2>{record.name || "Dataset"}</h2><code>{record.dataset_hash}</code></div></div><div className="metadata-grid"><Meta label="Rows" value={record.rows.toLocaleString()} /><Meta label="Columns" value={record.columns.toLocaleString()} /><Meta label="Source size" value={formatBytes(record.size_bytes)} /><Meta label="Registered" value={formatDate(record.created_at)} /><Meta label="Schema fingerprint" value={record.schema_hash.slice(0, 20) + "…"} mono /></div><p className="small-note">Column-level schema and EDA summaries are shown only when produced by Glassbox analysis. This API returns dataset counts and identity here.</p></Panel>
-      <Panel title="Explore this dataset"><Tabs value={edaTab} onValueChange={setEdaTab}><TabsList><TabsTrigger value="run">Analysis</TabsTrigger><TabsTrigger value="result" disabled={!edaResult.data}>EDA result</TabsTrigger></TabsList><TabsContent value="run"><p className="panel-intro">Run bounded EDA against the registered dataset. Analysis executes in a worker with the requested budget and produces the standard Glassbox evidence report.</p><div className="inline-actions"><Button disabled={eda.isPending || Boolean(edaJob.data && ACTIVE.has(edaJob.data.status))} onClick={() => eda.mutate(record.dataset_hash.slice(0, 12))}>{eda.isPending ? "Queueing…" : edaJob.data && ACTIVE.has(edaJob.data.status) ? "EDA in progress" : "Run numerical + quality EDA"}</Button>{edaJobId && <Link className="text-link" to={`/jobs/${edaJobId}`}>Open EDA job →</Link>}</div>{eda.error && <div className="form-error" role="alert">{errorText(eda.error)}</div>}{edaJob.data && <div className="embedded-job"><JobProgress job={edaJob.data} live={edaJob.streamConnected} /></div>}{edaResult.error && <QueryError error={edaResult.error} retry={() => void edaResult.refetch()} />}</TabsContent><TabsContent value="result">{edaResult.data && <EdaResult result={edaResult.data} />}</TabsContent></Tabs></Panel>
-      <Panel title="Create a reviewable plan"><p className="panel-intro">Plan generation uses the registered dataset and existing Glassbox planner. The resulting configuration is reviewable before approval.</p><form className="inline-form" onSubmit={(event) => { event.preventDefault(); plan.mutate(); }}><label htmlFor="target-column">Target column</label><input id="target-column" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="e.g. churn" required maxLength={256} /><Button disabled={plan.isPending || !target.trim()}>{plan.isPending ? "Generating…" : "Generate plan"}</Button></form>{plan.error && <div role="alert" className="form-error">{errorText(plan.error)}</div>}</Panel>
-    </div></>;
+  return (
+    <>
+      <PageHeading
+        eyebrow="DATASET"
+        title={record.name || "Dataset detail"}
+        description={`Registered dataset · ${record.dataset_hash.slice(0, 16)}…`}
+        actions={
+          <Link className="button button-secondary" to="/datasets">
+            All datasets
+          </Link>
+        }
+      />
+      <div className="detail-grid">
+        <Panel title="Dataset identity">
+          <div className="identity-summary">
+            <span className="dataset-glyph large" aria-hidden="true">
+              ▤
+            </span>
+            <div>
+              <h2>{record.name || "Dataset"}</h2>
+              <code>{record.dataset_hash}</code>
+            </div>
+          </div>
+          <div className="metadata-grid">
+            <Meta label="Rows" value={record.rows.toLocaleString()} />
+            <Meta label="Columns" value={record.columns.toLocaleString()} />
+            <Meta label="Source size" value={formatBytes(record.size_bytes)} />
+            <Meta label="Registered" value={formatDate(record.created_at)} />
+            <Meta label="Schema fingerprint" value={`${record.schema_hash.slice(0, 20)}…`} mono />
+          </div>
+          <p className="small-note">
+            Column-level schema and EDA summaries are shown only when produced by
+            Glassbox analysis. This API returns dataset counts and identity here.
+          </p>
+        </Panel>
+        <Panel title="Explore this dataset">
+          <Tabs value={edaTab} onValueChange={setEdaTab}>
+            <TabsList>
+              <TabsTrigger value="run">Analysis</TabsTrigger>
+              <TabsTrigger value="result" disabled={!edaResult.data}>
+                EDA result
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="run">
+              <p className="panel-intro">
+                Choose a target before analysis to include target, correlation,
+                and leakage evidence. Findings are review signals; Glassbox does
+                not remove features automatically.
+              </p>
+              <div className="inline-actions">
+                <Button
+                  disabled={
+                    eda.isPending ||
+                    Boolean(edaJob.data && ACTIVE.has(edaJob.data.status))
+                  }
+                  onClick={() => {
+                    setExcludedColumns([]);
+                    setAdditionalExclusions("");
+                    setLeakageReviewed(false);
+                    eda.mutate({
+                      datasetPrefix: record.dataset_hash.slice(0, 12),
+                      target: target.trim(),
+                    });
+                  }}
+                >
+                  {eda.isPending
+                    ? "Queueing…"
+                    : edaJob.data && ACTIVE.has(edaJob.data.status)
+                      ? "EDA in progress"
+                      : target.trim()
+                        ? "Run target-aware EDA"
+                        : "Run numerical + quality EDA"}
+                </Button>
+                {edaJobId && (
+                  <Link className="text-link" to={`/jobs/${edaJobId}`}>
+                    Open EDA job →
+                  </Link>
+                )}
+              </div>
+              {eda.error && (
+                <div className="form-error" role="alert">
+                  {errorText(eda.error)}
+                </div>
+              )}
+              {edaJob.data && (
+                <div className="embedded-job">
+                  <JobProgress job={edaJob.data} live={edaJob.streamConnected} />
+                </div>
+              )}
+              {edaResult.error && (
+                <QueryError
+                  error={edaResult.error}
+                  retry={() => void edaResult.refetch()}
+                />
+              )}
+            </TabsContent>
+            <TabsContent value="result">
+              {edaResult.data && <EdaResult result={edaResult.data} />}
+            </TabsContent>
+          </Tabs>
+        </Panel>
+        <Panel title="Create a reviewable plan">
+          <p className="panel-intro">
+            Plan generation is available after successful target-aware EDA so
+            you can inspect leakage evidence first.
+          </p>
+          <form
+            className="verification-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              plan.mutate();
+            }}
+          >
+            <FormLabel htmlFor="target-column">Target column</FormLabel>
+            <Input
+              id="target-column"
+              value={target}
+              onChange={(event) => {
+                setTarget(event.target.value);
+                setLeakageReviewed(false);
+                setExcludedColumns([]);
+                setAdditionalExclusions("");
+              }}
+              placeholder="e.g. churn"
+              required
+              maxLength={256}
+            />
+            {target.trim() && !targetAwareEda && (
+              <p className="small-note" role="status">
+                Run EDA for this target before generating a plan.
+              </p>
+            )}
+            {targetAwareEda && leakageFindings.length > 0 && (
+              <div className="warning-note" role="group" aria-label="Leakage review">
+                <strong>Review flagged features</strong>
+                <p>
+                  These EDA signals do not prove leakage. Select features to
+                  exclude, then acknowledge that you reviewed the remaining
+                  warnings. Exclusions are frozen into the plan.
+                </p>
+                {Array.from(
+                  new Set(leakageFindings.flatMap((finding) => finding.columns)),
+                ).map((column) => {
+                  const finding = leakageFindings.find((item) =>
+                    item.columns.includes(column),
+                  );
+                  return (
+                    <label className="checkline" key={column}>
+                      <Checkbox
+                        checked={excludedColumns.includes(column)}
+                        onChange={(event) => {
+                          setExcludedColumns((current) =>
+                            event.target.checked
+                              ? [...current, column]
+                              : current.filter((item) => item !== column),
+                          );
+                        }}
+                      />
+                      <span>
+                        Exclude <code>{column}</code> · {finding?.severity}: {finding?.message}
+                      </span>
+                    </label>
+                  );
+                })}
+                <label className="checkline">
+                  <Checkbox
+                    checked={leakageReviewed}
+                    onChange={(event) => setLeakageReviewed(event.target.checked)}
+                  />
+                  I reviewed the flagged feature risks and approve the remaining
+                  selected inputs for plan generation.
+                </label>
+              </div>
+            )}
+            {targetAwareEda && (
+              <>
+                <FormLabel htmlFor="additional-exclusions">
+                  Additional exclusions (optional)
+                </FormLabel>
+                <Input
+                  id="additional-exclusions"
+                  value={additionalExclusions}
+                  onChange={(event) => setAdditionalExclusions(event.target.value)}
+                  placeholder="Comma-separated column names"
+                  aria-describedby="additional-exclusions-help"
+                />
+                <p className="small-note" id="additional-exclusions-help">
+                  Use this for domain knowledge such as a post-outcome field.
+                  The planner validates names against the registered schema.
+                </p>
+                {invalidExclusions.length > 0 && (
+                  <div className="form-error" role="alert">
+                    Remove the target or unknown column names: {invalidExclusions.join(", ")}.
+                  </div>
+                )}
+              </>
+            )}
+            <Button disabled={plan.isPending || !planReady}>
+              {plan.isPending ? "Generating…" : "Generate plan"}
+            </Button>
+            {plan.error && (
+              <div role="alert" className="form-error">
+                {errorText(plan.error)}
+              </div>
+            )}
+          </form>
+        </Panel>
+      </div>
+    </>
+  );
 }
 
 function Meta({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {

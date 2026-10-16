@@ -248,7 +248,8 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   await expect(page.getByText(dataset!.dataset_hash)).toBeVisible();
   expect(await page.locator("body").innerText()).toContain("256");
 
-  await page.getByRole("button", { name: "Run numerical + quality EDA" }).click();
+  await page.getByLabel("Target column").fill("target");
+  await page.getByRole("button", { name: "Run target-aware EDA" }).click();
   await expect(page).toHaveURL(/eda=[0-9a-f]{32}/);
   const edaId = new URL(page.url()).searchParams.get("eda");
   expect(edaId).toBeTruthy();
@@ -280,7 +281,10 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   await expect(page.locator(".result-block")).toContainText("signal");
   await expect(page.locator(".result-block")).toContainText("256");
 
-  await page.getByLabel("Target column").fill("target");
+  const riskAcknowledgment = page.getByRole("checkbox", {
+    name: /I reviewed the flagged feature risks/,
+  });
+  if (await riskAcknowledgment.count()) await riskAcknowledgment.check();
   const planResponsePromise = page.waitForResponse(
     (response) => response.url().endsWith("/api/v1/plans") && response.request().method() === "POST",
   );

@@ -20,7 +20,7 @@ from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile, s
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
 
 from glassbox.api.config import ServiceConfig
@@ -130,6 +130,17 @@ class PlanRequest(BaseModel):
 
     dataset_prefix: str = Field(pattern=r"^[0-9a-fA-F]{8,64}$")
     target: str = Field(min_length=1, max_length=256)
+    exclude_columns: list[Annotated[str, Field(min_length=1, max_length=256)]] = Field(
+        default_factory=list, max_length=128
+    )
+
+    @model_validator(mode="after")
+    def validate_exclusions(self) -> PlanRequest:
+        if len(set(self.exclude_columns)) != len(self.exclude_columns):
+            raise ValueError("exclude_columns must not contain duplicates")
+        if self.target in self.exclude_columns:
+            raise ValueError("the target cannot be excluded")
+        return self
 
 
 class PlanApprovalRequest(BaseModel):

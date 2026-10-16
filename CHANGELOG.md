@@ -15,6 +15,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   semicolon prediction parsing, and stale API DNS resolution in the Compose
   web proxy. The original files remain unchanged; the White Wine supervised
   plan remains rejected because a target class has only five rows.
+- Real-world browser retest (2026-10-16) found that a plan could be created
+  after targetless EDA, missing leakage evidence and domain exclusions. The
+  dataset screen now requires target-aware EDA, displays review signals, and
+  passes explicit user-selected exclusions through the existing API and plan
+  worker. Corrected Bike day and Bank full plans were reviewed, approved, and
+  trained through the real browser/API/PostgreSQL/worker path; exact metrics
+  and identities are recorded in the real-world dataset report.
 - M6 Phase 4 UI refinement: added Tailwind CSS design tokens and local
   shadcn-style primitives, a responsive collapsible sidebar, breadcrumbs,
   persisted light/dark themes, accessible plan-approval and cancellation

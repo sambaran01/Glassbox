@@ -72,6 +72,17 @@ class PredictionPayload(_Payload):
 class PlanPayload(_Payload):
     dataset_prefix: str = Field(pattern=r"^[0-9a-fA-F]{8,64}$")
     target: str = Field(min_length=1, max_length=256)
+    exclude_columns: list[Annotated[str, Field(min_length=1, max_length=256)]] = Field(
+        default_factory=list, max_length=128
+    )
+
+    @model_validator(mode="after")
+    def validate_exclusions(self) -> PlanPayload:
+        if len(set(self.exclude_columns)) != len(self.exclude_columns):
+            raise ValueError("exclude_columns must not contain duplicates")
+        if self.target in self.exclude_columns:
+            raise ValueError("the target cannot be excluded")
+        return self
 
 
 class PlanValidationPayload(_Payload):
@@ -493,6 +504,8 @@ class WorkerRuntime:
                 "json",
                 "--quiet",
             ]
+            for column in payload.exclude_columns:
+                command.extend(["--exclude", column])
             metadata["plan_path"] = str(destination)
         elif isinstance(payload, PlanValidationPayload):
             plan_path = self._existing_file(payload.plan_path, "plan_path")

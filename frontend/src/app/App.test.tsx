@@ -162,6 +162,63 @@ describe("Glassbox browser workflow", () => {
     expect(screen.getByText("feature")).toBeInTheDocument();
   });
 
+  it("requires target-aware leakage review before generating a plan", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", `/datasets/${sampleDataset.dataset_hash}`);
+    apiMock.result.mockResolvedValue({
+      job_id: "eda-job",
+      artifact: {
+        target: "target",
+        classifications: { feature: {}, target: {} },
+        results: [
+          { analyzer: "target", findings: [] },
+          {
+            analyzer: "leakage",
+            findings: [
+              {
+                code: "suspicious_leakage_signal",
+                columns: ["feature"],
+                message: "feature has a review-worthy signal.",
+                severity: "CRITICAL",
+                evidence: { requires_user_approval: true },
+              },
+            ],
+          },
+        ],
+      },
+    });
+    render(<App />);
+
+    const targetInput = await screen.findByLabelText("Target column");
+    const generatePlan = screen.getByRole("button", { name: "Generate plan" });
+    expect(generatePlan).toBeDisabled();
+    await user.type(targetInput, "target");
+    await user.click(screen.getByRole("button", { name: "Run target-aware EDA" }));
+    await waitFor(() =>
+      expect(apiMock.submitJob).toHaveBeenCalledWith(
+        "eda",
+        expect.objectContaining({
+          target: "target",
+          analyzers: expect.arrayContaining(["target", "leakage"]),
+        }),
+      ),
+    );
+    expect(await screen.findByText("EDA report")).toBeInTheDocument();
+    expect(generatePlan).toBeDisabled();
+
+    await user.click(screen.getByRole("checkbox", { name: /Exclude feature/ }));
+    await user.click(
+      screen.getByRole("checkbox", { name: /I reviewed the flagged feature risks/ }),
+    );
+    expect(generatePlan).toBeEnabled();
+    await user.click(generatePlan);
+    await waitFor(() => expect(apiMock.createPlan).toHaveBeenCalledWith(
+      sampleDataset.dataset_hash.slice(0, 12),
+      "target",
+      ["feature"],
+    ));
+  });
+
   it("shows frozen plan and Decision Ledger evidence and requires validation plus confirmation", async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, "", "/plans/plan-job");

@@ -231,7 +231,7 @@ export const api = {
   experiments: (signal?: AbortSignal) => request<ExperimentRecord[]>("/api/v1/experiments?limit=100", { signal }),
   experiment: (id: string, signal?: AbortSignal) => request<ExperimentRecord>(`/api/v1/experiments/${encodeURIComponent(id)}`, { signal }),
   experimentRuns: (id: string, signal?: AbortSignal) => request<ExperimentRun[]>(`/api/v1/experiments/${encodeURIComponent(id)}/runs?limit=100`, { signal }),
-  createPlan: (datasetPrefix: string, target: string) => request<JobRecord>("/api/v1/plans", jsonBody({ dataset_prefix: datasetPrefix, target })),
+  createPlan: (datasetPrefix: string, target: string, excludeColumns: string[] = []) => request<JobRecord>("/api/v1/plans", jsonBody({ dataset_prefix: datasetPrefix, target, exclude_columns: excludeColumns })),
   plan: (id: string, signal?: AbortSignal) => request<PlanEnvelope>(`/api/v1/plans/${encodeURIComponent(id)}`, { signal }),
   validatePlan: (id: string) => request<JobRecord>(`/api/v1/plans/${encodeURIComponent(id)}/validate`, { method: "POST" }),
   approvePlan: (id: string, identity: string) => request<JobRecord>(`/api/v1/plans/${encodeURIComponent(id)}/approve`, jsonBody({ plan_identity: identity })),
