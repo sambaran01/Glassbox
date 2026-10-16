@@ -5,6 +5,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Dataset-anchored Projects workspaces: a metadata migration and project API
+  bind each workspace to an immutable registered dataset version and
+  schema-validate its optional target. The React workspace composes existing
+  EDA, Decision Ledger, experiment, plan, queue snapshot, verified artifact,
+  verification, prediction, and job-history records without a second workflow
+  engine. Navigation adds Projects, Model Registry, Reports, Settings,
+  Documentation, and recent-record search. A local reduced-motion-aware
+  pointer spotlight adds a restrained effect to selected panels; no frontend
+  dependency was added.
 - Versioned model diagnostics are produced by the approved generated training
   execution and included in the manifest-verified package. The report records
   dataset/plan/model provenance, exact split metadata, bounded training and
@@ -20,10 +29,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   record-count strip and recent-job table, followed by concise dataset and
   experiment lists. Dataset rows prefer recorded source filenames and retain
   the dataset hash; hash-shaped storage names use a neutral fallback. The
-  workspace now defaults to near-black surfaces with Geist typography and a
-  restrained amber accent while retaining its light-theme toggle. Sidebar,
-  navigation, page sections, and tables share tighter spacing and hairline
-  separators without changing API calls or workflow state.
+  workspace uses near-black surfaces, cool-neutral panels, Geist typography,
+  and restrained indigo/violet action accents matching the current workstation
+  reference while retaining its light-theme toggle. Sidebar, navigation, page
+  sections, and tables share tighter spacing and hairline separators. Project
+  routes load separately; the workspace dashboard and compact route chunk are
+  covered by real Compose browser acceptance. A 1024px desktop breakpoint now
+  stacks workspace panels and the pipeline tracker rather than compressing
+  metrics into unreadable columns; the mobile search control no longer causes
+  document overflow. The shared 513.01 kB JS chunk still exceeds Vite's
+  500 kB advisory.
 - Browser evidence and artifact refinement: EDA results now present recorded
   profiles, column quality, numerical summaries, categorical frequencies,
   target analysis, correlations, findings, and Decision Ledger entries in

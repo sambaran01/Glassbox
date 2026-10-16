@@ -83,7 +83,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `reporting` | Evidence loading/validation, view-model adapters, offline HTML rendering |
 | `orchestration` | `JobQueue` protocol, SQLite and PostgreSQL adapters, lease-aware worker, subprocess runner and watchdog, `MetadataStore` |
 | `cli` | Typer commands |
-| `api` | Optional FastAPI app factory, queue/job resources, bounded uploads and SSE (M6 Phase 3) |
+| `api` | Optional FastAPI app factory, queue/job resources, bounded uploads, projects, and SSE (M6 Phase 3) |
 
 `glassbox verify` defaults to artifact integrity: strict manifest parsing, safe
 relative-path checks, required package layout and SHA-256 validation without
@@ -216,6 +216,15 @@ metadata multi-host safe. The API and web ports bind to localhost, and Compose
 does not enable authentication. A separate worker readiness signal is not
 available, so Compose does not mark the worker healthy based only on process
 existence.
+
+The browser's Projects workspace is a thin view over the existing metadata,
+job, experiment, plan, result, and manifest-checked artifact APIs. A project
+row records only a name, an optional schema-validated target, and the foreign
+key to one immutable registered dataset version. EDA, training, verification,
+and prediction still execute through the existing queue and worker; there is
+no project-specific ML engine or parallel result model. Progress and history
+are limited to persisted job snapshots and existing records, so the UI does
+not reconstruct missing console events or infer unrecorded decisions.
 
 M6 Phase 5 locally exercised the full upload-to-prediction browser flow against
 the same React, FastAPI, PostgreSQL 16, worker, and core paths. The test

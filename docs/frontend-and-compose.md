@@ -128,14 +128,16 @@ for stage-only progress.
 
 The React client uses Tailwind CSS 4 with local shadcn-style components in
 `frontend/src/components/ui.tsx`. Shared color, spacing, and state tokens are
-defined in `frontend/src/design.css` and `frontend/src/refinement.css`, using
-Tailwind's Vite plugin and CSS-first theme configuration. Geist and Geist Mono
-are self-hosted in the frontend bundle; browser use does not require a font
-service. The warm neutral surfaces use cobalt for primary actions and links,
-with semantic status colors retained for success and failure. The theme toggle
-persists the selected light or dark palette in this browser. Sidebar collapse
-is a desktop preference for the current app session; mobile navigation opens
-as a keyboard-operable drawer.
+defined in `frontend/src/design.css`, `frontend/src/refinement.css`, and
+`frontend/src/workstation.css`, using Tailwind's Vite plugin and CSS-first
+theme configuration. Geist and Geist Mono are self-hosted in the frontend
+bundle; browser use does not require a font service. The current Precision ML
+Workstation direction uses near-black, cool-neutral surfaces in dark mode,
+light neutral surfaces in light mode, compact technical typography, and a
+restrained violet action accent; status colors retain their semantic meaning.
+The theme toggle persists the selected palette in this browser. Sidebar
+collapse is a desktop preference for the current app session; mobile
+navigation opens as a keyboard-operable drawer.
 
 Plan review separates recommendation summary, Decision Ledger evidence, and
 the frozen plan in tabs. Ledger evidence and alternatives expand per decision.
@@ -145,6 +147,18 @@ Job cancellation uses an alert dialog that describes the worker's cancellation
 request and possible already-published outputs. Training results and package
 verification controls are available in separate tabs. These controls do not
 edit plans or implement Glassbox operations in the browser.
+
+The **Projects** route creates and lists workspaces anchored to registered
+dataset versions. The project overview composes actual dataset metadata,
+target-aware EDA, Decision Ledger evidence, experiment runs, frozen plan state,
+latest worker snapshots, verified training artifacts, verification and
+prediction results, and related job history. Its timeline is a projection of
+records that already exist; the durable queue retains the latest progress
+snapshot, not a complete event log. A missing EDA report, metric, or artifact
+is shown as unavailable, not replaced with sample data. **Model Registry** and
+**Reports** are read-only views of existing training package and job-result
+APIs. Global search covers recent datasets, experiments, and jobs returned by
+the service.
 
 ## EDA and experiment evidence
 

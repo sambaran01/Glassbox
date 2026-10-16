@@ -59,6 +59,11 @@ All endpoints use `/api/v1`.
 | POST | `/datasets/upload` | Streams CSV/Parquet to owned upload storage and queues ingestion |
 | GET | `/datasets` | Lists bounded registered dataset metadata |
 | GET | `/datasets/{dataset_id}` | Reads a dataset by unambiguous hash prefix |
+| GET | `/projects` | Lists bounded dataset-anchored browser workspaces |
+| POST | `/projects` | Creates a project for an existing registered dataset version |
+| GET | `/projects/{project_id}` | Reads project identity and registered dataset metadata |
+| PATCH | `/projects/{project_id}` | Updates the project name or schema-validated target |
+| GET | `/projects/{project_id}/jobs` | Lists safe jobs associated with its dataset or verified experiment package |
 | GET | `/experiments?dataset_id=HASH&limit=100` | Lists safe experiment summaries |
 | GET | `/experiments/{experiment_id}` | Reads one experiment summary |
 | GET | `/experiments/{experiment_id}/runs` | Reads bounded model/run metrics |
@@ -80,6 +85,14 @@ generate their own identifiers. Training uses the frozen approved plan. A
 verification tier that executes package code requires `execute_generated_code`
 to be explicitly true. Pickle/joblib artifacts execute code when loaded; only
 use packages from trusted sources.
+
+Projects are workspace labels anchored to one immutable registered dataset
+version. Creation accepts a dataset SHA-256 and an optional target; the service
+resolves the exact version and validates the target against its persisted
+schema. `PATCH` may change the name or validated target but cannot change the
+dataset identity. Project job listings contain safe job summaries only; they
+reuse the durable queue and verified experiment-package relationship rather
+than creating a second execution or experiment store.
 
 Dataset upload accepts `.csv` and `.parquet`, checks content against the
 extension, caps file size (100 MiB by default), writes a generated filename to

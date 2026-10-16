@@ -78,6 +78,13 @@ Decision Ledger. Experiment pages separate the approved configuration from
 the preprocessing metadata produced by execution; they do not reconstruct
 missing job history. See [the browser workspace guide](docs/frontend-and-compose.md#eda-and-experiment-evidence).
 
+The **Projects** workspace groups records for one immutable dataset version
+and exposes its persisted EDA, Decision Ledger, plan, experiment runs, worker
+snapshots, verified package downloads, verification, prediction, and job
+history. Create a project from a registered dataset after ingestion. Set a
+target after reviewing the schema; missing reports or metrics remain explicitly
+unavailable. See [Projects and browser evidence](docs/frontend-and-compose.md#eda-and-experiment-evidence).
+
 Not included: text/NLP, time-series modeling, geospatial, images, neural networks.
 
 ## Quickstart (planned interface)

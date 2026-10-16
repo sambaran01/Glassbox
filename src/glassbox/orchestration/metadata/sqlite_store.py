@@ -22,6 +22,7 @@ from glassbox.orchestration.metadata.models import (
     ExperimentRun,
     IngestSource,
     LedgerRecord,
+    Project,
     Run,
 )
 from glassbox.orchestration.metadata.protocol import MetadataStore
@@ -506,3 +507,87 @@ class SQLiteMetadataStore(MetadataStore):
                 }
                 for row in rows
             ]
+
+    @staticmethod
+    def _project_dict(session: Session, row: Project) -> dict[str, object]:
+        version = session.get(DatasetVersion, row.dataset_version_id)
+        if version is None:  # guarded by the foreign key; protects corrupted DBs
+            raise RuntimeError("project dataset version is missing")
+        dataset = session.get(Dataset, version.dataset_id)
+        if dataset is None:
+            raise RuntimeError("project dataset is missing")
+
+        def utc_iso(value: datetime) -> str:
+            normalized = (
+                value.replace(tzinfo=UTC)
+                if value.tzinfo is None
+                else value.astimezone(UTC)
+            )
+            return normalized.isoformat().replace("+00:00", "Z")
+
+        return {
+            "id": row.id,
+            "name": row.name,
+            "dataset_version_id": row.dataset_version_id,
+            "dataset_hash": version.dataset_hash,
+            "dataset_name": dataset.name,
+            "rows": version.rows,
+            "columns": version.columns,
+            "size_bytes": version.size_bytes,
+            "target": row.target,
+            "created_at": utc_iso(row.created_at),
+            "updated_at": utc_iso(row.updated_at),
+        }
+
+    def create_project(
+        self,
+        *,
+        name: str,
+        dataset_version_id: str,
+        target: str | None = None,
+    ) -> dict[str, object]:
+        project = Project(
+            id=uuid.uuid4().hex,
+            name=name,
+            dataset_version_id=dataset_version_id,
+            target=target,
+            created_at=datetime.now(UTC),
+            updated_at=datetime.now(UTC),
+        )
+        with Session(self.engine) as session:
+            with session.begin():
+                if session.get(DatasetVersion, dataset_version_id) is None:
+                    raise ValueError("dataset version is not registered")
+                session.add(project)
+                session.flush()
+                return self._project_dict(session, project)
+
+    def get_project(self, project_id: str) -> dict[str, object] | None:
+        with Session(self.engine) as session:
+            row = session.get(Project, project_id)
+            return None if row is None else self._project_dict(session, row)
+
+    def list_projects(self) -> list[dict[str, object]]:
+        with Session(self.engine) as session:
+            rows = session.scalars(
+                select(Project).order_by(Project.updated_at.desc(), Project.id)
+            )
+            return [self._project_dict(session, row) for row in rows]
+
+    def update_project(
+        self,
+        project_id: str,
+        *,
+        name: str,
+        target: str | None,
+    ) -> dict[str, object]:
+        with Session(self.engine) as session:
+            with session.begin():
+                row = session.get(Project, project_id)
+                if row is None:
+                    raise KeyError("project not found")
+                row.name = name
+                row.target = target
+                row.updated_at = datetime.now(UTC)
+                session.flush()
+                return self._project_dict(session, row)

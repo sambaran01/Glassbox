@@ -157,7 +157,7 @@ function CategoricalDetails({ column }: { column: ObjectValue }) {
   </>;
 }
 
-export function EdaReport({ value }: { value: unknown }) {
+export function EdaReport({ value, showLedger = true }: { value: unknown; showLedger?: boolean }) {
   const artifact = objectValue(value);
   const results = Array.isArray(artifact?.results) ? artifact.results : [];
   const analyzers = analyzerMap(results);
@@ -256,7 +256,7 @@ export function EdaReport({ value }: { value: unknown }) {
       {findingRecords.length ? <div className="eda-findings">{findingRecords.slice(0, 40).map((finding, index) => <article className="eda-finding" key={`${String(finding.code ?? "finding")}-${index}`}><span className={`eda-severity eda-severity-${String(finding.severity ?? "info").toLowerCase()}`}>{humanize(String(finding.severity ?? "info"))}</span><div><strong>{String(finding.message ?? "Finding without a message")}</strong>{listOfStrings(finding.columns).length > 0 && <p>Columns · {listOfStrings(finding.columns).join(", ")}</p>}{typeof finding.recommendation === "string" && <p>{finding.recommendation}</p>}</div></article>)}</div> : <p className="eda-empty-copy">No analyzer findings were recorded for this run.</p>}
     </section>
 
-    {ledger !== undefined && <section className="eda-section" aria-labelledby="eda-ledger-title"><div className="eda-section-heading"><div><span className="eyebrow">PROVENANCE</span><h4 id="eda-ledger-title">Decision Ledger</h4></div><span className="small-note">Recorded EDA decisions · recommendations are not executed transformations</span></div><LedgerRecords value={ledger} /></section>}
+    {showLedger && ledger !== undefined && <section className="eda-section" aria-labelledby="eda-ledger-title"><div className="eda-section-heading"><div><span className="eyebrow">PROVENANCE</span><h4 id="eda-ledger-title">Decision Ledger</h4></div><span className="small-note">Recorded EDA decisions · recommendations are not executed transformations</span></div><LedgerRecords value={ledger} /></section>}
     {!names.length && !results.length && <section className="eda-section"><h4>Recorded report values</h4><EvidenceFields value={artifact} /></section>}
   </div>;
 }

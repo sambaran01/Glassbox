@@ -99,6 +99,26 @@ class MetadataStore(Protocol):
 
     def list_runs(self, experiment_id: str) -> list[dict[str, object]]: ...
 
+    def create_project(
+        self,
+        *,
+        name: str,
+        dataset_version_id: str,
+        target: str | None = None,
+    ) -> dict[str, object]: ...
+
+    def get_project(self, project_id: str) -> dict[str, object] | None: ...
+
+    def list_projects(self) -> list[dict[str, object]]: ...
+
+    def update_project(
+        self,
+        project_id: str,
+        *,
+        name: str,
+        target: str | None,
+    ) -> dict[str, object]: ...
+
 
 def utc_now() -> datetime:
     """Return a timezone-aware UTC timestamp."""

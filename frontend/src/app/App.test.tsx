@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import { api, ApiError, type DatasetRecord, type JobRecord, type PlanEnvelope, type ResultRecord } from "../lib/api";
+import { api, ApiError, type DatasetRecord, type JobRecord, type PlanEnvelope, type ProjectRecord, type ResultRecord } from "../lib/api";
 import { TestEventSource } from "../test/setup";
 
 const sampleDataset: DatasetRecord = {
@@ -14,6 +14,20 @@ const sampleDataset: DatasetRecord = {
   size_bytes: 2048,
   name: "acceptance.csv",
   created_at: "2026-10-16T10:00:00Z",
+};
+
+const sampleProject: ProjectRecord = {
+  id: "a".repeat(32),
+  name: "Acceptance workspace",
+  dataset_version_id: sampleDataset.id,
+  dataset_hash: sampleDataset.dataset_hash,
+  dataset_name: sampleDataset.name,
+  rows: sampleDataset.rows,
+  columns: sampleDataset.columns,
+  size_bytes: sampleDataset.size_bytes,
+  target: "target",
+  created_at: "2026-10-16T10:00:00Z",
+  updated_at: "2026-10-16T10:00:00Z",
 };
 
 function job(id: string, kind: string, status: JobRecord["status"]): JobRecord {
@@ -73,6 +87,11 @@ beforeEach(() => {
   vi.spyOn(api, "datasets");
   vi.spyOn(api, "dataset");
   vi.spyOn(api, "experiments");
+  vi.spyOn(api, "projects");
+  vi.spyOn(api, "project");
+  vi.spyOn(api, "projectJobs");
+  vi.spyOn(api, "createProject");
+  vi.spyOn(api, "updateProject");
   vi.spyOn(api, "experiment");
   vi.spyOn(api, "experimentRuns");
   vi.spyOn(api, "experimentJobs");
@@ -81,6 +100,7 @@ beforeEach(() => {
   vi.spyOn(api, "jobResult");
   vi.spyOn(api, "artifacts");
   vi.spyOn(api, "artifactJson");
+  vi.spyOn(api, "artifactText");
   vi.spyOn(api, "result");
   vi.spyOn(api, "submitJob");
   vi.spyOn(api, "createPlan");
@@ -97,6 +117,11 @@ beforeEach(() => {
   apiMock.datasets.mockResolvedValue([sampleDataset]);
   apiMock.dataset.mockResolvedValue(sampleDataset);
   apiMock.experiments.mockResolvedValue([]);
+  apiMock.projects.mockResolvedValue([]);
+  apiMock.project.mockResolvedValue(sampleProject);
+  apiMock.projectJobs.mockResolvedValue([]);
+  apiMock.createProject.mockResolvedValue(sampleProject);
+  apiMock.updateProject.mockResolvedValue(sampleProject);
   apiMock.experiment.mockResolvedValue({ id: "EXP-2026-00001", dataset_version_id: "ds1", task: "binary_classification", config_hash: "b".repeat(64), status: "SUCCEEDED", seed: 42, created_at: "2026-10-16T10:00:00Z", finished_at: null });
   apiMock.experimentRuns.mockResolvedValue([]);
   apiMock.experimentJobs.mockResolvedValue([]);
@@ -104,6 +129,8 @@ beforeEach(() => {
   apiMock.job.mockImplementation(async (id) => job(id, "ingest", "SUCCEEDED"));
   apiMock.jobResult.mockResolvedValue({ job_id: "job-1", kind: "ingest", status: "succeeded", operation: "ingest", attempt: 1, wall_seconds: 1.25, peak_rss_mb: 42 });
   apiMock.artifacts.mockResolvedValue({ job_id: "job-1", artifacts: [], pickle_export: null });
+  apiMock.artifactJson.mockResolvedValue({});
+  apiMock.artifactText.mockResolvedValue({ text: "# generated Glassbox script\n", identitySha256: "d".repeat(64) });
   apiMock.result.mockResolvedValue({ job_id: "job-1", artifact: { rows: 120, columns: ["feature", "target"] } });
   apiMock.submitJob.mockResolvedValue(job("eda-job", "eda", "QUEUED"));
   apiMock.createPlan.mockResolvedValue(job("plan-job", "plan", "QUEUED"));
@@ -126,6 +153,56 @@ afterEach(() => {
 });
 
 describe("Glassbox browser workflow", () => {
+  it("creates a persisted project from a registered dataset and opens its workspace", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/projects");
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Projects" })).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Project name"), "Customer model review");
+    await user.selectOptions(screen.getByLabelText("Registered dataset"), sampleDataset.dataset_hash);
+    await user.click(screen.getByRole("button", { name: "Create project" }));
+
+    expect(await screen.findByRole("heading", { name: "Acceptance workspace" })).toBeInTheDocument();
+    expect(apiMock.createProject).toHaveBeenCalledWith({ name: "Customer model review", dataset_hash: sampleDataset.dataset_hash });
+    expect(screen.getByText("No execution recorded")).toBeInTheDocument();
+  });
+
+  it("shows real EDA, run metrics, package and executed script in the project workspace", async () => {
+    const user = userEvent.setup();
+    const edaJob = job("e".repeat(32), "eda", "SUCCEEDED");
+    const trainingJob = job("f".repeat(32), "training", "SUCCEEDED");
+    apiMock.projectJobs.mockResolvedValue([edaJob]);
+    apiMock.experiments.mockResolvedValue([{ id: "EXP-2026-00042", dataset_version_id: sampleDataset.id, task: "binary_classification", config_hash: "b".repeat(64), status: "SUCCEEDED", seed: 42, created_at: sampleDataset.created_at, finished_at: sampleDataset.created_at }]);
+    apiMock.experimentJobs.mockResolvedValue([trainingJob]);
+    apiMock.experimentRuns.mockResolvedValue([{ id: "1", experiment_id: "EXP-2026-00042", model: "logistic", rung: 0, metrics_json: JSON.stringify({ validation_metrics: { roc_auc: 0.875 } }), train_seconds: 1, peak_rss_mb: 80, status: "succeeded", created_at: sampleDataset.created_at }]);
+    apiMock.job.mockResolvedValue(trainingJob);
+    apiMock.artifacts.mockResolvedValue({
+      job_id: trainingJob.id,
+      artifacts: [
+        { id: "model-package", label: "Portable model package", filename: "glassbox-model-package.zip", content_type: "application/zip", size_bytes: 512, identity_sha256: "a".repeat(64), download_url: "/api/v1/jobs/training/artifacts/model-package" },
+        { id: "training-script", label: "Generated training.py", filename: "training.py", content_type: "text/x-python", size_bytes: 32, identity_sha256: "c".repeat(64), download_url: "/api/v1/jobs/training/artifacts/training-script" },
+        { id: "configuration", label: "Configuration", filename: "config.json", content_type: "application/json", size_bytes: 64, identity_sha256: "b".repeat(64), download_url: "/api/v1/jobs/training/artifacts/configuration" },
+      ],
+      pickle_export: { available: false, message: "Pickle export is not enabled." },
+    });
+    apiMock.artifactJson.mockResolvedValue({ problem: { primary_metric: "roc_auc", task: "binary_classification" }, model: { name: "logistic" } });
+    apiMock.result.mockImplementation(async (kind): Promise<ResultRecord> => kind === "eda"
+      ? { job_id: edaJob.id, artifact: { dataset_profile: { rows: 120, columns: 3 }, target: "target", classifications: { feature: { role: "NUMERICAL" }, target: { role: "CATEGORICAL" } }, results: [{ analyzer: "quality", columns: { feature: { null_count: 2, null_pct: 0.01 } } }], ledger: [{ run_id: "eda-run", seq: 1, stage: "profiling", subject: "target", decision: "Selected target", reasons: ["Target was provided by the user."], evidence: { rows: 120 }, confidence: 1, alternatives: [] }] } }
+      : { job_id: trainingJob.id, artifact: { model: "logistic", validation_metrics: { roc_auc: 0.875 } } });
+
+    window.history.replaceState({}, "", `/projects/${sampleProject.id}`);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Acceptance workspace" })).toBeInTheDocument();
+    expect((await screen.findAllByText("Selected target")).length).toBeGreaterThan(0);
+    expect(await screen.findByText("0.8750")).toBeInTheDocument();
+    expect(screen.getByText("Decision Ledger")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Download package" })).toHaveAttribute("href", expect.stringContaining("model-package"));
+    await user.click(screen.getByRole("button", { name: "View source" }));
+    expect(await screen.findByText("# generated Glassbox script")).toBeInTheDocument();
+    expect(apiMock.artifactText).toHaveBeenCalledWith(trainingJob.id, "training-script", expect.any(AbortSignal));
+  });
+
   it("keeps the overview data-first with an integrated count strip and compact activity records", async () => {
     const opaqueName = "8a782e95241641448840b44f4eec70a1.csv";
     const fullJobId = "job-0123456789abcdef0123456789abcdef";

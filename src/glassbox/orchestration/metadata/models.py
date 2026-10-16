@@ -117,6 +117,26 @@ class Experiment(Base):
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
+class Project(Base):
+    """A local workspace anchored to one immutable registered dataset version."""
+
+    __tablename__ = "projects"
+    __table_args__ = (Index("ix_projects_dataset_version_id", "dataset_version_id"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    dataset_version_id: Mapped[str] = mapped_column(
+        ForeignKey("dataset_versions.id", ondelete="RESTRICT"), nullable=False
+    )
+    target: Mapped[str | None] = mapped_column(String(256))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
 class ExperimentRun(Base):
     __tablename__ = "experiment_runs"
     __table_args__ = (Index("ix_experiment_runs_experiment_id", "experiment_id"),)

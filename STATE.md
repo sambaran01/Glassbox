@@ -12,6 +12,29 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Precision ML workspace implementation (2026-10-17): added migration-managed
+  dataset-anchored Projects and thin API endpoints, then wired a responsive
+  React project workspace, model registry, reports, settings, documentation,
+  and recent-record search to existing Glassbox APIs. A local Compose rebuild
+  completed and health checks passed after explicitly preserving
+  `POSTGRES_PORT=15432`. Chromium rendered Overview in both themes and the
+  dataset-backed workspace at 1024, 1280, 1440, and 1920 CSS pixels; mobile
+  width 389 had no document overflow. The selected 17,379-row registered
+  dataset had no linked EDA report, so the UI showed an explicit empty state
+  instead of invented statistics. Frontend typecheck, ESLint, 43 Vitest tests,
+  production build, zero-vulnerability npm audit, focused API tests (9), Ruff,
+  and strict mypy passed. The Phase 4 Playwright smoke passed, and the real M6
+  browser acceptance passed against PostgreSQL 16 and the separate worker,
+  including API restart/SSE reconnect, integrity verification, raw prediction,
+  invalid-schema failure, and queued cancellation. Its fixture was seed
+  `137236721`, dataset `eff2c7c323cfb840fccf568b5fe7142957a0517069f18fc50e6d12be28eac115`,
+  experiment `EXP-2026-00063`, and integrity-verified package manifest
+  `d7dd1f13643716bbac8e38f8c7ab9a779751604612645a2d2f7632171224efcb`.
+  The 513.01 kB minified shared JS chunk still triggers Vite's 500 kB advisory.
+  Full pytest and full Compose volume recreation were not rerun in this UI task;
+  the prior M6 acceptance evidence remains separately recorded below. Hosted
+  PostgreSQL/browser CI is still pending. M6 remains In progress.
+
 - Model diagnostics extension (2026-10-17): approved generated training now
   persists schema-v1, provenance-bound diagnostics and supported native feature
   importance into the package before manifest creation. Diagnostics include

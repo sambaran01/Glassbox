@@ -4,9 +4,10 @@ import * as DialogPrimitive from "@radix-ui/react-dialog";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
-import { Circle, LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, LayoutDashboard, Database, FlaskConical, ListTodo, WandSparkles } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, LayoutDashboard, Database, FlaskConical, ListTodo, WandSparkles, FolderKanban, Boxes, FileText, Search, Settings2, BookOpen } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import type { JobRecord, JobStatus } from "../lib/api";
+import { api, type DatasetRecord, type ExperimentRecord, type JobRecord, type JobStatus } from "../lib/api";
 import { formatDate, humanize } from "../lib/format";
 import { cn } from "../lib/cn";
 
@@ -87,7 +88,6 @@ export function PageHeading({
 export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
   return (
     <div className="empty-state flex min-h-40 flex-col items-center justify-center px-5 py-8 text-center">
-      <span className="empty-glyph mb-3 grid size-9 place-items-center rounded-full border bg-muted text-muted-foreground" aria-hidden="true"><Circle size={16} strokeWidth={1.5} /></span>
       <h3 className="text-sm font-medium">{title}</h3>
       <p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">{description}</p>
       {action && <div className="mt-4">{action}</div>}
@@ -203,19 +203,27 @@ export function Breadcrumb({ items }: { items: { label: string; to?: string }[] 
 
 const navigation = [
   { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/datasets", label: "Datasets", icon: Database },
   { to: "/experiments", label: "Experiments", icon: FlaskConical },
+  { to: "/models", label: "Model Registry", icon: Boxes },
+  { to: "/reports", label: "Reports", icon: FileText },
   { to: "/jobs", label: "Jobs", icon: ListTodo },
   { to: "/predictions", label: "Predictions", icon: WandSparkles },
 ];
 
 const pageLabels: Record<string, string> = {
+  projects: "Projects",
   datasets: "Datasets",
   upload: "Upload dataset",
   experiments: "Experiments",
   plans: "Plan review",
   jobs: "Jobs",
   predictions: "Predictions",
+  models: "Model Registry",
+  reports: "Reports",
+  settings: "Settings",
+  documentation: "Documentation",
 };
 
 function ThemeToggle({ dark, onToggle }: { dark: boolean; onToggle: () => void }) {
@@ -235,7 +243,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
   for (let index = 0; index < segments.length; index += 1) {
     const segment = segments[index]!;
     const previous = index > 0 ? segments[index - 1] : "";
-    const label = pageLabels[segment] ?? (previous === "datasets" || previous === "experiments" || previous === "jobs" || previous === "plans" ? `${segment.slice(0, 10)}…` : segment);
+    const label = pageLabels[segment] ?? (previous === "datasets" || previous === "experiments" || previous === "jobs" || previous === "plans" || previous === "projects" ? `${segment.slice(0, 10)}…` : segment);
     crumbs.push(index === segments.length - 1 ? { label } : { label, to: `/${segments.slice(0, index + 1).join("/")}` });
   }
   const closeMobile = () => setMobileOpen(false);
@@ -258,6 +266,8 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <NavLink to="/settings" title={collapsed ? "Settings" : undefined} onClick={closeMobile}><Settings2 size={16} aria-hidden="true" /><span className="nav-label">Settings</span></NavLink>
+          <NavLink to="/documentation" title={collapsed ? "Documentation" : undefined} onClick={closeMobile}><BookOpen size={16} aria-hidden="true" /><span className="nav-label">Documentation</span></NavLink>
           <div className="local-note"><span className="online-dot" />Local service</div>
           <span className="version-label">M6 · service preview</span>
         </div>
@@ -273,12 +283,52 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
             </Button>
             <Breadcrumb items={crumbs} />
           </div>
-          <div className="topbar-right"><ThemeToggle dark={dark} onToggle={onToggleTheme} /></div>
+          <div className="topbar-right"><WorkspaceSearch /><ThemeToggle dark={dark} onToggle={onToggleTheme} /></div>
         </header>
         <main id="main-content" className="main-content"><Outlet /></main>
       </div>
     </div>
   );
+}
+
+function WorkspaceSearch() {
+  const [open, setOpen] = React.useState(false);
+  const [term, setTerm] = React.useState("");
+  const datasets = useQuery({ queryKey: ["datasets"], queryFn: ({ signal }) => api.datasets(signal), enabled: open });
+  const experiments = useQuery({ queryKey: ["experiments"], queryFn: ({ signal }) => api.experiments(signal), enabled: open });
+  const jobs = useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => api.jobs(signal), enabled: open });
+
+  React.useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const normalized = term.trim().toLowerCase();
+  const matches = [
+    ...(datasets.data ?? []).map((item: DatasetRecord) => ({ label: item.name || "Uploaded dataset", meta: `${item.rows.toLocaleString()} rows · ${item.dataset_hash.slice(0, 12)}…`, href: `/datasets/${item.dataset_hash}` })),
+    ...(experiments.data ?? []).map((item: ExperimentRecord) => ({ label: item.id, meta: `${item.task} · ${item.status}`, href: `/experiments/${item.id}` })),
+    ...(jobs.data ?? []).map((item: JobRecord) => ({ label: `${item.kind} · ${item.id.slice(0, 12)}…`, meta: item.status, href: `/jobs/${item.id}` })),
+  ].filter((item) => !normalized || `${item.label} ${item.meta}`.toLowerCase().includes(normalized)).slice(0, 12);
+
+  return <>
+    <Button variant="secondary" className="workspace-search-trigger" aria-label="Search datasets, experiments, and jobs" onClick={() => setOpen(true)}><Search size={14} /><span>Search records…</span><kbd>Ctrl K</kbd></Button>
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogContent className="workspace-search-dialog" aria-describedby="workspace-search-help">
+        <DialogTitle className="workspace-search-title"><Search size={16} />Search Glassbox records</DialogTitle>
+        <p id="workspace-search-help" className="workspace-search-help">Search the latest 100 datasets, experiments, and jobs returned by the service.</p>
+        <Input autoFocus value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Dataset name, experiment ID, job type…" aria-label="Search recent Glassbox records" />
+        <div className="workspace-search-results" aria-live="polite">
+          {datasets.isPending || experiments.isPending || jobs.isPending ? <p>Loading recent records…</p> : datasets.error || experiments.error || jobs.error ? <p role="alert">The service could not load records for search. Close this dialog and try again.</p> : matches.length ? matches.map((item) => <Link key={`${item.href}-${item.label}`} to={item.href} onClick={() => setOpen(false)}><span><strong>{item.label}</strong><small>{item.meta}</small></span><span aria-hidden="true">↗</span></Link>) : <p>No matching records in the recent service results.</p>}
+        </div>
+      </DialogContent>
+    </Dialog>
+  </>;
 }
 
 export function Checkbox({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {

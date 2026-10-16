@@ -62,6 +62,20 @@ export interface ExperimentRecord {
   finished_at: string | null;
 }
 
+export interface ProjectRecord {
+  id: string;
+  name: string;
+  dataset_version_id: string;
+  dataset_hash: string;
+  dataset_name: string;
+  rows: number;
+  columns: number;
+  size_bytes: number;
+  target: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ExperimentRun {
   id: string;
   experiment_id: string;
@@ -301,12 +315,18 @@ export const api = {
   jobResult: (id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/result`, { signal }, 30_000),
   artifacts: (id: string, signal?: AbortSignal) => request<JobArtifactList>(`/api/v1/jobs/${encodeURIComponent(id)}/artifacts`, { signal }),
   artifactUrl: (id: string, artifactId: string) => `${API_BASE}/api/v1/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(artifactId)}`,
+  artifactText: (id: string, artifactId: "training-script", signal?: AbortSignal) => readArtifactText(id, artifactId, signal),
   artifactJson: (id: string, artifactId: JsonArtifactId, signal?: AbortSignal) => readArtifactJson(id, artifactId, signal),
   cancelJob: (id: string) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   submitJob: (kind: string, payload: Record<string, unknown>) => request<JobRecord>("/api/v1/jobs", jsonBody({ kind, payload })),
   datasets: (signal?: AbortSignal) => request<DatasetRecord[]>("/api/v1/datasets?limit=100", { signal }),
   dataset: (id: string, signal?: AbortSignal) => request<DatasetRecord>(`/api/v1/datasets/${encodeURIComponent(id)}`, { signal }),
   experiments: (signal?: AbortSignal) => request<ExperimentRecord[]>("/api/v1/experiments?limit=100", { signal }),
+  projects: (signal?: AbortSignal) => request<ProjectRecord[]>("/api/v1/projects", { signal }),
+  project: (id: string, signal?: AbortSignal) => request<ProjectRecord>(`/api/v1/projects/${encodeURIComponent(id)}`, { signal }),
+  projectJobs: (id: string, signal?: AbortSignal) => request<JobRecord[]>(`/api/v1/projects/${encodeURIComponent(id)}/jobs`, { signal }),
+  createProject: (input: { name: string; dataset_hash: string; target?: string }) => request<ProjectRecord>("/api/v1/projects", jsonBody(input)),
+  updateProject: (id: string, input: { name?: string; target?: string | null }) => request<ProjectRecord>(`/api/v1/projects/${encodeURIComponent(id)}`, { ...jsonBody(input), method: "PATCH" }),
   experiment: (id: string, signal?: AbortSignal) => request<ExperimentRecord>(`/api/v1/experiments/${encodeURIComponent(id)}`, { signal }),
   experimentRuns: (id: string, signal?: AbortSignal) => request<ExperimentRun[]>(`/api/v1/experiments/${encodeURIComponent(id)}/runs?limit=100`, { signal }),
   experimentJobs: (id: string, signal?: AbortSignal) => request<JobRecord[]>(`/api/v1/experiments/${encodeURIComponent(id)}/jobs`, { signal }),
@@ -351,6 +371,44 @@ async function readArtifactJson(jobId: string, artifactId: JsonArtifactId, signa
     } catch {
       throw new ApiError("The persisted artifact is not valid JSON.", 422, "invalid_artifact_json");
     }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    if (error instanceof TypeError) throw new ApiError("The Glassbox service could not be reached.", 0, "network_error");
+    throw error;
+  }
+}
+
+async function readArtifactText(
+  jobId: string,
+  artifactId: "training-script",
+  signal?: AbortSignal,
+): Promise<{ text: string; identitySha256: string | null }> {
+  try {
+    const response = await fetch(
+      `${API_BASE}/api/v1/jobs/${encodeURIComponent(jobId)}/artifacts/${encodeURIComponent(artifactId)}`,
+      { headers: { Accept: "text/plain, text/x-python" }, signal },
+    );
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null);
+      const errorBody = typeof body === "object" && body !== null && "error" in body
+        ? (body as { error: { code?: string; message?: string; details?: unknown } }).error
+        : undefined;
+      throw new ApiError(errorBody?.message ?? `Artifact request failed (${response.status}).`, response.status, errorBody?.code ?? "artifact_request_failed", errorBody?.details);
+    }
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("text/")) {
+      throw new ApiError("The stored training artifact is not plain text.", 415, "artifact_type_mismatch");
+    }
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > 1_048_576) {
+      throw new ApiError("This training script is too large to preview. Download the verified artifact instead.", 413, "artifact_preview_too_large");
+    }
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > 1_048_576) {
+      throw new ApiError("This training script is too large to preview. Download the verified artifact instead.", 413, "artifact_preview_too_large");
+    }
+    return { text, identitySha256: response.headers.get("X-Glassbox-Artifact-Identity") };
   } catch (error) {
     if (error instanceof ApiError) throw error;
     if (error instanceof DOMException && error.name === "AbortError") throw error;

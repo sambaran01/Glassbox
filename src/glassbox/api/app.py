@@ -42,6 +42,7 @@ from glassbox.orchestration.worker import validate_job_payload
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _DATASET_ID = re.compile(r"^[0-9a-fA-F]{8,64}$")
 _EXPERIMENT_ID = re.compile(r"^EXP-\d{4}-\d{5}$")
+_PROJECT_ID = re.compile(r"^[0-9a-f]{32}$")
 _SAFE_RESULT_FIELDS = {
     "schema_version",
     "operation",
@@ -155,6 +156,21 @@ class PlanApprovalRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     plan_identity: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class ProjectCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=200)
+    dataset_hash: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    target: str | None = Field(default=None, min_length=1, max_length=256)
+
+
+class ProjectUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    target: str | None = Field(default=None, min_length=1, max_length=256)
 
 
 class VerificationRequest(BaseModel):
@@ -911,6 +927,209 @@ def create_app(
                 }
             )
         return safe_rows
+
+    @app.get("/api/v1/projects")
+    async def list_projects(request: Request) -> list[dict[str, object]]:
+        return await run_in_threadpool(request.app.state.metadata.list_projects)
+
+    def validate_project_target(dataset_hash: str, target: str | None) -> None:
+        if target is None:
+            return
+        schema_path = _safe_home_path(
+            str(config.home / "datasets" / dataset_hash / "schema.json"),
+            config.home,
+            field="dataset schema",
+        )
+        try:
+            if schema_path.stat().st_size > _SAFE_SCHEMA_BYTES:
+                raise ValueError("dataset schema exceeds the safe inspection limit")
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "dataset_schema_unavailable",
+                    "The registered dataset schema is unavailable "
+                    "for target validation.",
+                ),
+            ) from exc
+        columns = schema.get("columns") if isinstance(schema, dict) else None
+        known = (
+            {
+                column.get("name")
+                for column in columns
+                if isinstance(column, dict) and isinstance(column.get("name"), str)
+            }
+            if isinstance(columns, list)
+            else set()
+        )
+        if target not in known:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "unknown_target",
+                    "The selected target is not present in the "
+                    "registered dataset schema.",
+                ),
+            )
+
+    @app.post("/api/v1/projects", status_code=status.HTTP_201_CREATED)
+    async def create_project(
+        body: ProjectCreateRequest, request: Request
+    ) -> dict[str, object]:
+        name = body.name.strip()
+        if not name:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_project_name", "Project name cannot be blank."),
+            )
+        versions = await run_in_threadpool(
+            request.app.state.metadata.find_versions_by_prefix, body.dataset_hash
+        )
+        if len(versions) != 1 or versions[0].get("dataset_hash") != body.dataset_hash:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("dataset_not_found", "Registered dataset was not found."),
+            )
+        validate_project_target(body.dataset_hash, body.target)
+        try:
+            return await run_in_threadpool(
+                request.app.state.metadata.create_project,
+                name=name,
+                dataset_version_id=str(versions[0]["id"]),
+                target=body.target,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("dataset_not_found", "Registered dataset was not found."),
+            ) from exc
+
+    @app.get("/api/v1/projects/{project_id}")
+    async def get_project(project_id: str, request: Request) -> dict[str, object]:
+        if not _PROJECT_ID.fullmatch(project_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        project = await run_in_threadpool(
+            request.app.state.metadata.get_project, project_id
+        )
+        if project is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        return cast(dict[str, object], project)
+
+    @app.patch("/api/v1/projects/{project_id}")
+    async def update_project(
+        project_id: str, body: ProjectUpdateRequest, request: Request
+    ) -> dict[str, object]:
+        if not _PROJECT_ID.fullmatch(project_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        fields = body.model_fields_set
+        if not fields:
+            raise HTTPException(
+                status_code=400,
+                detail=_error(
+                    "empty_project_update",
+                    "Provide a project name or target to update.",
+                ),
+            )
+        current = await run_in_threadpool(
+            request.app.state.metadata.get_project, project_id
+        )
+        if current is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        name = str(current["name"])
+        target = current.get("target")
+        if "name" in fields:
+            name = (body.name or "").strip()
+            if not name:
+                raise HTTPException(
+                    status_code=422,
+                    detail=_error(
+                        "invalid_project_name", "Project name cannot be blank."
+                    ),
+                )
+        if "target" in fields:
+            target = body.target
+            validate_project_target(str(current["dataset_hash"]), body.target)
+        try:
+            return await run_in_threadpool(
+                request.app.state.metadata.update_project,
+                project_id,
+                name=name,
+                target=target if isinstance(target, str) else None,
+            )
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            ) from exc
+
+    @app.get("/api/v1/projects/{project_id}/jobs")
+    async def list_project_jobs(
+        project_id: str, request: Request
+    ) -> list[dict[str, object]]:
+        if not _PROJECT_ID.fullmatch(project_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        project = await run_in_threadpool(
+            request.app.state.metadata.get_project, project_id
+        )
+        if project is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        dataset_hash = str(project["dataset_hash"]).lower()
+        jobs = await run_in_threadpool(
+            request.app.state.queue.list, limit=config.max_jobs_per_request
+        )
+        related_plan_ids: set[str] = set()
+        related: dict[str, Job] = {}
+        for job in jobs:
+            prefix = job.payload.get("dataset_prefix")
+            if isinstance(prefix, str) and dataset_hash.startswith(prefix.lower()):
+                related[job.id] = job
+                if job.kind == "plan":
+                    related_plan_ids.add(job.id)
+        for job in jobs:
+            raw_plan_path = job.payload.get("plan_path")
+            if isinstance(raw_plan_path, str):
+                plan_id = Path(raw_plan_path).stem
+                if plan_id in related_plan_ids:
+                    related[job.id] = job
+        related_packages = {
+            str(job.result.get("package_path"))
+            for job in related.values()
+            if job.kind == "training"
+            and job.status is JobStatus.SUCCEEDED
+            and job.result is not None
+            and isinstance(job.result.get("package_path"), str)
+        }
+        for job in jobs:
+            package_path = job.payload.get("package_path")
+            if isinstance(package_path, str) and package_path in related_packages:
+                related[job.id] = job
+        return [
+            _job_document(job)
+            for job in sorted(
+                related.values(),
+                key=lambda item: (item.created_at, item.id),
+                reverse=True,
+            )
+        ]
 
     @app.get("/api/v1/datasets/{dataset_id}")
     async def get_dataset(dataset_id: str, request: Request) -> dict[str, object]:

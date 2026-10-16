@@ -7,6 +7,7 @@ import "./styles.css";
 import "./design.css";
 import "./refinement.css";
 import "./diagnostics.css";
+import "./workstation.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

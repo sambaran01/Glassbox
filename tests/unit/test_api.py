@@ -330,3 +330,95 @@ def test_readiness_reports_backend_unavailable(tmp_path: Path) -> None:
     assert response.json()["error"]["code"] == "backend_unavailable"
     assert "private database details" not in response.text
     metadata.close()
+
+
+def test_projects_persist_dataset_identity_target_and_related_jobs(
+    api_client: tuple[FastAPI, Path],
+) -> None:
+    app, home = api_client
+    dataset_hash = "a" * 64
+    metadata = app.state.metadata
+    _, version_id, created = metadata.register_dataset(
+        name="acceptance.csv",
+        dataset_hash=dataset_hash,
+        schema_hash="b" * 64,
+        source_sha256="c" * 64,
+        rows=12,
+        columns=2,
+        size_bytes=128,
+        storage_uri=str(home / "datasets" / dataset_hash / "data.parquet"),
+    )
+    assert created
+    schema_path = home / "datasets" / dataset_hash / "schema.json"
+    schema_path.parent.mkdir(parents=True)
+    schema_path.write_text(
+        '{"columns":[{"name":"feature","logical_type":"float"},'
+        '{"name":"target","logical_type":"integer"}]}',
+        encoding="utf-8",
+    )
+
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/projects",
+        json={
+            "name": "Acceptance project",
+            "dataset_hash": dataset_hash,
+            "target": "target",
+        },
+    )
+    assert response.status_code == 201
+    project = response.json()
+    assert project["dataset_version_id"] == version_id
+    assert project["dataset_hash"] == dataset_hash
+    assert project["dataset_name"] == "acceptance.csv"
+    assert project["target"] == "target"
+
+    listed = _request(app, "GET", "/api/v1/projects")
+    assert [item["id"] for item in listed.json()] == [project["id"]]
+    fetched = _request(app, "GET", f"/api/v1/projects/{project['id']}")
+    assert fetched.json() == project
+
+    invalid_target = _request(
+        app,
+        "POST",
+        "/api/v1/projects",
+        json={"name": "Bad target", "dataset_hash": dataset_hash, "target": "missing"},
+    )
+    assert invalid_target.status_code == 422
+    assert invalid_target.json()["error"]["code"] == "unknown_target"
+
+    updated = _request(
+        app,
+        "PATCH",
+        f"/api/v1/projects/{project['id']}",
+        json={"name": "Renamed project", "target": None},
+    )
+    assert updated.status_code == 200
+    assert updated.json()["name"] == "Renamed project"
+    assert updated.json()["target"] is None
+
+    eda = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        json={
+            "kind": "eda",
+            "payload": {
+                "schema_version": 1,
+                "dataset_prefix": dataset_hash[:12],
+                "target": "target",
+                "analyzers": ["quality"],
+            },
+        },
+    )
+    assert eda.status_code == 202
+    plan = _request(
+        app,
+        "POST",
+        "/api/v1/plans",
+        json={"dataset_prefix": dataset_hash[:12], "target": "target"},
+    )
+    assert plan.status_code == 202
+    linked_jobs = _request(app, "GET", f"/api/v1/projects/{project['id']}/jobs")
+    assert {item["kind"] for item in linked_jobs.json()} == {"eda", "plan"}
