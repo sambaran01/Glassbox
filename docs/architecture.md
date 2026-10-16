@@ -81,7 +81,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `experiments` | Successive halving, runner, tracking |
 | `artifacts` | Templates, code generator, SHA-256 package manifest and offline integrity checks, explicit pickle export and sidecar hashing |
 | `reporting` | Evidence loading/validation, view-model adapters, offline HTML rendering |
-| `orchestration` | `JobQueue`, subprocess runner, watchdog, `MetadataStore` |
+| `orchestration` | `JobQueue` protocol and SQLite adapter (M6 Phase 1), subprocess runner, watchdog, `MetadataStore` |
 | `cli` | Typer commands |
 | `api` | FastAPI app (M6) |
 
@@ -158,6 +158,12 @@ GBDT memory estimates are not hard limits. See [M4](milestones/M4.md) for
 identity, resource, and evaluation boundaries.
 
 The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` as a subprocess with memory and time limits. A watchdog samples RSS and kills the job at 85% of its limit with failure reason `MEMORY_LIMIT`. See [jobs.md](jobs.md).
+
+M6 Phase 1 implements the persistent local `JobQueue` seam over the existing
+SQLite metadata engine. Queue claim is an atomic SQLite transaction, and
+heartbeat/completion/failure require the claiming worker identity. The service
+worker loop and PostgreSQL adapter remain future M6 phases; API requests do not
+yet create queue jobs.
 
 ### Local CLI coordination and recovery
 

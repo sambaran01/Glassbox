@@ -5,6 +5,22 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M5 closure: hosted Ubuntu run
+  [38878005806](https://github.com/sambaran01/Glassbox/actions/runs/38878005806)
+  passed both clean-machine acceptance jobs on commit
+  `27be2eeec066b70523397048cd9baf6c9efd0a1a`, including canonical T2,
+  independent trainer T2, and the corrected target-free analyzer assertion.
+  This supersedes the earlier pending acceptance entries below.
+- M6 Phase 1: added a `JobQueue` protocol and persistent SQLite queue sharing
+  the migrated metadata database. Jobs have finite JSON metadata, ordered
+  atomic claims, worker-owned heartbeats and terminal updates, failure/timeout
+  outcomes, and queued/running cancellation handling. Added migration and
+  lifecycle/concurrency tests. The worker loop, PostgreSQL, API/SSE, UI, and
+  Docker Compose are planned later M6 phases.
+- M6 is now In progress under its existing roadmap contract: PostgreSQL
+  metadata, `JobQueue`, FastAPI, SSE, minimal React UI, and Docker Compose;
+  its existing exit criterion remains a full browser flow through the same
+  core. M5's milestone status header now agrees with its recorded closure.
 - Hosted Ubuntu run [38873459401](https://github.com/sambaran01/Glassbox/actions/runs/38873459401)
   on commit `e9d6b856f82f328234fe1946fea47bf8d71bf730` passed canonical clean-
   machine T2: all 1,200 validation prediction rows matched exactly (maximum

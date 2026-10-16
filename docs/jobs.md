@@ -1,10 +1,10 @@
 # Job Execution
 
 ```text
-CLI or API -> JobQueue.submit() -> Runner -> subprocess(python -m glassbox.worker <job>)
-                                     |-> heartbeat + progress to MetadataStore
-                                     |-> watchdog (RSS, wall time)
-                                     -> result URI + final state
+CLI or API -> JobQueue.submit() -> worker -> Runner -> subprocess
+                                               |-> heartbeat + progress
+                                               |-> watchdog (RSS, wall time)
+                                               -> result URI + final state
 ```
 
 ## States
@@ -24,9 +24,22 @@ QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, TIMED_OUT.
 - Temp files are cleaned in `finally` blocks.
 - The API never runs computation inside a request.
 
+## Current implementation
+
+The durable `JobQueue` protocol and SQLite lifecycle are implemented in
+`orchestration.jobs` and `orchestration.sqlite_jobs`. Job inputs, progress,
+and results are finite JSON metadata capped at 64 KiB each; dataset content
+stays in storage.
+SQLite claims are serialized and worker-owned updates are enforced. A running
+cancel request is persisted for the future worker loop to observe. The worker
+loop and its integration with the existing subprocess runner are not yet
+implemented.
+
 ## Evolution
 
-SQLite queue and subprocess runner now; Redis/RQ or SQS and containerized workers later, behind the same `JobQueue` interface. In AWS the same worker entrypoint runs as an ECS/Fargate task.
+SQLite is the local queue. Redis/RQ or SQS and containerized workers can be
+added later behind the same `JobQueue` interface. In AWS the same worker
+entrypoint can run as an ECS/Fargate task.
 ## Job execution
 
 M1 runs generated training programs with `orchestration.runner.run_subprocess`.

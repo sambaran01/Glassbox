@@ -262,6 +262,7 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "experiments",
         "experiment_runs",
         "ingest_sources",
+        "jobs",
     }
     # SQLAlchemy metadata is the same declarative metadata used as Alembic's target.
     assert set(Base.metadata.tables) == {
@@ -272,6 +273,7 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "experiments",
         "experiment_runs",
         "ingest_sources",
+        "jobs",
     }
     with engine.connect() as connection:
         context = MigrationContext.configure(connection)

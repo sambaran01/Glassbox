@@ -2,6 +2,11 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
+**Current milestone:** M6 Service layer is in progress. Phase 1 adds the
+persistent SQLite `JobQueue` contract and lifecycle; PostgreSQL, worker
+execution, HTTP/SSE, browser UI, and Compose are still planned. See the
+[M6 phase plan](docs/milestones/M6.md).
+
 Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is Done within its documented scope: the 2M-row Windows SGD run passed against a full-scale in-memory equivalent, and the Ubuntu/POSIX integration success is user-reported. The configured watchdog is not an OS-enforced hard memory cap, and 2M-row behavior is not established for LightGBM/XGBoost. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
 
 > **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud/host validation, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. The POSIX coordinator integration pass is user-reported; see [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
@@ -18,13 +23,11 @@ M5 also provides installed trainer/analyzer plugins, versioned experiment
 presets, and explicit `.pkl` export with a non-deserializing SHA-256 sidecar
 check. The M5 final acceptance fixture and separate-runner Ubuntu workflow are
 documented in [the acceptance audit](docs/audits/m5-final-acceptance.md).
-Local T2 reproduction and the separately installed example trainer passed in
-fresh environments on Windows. Hosted Ubuntu run
-[38873459401](https://github.com/sambaran01/Glassbox/actions/runs/38873459401)
-also passed canonical T2 and third-party trainer T2. Its supplementary
-analyzer smoke assertion failed because it expected a column-name list from an
-ingest report whose `columns` field is a count; the analyzer output itself was
-successful and target-free. See the acceptance audit for complete evidence.
+Hosted Ubuntu run
+[38878005806](https://github.com/sambaran01/Glassbox/actions/runs/38878005806)
+passed both jobs, including clean-machine T2, the separately installed
+third-party trainer, and the analyzer smoke assertion. See the acceptance
+audit for complete evidence.
 
 M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
