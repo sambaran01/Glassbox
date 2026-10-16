@@ -2,85 +2,23 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-15
-**Current milestone:** M5 Reproducibility and plugins (in progress)
-**Overall status:** M0, M1, M3, and M4 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under the documented watchdog configuration. The user reports the Ubuntu/POSIX integration job passed (run `38716262384`, job `116359572214`); run metadata was inaccessible for independent verification. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
+**Last updated:** 2026-10-16
+**Current milestone:** M5 Reproducibility and plugins (Done; M6 not started)
+**Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
 
-The design for Glassbox v2.1 is finished: layered architecture (core library and CLI first), Decision Ledger, generated execution, and in-memory / sampled / out-of-core training. M0 and M1 are complete. M2 remains open for documented cloud/host verification and data-lineage items. M3 is complete within its locally verified fixture scope. M4 is **Done**: the measured 2M-row Windows SGD/reference criterion passed, and the user reports the Ubuntu/POSIX integration run succeeded. M5 Reproducibility and plugins is **In progress**. Parts 1–3 provide offline package integrity and reproduction tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed `.pkl` exports. Clean-machine T2 reproduction and independent third-party trainer acceptance remain outstanding.
+M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The M5 original exit criterion passed on hosted Ubuntu in run 38873459401: clean-machine T2 replay of the canonical logistic package and the separate third-party trainer package both achieved T2 with exact prediction and metric comparisons. The plugin job ended with a failure in a supplementary analyzer assertion because it expected ingest JSON columns as a list instead of the documented count; the analyzer output itself was successful, namespaced, and target-free. A one-line workflow assertion correction is local and unhosted. See the M5 final acceptance audit for details. M5 is Done; M6 has not started.
 
-## In progress
+## Current status
 
-- M5 Part 4: froze `benchmarks/specs/m5-acceptance-v1.json` and added a
-  deterministic 6K-row fixture, portable acceptance bundle instructions, and
-  a two-runner Ubuntu workflow. A package publication leak found during bundle
-  inspection was fixed: new `metadata/dataset.json` files omit the local
-  `storage_uri` while retaining dataset/schema fingerprints. A fresh, separate
-  non-editable Python 3.12.10 Windows environment passed T2 with generated
-  `training.py`, exact dataset identity, zero metric/prediction differences,
-  and a clean package scan. The independent `glassbox-example-plugins` 0.1.0
-  wheel passed public trainer discovery/validation, approved generated
-  training, 6K raw prediction, integrity, and T2; the feature-only analyzer
-  smoke test returned a namespaced result without a target column. These are
-  clean-environment/local results, not clean-machine evidence. The acceptance
-  hosted run `38756308330` on commit `ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`
-  failed before training because ingest used the default 4 threads on a
-  2-logical-CPU runner. Corrected runs `38869003793` and `38870239528` exposed
-  acceptance issues. Run `38870239528` on
-  `93432e450992136c8b31145b9b648c335ffeaf57` completed canonical generated
-  training and package integrity. Its T2 metrics matched exactly, but its
-  validation score comparison failed; the verifier incorrectly reported
-  `status: passed` / `achieved_tier: T2` because it did not fold prediction
-  comparison results into its final status. The plugin's own T2 report passed
-  all checks with 0.0 metric and prediction differences, and its public
-  generated-training/prediction lifecycle and analyzer smoke test produced the
-  expected artifacts. The replay/plugin job failed because its final assertion
-  parsed human-readable integrity output as JSON. Local corrections address
-  verifier status aggregation, mismatch diagnostics, and plugin JSON output;
-  they are not pushed. Full pytest on the constrained host reported 560 passed,
-  4 failed, 3 skipped, 2 warnings in 975.95 seconds; all four failures were
-  LightGBM planning admission rejections because available memory was below its
-  estimate. Limits were not weakened. M5 remains **In progress**. See
-  [the M5 final acceptance audit](docs/audits/m5-final-acceptance.md).
-
-- M5 Part 2: entry-point-based trainer and analyzer plugin architecture is
-  implemented and locally verified. Full pytest passed: 536 passed, 5 skipped.
-  Ruff check/format, strict mypy on affected modules, and changed-document link
-  checks passed. Discovery is metadata-only and lazy;
-  the selected CPU in-memory trainer runs through generated `training.py`, with
-  plugin/distribution/config identity in approved config and package hashes.
-  Analyzer plugins use the existing budgeted scheduler with namespaced results.
-  Separate third-party example distribution is present. Out-of-core plugin
-  execution, plugin search, `.pkl` export, and clean-machine T2 acceptance
-  remain outstanding. A separate installed example distribution passed public
-  plugin discovery/validation, generated training, package prediction, T1/T2
-  verification, and namespaced EDA execution. M5 remains in progress.
-- M5 Part 3: strict version-1 experiment presets resolve through the existing
-  planner and approval lifecycle; the approved content hash, preset values, and
-  explicit overrides are bound into the plan and Decision Ledger. Built-in EDA
-  preset behavior is preserved. `glassbox export-pkl` supports compatible
-  in-memory sklearn pipelines and in-memory/out-of-core SGD with raw-input
-  adapters, frozen preprocessing, dependency/package provenance, and an
-  external SHA-256 JSON sidecar. `glassbox verify-pkl` checks integrity without
-  deserialization. Three public CLI workflows passed for classification,
-  regression, and OOC SGD. Numeric prediction/probability parity uses fixed
-  `1e-6` tolerances; a threshold-adjacent class decision may vary within that
-  bound. Native LightGBM/XGBoost exports and unsupported transformation states
-  fail closed. Full pytest passed: 554 passed, 5 skipped, 2 warnings in
-  1011.06 seconds. Ruff check/format, strict mypy on five affected modules,
-  and local Markdown link checks passed. M5 remains in progress for
-  clean-machine T2 and independent third-party trainer acceptance.
-- M5 Part 1: public `glassbox verify` with separate offline integrity mode,
-  strict SHA-256 manifest/path validation, canonical approved-plan evidence,
-  bounded generated-script replay for approved in-memory and colocated
-  out-of-core single-model packages, fixed tier tolerances, atomic JSON reports
-  and stable result exit codes. New in-memory packages preserve full validation
-  predictions for bounded exact T1 comparison; legacy/OOC SGD packages without
-  full reference predictions return missing evidence. Moved OOC packages and search
-  reproduction still need original shard/rung evidence. Public T1/T2/T3 fixtures
-  pass. Full local verification passed: 531 passed, 5 skipped; Ruff, strict
-  mypy and changed-document local links passed. Do not mark M5 Done.
+- M5 final acceptance: Hosted Ubuntu run 38873459401 tested commit e9d6b856f82f328234fe1946fea47bf8d71bf730 on Ubuntu 24.04.5/Python 3.12.15. Canonical job 116882804537 passed. Replay/plugin job 116883207774 completed with a failure only at the supplementary analyzer assertion. Canonical T2 executed generated source/training.py and compared all 1,200 validation rows: maximum absolute and relative prediction differences were 0.0; all nine metric differences were 0.0 under the frozen rtol 1e-10 and atol 1e-12 policy. Dataset identity was 208f1cf3d9d93de03198696fd3ec44a2fb5dcfe8898f901b711782e8296bea5c. The separately installed glassbox-example-plugins 0.1.0 trainer passed entry-point discovery, validation, approved generated training, package publication, 6,000-row raw prediction, integrity, and T2 replay with zero prediction and metric differences. The plugin integrity JSON correction worked. The analyzer returned four namespaced feature summaries with requires_target false; the failed assertion expected the ingest report's columns count 4 to equal a list of column names. A local workflow-only assertion fix and regression test use the public count field. This fix has not been pushed. M5's original acceptance criteria are satisfied; see docs/audits/m5-final-acceptance.md.
+- M5 Part 3: Versioned experiment presets and explicit portable pickle export are implemented. Preset provenance binds through the planner and approval; compatible sklearn pipelines and SGD artifacts use an external SHA-256 sidecar verified without deserialization. Classification, regression, and out-of-core SGD public workflows passed. Native LightGBM/XGBoost exports and unsupported transformations fail closed.
+- M5 Part 2: Installed trainer/analyzer plugins use entry points and existing registries/schedulers. Metadata discovery is lazy; selected plugins run through approved generated training, resource admission, package verification, and namespaced EDA. The CPU in-memory example trainer is independently packaged; out-of-core plugins and plugin search remain unsupported.
+- M5 Part 1: Public glassbox verify supports offline integrity and explicit T1/T2/T3. T2 replay uses approved generated source and exact registered dataset evidence. Moved out-of-core packages and search replay can report missing evidence according to existing constraints.
+- M4: Done. The 2M-row Windows SGD acceptance and full-scale ordered-update in-memory comparison passed under the documented watchdog configuration; this does not establish 2M support for every backend.
+- M2: Local functional requirements are verified. Cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain open.
+- M6: Not started. Do not begin M6 without the user's next task.
 
 ## Done
 

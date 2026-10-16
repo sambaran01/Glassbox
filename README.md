@@ -10,19 +10,21 @@ M5 Part 1 adds `glassbox verify PACKAGE` for offline SHA-256 package integrity.
 Explicit `--tier T1|T2|T3` requests generated-script reproduction and requires
 the exact registered dataset. Reproduction tiers execute package code and
 should only be used with trusted packages; see
-[the tier and evidence contract](docs/reproducibility.md). M5 remains in
-progress.
+[the tier and evidence contract](docs/reproducibility.md). M5 is complete
+against its clean-machine T2 and third-party trainer exit criterion; see the
+[final acceptance audit](docs/audits/m5-final-acceptance.md).
 
 M5 also provides installed trainer/analyzer plugins, versioned experiment
 presets, and explicit `.pkl` export with a non-deserializing SHA-256 sidecar
 check. The M5 final acceptance fixture and separate-runner Ubuntu workflow are
 documented in [the acceptance audit](docs/audits/m5-final-acceptance.md).
 Local T2 reproduction and the separately installed example trainer passed in
-fresh environments on Windows. The first hosted run failed before training
-because its initial ingest inherited a four-thread default; the replay and
-plugin job was skipped. A workflow correction is prepared, and hosted T2/plugin
-verification remains outstanding. M5 remains in progress; see the acceptance
-audit for run evidence and current status.
+fresh environments on Windows. Hosted Ubuntu run
+[38873459401](https://github.com/sambaran01/Glassbox/actions/runs/38873459401)
+also passed canonical T2 and third-party trainer T2. Its supplementary
+analyzer smoke assertion failed because it expected a column-name list from an
+ingest report whose `columns` field is a count; the analyzer output itself was
+successful and target-free. See the acceptance audit for complete evidence.
 
 M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,
@@ -261,7 +263,7 @@ rows without exposing values, and never removes rows. See the
 
 To be decided. See [STATE.md](STATE.md), open questions.
 
-## Plugins (M5 in progress)
+## Plugins (M5)
 
 Glassbox supports installed trainer and analyzer extensions through the
 `glassbox.trainers` and `glassbox.analyzers` Python entry-point groups. Plugin

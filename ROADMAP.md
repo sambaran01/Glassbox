@@ -17,7 +17,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M2 | Intelligence | 5-7 | In progress |
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
-| M5 | Reproducibility and plugins | 13-14 | In progress |
+| M5 | Reproducibility and plugins | 13-14 | Done |
 | M6 | Service layer (API, jobs, UI) | 15-17 | Not started |
 | M7 | Cloud and operations | 18-20 | Not started |
 
@@ -63,8 +63,15 @@ installed CPU in-memory trainer demonstrated through the public lifecycle and
 namespaced analyzer integration; OOC trainer plugins and plugin search are not
 supported. Part 3 adds strict version-1 experiment presets and optional
 sidecar-hashed `.pkl` exports for compatible sklearn pipelines and SGD.
-Clean-machine T2 reproduction and independent third-party trainer acceptance
-remain outstanding; M5 stays In progress.
+Hosted clean-machine T2 reproduction and the separately installed third-party
+trainer lifecycle passed in GitHub Actions run
+[38873459401](https://github.com/sambaran01/Glassbox/actions/runs/38873459401).
+The trainer/plugin acceptance checks passed; the workflow's supplementary
+analyzer smoke assertion failed because it expected the ingest `columns` field
+to contain names when the public ingest report returns the count. The analyzer
+output itself was namespaced and target-free. M5 is Done against its original
+exit criterion; see the [final acceptance audit](docs/audits/m5-final-acceptance.md)
+for run details and the remaining analyzer workflow assertion correction.
 
 ### M6 Service layer
 

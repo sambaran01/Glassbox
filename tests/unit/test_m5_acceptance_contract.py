@@ -75,3 +75,4 @@ def test_m5_acceptance_jobs_bind_single_thread_resource_budget() -> None:
         in plugin_script
     )
     assert "integrity-summary.txt" in plugin_script
+    assert 'd["columns"] == 4' in plugin_script

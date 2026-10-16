@@ -5,6 +5,20 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Hosted Ubuntu run [38873459401](https://github.com/sambaran01/Glassbox/actions/runs/38873459401)
+  on commit `e9d6b856f82f328234fe1946fea47bf8d71bf730` passed canonical clean-
+  machine T2: all 1,200 validation prediction rows matched exactly (maximum
+  absolute and relative difference 0.0) and all validation metric differences
+  were 0.0 under the frozen tolerance. The separately installed
+  `glassbox-example-plugins` 0.1.0 trainer completed its public generated
+  training, raw prediction, integrity, and T2 lifecycle with zero prediction
+  and metric differences. M5 is Done against its original exit criterion.
+  The replay/plugin job concluded failure only in a supplementary analyzer
+  assertion that expected an ingest column-name list instead of its documented
+  numeric column count; the analyzer itself returned four namespaced feature
+  results without target access. The verifier's JSON integrity-output fix
+  passed. A one-line analyzer assertion correction is local and unpushed.
+
 - Added the M5 v1 clean-machine acceptance contract, deterministic 6K-row
   binary fixture, bundle instructions, and a two-runner Ubuntu workflow that
   builds a canonical package and replays it with T2 on a separate hosted
@@ -67,7 +81,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   public discovery/validation, generated trainer execution, package prediction,
   T1/T2 verification, and namespaced EDA. Final local verification passed:
   536 tests passed, 5 skipped; Ruff check/format, strict mypy on affected
-  modules, and changed-document link checks passed. M5 remains in progress.
+  modules, and changed-document link checks passed. M5 remained in progress at
+the time of Part 2.
 - Added the M5 Part 1 `glassbox verify` command. No tier defaults to offline
   SHA-256 integrity verification; explicit T1/T2/T3 requests never downgrade,
   require exact registered input identity and internally consistent approved
