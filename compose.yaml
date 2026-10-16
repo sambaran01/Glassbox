@@ -1,0 +1,132 @@
+name: glassbox
+
+x-service-environment: &service-environment
+  GLASSBOX_HOME: /var/lib/glassbox
+  GLASSBOX_JOB_BACKEND: postgresql
+  GLASSBOX_DATABASE_URL: ${GLASSBOX_DATABASE_URL:-postgresql://glassbox:glassbox-local-only@postgres:5432/glassbox}
+  GLASSBOX_MEMORY_GB: ${GLASSBOX_MEMORY_GB:-2}
+  GLASSBOX_THREADS: ${GLASSBOX_THREADS:-1}
+  GLASSBOX_TIME_MINUTES: ${GLASSBOX_TIME_MINUTES:-30}
+
+services:
+  postgres:
+    image: postgres:16@sha256:ca0bd484cb98bf4b24eb1010e73fb3fcbd6714d240fbc1a10eea5b7dbecb641d
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-glassbox}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-glassbox-local-only}
+      POSTGRES_DB: ${POSTGRES_DB:-glassbox}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    restart: unless-stopped
+
+  artifact-init:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      target: service
+    user: "0:0"
+    entrypoint: ["python", "-c"]
+    command:
+      - "from pathlib import Path; import os; p=Path('/var/lib/glassbox'); p.mkdir(parents=True, exist_ok=True); os.chown(p, 10001, 10001)"
+    volumes:
+      - glassbox-home:/var/lib/glassbox
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      target: service
+    environment:
+      <<: *service-environment
+      GLASSBOX_API_CORS_ORIGINS: ${GLASSBOX_API_CORS_ORIGINS:-}
+      GLASSBOX_API_UPLOAD_LIMIT_BYTES: ${GLASSBOX_API_UPLOAD_LIMIT_BYTES:-104857600}
+      GLASSBOX_API_MAX_REQUEST_BYTES: ${GLASSBOX_API_MAX_REQUEST_BYTES:-1048576}
+      GLASSBOX_API_SSE_POLL_SECONDS: ${GLASSBOX_API_SSE_POLL_SECONDS:-1.0}
+    ports:
+      - "127.0.0.1:${GLASSBOX_API_PORT:-8000}:8000"
+    volumes:
+      - glassbox-home:/var/lib/glassbox
+    depends_on:
+      postgres:
+        condition: service_healthy
+      artifact-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/ready', timeout=3).read()"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: ${GLASSBOX_API_CONTAINER_MEMORY:-1g}
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.service
+      target: service
+    command: ["glassbox", "worker", "run"]
+    environment:
+      <<: *service-environment
+    volumes:
+      - glassbox-home:/var/lib/glassbox
+    depends_on:
+      postgres:
+        condition: service_healthy
+      artifact-init:
+        condition: service_completed_successfully
+      api:
+        condition: service_healthy
+    mem_limit: ${GLASSBOX_WORKER_CONTAINER_MEMORY:-4g}
+    restart: unless-stopped
+
+  web:
+    profiles: [web]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      target: web
+      args:
+        VITE_API_BASE_URL: ""
+    ports:
+      - "127.0.0.1:${GLASSBOX_WEB_PORT:-4173}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+  web-dev:
+    profiles: [dev]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.web
+      target: dev
+    environment:
+      GLASSBOX_API_URL: http://api:8000
+    ports:
+      - "127.0.0.1:${GLASSBOX_DEV_WEB_PORT:-5173}:5173"
+    volumes:
+      - ./frontend/src:/workspace/src
+      - ./frontend/index.html:/workspace/index.html:ro
+      - ./frontend/vite.config.ts:/workspace/vite.config.ts:ro
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  glassbox-home:

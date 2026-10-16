@@ -184,6 +184,17 @@ optional dependency extra and bind to localhost by default. There is no API
 authentication or multi-user authorization; deployment is limited to trusted
 local or protected networks until a later phase establishes access control.
 
+M6 Phase 4 adds a React/TypeScript/Vite client that consumes these contracts;
+the UI contains no training or EDA algorithms. Compose keeps PostgreSQL, API,
+worker, and optional web processes separate. API and worker share one named
+artifact-home volume at the same absolute path on a single Docker host. The
+existing Glassbox home operation lock and SQLite metadata conventions apply to
+that shared local volume; PostgreSQL queue support does not make artifacts or
+metadata multi-host safe. The API and web ports bind to localhost, and Compose
+does not enable authentication. A separate worker readiness signal is not
+available, so Compose does not mark the worker healthy based only on process
+existence.
+
 ### Local CLI coordination and recovery
 
 Resource-intensive or shared-state CLI commands (`ingest`, `profile`, `derive`,

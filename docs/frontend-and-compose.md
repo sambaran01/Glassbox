@@ -1,0 +1,182 @@
+# Browser workspace and local deployment
+
+M6 Phase 4 adds a browser client over the existing FastAPI service. The
+frontend does not contain Glassbox analysis or training implementations.
+Uploads, EDA, plan generation, validation, approval, training, verification,
+and prediction continue through the API, durable queue, separate worker, and
+existing core workflows.
+
+## Local Compose startup
+
+Install Docker Desktop with the Linux container engine and Compose v2. Copy
+`.env.example` to `.env` to customize ports and local resource settings. The
+defaults are for a throwaway local deployment and are not production secrets.
+All published ports bind to `127.0.0.1`.
+
+Relevant settings include `GLASSBOX_DATABASE_URL`, `GLASSBOX_HOME`,
+`GLASSBOX_API_UPLOAD_LIMIT_BYTES`, `GLASSBOX_API_MAX_REQUEST_BYTES`,
+`GLASSBOX_API_SSE_POLL_SECONDS`, and the explicit comma-separated
+`GLASSBOX_API_CORS_ORIGINS` allowlist. The default CORS list is empty for the
+same-origin static UI. The Vite dev server proxies `/api` through the Docker
+network to the API.
+
+If the local PostgreSQL host port is unavailable, set `POSTGRES_PORT` in the
+shell or `.env` (for example `55432`). The API and worker still connect to the
+Compose PostgreSQL service on its internal port 5432.
+
+Start PostgreSQL, API, and worker without the browser:
+
+```powershell
+docker compose up --build
+```
+
+Start the browser UI with the same services:
+
+```powershell
+docker compose --profile web up --build
+```
+
+Open `http://127.0.0.1:4173`. The static web image proxies `/api` to the API
+service and serves browser routes through the single page application entry.
+
+For frontend development with Vite hot reload:
+
+```powershell
+docker compose --profile dev up --build
+```
+
+Open `http://127.0.0.1:5173`. The dev profile mounts frontend source files;
+changes to dependencies or build configuration require rebuilding the image.
+
+`docker compose ps` shows PostgreSQL and API health. Compose deliberately does
+not report the worker as healthy: no health signal currently verifies that it
+can claim work. The worker starts only after PostgreSQL is healthy, the shared
+artifact home is initialized, and the API readiness check confirms queue
+connectivity and migration completion. A database outage makes the API
+unready; configuration never falls back silently to SQLite.
+
+The API has no authentication or user authorization. The local profile is
+appropriate only for a trusted developer machine or a separately protected
+network. Do not expose the API or web interface to the public internet. CORS
+does not provide authentication.
+
+## Persistence and storage boundary
+
+Compose uses named volumes `postgres-data` and `glassbox-home`. The PostgreSQL
+volume holds durable queue jobs. The `glassbox-home` volume holds registered
+dataset metadata, upload contents, EDA and training artifacts, and package
+results. API and worker mount this exact home at `/var/lib/glassbox`; an
+initialization service prepares ownership for the non-root UID 10001 used by
+both processes.
+
+This topology assumes API and worker are processes on one Docker host using a
+shared local Docker volume. The existing home coordination lock serializes core
+operations that mutate shared metadata and artifacts. The PostgreSQL queue
+does not provide a distributed filesystem lock or make Glassbox's SQLite
+metadata store safe for independent multi-host writers. Do not run the API or
+worker against separate copies of the artifact home and do not interpret this
+Compose file as a multi-host deployment.
+
+Database startup uses a PostgreSQL health check, then safe versioned Glassbox
+migrations through API startup/readiness. No tables are dropped or
+reinitialized. `docker compose restart` preserves both volumes. Removing
+volumes removes local datasets, artifacts, and jobs.
+
+The Python API and worker share one image built from the pinned Python 3.12
+base, the pinned Debian OpenMP runtime package, and a hash-locked runtime
+dependency file. The React image uses a pinned
+Node 22 build stage and pinned Nginx runtime stage. Image base references and
+Python dependencies are pinned; npm package versions are exact in the lock
+file. These inputs make builds controlled, but do not by themselves assert
+byte-for-byte reproducible container images.
+
+## Browser workflow
+
+1. Upload CSV or Parquet. The browser checks the extension and configured
+   default size; the API streams the file to an opaque server-generated path,
+   calculates its SHA-256, and queues ingestion. The file is not a registered
+   dataset until ingestion succeeds.
+2. Open the registered dataset and request EDA. Dataset counts and EDA
+   summaries are rendered only from API responses.
+3. Choose a target and generate a plan. The planner runs as a worker job.
+   Review the frozen plan and Decision Ledger evidence; the browser does not
+   provide pretend edits to immutable plan settings.
+4. Queue server-side plan validation. Approval is enabled only after
+   successful validation and an explicit confirmation. The request carries
+   the visible plan identity; the worker rechecks it.
+5. Submit training from the approved plan. Training runs through generated
+   Glassbox code and the existing resource admission and monitored subprocess
+   path. The browser displays worker snapshots and bounded result responses.
+6. Request package integrity or an explicit T1/T2/T3 verification. Reproduction
+   tiers execute generated package code and require the UI's explicit trust
+   confirmation. Their guarantees differ.
+7. Submit prediction from a successful training job and an uploaded raw input.
+   The API and core verify the package and frozen input schema. The UI does not
+   load pickle/joblib artifacts.
+
+## Live job status
+
+Job detail pages subscribe to `/api/v1/jobs/{job_id}/events`. The API persists
+only each job's latest progress snapshot, not an event history. EventSource
+reconnects with `Last-Event-ID`; the API may send the newest changed snapshot,
+but progress updates missed while disconnected are not replayed or fabricated.
+The UI labels this as latest status. If SSE cannot reconnect, it uses bounded
+status polling and stops on terminal states. It does not invent a percentage
+for stage-only progress.
+
+## Frontend development and tests
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+npm run typecheck
+npm run lint
+npm test
+npm run build
+```
+
+Vite proxies `/api` to `http://127.0.0.1:8000` by default. Set
+`GLASSBOX_API_URL` to override that target. Frontend unit tests use deterministic
+mock API responses. The Playwright smoke test is different: it expects a real
+API and worker at the default local addresses and exercises upload, ingestion,
+EDA, plan review/approval, and generated training:
+
+```powershell
+npx playwright install chromium
+npm run test:e2e
+```
+
+The smoke test is implementation verification, not the independent M6 Phase 5
+acceptance. Phase 5 must exercise persistence/restart behavior and the complete
+browser flow against the deployed service and inspect hosted PostgreSQL
+evidence.
+
+Phase 4 verification on Windows 11/Python 3.12: frontend typecheck, lint,
+**16 unit tests**, and production build passed; `npm audit` reported no known
+vulnerabilities. The Playwright browser flow passed against Compose with a real
+PostgreSQL 16 service, the API, and the separate worker. API restart and
+Compose container recreation preserved the completed job and dataset in the
+named volumes. The complete Python suite reported **583 passed, 12 skipped,
+5 failed**: four LightGBM out-of-core tests were rejected by the existing host
+memory admission check, and an HTTP-to-worker test passed when rerun alone.
+See the [M6 milestone verification record](milestones/M6.md).
+
+## Troubleshooting
+
+- API readiness stays unhealthy: check `docker compose logs postgres api` and
+  verify `.env` connection values. Do not print or share database URLs with
+  credentials.
+- PostgreSQL fails to bind on Windows: set `POSTGRES_PORT=55432` (or another
+  available host port) in `.env`; internal Compose connections stay on 5432.
+- Worker is not consuming jobs: inspect `docker compose logs worker`; confirm
+  the API reached ready and the worker uses the same PostgreSQL URL and
+  `/var/lib/glassbox` volume.
+- The browser reports API unavailable: verify API readiness and the selected
+  frontend profile, then inspect `docker compose logs web` or `web-dev`.
+- Upload rejected: check CSV/Parquet extension, file size and server-side
+  content validation. The API limit is configurable with
+  `GLASSBOX_API_UPLOAD_LIMIT_BYTES`.
+- Training fails admission: inspect the job's structured failure details and
+  worker logs. Do not lower Glassbox resource admission merely to get a job to
+  run; the Compose worker container memory limit is a separate OS-level cap.

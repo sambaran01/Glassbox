@@ -1,0 +1,333 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, ApiError, type DatasetRecord, type JobRecord, type PlanConfiguration, type ResultRecord } from "../lib/api";
+import { getRecentUploads, rememberUpload } from "../lib/uploads";
+import { useJob } from "../hooks/useJob";
+import { JobProgress } from "../components/JobProgress";
+import { Button, DataTable, EmptyState, ErrorNotice, JsonTree, Loading, PageHeading, Panel, StatusBadge } from "../components/ui";
+import { formatDate, humanize } from "../lib/format";
+
+const ACTIVE = new Set(["QUEUED", "RUNNING"]);
+const MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+
+function useWorkspaceData() {
+  const datasets = useQuery({ queryKey: ["datasets"], queryFn: ({ signal }) => api.datasets(signal) });
+  const experiments = useQuery({ queryKey: ["experiments"], queryFn: ({ signal }) => api.experiments(signal) });
+  const jobs = useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => api.jobs(signal), refetchInterval: 8_000 });
+  return { datasets, experiments, jobs };
+}
+
+function errorText(error: unknown): string {
+  if (!(error instanceof ApiError)) return error instanceof Error ? error.message : "The request failed.";
+  if (error.status === 409) return `${error.message} The selected resource may have changed; reload it and review the current state.`;
+  if (error.status === 413) return "The upload is larger than the configured service limit.";
+  if (error.status === 422) return `${error.message}${typeof error.details === "string" ? ` ${error.details}` : " Check the submitted values and file format."}`;
+  if (error.status === 503) return "The configured job backend is unavailable. Check the API and database readiness.";
+  return error.message;
+}
+
+function QueryError({ error, retry }: { error: unknown; retry?: () => void }) {
+  return <ErrorNotice message={errorText(error)} onRetry={retry} />;
+}
+
+export function DashboardPage() {
+  const { datasets, experiments, jobs } = useWorkspaceData();
+  const ready = useQuery({ queryKey: ["ready"], queryFn: ({ signal }) => api.ready(signal), retry: false, refetchInterval: 15_000 });
+  const error = datasets.error ?? experiments.error ?? jobs.error;
+  if (error) return <><PageHeading eyebrow="WORKSPACE" title="Overview" description="A clear view of your active data and model work." /><QueryError error={error} retry={() => { void datasets.refetch(); void experiments.refetch(); void jobs.refetch(); }} /></>;
+  if (datasets.isPending || experiments.isPending || jobs.isPending) return <Loading />;
+  const allJobs = jobs.data ?? [];
+  const activeJobs = allJobs.filter((job) => ACTIVE.has(job.status));
+  const recentJobs = allJobs.slice(0, 4);
+  return (
+    <>
+      <PageHeading eyebrow="WORKSPACE" title="Overview" description="Your datasets, experiments, and background work — all connected to the same Glassbox core." actions={<Link className="button button-primary" to="/datasets/upload">Upload dataset <span aria-hidden="true">↗</span></Link>} />
+      <div className="welcome-strip"><div className="welcome-icon" aria-hidden="true">✳</div><div><strong>Explainable work, from first upload to verified predictions.</strong><p>Glassbox keeps its recommendations, approval, and generated training path visible at every step.</p></div><span className={`readiness-pill ${ready.isSuccess ? "ready" : "not-ready"}`}><span className="status-dot" />{ready.isSuccess ? `Service ready · ${ready.data.queue}` : ready.isPending ? "Checking queue" : "Queue unavailable"}</span></div>
+      <section className="stat-grid" aria-label="Workspace record counts">
+        <StatCard label="Datasets" value={datasets.data?.length ?? 0} detail="Registered with Glassbox" icon="▤" />
+        <StatCard label="Experiments" value={experiments.data?.length ?? 0} detail="Recorded model runs" icon="⌁" />
+        <StatCard label="Active jobs" value={activeJobs.length} detail="Queued or running" icon="◷" accent />
+        <StatCard label="Recent jobs" value={allJobs.length} detail="Returned by the service" icon="↗" />
+      </section>
+      <section className="content-grid overview-grid">
+        <Panel title="Recent jobs" action={<Link className="text-link" to="/jobs">All jobs →</Link>}>
+          {recentJobs.length ? <div className="stack-list">{recentJobs.map((job) => <Link key={job.id} className="job-link-card" to={`/jobs/${job.id}`}><JobMini job={job} /></Link>)}</div> : <EmptyState title="No jobs yet" description="Upload a dataset to start the ingestion workflow." action={<Link className="text-link" to="/datasets/upload">Upload your first dataset →</Link>} />}
+        </Panel>
+        <Panel title="Recent datasets" action={<Link className="text-link" to="/datasets">All datasets →</Link>}>
+          {datasets.data?.length ? <div className="stack-list">{datasets.data.slice(0, 5).map((dataset) => <DatasetRow key={dataset.id} dataset={dataset} />)}</div> : <EmptyState title="A clean slate" description="Start with a CSV or Parquet dataset. Glassbox validates and ingests it in a background worker." action={<Link className="text-link" to="/datasets/upload">Choose a dataset →</Link>} />}
+        </Panel>
+      </section>
+      <Panel title="Recent experiments" action={<Link className="text-link" to="/experiments">All experiments →</Link>}>
+        {experiments.data?.length ? <div className="stack-list">{experiments.data.slice(0, 5).map((experiment) => <Link key={experiment.id} className="dataset-row" to={`/experiments/${experiment.id}`}><span className="job-mini-icon" aria-hidden="true">⌁</span><span className="dataset-row-main"><strong>{experiment.id} · {humanize(experiment.task)}</strong><small>{humanize(experiment.status)} · {formatDate(experiment.created_at)}</small></span><span className="row-arrow" aria-hidden="true">↗</span></Link>)}</div> : <EmptyState title="No experiments yet" description="Completed training jobs create experiment records from the approved plan." action={<Link className="text-link" to="/datasets">Choose a dataset →</Link>} />}
+      </Panel>
+      <Panel title="Workflow" className="workflow-panel"><div className="workflow-steps">{["Upload", "Explore", "Review", "Approve", "Train", "Verify", "Predict"].map((step, index) => <div key={step} className="workflow-step"><span>{String(index + 1).padStart(2, "0")}</span><strong>{step}</strong>{index < 6 && <i aria-hidden="true">→</i>}</div>)}</div></Panel>
+    </>
+  );
+}
+
+function StatCard({ label, value, detail, icon, accent = false }: { label: string; value: number; detail: string; icon: string; accent?: boolean }) {
+  return <div className={`stat-card ${accent ? "stat-accent" : ""}`}><div className="stat-top"><span>{label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div><strong>{value.toLocaleString()}</strong><small>{detail}</small></div>;
+}
+
+function JobMini({ job }: { job: JobRecord }) {
+  return <><span className="job-mini-icon" aria-hidden="true">{job.status === "SUCCEEDED" ? "✓" : job.status === "FAILED" ? "!" : "·"}</span><span className="job-mini-main"><strong>{humanize(job.kind)}</strong><small>{job.progress?.stage ? humanize(job.progress.stage) : job.id.slice(0, 12)}</small></span><StatusBadge status={job.status} /><span className="row-arrow" aria-hidden="true">↗</span></>;
+}
+
+export function DatasetsPage() {
+  const query = useQuery({ queryKey: ["datasets"], queryFn: ({ signal }) => api.datasets(signal) });
+  const jobs = useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => api.jobs(signal), refetchInterval: 8_000 });
+  const ingestionJobs = (jobs.data ?? []).filter((job) => job.kind === "ingest").slice(0, 5);
+  return (
+    <>
+      <PageHeading eyebrow="DATA" title="Datasets" description="Registered data identities and their workflow entry points." actions={<Link className="button button-primary" to="/datasets/upload">Upload dataset</Link>} />
+      {query.isPending ? <Loading /> : query.error ? <QueryError error={query.error} retry={() => void query.refetch()} /> : (
+        <Panel title={`${query.data.length} registered ${query.data.length === 1 ? "dataset" : "datasets"}`}>
+          <DataTable
+            headers={["Dataset", "Rows", "Columns", "Size", "Added", ""]}
+            rows={query.data}
+            renderRow={(dataset) => <tr key={dataset.id}><td><DatasetIdentity dataset={dataset} /></td><td>{dataset.rows.toLocaleString()}</td><td>{dataset.columns}</td><td>{formatBytes(dataset.size_bytes)}</td><td>{formatDate(dataset.created_at)}</td><td><Link className="table-link" to={`/datasets/${dataset.dataset_hash}`}>Open →</Link></td></tr>}
+            empty={<EmptyState title="No datasets registered" description="Upload a CSV or Parquet file. Ingestion happens in a worker and may take a moment." action={<Link className="button button-primary" to="/datasets/upload">Upload dataset</Link>} />}
+          />
+        </Panel>
+      )}
+      <Panel title="Recent ingestion jobs">
+        <p className="panel-intro">Uploads become registered datasets after their ingestion jobs succeed.</p>
+        {jobs.error ? <QueryError error={jobs.error} retry={() => void jobs.refetch()} /> : ingestionJobs.length ? <div className="stack-list">{ingestionJobs.map((job) => <Link key={job.id} className="job-link-card" to={`/jobs/${job.id}`}><JobMini job={job} /></Link>)}</div> : <EmptyState title="No ingestion jobs" description="Your next upload will appear here while Glassbox validates and registers it." />}
+      </Panel>
+    </>
+  );
+}
+
+function DatasetIdentity({ dataset }: { dataset: DatasetRecord }) {
+  return <div className="identity-cell"><span className="dataset-glyph" aria-hidden="true">▤</span><span><strong>{dataset.name || "Dataset"}</strong><small className="mono">{dataset.dataset_hash.slice(0, 14)}…</small></span></div>;
+}
+
+export function UploadPage() {
+  const navigate = useNavigate();
+  const [file, setFile] = useState<File | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [validationMessage, setValidationMessage] = useState<string | null>(null);
+  const upload = useMutation({
+    mutationFn: (selected: File) => api.uploadDataset(selected, (loaded, total) => setProgress(Math.min(100, Math.round((loaded / total) * 100)))),
+    onSuccess: (result, selected) => {
+      rememberUpload(selected.name, result);
+      void navigate(`/jobs/${result.ingestion_job.id}?upload=${result.upload_id}`);
+    },
+  });
+  function choose(next: File | undefined) {
+    setLocalError(null);
+    setValidationMessage(null);
+    if (!next) return;
+    const extension = next.name.toLowerCase().split(".").pop();
+    if (extension !== "csv" && extension !== "parquet") {
+      setFile(null);
+      setLocalError("Choose a .csv or .parquet file.");
+      return;
+    }
+    if (next.size > MAX_UPLOAD_BYTES) {
+      setFile(null);
+      setLocalError("This file exceeds the default 100 MiB limit. The service may be configured with a lower limit.");
+      return;
+    }
+    setFile(next);
+  }
+  return <><PageHeading eyebrow="DATA / NEW UPLOAD" title="Upload a dataset" description="Glassbox will validate the file and queue ingestion. The browser never loads the dataset contents." actions={<Link className="button button-quiet" to="/datasets">Back to datasets</Link>} />
+    <div className="upload-layout"><Panel title="Select source file"><div className={`drop-zone ${dragging ? "drop-active" : ""}`} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={(event) => { event.preventDefault(); setDragging(false); choose(event.dataTransfer.files[0]); }}><input aria-label="Dataset file" id="dataset-file" type="file" accept=".csv,.parquet,text/csv,application/vnd.apache.parquet" onChange={(event) => choose(event.currentTarget.files?.[0])} /><label htmlFor="dataset-file" className="drop-icon" aria-hidden="true">↑</label><strong>Drop your file here</strong><span>or <label htmlFor="dataset-file" className="browse-link">browse files</label></span><small>CSV or Parquet · up to 100 MiB by default</small>{file && <div className="selected-file"><span>▤</span><span><strong>{file.name}</strong><small>{formatBytes(file.size)}</small></span><button className="remove-file" type="button" aria-label="Remove selected file" onClick={() => setFile(null)}>×</button></div>}</div>
+      {(localError || upload.error) && <div className="form-error" role="alert">{localError ?? errorText(upload.error)}</div>}
+      {validationMessage && <div role="status" className="form-success">{validationMessage}</div>}
+      {progress !== null && upload.isPending && <div className="upload-progress" role="status"><div className="progress-copy"><span>Uploading file</span><span>{progress}%</span></div><div className="progress-track"><span style={{ width: `${progress}%` }} /></div></div>}
+      <div className="form-footer"><span className="muted-text">The server checks the file type, content signature, and upload size.</span><Button disabled={!file || upload.isPending} onClick={() => { if (file) { setProgress(0); upload.mutate(file); } }}>{upload.isPending ? "Uploading…" : "Upload and queue ingestion"}</Button></div>
+    </Panel><aside className="upload-aside"><div className="aside-icon" aria-hidden="true">✳</div><h3>Your data stays yours</h3><p>The file is streamed to the Glassbox service, assigned an opaque name, and hashed. A worker performs ingestion against the original Glassbox pipeline.</p><ul><li>No browser-side dataset parsing</li><li>No client filename used as a server path</li><li>Ingestion status remains visible as a durable job</li></ul><div className="aside-rule" /><p className="small-note">An upload also queues an ingestion job. It is not registered as a dataset until that job succeeds.</p></aside></div>
+  </>;
+}
+
+export function DatasetDetailPage() {
+  const { datasetId = "" } = useParams();
+  const [search, setSearch] = useSearchParams();
+  const [target, setTarget] = useState("");
+  const [edaJobId, setEdaJobId] = useState(search.get("eda") ?? "");
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
+  const dataset = useQuery({ queryKey: ["dataset", datasetId], queryFn: ({ signal }) => api.dataset(datasetId, signal) });
+  const edaJob = useJob(edaJobId || undefined);
+  const edaResult = useQuery({ queryKey: ["result", "eda", edaJobId], queryFn: ({ signal }) => api.result("eda", edaJobId, signal), enabled: edaJob.data?.status === "SUCCEEDED" });
+  const eda = useMutation({ mutationFn: (prefix: string) => api.submitJob("eda", { schema_version: 1, dataset_prefix: prefix, analyzers: ["numerical", "quality"], memory_gb: 2, threads: 1, time_minutes: 30 }), onSuccess: (job) => { setEdaJobId(job.id); setSearch({ eda: job.id }); void queryClient.invalidateQueries({ queryKey: ["jobs"] }); } });
+  const plan = useMutation({ mutationFn: () => api.createPlan(dataset.data!.dataset_hash.slice(0, 12), target.trim()), onSuccess: (job) => { void queryClient.invalidateQueries({ queryKey: ["jobs"] }); void navigate(`/plans/${job.id}`); } });
+  if (dataset.isPending) return <Loading label="Loading dataset identity…" />;
+  if (dataset.error) return <><PageHeading title="Dataset" /><QueryError error={dataset.error} retry={() => void dataset.refetch()} /></>;
+  const record = dataset.data;
+  return <><PageHeading eyebrow="DATASET" title={record.name || "Dataset detail"} description={`Registered dataset · ${record.dataset_hash.slice(0, 16)}…`} actions={<Link className="button button-secondary" to="/datasets">All datasets</Link>} />
+    <div className="detail-grid"><Panel title="Dataset identity"><div className="identity-summary"><span className="dataset-glyph large" aria-hidden="true">▤</span><div><h2>{record.name || "Dataset"}</h2><code>{record.dataset_hash}</code></div></div><div className="metadata-grid"><Meta label="Rows" value={record.rows.toLocaleString()} /><Meta label="Columns" value={record.columns.toLocaleString()} /><Meta label="Source size" value={formatBytes(record.size_bytes)} /><Meta label="Registered" value={formatDate(record.created_at)} /><Meta label="Schema fingerprint" value={record.schema_hash.slice(0, 20) + "…"} mono /></div><p className="small-note">Column-level schema and EDA summaries are shown only when produced by Glassbox analysis. This API returns dataset counts and identity here.</p></Panel>
+      <Panel title="Explore this dataset"><p className="panel-intro">Run bounded EDA against the registered dataset. Analysis executes in a worker with the requested budget and produces the standard Glassbox evidence report.</p><div className="inline-actions"><Button disabled={eda.isPending || Boolean(edaJob.data && ACTIVE.has(edaJob.data.status))} onClick={() => eda.mutate(record.dataset_hash.slice(0, 12))}>{eda.isPending ? "Queueing…" : edaJob.data && ACTIVE.has(edaJob.data.status) ? "EDA in progress" : "Run numerical + quality EDA"}</Button>{edaJobId && <Link className="text-link" to={`/jobs/${edaJobId}`}>Open EDA job →</Link>}</div>{eda.error && <div className="form-error" role="alert">{errorText(eda.error)}</div>}{edaJob.data && <div className="embedded-job"><JobProgress job={edaJob.data} live={edaJob.streamConnected} /></div>}{edaJob.data?.status === "SUCCEEDED" && edaResult.data && <EdaResult result={edaResult.data} />}{edaResult.error && <QueryError error={edaResult.error} retry={() => void edaResult.refetch()} />}</Panel>
+      <Panel title="Create a reviewable plan"><p className="panel-intro">Plan generation uses the registered dataset and existing Glassbox planner. The resulting configuration is reviewable before approval.</p><form className="inline-form" onSubmit={(event) => { event.preventDefault(); plan.mutate(); }}><label htmlFor="target-column">Target column</label><input id="target-column" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="e.g. churn" required maxLength={256} /><Button disabled={plan.isPending || !target.trim()}>{plan.isPending ? "Generating…" : "Generate plan"}</Button></form>{plan.error && <div role="alert" className="form-error">{errorText(plan.error)}</div>}</Panel>
+    </div></>;
+}
+
+function Meta({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  return <div className="meta-item"><span className="field-label">{label}</span><strong className={mono ? "mono" : ""}>{value}</strong></div>;
+}
+
+function EdaResult({ result }: { result: ResultRecord }) {
+  return <div className="result-block"><div className="result-title"><div><span className="eyebrow">GLASSBOX EVIDENCE</span><h3>EDA report</h3></div><span className="result-label">Verified job result</span></div><JsonTree value={result.artifact} /></div>;
+}
+
+export function ExperimentsPage() {
+  const query = useQuery({ queryKey: ["experiments"], queryFn: ({ signal }) => api.experiments(signal) });
+  return <><PageHeading eyebrow="MODEL WORK" title="Experiments" description="Recorded experiments and model runs from approved Glassbox workflows." />{query.isPending ? <Loading /> : query.error ? <QueryError error={query.error} retry={() => void query.refetch()} /> : <Panel title="Recorded experiments"><DataTable headers={["Experiment", "Task", "Status", "Seed", "Created", ""]} rows={query.data} renderRow={(experiment) => <tr key={experiment.id}><td><Link className="table-link mono" to={`/experiments/${experiment.id}`}>{experiment.id}</Link></td><td>{humanize(experiment.task)}</td><td><span className={`text-status text-status-${experiment.status.toLowerCase()}`}>{humanize(experiment.status)}</span></td><td>{experiment.seed}</td><td>{formatDate(experiment.created_at)}</td><td><Link className="table-link" to={`/experiments/${experiment.id}`}>Details →</Link></td></tr>} empty={<EmptyState title="No experiments recorded" description="Experiments appear after an approved training job completes." action={<Link className="text-link" to="/datasets">Choose a dataset →</Link>} />} /></Panel>}</>;
+}
+
+export function ExperimentDetailPage() {
+  const { experimentId = "" } = useParams();
+  const experiment = useQuery({ queryKey: ["experiment", experimentId], queryFn: ({ signal }) => api.experiment(experimentId, signal) });
+  const runs = useQuery({ queryKey: ["experiment-runs", experimentId], queryFn: ({ signal }) => api.experimentRuns(experimentId, signal), enabled: experiment.isSuccess });
+  if (experiment.isPending) return <Loading />;
+  if (experiment.error) return <><PageHeading title="Experiment" /><QueryError error={experiment.error} retry={() => void experiment.refetch()} /></>;
+  return <><PageHeading eyebrow="EXPERIMENT" title={experiment.data.id} description="Frozen experiment metadata and the run metrics returned by the Glassbox service." actions={<Link className="button button-secondary" to="/experiments">All experiments</Link>} />{runs.isPending ? <Loading /> : runs.error ? <QueryError error={runs.error} retry={() => void runs.refetch()} /> : <><Panel title="Experiment record"><div className="metadata-grid"><Meta label="Task" value={humanize(experiment.data.task)} /><Meta label="Status" value={humanize(experiment.data.status)} /><Meta label="Seed" value={String(experiment.data.seed)} /><Meta label="Configuration hash" value={`${experiment.data.config_hash.slice(0, 20)}…`} mono /><Meta label="Created" value={formatDate(experiment.data.created_at)} /><Meta label="Finished" value={formatDate(experiment.data.finished_at)} /></div></Panel><Panel title="Model runs"><DataTable headers={["Model", "Status", "Run time", "Peak RSS", "Metrics"]} rows={runs.data} renderRow={(run) => <tr key={run.id}><td><strong>{humanize(run.model)}</strong></td><td>{humanize(run.status)}</td><td>{run.train_seconds == null ? "—" : `${run.train_seconds.toFixed(2)} s`}</td><td>{run.peak_rss_mb == null ? "—" : `${run.peak_rss_mb.toFixed(1)} MiB`}</td><td><JsonTree value={parseJson(run.metrics_json)} /></td></tr>} empty={<EmptyState title="No run records" description="No model run summary is available for this experiment." />} /></Panel></>}</>;
+}
+
+function parseJson(value: string): unknown {
+  try { return JSON.parse(value) as unknown; } catch { return value; }
+}
+
+export function PlanPage() {
+  const { planJobId = "" } = useParams();
+  const queryClient = useQueryClient();
+  const planJob = useJob(planJobId);
+  const planQuery = useQuery({ queryKey: ["plan", planJobId], queryFn: ({ signal }) => api.plan(planJobId, signal), enabled: planJob.data?.status === "SUCCEEDED" });
+  const [validationId, setValidationId] = useState("");
+  const [approvalId, setApprovalId] = useState("");
+  const [approvalConfirmed, setApprovalConfirmed] = useState(false);
+  const validationJob = useJob(validationId || undefined);
+  const approvalJob = useJob(approvalId || undefined);
+  const validate = useMutation({ mutationFn: () => api.validatePlan(planJobId), onSuccess: (job) => setValidationId(job.id) });
+  const approve = useMutation({ mutationFn: (identity: string) => api.approvePlan(planJobId, identity), onSuccess: (job) => setApprovalId(job.id) });
+  const navigate = useNavigate();
+  const training = useMutation({ mutationFn: () => api.train(planJobId), onSuccess: (job) => { void queryClient.invalidateQueries({ queryKey: ["jobs"] }); void navigate(`/jobs/${job.id}`); } });
+  useEffect(() => {
+    if (approvalJob.data?.status === "SUCCEEDED") {
+      void queryClient.invalidateQueries({ queryKey: ["plan", planJobId] });
+    }
+  }, [approvalJob.data?.status, planJobId, queryClient]);
+  const identity = planQuery.data?.plan_identity;
+  const approved = planQuery.data?.approval_status === "approved";
+  const validationPassed = validationJob.data?.status === "SUCCEEDED";
+  return <><PageHeading eyebrow="EXPERIMENT / PLAN REVIEW" title="Review plan" description="Inspect the frozen Glassbox recommendation and its Decision Ledger evidence before approving execution." actions={<Link className="button button-secondary" to="/experiments">Experiments</Link>} />
+    {planJob.isPending ? <Loading /> : planJob.error ? <QueryError error={planJob.error} retry={() => void planJob.refetch()} /> : <JobProgress job={planJob.data} live={planJob.streamConnected} />}
+    {planJob.data?.status === "FAILED" && <ErrorNotice message={`Plan generation failed: ${planJob.data.failure_reason ?? "The worker reported a failure."}`} />}
+    {planQuery.isPending && planJob.data?.status === "SUCCEEDED" && <Loading label="Loading frozen plan and approval identity…" />}
+    {planQuery.error && <QueryError error={planQuery.error} retry={() => void planQuery.refetch()} />}
+    {planQuery.data && <div className="plan-layout"><div className="plan-main"><PlanSummary plan={planQuery.data.plan.configurations} decisions={planQuery.data.plan.decisions} />
+      <Panel title="Decision Ledger"><p className="panel-intro">Recommendations below are returned from the plan’s ledger-linked evidence. They are not user overrides.</p>{planQuery.data.plan.decisions.length ? <div className="decision-list">{planQuery.data.plan.decisions.map((decision) => <article key={decision.decision_id} className="decision-card"><div className="decision-top"><span className="decision-action">{humanize(decision.action)}</span><span className="confidence">{Math.round(decision.confidence * 100)}% confidence</span></div><p>{decision.explanation}</p><div className="decision-evidence"><strong>Evidence · {decision.evidence_reference}</strong><JsonTree value={decision.evidence_summary} /></div>{decision.alternatives.length > 0 && <p className="decision-alternatives"><strong>Alternatives considered:</strong> {decision.alternatives.join(" · ")}</p>}</article>)}</div> : <EmptyState title="No decision details" description="This plan did not return Decision Ledger summaries." />}</Panel>
+      <Panel title="Frozen plan details"><p className="small-note">This is the plan returned by Glassbox. Controls are read-only; edits require creating a revised plan through supported core workflows.</p><JsonTree value={planQuery.data.plan} /></Panel>
+    </div><aside className="plan-side"><Panel title="Plan identity"><span className="field-label">Canonical identity</span><code className="identity-code">{identity}</code><div className="approval-state"><span className={`approval-dot ${approved ? "approved" : "pending"}`} />{approved ? "Approved frozen configuration" : "Pending review"}</div><div className="plan-mini"><Meta label="Target" value={firstConfig(planQuery.data.plan.configurations)?.problem.target ?? "Not returned"} /><Meta label="Task" value={humanize(firstConfig(planQuery.data.plan.configurations)?.problem.task ?? "unknown")} /><Meta label="Training mode" value={firstConfig(planQuery.data.plan.configurations)?.training_mode ?? "Not returned"} /><Meta label="Candidates" value={String(planQuery.data.configurations.length)} /></div>
+        <div className="approval-confirm"><strong>Review before approval</strong><p>Approval is bound to this exact plan identity. The worker rechecks it before training.</p>{!validationPassed && !approved && <p className="small-note">Validate this frozen plan before approval.</p>}
+          {validationJob.data && <div className="mini-job"><StatusBadge status={validationJob.data.status} /><Link to={`/jobs/${validationJob.data.id}`}>Validation job</Link></div>}
+          {approvalJob.data && <div className="mini-job"><StatusBadge status={approvalJob.data.status} /><Link to={`/jobs/${approvalJob.data.id}`}>Approval job</Link></div>}
+          {!approved && <><Button variant="secondary" disabled={validate.isPending || validationPassed} onClick={() => validate.mutate()}>{validationPassed ? "Plan validated" : validate.isPending ? "Queueing validation…" : "Validate plan"}</Button><label className="checkline"><input type="checkbox" disabled={!validationPassed} checked={approvalConfirmed} onChange={(event) => setApprovalConfirmed(event.currentTarget.checked)} />I reviewed the recommendations and approve this frozen plan.</label><Button disabled={!validationPassed || !approvalConfirmed || approve.isPending || !identity} onClick={() => { if (identity) approve.mutate(identity); }}>{approve.isPending ? "Queueing approval…" : "Approve this plan"}</Button></>}
+          {approved && <div className="approved-box"><strong>Approval recorded</strong><p>{planQuery.data.plan.approval.actor ? `Approved by ${planQuery.data.plan.approval.actor}. ` : ""}The frozen identity remains {identity?.slice(0, 16)}…</p><Button disabled={training.isPending} onClick={() => training.mutate()}>{training.isPending ? "Queueing training…" : "Submit approved training"}</Button></div>}
+          {(validate.error || approve.error || training.error) && <div role="alert" className="form-error">{errorText(validate.error ?? approve.error ?? training.error)}</div>}
+          {approved && <Link className="text-link" to="/jobs">Monitor jobs →</Link>}
+        </div>
+      </Panel></aside></div>}
+  </>;
+}
+
+function firstConfig(configurations: Record<string, PlanConfiguration>): PlanConfiguration | undefined {
+  return Object.values(configurations)[0];
+}
+
+function PlanSummary({ plan, decisions }: { plan: Record<string, PlanConfiguration>; decisions: { action: string; explanation: string }[] }) {
+  const configs = Object.values(plan);
+  const chosen = configs[0];
+  return <Panel title="Recommendation overview"><div className="plan-overview-grid"><div><span className="field-label">Target</span><strong>{chosen?.problem.target ?? "—"}</strong></div><div><span className="field-label">Task</span><strong>{chosen ? humanize(chosen.problem.task) : "—"}</strong></div><div><span className="field-label">Primary metric</span><strong>{chosen?.problem.primary_metric ?? "—"}</strong></div><div><span className="field-label">Candidates</span><strong>{configs.map((item) => humanize(item.model.name)).join(", ") || "—"}</strong></div><div><span className="field-label">Included features</span><strong>{chosen?.preprocessing.included_columns.length ?? 0}</strong></div><div><span className="field-label">Excluded features</span><strong>{chosen?.preprocessing.excluded_columns.length ?? 0}</strong></div></div><div className="recommendation-callout"><span className="recommendation-mark">✳</span><div><strong>{decisions.length} ledgered recommendation{decisions.length === 1 ? "" : "s"}</strong><p>Each recommendation includes an explanation and recorded evidence where available.</p></div></div></Panel>;
+}
+
+export function JobsPage() {
+  const query = useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => api.jobs(signal), refetchInterval: 5_000 });
+  const [filter, setFilter] = useState("ALL");
+  const rows = useMemo(() => (query.data ?? []).filter((job) => filter === "ALL" || job.status === filter), [filter, query.data]);
+  return <><PageHeading eyebrow="EXECUTION" title="Jobs" description="Durable queue records and the latest progress snapshots reported by workers." />{query.isPending ? <Loading /> : query.error ? <QueryError error={query.error} retry={() => void query.refetch()} /> : <Panel title="Job queue" action={<label className="filter-select">Filter <select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="ALL">All statuses</option>{["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED", "TIMED_OUT"].map((status) => <option key={status}>{status}</option>)}</select></label>}><div className="stack-list">{rows.length ? rows.map((job) => <Link key={job.id} className="job-link-card" to={`/jobs/${job.id}`}><JobMini job={job} /><span className="job-latest-stage">{job.progress?.stage ? humanize(job.progress.stage) : "No progress snapshot"}</span></Link>) : <EmptyState title="No jobs match" description="Choose another status or submit work from a dataset or plan." />}</div></Panel>}</>;
+}
+
+export function JobPage() {
+  const { jobId = "" } = useParams();
+  const job = useJob(jobId);
+  const supportedResults = ["eda", "training", "verification", "prediction"];
+  const result = useQuery({
+    queryKey: ["result", job.data?.kind, jobId],
+    queryFn: ({ signal }) => api.result(job.data!.kind as "eda" | "training" | "verification" | "prediction", jobId, signal),
+    enabled: job.data?.status === "SUCCEEDED" && supportedResults.includes(job.data.kind),
+  });
+  return (
+    <>
+      <PageHeading eyebrow="EXECUTION / JOB" title={job.data ? humanize(job.data.kind) : "Job detail"} description="Live status is updated from durable worker snapshots. Disconnected progress snapshots may be coalesced." actions={<Link className="button button-secondary" to="/jobs">All jobs</Link>} />
+      {job.isPending ? <Loading /> : job.error ? <QueryError error={job.error} retry={() => void job.refetch()} /> : (
+        <>
+          <JobProgress job={job.data} live={job.streamConnected} />
+          {result.isPending && <Loading label="Loading safe result summary…" />}
+          {result.error && <QueryError error={result.error} retry={() => void result.refetch()} />}
+          {result.data && <div id="result"><ResultView result={result.data} kind={job.data.kind} /></div>}
+          {job.data.kind === "training" && job.data.status === "SUCCEEDED" && <VerificationPanel trainingJobId={job.data.id} />}
+        </>
+      )}
+    </>
+  );
+}
+function ResultView({ result, kind }: { result: ResultRecord; kind: string }) {
+  const title = `${humanize(kind)} result`;
+  return <Panel title={title} className="result-panel"><div className="result-meta"><span>{result.operation ? humanize(result.operation) : "Verified job artifact"}</span>{result.achieved_tier && <span className="tier-tag">{result.achieved_tier}</span>}{result.verification_status && <StatusBadge status={result.verification_status} />}</div><JsonTree value={result.artifact ?? result} /></Panel>;
+}
+
+function VerificationPanel({ trainingJobId }: { trainingJobId: string }) {
+  const navigate = useNavigate();
+  const [tier, setTier] = useState("integrity");
+  const [authorized, setAuthorized] = useState(false);
+  const [dataset, setDataset] = useState("");
+  const verify = useMutation({ mutationFn: () => tier === "integrity" ? api.verify(trainingJobId, {}) : api.verify(trainingJobId, { tier: tier as "T1" | "T2" | "T3", execute_generated_code: true, ...(dataset ? { dataset } : {}) }), onSuccess: (job) => void navigate(`/jobs/${job.id}`) });
+  return <Panel title="Verify package"><p className="panel-intro">Integrity verification checks the package manifest without loading the model or executing code. Reproduction tiers differ: T1 exact, T2 tolerance-based, and T3 approximate across package versions.</p><form className="verification-form" onSubmit={(event) => { event.preventDefault(); verify.mutate(); }}><label htmlFor="verify-tier">Verification request</label><select id="verify-tier" value={tier} onChange={(event) => { setTier(event.target.value); setAuthorized(false); }}><option value="integrity">Package integrity (no code execution)</option><option value="T1">T1 · exact reproduction</option><option value="T2">T2 · tolerance-based reproduction</option><option value="T3">T3 · approximate reproduction</option></select>{tier !== "integrity" && <><label htmlFor="verify-dataset">Registered dataset hash prefix</label><input id="verify-dataset" value={dataset} onChange={(event) => setDataset(event.target.value)} minLength={8} maxLength={64} placeholder="Required by every reproduction tier" /><label className="checkline"><input type="checkbox" checked={authorized} onChange={(event) => setAuthorized(event.target.checked)} />I trust this package and authorize execution of its generated training code.</label><p className="warning-note">Generated package code will run in a monitored subprocess. Monitoring is not a security sandbox.</p></>}<Button disabled={verify.isPending || (tier !== "integrity" && (!authorized || dataset.length < 8))}>{verify.isPending ? "Submitting…" : "Queue verification"}</Button>{verify.error && <div role="alert" className="form-error">{errorText(verify.error)}</div>}</form></Panel>;
+}
+
+export function PredictionsPage() {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const jobs = useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => api.jobs(signal), refetchInterval: 8_000 });
+  const [uploads, setUploads] = useState(getRecentUploads());
+  const [trainingId, setTrainingId] = useState("");
+  const [uploadId, setUploadId] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const upload = useMutation({ mutationFn: (selected: File) => api.uploadDataset(selected, (loaded, total) => setUploadProgress(Math.round((loaded / total) * 100))), onSuccess: (result, selected) => { rememberUpload(selected.name, result); const recent = getRecentUploads(); setUploads(recent); setUploadId(result.upload_id); void queryClient.invalidateQueries({ queryKey: ["jobs"] }); } });
+  const predict = useMutation({ mutationFn: () => api.predict(trainingId, uploadId), onSuccess: (job) => { void queryClient.invalidateQueries({ queryKey: ["jobs"] }); void navigate(`/jobs/${job.id}`); } });
+  const packages = (jobs.data ?? []).filter((job) => job.kind === "training" && job.status === "SUCCEEDED");
+  return <><PageHeading eyebrow="INFERENCE" title="Predictions" description="Select a verified training package and submit raw CSV or Parquet input through the existing Glassbox prediction workflow." />
+    <div className="prediction-layout"><Panel title="1 · Choose a package"><label htmlFor="training-package">Completed training jobs</label><select id="training-package" value={trainingId} onChange={(event) => setTrainingId(event.target.value)}><option value="">Select a successful training job</option>{packages.map((job) => <option key={job.id} value={job.id}>{job.id.slice(0, 12)}… · {formatDate(job.updated_at)}</option>)}</select>{!jobs.isPending && !packages.length && <p className="small-note">No completed training package is available yet. Approve a plan and submit training first.</p>}</Panel>
+      <Panel title="2 · Choose raw input"><p className="panel-intro">Prediction accepts an upload ID created by the dataset upload endpoint. Uploading here also queues ingestion; prediction reads the original raw upload using the package schema.</p><label htmlFor="prediction-upload">Upload CSV or Parquet</label><input id="prediction-upload" type="file" accept=".csv,.parquet" onChange={(event) => { const candidate = event.currentTarget.files?.[0]; if (!candidate) return; const ext = candidate.name.toLowerCase().split(".").pop(); if (ext !== "csv" && ext !== "parquet") { setFile(null); return; } if (candidate.size > MAX_UPLOAD_BYTES) { setFile(null); return; } setFile(candidate); }} /><div className="inline-actions"><Button variant="secondary" disabled={!file || upload.isPending} onClick={() => { if (file) { setUploadProgress(0); upload.mutate(file); } }}>{upload.isPending ? `Uploading ${uploadProgress ?? 0}%` : "Upload prediction input"}</Button></div>{upload.error && <div role="alert" className="form-error">{errorText(upload.error)}</div>}
+        <label htmlFor="existing-upload">Or use a recent upload from this browser session</label><select id="existing-upload" value={uploadId} onChange={(event) => setUploadId(event.target.value)}><option value="">Select a raw upload</option>{uploads.map((item) => <option key={item.uploadId} value={item.uploadId}>{item.filename} · {item.uploadId.slice(0, 8)}</option>)}</select>{uploadId && <div className="upload-picked"><span className="status-dot" />Raw upload ready · {uploads.find((item) => item.uploadId === uploadId)?.filename ?? uploadId}</div>}
+      </Panel><Panel title="3 · Submit prediction"><div className="schema-hint"><strong>Input schema</strong><p>The server verifies the uploaded columns against the frozen package schema. Do not include the training target. Mismatches fail with a Glassbox validation error.</p></div><Button disabled={!trainingId || !uploadId || predict.isPending} onClick={() => predict.mutate()}>{predict.isPending ? "Submitting job…" : "Submit prediction job"}</Button>{predict.error && <div role="alert" className="form-error">{errorText(predict.error)}</div>}</Panel></div>
+    </>;
+}
+
+function DatasetRow({ dataset }: { dataset: DatasetRecord }) {
+  return <Link className="dataset-row" to={`/datasets/${dataset.dataset_hash}`}><span className="dataset-glyph" aria-hidden="true">▤</span><span className="dataset-row-main"><strong>{dataset.name || "Dataset"}</strong><small>{dataset.rows.toLocaleString()} rows · {dataset.columns} columns · {dataset.dataset_hash.slice(0, 10)}…</small></span><span className="row-arrow" aria-hidden="true">↗</span></Link>;
+}
+
+export function NotFoundPage() {
+  return <PageHeading eyebrow="NOT FOUND" title="This page isn't here" description="The link may be stale, or the requested resource may have been removed." actions={<Link className="button button-primary" to="/">Return to overview</Link>} />;
+}
+
+export function RecentDatasetTable({ datasets }: { datasets: DatasetRecord[] }) {
+  return <div className="stack-list">{datasets.slice(0, 5).map((dataset) => <DatasetRow key={dataset.id} dataset={dataset} />)}</div>;
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  const units = ["KiB", "MiB", "GiB", "TiB"];
+  let value = bytes / 1024;
+  let index = 0;
+  while (value >= 1024 && index < units.length - 1) { value /= 1024; index += 1; }
+  return `${value.toFixed(value >= 10 ? 0 : 1)} ${units[index]}`;
+}

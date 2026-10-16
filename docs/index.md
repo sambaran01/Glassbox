@@ -16,6 +16,7 @@
 | Jobs | [jobs.md](jobs.md) |
 | CLI | [cli.md](cli.md) |
 | API | [api.md](api.md) |
+| Browser UI and Compose | [frontend-and-compose.md](frontend-and-compose.md) |
 | Security | [security.md](security.md) |
 | Testing | [testing.md](testing.md) |
 | Benchmarks | [benchmarks.md](benchmarks.md) |

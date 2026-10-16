@@ -1,0 +1,305 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { App } from "./App";
+import { api, ApiError, type DatasetRecord, type JobRecord, type PlanEnvelope } from "../lib/api";
+import { TestEventSource } from "../test/setup";
+
+const sampleDataset: DatasetRecord = {
+  id: "dataset-version-1",
+  dataset_hash: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  schema_hash: "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+  rows: 120,
+  columns: 3,
+  size_bytes: 2048,
+  name: "acceptance.csv",
+  created_at: "2026-10-16T10:00:00Z",
+};
+
+function job(id: string, kind: string, status: JobRecord["status"]): JobRecord {
+  return {
+    id,
+    kind,
+    status,
+    created_at: "2026-10-16T10:00:00Z",
+    updated_at: "2026-10-16T10:01:00Z",
+    attempts: 1,
+    progress: status === "RUNNING" ? { schema_version: 1, stage: "profile", status: "running", message: "Profiling input", attempt: 1 } : null,
+    failure_reason: null,
+    cancel_requested: false,
+  };
+}
+
+const emptyPlan: PlanEnvelope = {
+  plan_id: "plan-job",
+  job_status: "SUCCEEDED",
+  plan_identity: "a".repeat(64),
+  approval_status: "pending",
+  dataset_fingerprint: sampleDataset.dataset_hash,
+  schema_fingerprint: sampleDataset.schema_hash,
+  configurations: ["logistic"],
+  plan: {
+    schema_version: 1,
+    dataset: { reference: "dataset", fingerprint: sampleDataset.dataset_hash, schema_fingerprint: sampleDataset.schema_hash, columns: ["feature", "target"] },
+    configurations: {
+      logistic: {
+        dataset_hash: sampleDataset.dataset_hash,
+        schema_hash: sampleDataset.schema_hash,
+        problem: { target: "target", task: "binary_classification", primary_metric: "roc_auc", metric_direction: "maximize", classes: ["0", "1"] },
+        model: { name: "logistic", params: {}, seed: 42 },
+        preprocessing: { included_columns: ["feature"], excluded_columns: [], numeric_columns: ["feature"], boolean_columns: [], categorical_low_columns: [], categorical_high_columns: [], datetime_columns: [] },
+        training_mode: "IN_MEMORY",
+        budget: { memory_gb: 2, threads: 1, time_minutes: 30 },
+        split: { strategy: "random" },
+        cleaning: null,
+        feature_engineering: null,
+      },
+    },
+    suggested_configurations: {},
+    decisions: [{ decision_id: "d1", ledger_run_id: "r1", ledger_sequence: 1, evidence_reference: "profile:target", action: "target_selection", explanation: "Target selected from an explicit user request.", evidence_summary: { classes: 2 }, confidence: 1, alternatives: [], override_eligible: false }],
+    overrides: [],
+    approval: { status: "pending", approval_identity: null, executable_hash: null, actor: null },
+  },
+};
+
+const apiMock = vi.mocked(api);
+
+beforeEach(() => {
+  window.history.replaceState({}, "", "/");
+  sessionStorage.clear();
+  vi.spyOn(api, "health");
+  vi.spyOn(api, "ready");
+  vi.spyOn(api, "datasets");
+  vi.spyOn(api, "dataset");
+  vi.spyOn(api, "experiments");
+  vi.spyOn(api, "experiment");
+  vi.spyOn(api, "experimentRuns");
+  vi.spyOn(api, "jobs");
+  vi.spyOn(api, "job");
+  vi.spyOn(api, "result");
+  vi.spyOn(api, "submitJob");
+  vi.spyOn(api, "createPlan");
+  vi.spyOn(api, "plan");
+  vi.spyOn(api, "validatePlan");
+  vi.spyOn(api, "approvePlan");
+  vi.spyOn(api, "train");
+  vi.spyOn(api, "cancelJob");
+  vi.spyOn(api, "uploadDataset");
+  vi.spyOn(api, "predict");
+  vi.spyOn(api, "verify");
+  apiMock.health.mockResolvedValue({ status: "ok", service: "glassbox" });
+  apiMock.ready.mockResolvedValue({ status: "ready", queue: "sqlite" });
+  apiMock.datasets.mockResolvedValue([sampleDataset]);
+  apiMock.dataset.mockResolvedValue(sampleDataset);
+  apiMock.experiments.mockResolvedValue([]);
+  apiMock.experiment.mockResolvedValue({ id: "EXP-2026-00001", dataset_version_id: "ds1", task: "binary_classification", config_hash: "b".repeat(64), status: "SUCCEEDED", seed: 42, created_at: "2026-10-16T10:00:00Z", finished_at: null });
+  apiMock.experimentRuns.mockResolvedValue([]);
+  apiMock.jobs.mockResolvedValue([]);
+  apiMock.job.mockImplementation(async (id) => job(id, "ingest", "SUCCEEDED"));
+  apiMock.result.mockResolvedValue({ job_id: "job-1", artifact: { rows: 120, columns: ["feature", "target"] } });
+  apiMock.submitJob.mockResolvedValue(job("eda-job", "eda", "QUEUED"));
+  apiMock.createPlan.mockResolvedValue(job("plan-job", "plan", "QUEUED"));
+  apiMock.plan.mockResolvedValue(emptyPlan);
+  apiMock.validatePlan.mockResolvedValue(job("validation-job", "plan_validation", "QUEUED"));
+  apiMock.approvePlan.mockResolvedValue(job("approval-job", "plan_approval", "QUEUED"));
+  apiMock.train.mockResolvedValue(job("training-job", "training", "QUEUED"));
+  apiMock.cancelJob.mockResolvedValue(job("job-1", "ingest", "CANCELLED"));
+  apiMock.uploadDataset.mockResolvedValue({
+    upload_id: "c".repeat(32), sha256: "d".repeat(64), size_bytes: 16,
+    ingestion_job: job("ingest-job", "ingest", "QUEUED"),
+  });
+  apiMock.predict.mockResolvedValue(job("prediction-job", "prediction", "QUEUED"));
+  apiMock.verify.mockResolvedValue(job("verify-job", "verification", "QUEUED"));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("Glassbox browser workflow", () => {
+  it("navigates from overview to registered datasets", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Datasets" }));
+    expect(await screen.findByRole("heading", { name: "Datasets" })).toBeInTheDocument();
+    expect(await screen.findByText("acceptance.csv")).toBeInTheDocument();
+  });
+
+  it("rejects unsupported upload extensions before sending data", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Upload dataset" }));
+    const file = new File(["not a dataset"], "report.txt", { type: "text/plain" });
+    fireEvent.drop(screen.getByText("Drop your file here").closest(".drop-zone")!, { dataTransfer: { files: [file] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a .csv or .parquet file");
+    expect(screen.getByRole("button", { name: "Upload and queue ingestion" })).toBeDisabled();
+    expect(apiMock.uploadDataset).not.toHaveBeenCalled();
+  });
+
+  it("queues a valid dataset and navigates to its durable ingestion job", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Overview" })).toBeInTheDocument();
+    await user.click(screen.getByRole("link", { name: "Upload dataset" }));
+    const file = new File(["feature,target\n1,0\n2,1\n"], "sample.csv", { type: "text/csv" });
+    await user.upload(screen.getByLabelText("Dataset file"), file);
+    await user.click(screen.getByRole("button", { name: "Upload and queue ingestion" }));
+    expect(await screen.findByRole("heading", { name: "Ingest" })).toBeInTheDocument();
+    expect(apiMock.uploadDataset).toHaveBeenCalledWith(file, expect.any(Function));
+  });
+
+  it("renders EDA only from the result returned by the service", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", `/datasets/${sampleDataset.dataset_hash}`);
+    render(<App />);
+    expect(await screen.findByText("Schema fingerprint")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Run numerical + quality EDA" }));
+    expect(await screen.findByText("EDA report")).toBeInTheDocument();
+    expect(screen.getByText("feature")).toBeInTheDocument();
+  });
+
+  it("shows frozen plan and Decision Ledger evidence and requires validation plus confirmation", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/plans/plan-job");
+    apiMock.job.mockImplementation(async (id) => id === "validation-job" ? job(id, "plan_validation", "SUCCEEDED") : job(id, "plan", "SUCCEEDED"));
+    render(<App />);
+    expect(await screen.findByText("Target Selection")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Decision Ledger" })).toBeInTheDocument();
+    expect(screen.getByText("Evidence · profile:target")).toBeInTheDocument();
+    const approve = screen.getByRole("button", { name: "Approve this plan" });
+    expect(approve).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "Validate plan" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Plan validated" })).toBeDisabled());
+    expect(approve).toBeDisabled();
+    await user.click(screen.getByRole("checkbox", { name: /I reviewed the recommendations/ }));
+    expect(approve).toBeEnabled();
+    await user.click(approve);
+    expect(apiMock.approvePlan).toHaveBeenCalledWith("plan-job", "a".repeat(64));
+  });
+
+  it("explains 409 stale-plan errors using the stable API error contract", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/datasets");
+    apiMock.datasets.mockRejectedValue(new ApiError("The selected resource changed.", 409, "plan_identity_conflict"));
+    render(<App />);
+    await user.click(screen.getByRole("link", { name: "Datasets" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The selected resource changed");
+    expect(screen.getByRole("alert")).toHaveTextContent("reload it and review the current state");
+  });
+
+  it("submits training through the API only for an approved plan", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/plans/plan-job");
+    apiMock.plan.mockResolvedValue({
+      ...emptyPlan,
+      approval_status: "approved",
+      plan: { ...emptyPlan.plan, approval: { status: "approved", approval_identity: "c".repeat(64), executable_hash: "a".repeat(64), actor: "user" } },
+    });
+    render(<App />);
+    await user.click(await screen.findByRole("button", { name: "Submit approved training" }));
+    await waitFor(() => expect(apiMock.train).toHaveBeenCalledWith("plan-job"));
+  });
+
+  it("renders empty dataset state from an empty API response", async () => {
+    window.history.replaceState({}, "", "/datasets");
+    apiMock.datasets.mockResolvedValue([]);
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "No datasets registered" })).toBeInTheDocument();
+  });
+
+  it("shows live job snapshots and updates from the durable SSE event", async () => {
+    const sourceCount = TestEventSource.instances.length;
+    window.history.replaceState({}, "", "/jobs/live-job");
+    apiMock.job.mockResolvedValue(job("live-job", "ingest", "RUNNING"));
+    render(<App />);
+    expect(await screen.findByText("Profiling input")).toBeInTheDocument();
+    const source = TestEventSource.instances[sourceCount];
+    if (!source) throw new Error("Expected one active EventSource subscription");
+    expect(source.url).toContain("/api/v1/jobs/live-job/events");
+    const updated = { ...job("live-job", "ingest", "RUNNING"), progress: { schema_version: 1, stage: "profile", status: "running", message: "Profile snapshot saved", attempt: 1 } };
+    act(() => source.publish("snapshot", JSON.stringify({ schema_version: 1, job: updated, progress: updated.progress })));
+    expect(await screen.findByText("Profile snapshot saved")).toBeInTheDocument();
+    cleanup();
+    expect(source.closed).toBe(true);
+  });
+
+  it("falls back to status polling when the SSE connection reports an error", async () => {
+    const sourceCount = TestEventSource.instances.length;
+    window.history.replaceState({}, "", "/jobs/reconnect-job");
+    apiMock.job.mockResolvedValue(job("reconnect-job", "eda", "RUNNING"));
+    render(<App />);
+    expect(await screen.findByText("Live snapshot stream")).toBeInTheDocument();
+    const source = TestEventSource.instances[sourceCount];
+    if (!source) throw new Error("Expected one active EventSource subscription");
+    act(() => source.dispatchEvent(new Event("error")));
+    expect(await screen.findByText("Latest durable snapshot")).toBeInTheDocument();
+  });
+
+  it("requests cancellation only for a running job", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/jobs/running-job");
+    apiMock.job.mockResolvedValue(job("running-job", "eda", "RUNNING"));
+    apiMock.cancelJob.mockResolvedValue(job("running-job", "eda", "CANCELLED"));
+    render(<App />);
+    await screen.findByText("Profiling input");
+    await user.click(screen.getByRole("button", { name: "Cancel job" }));
+    await waitFor(() => expect(apiMock.cancelJob).toHaveBeenCalledWith("running-job"));
+    expect(await screen.findByText("CANCELLED")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel job" })).not.toBeInTheDocument();
+  });
+
+  it("shows terminal failure details without a cancellation action", async () => {
+    window.history.replaceState({}, "", "/jobs/failed-job");
+    apiMock.job.mockResolvedValue({ ...job("failed-job", "training", "FAILED"), failure_reason: "RESOURCE_LIMIT" });
+    render(<App />);
+    expect(await screen.findByText("RESOURCE LIMIT")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Cancel job" })).not.toBeInTheDocument();
+  });
+
+  it("requires explicit verification authorization and displays prediction results", async () => {
+    const user = userEvent.setup();
+    window.history.replaceState({}, "", "/jobs/training-job");
+    apiMock.job.mockResolvedValue(job("training-job", "training", "SUCCEEDED"));
+    apiMock.result.mockResolvedValue({ job_id: "training-job", artifact: { primary_metric: "roc_auc", value: 0.75 } });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Training result" })).toBeInTheDocument();
+    const verifyTier = screen.getByLabelText("Verification request");
+    await user.selectOptions(verifyTier, "T2");
+    const submit = screen.getByRole("button", { name: "Queue verification" });
+    expect(submit).toBeDisabled();
+    await user.type(screen.getByLabelText("Registered dataset hash prefix"), "0123456789abcdef");
+    await user.click(screen.getByRole("checkbox", { name: /authorize execution/ }));
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    await waitFor(() => expect(apiMock.verify).toHaveBeenCalledWith("training-job", { tier: "T2", execute_generated_code: true, dataset: "0123456789abcdef" }));
+  });
+
+  it("renders prediction outputs returned by the service", async () => {
+    window.history.replaceState({}, "", "/jobs/prediction-job");
+    apiMock.job.mockResolvedValue(job("prediction-job", "prediction", "SUCCEEDED"));
+    apiMock.result.mockResolvedValue({ job_id: "prediction-job", artifact: { predictions: [{ row: 1, prediction: "positive" }] } });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Prediction result" })).toBeInTheDocument();
+    expect(await screen.findByText("positive")).toBeInTheDocument();
+  });
+
+  it("explains the empty prediction-package state", async () => {
+    window.history.replaceState({}, "", "/predictions");
+    apiMock.jobs.mockResolvedValue([]);
+    render(<App />);
+    expect(await screen.findByText(/No completed training package is available yet/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Submit prediction job" })).toBeDisabled();
+  });
+
+  it("provides keyboard reachable primary navigation", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.tab();
+    expect(screen.getByRole("link", { name: "Skip to content" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("link", { name: "Glassbox home" })).toHaveFocus();
+  });
+});

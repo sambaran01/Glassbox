@@ -51,6 +51,10 @@ the HTTP API. Start `glassbox worker run` separately. API configuration,
 routes, upload behavior, plan approval and SSE snapshot reconnection are in
 [HTTP API](api.md).
 
+The React browser workspace and local Compose profiles are documented in
+[Frontend and Compose setup](frontend-and-compose.md). The frontend talks to
+the API; it does not run the worker or core workflow in the browser.
+
 ### Trainer and analyzer plugins (M5 Part 2)
 
 `glassbox plugins list` inspects installed entry-point metadata without

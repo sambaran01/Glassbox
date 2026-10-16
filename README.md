@@ -3,10 +3,11 @@
 **Transparent EDA and reproducible ML training for large tabular data.**
 
 **Current milestone:** M6 Service layer is in progress. Phase 1 delivered the
-persistent SQLite `JobQueue` contract and lifecycle. Phase 2 implements a
-PostgreSQL queue and allowlisted worker execution; its real PostgreSQL hosted
-acceptance is pending. HTTP/SSE, browser UI, and Compose are later phases. See
-the [M6 phase plan](docs/milestones/M6.md).
+persistent SQLite `JobQueue`; Phase 2's PostgreSQL queue and worker
+implementation awaits hosted real-PostgreSQL acceptance; Phase 3's HTTP/SSE
+service passed its local Windows acceptance; and Phase 4 provides the React
+workspace and single-host Compose deployment. Phase 5 remains independent
+browser-flow acceptance. See the [M6 phase plan](docs/milestones/M6.md).
 
 Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is Done within its documented scope: the 2M-row Windows SGD run passed against a full-scale in-memory equivalent, and the Ubuntu/POSIX integration success is user-reported. The configured watchdog is not an OS-enforced hard memory cap, and 2M-row behavior is not established for LightGBM/XGBoost. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
 
@@ -90,6 +91,14 @@ PostgreSQL is selected explicitly with `GLASSBOX_JOB_BACKEND=postgresql` and
 database service. See [HTTP API](docs/api.md) and [job execution](docs/jobs.md)
 for routes, payloads, worker lifecycle, recovery, and multi-host limits.
 
+For the browser workspace, run `docker compose --profile web up --build` and
+open `http://127.0.0.1:4173`. For frontend development with Vite hot reload,
+run `docker compose --profile dev up --build` and open
+`http://127.0.0.1:5173`. Both profiles start PostgreSQL, the API, and a separate
+worker and persist artifacts in the shared `glassbox-home` volume. This is a
+single-host local deployment with no API authentication; do not expose it to
+the public internet. See [frontend and Compose setup](docs/frontend-and-compose.md).
+
 ## Documentation
 
 Start at [docs/index.md](docs/index.md). Key documents:
@@ -98,6 +107,7 @@ Start at [docs/index.md](docs/index.md). Key documents:
 |---|---|
 | [docs/vision.md](docs/vision.md) | Core idea and scope |
 | [docs/architecture.md](docs/architecture.md) | Layers, modules, dependency rules |
+| [docs/frontend-and-compose.md](docs/frontend-and-compose.md) | Browser UI and single-host local deployment |
 | [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements |
 | [ROADMAP.md](ROADMAP.md) | Milestones and exit criteria |
 | [STATE.md](STATE.md) | Current status, next tasks, open questions |
@@ -114,9 +124,9 @@ Glassbox/
   docs/           design documents and ADRs
   configs/        default configuration and presets
   scripts/        helper scripts
-  docker/         container files (later)
+  docker/         API/worker and web container build files
   terraform/      infrastructure as code (later)
-  frontend/       React UI (later)
+  frontend/       React workspace and browser smoke test
   examples/       sample plans and configs
 ```
 

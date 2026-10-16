@@ -1,0 +1,10 @@
+# Runtime and local service dependencies only. The root requirements file is
+# the canonical list of Glassbox's non-service dependencies.
+-r ../requirements.txt
+
+# Keep aligned with the `service` extra in pyproject.toml.
+fastapi>=0.115,<1
+psycopg[binary]>=3.2,<4
+python-multipart>=0.0.20,<1
+uvicorn[standard]>=0.30,<1
+setuptools>=68

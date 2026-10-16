@@ -149,3 +149,7 @@ the backend selection, the optional psycopg extra, URL scheme/host/database,
 database connectivity and privileges to create/alter the Glassbox schema,
 then inspecting the migration error in the process logs without printing the
 database URL.
+
+For local Compose startup, persistent volume behavior, frontend job monitoring,
+and the single-host storage assumption, see
+[Frontend and Compose setup](frontend-and-compose.md).

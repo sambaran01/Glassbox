@@ -5,6 +5,20 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M6 Phase 4 browser workspace and local deployment: added a React/TypeScript
+  application over the existing API with dataset upload and EDA, frozen plan
+  review and approval, worker-backed training, SSE job monitoring, verification,
+  and prediction views. Added pinned Python/frontend container build inputs and
+  PostgreSQL/API/worker plus optional web and development Compose profiles,
+  sharing one persistent single-host Glassbox home volume. Phase 5 independent
+  browser-flow acceptance is not started; hosted PostgreSQL acceptance remains
+  pending. On Windows 11/Python 3.12, all 16 frontend tests, typecheck, lint,
+  and production build passed. A real Playwright browser flow passed against
+  Compose/PostgreSQL 16 through generated training; API restart and Compose
+  recreation preserved jobs and datasets. Full pytest reported 583 passed,
+  12 skipped, and 5 failures: four LightGBM resource-admission rejections and
+  one HTTP-to-worker failure that passed in isolation. Details are in the M6
+  milestone record.
 - M6 Phase 3 HTTP service implementation: added an optional FastAPI/Uvicorn
   service factory over the existing SQLite/PostgreSQL queue, bounded request
   and upload bodies, path-safe CSV/Parquet uploads that enqueue ingestion,

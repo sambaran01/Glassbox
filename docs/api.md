@@ -111,6 +111,9 @@ training. The training job ID can be used to queue package verification or a
 prediction over a previously uploaded input. Poll status or follow its events
 URL; the API never starts a worker implicitly.
 
+The optional React client and local Compose topology are described in
+[Frontend and Compose setup](frontend-and-compose.md).
+
 ## SSE snapshot contract
 
 Events use `text/event-stream`, a stable ID composed of job ID, persisted

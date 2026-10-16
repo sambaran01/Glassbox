@@ -31,3 +31,9 @@ benchmarks/results/*
 .idea/
 .vscode/
 .env
+
+# React application build and dependency output
+frontend/node_modules/
+frontend/dist/
+frontend/playwright-report/
+frontend/test-results/
