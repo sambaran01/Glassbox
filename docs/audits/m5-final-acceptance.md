@@ -1,13 +1,14 @@
 # M5 final acceptance audit
 
-**Status: Done against the original M5 exit criterion.** Hosted Ubuntu run
-[38873459401](https://github.com/sambaran01/Glassbox/actions/runs/38873459401)
-passed canonical clean-machine T2 and the independent third-party trainer's
-public lifecycle and T2 replay. The replay/plugin job concluded failure in a
-supplementary analyzer assertion whose expected ingest JSON type was wrong;
-the analyzer result itself was successful. A one-line correction is local and
-unhosted. A local virtual
-environment is not counted as an independent clean machine.
+**Status: Done against the original M5 exit criterion.** The fully green hosted
+Ubuntu acceptance is run
+[38878005806](https://github.com/sambaran01/Glassbox/actions/runs/38878005806)
+on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`. Both hosted jobs passed,
+including canonical T2 replay, independent third-party trainer T2, and the
+corrected analyzer assertion. The reports and artifact digests are recorded
+below. Earlier failed attempts are retained as historical diagnostics; they
+are superseded by this final run. A local virtual environment is not counted
+as an independent clean machine.
 
 ## Frozen acceptance contract
 
@@ -264,78 +265,44 @@ failures were LightGBM tests rejected by resource admission because host
 available memory (about 1.05–1.23 GB) was below the planner's approximately
 1.275 GB requirement. No limits were weakened. M5 remains **In progress**.
 
-The pushed `origin/main` is
-`93432e450992136c8b31145b9b648c335ffeaf57`. The verifier-status, mismatch
-diagnostic, and plugin JSON-report corrections are local and unpushed. After
-those changes are reviewed and published with user authorization, rerun the
-workflow and inspect the evidence with:
+At this historical point, `origin/main` was `93432e450992136c8b31145b9b648c335ffeaf57` and the follow-up verification and workflow-report corrections were not yet hosted. Those corrections were subsequently published in commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; the fully green run below supersedes this pending state.
 
-```bash
-gh run list --repo sambaran01/Glassbox --workflow m5-acceptance.yml --branch main --limit 10
-gh run view RUN_ID --repo sambaran01/Glassbox --json databaseId,headSha,status,conclusion,jobs,url
-gh run download RUN_ID --repo sambaran01/Glassbox --name m5-clean-machine-results --dir m5-clean-machine-results
-```
+## Final hosted acceptance — run 38878005806
 
-If no run exists, trigger the workflow with
-`gh workflow run m5-acceptance.yml --repo sambaran01/Glassbox --ref main`, then
-inspect that run and its uploaded evidence. M5 cannot close until a real
-hosted run passes and its reports are reviewed.
-
-## Latest hosted acceptance — run 38873459401
-
-Run [M5 clean-machine acceptance](https://github.com/sambaran01/Glassbox/actions/runs/38873459401), run ID `38873459401`, tested commit `e9d6b856f82f328234fe1946fea47bf8d71bf730`. The hosted runner was Ubuntu 24.04.5, Python 3.12.15, x86_64. Canonical job `116882804537` completed successfully. Replay/plugin job `116883207774` completed with failure in the final supplementary analyzer assertion; the canonical replay and third-party trainer acceptance steps completed successfully.
+Run [M5 clean-machine acceptance](https://github.com/sambaran01/Glassbox/actions/runs/38878005806) completed with conclusion **success** on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a` (push event; run 5). It ran on 2026-10-16 using two GitHub-hosted Ubuntu 24.04.5 LTS runners, Python 3.12.15, x86_64. Canonical job [116897632576](https://github.com/sambaran01/Glassbox/actions/runs/38878005806/job/116897632576) and replay/plugin job [116898079168](https://github.com/sambaran01/Glassbox/actions/runs/38878005806/job/116898079168) both concluded success. The replay job's generated-script T2 step and the combined plugin trainer/analyzer lifecycle step passed; artifact upload also passed.
 
 ### Canonical clean-machine T2
 
-The dataset identity is `208f1cf3d9d93de03198696fd3ec44a2fb5dcfe8898f901b711782e8296bea5c`; source CSV SHA-256 is `bd881fda967946156cebe41fbfdbf4fe450a7b43567df589deb1b59b329619037`. The canonical package identity (SHA-256 of manifest) is `401e367a65336c46ec457fce78d6f22f63b01324c4ad505f749e1e6adaeacea7`. Glassbox wheel SHA-256 is `c58842c199fd7a5ac5b51e5fdf433e22e4f44eabc2ae637038077d0fac140871`.
+The canonical bundle records 6,000 deterministic rows, dataset identity `208f1cf3d9d93de03198696fd3ec44a2fb5dcfe8898f901b711782e8296bea5c`, source CSV SHA-256 `bd881fda967946156cebe41fbfdbf4fe450a7b43567df589deb1b59b329619037`, and package manifest identity `3afce8026de7045cf2259b598e5a0d272aac071522dbdcaffe882df4630d8b15`. The wheel-based Glassbox install had SHA-256 `2f8f242c344df778ff2da6e81a8e4db9ad90c6156fddc60cb3f11f0a6e875fc3`; the frozen acceptance spec was included unchanged (local SHA-256 `207aa6d7090d1425fdbe6232478182740380f20be45400d4ad1c01e4f4d9844a`).
 
-`glassbox verify --tier T2` executed generated `source/training.py` in the separate replay workspace and achieved T2. All 1,200 validation rows compared across `actual`, `predicted`, and `score`. Maximum absolute prediction difference was `0.0`; since all paired values were equal, maximum relative difference was also `0.0` (including equal zero pairs). The unchanged policy was relative tolerance `1e-10` and absolute tolerance `1e-12`. All nine validation metric comparisons passed with absolute difference `0.0`; validation ROC-AUC was `0.7667802105063797`, average precision `0.7460151688989993`, and log loss `1.0935992002487183`. The report records `status: passed`, `achieved_tier: T2`.
+In the separate replay job workspace, the public `glassbox verify --tier T2` executed generated `source/training.py`. The report achieved T2 with status `passed`; all package integrity, required-file, metadata, metric, and prediction checks passed. All 1,200 validation rows were compared across `actual`, `predicted`, and `score`; maximum absolute prediction difference was `0.0` (and relative difference is `0.0` because every paired value matched), within the frozen `rtol=1e-10`, `atol=1e-12` policy. All nine reported metric differences were `0.0`; validation ROC-AUC was `0.7667802105063797`, average precision `0.7460151688989993`, and log loss `1.0935992002487183`. The report records the same package/environment dependency versions on both sides: joblib 1.6.0, NumPy 2.5.4, pandas 3.0.6, PyArrow 26.0.0, and scikit-learn 1.9.1, with Python 3.12.15 and one thread. Replay sampled peak process-tree RSS was 239.24 MiB; this is sampled evidence, not an OS-enforced memory limit.
 
-The previous run `38870239528` recorded a score mismatch but did not preserve its replay prediction vector or numeric difference, so that historical discrepancy cannot be assigned conclusively to preprocessing, model coefficients, numerical precision, or serialization. The latest run has no discrepancy to classify. Across independently generated canonical packages, recorded preprocessing summaries match while top logistic coefficient diagnostics vary by up to approximately `5.96e-8`; optimizer/numeric variation is plausible for the earlier mismatch, but is not proven. No tolerance was changed.
+### Independent trainer and analyzer
 
-### Third-party trainer and analyzer
+The replay job independently installed the `glassbox-example-plugins` 0.1.0 wheel (SHA-256 `b9d8ae14013e47d61ee59374a961ae063ba420cf2320872e61c2adf234b69d7e`) alongside the Glassbox wheel. Entry-point discovery returned both `example_tree` and `example_numeric_summary`. The trainer was inspected and validated; its approved plan bound plugin ID `example_tree` and distribution version `0.1.0`. Generated training ran, published a canonical package, raw-input prediction produced 6,000 rows, and package integrity passed. Plugin T2 achieved T2 with all checks passed; all eight metric differences and the maximum validation prediction difference over 1,200 rows were `0.0`, under the same frozen tolerance. Plugin package identity was `e65e14363dd998f6d71ec58a4287cbea5552f7c5485702969a6918c4f50cb944`.
 
-The separately installed `glassbox-example-plugins==0.1.0` distribution was discovered through entry points. Trainer `example_tree` was inspected and validated, bound into the approved plan, executed via generated `training.py`, and published as a canonical package. Raw-input prediction produced 6,000 rows. Offline integrity JSON passed. Plugin T2 achieved T2 with all checks passed; all eight validation metric differences and all 1,200 prediction differences were `0.0` (`rtol=1e-10`, `atol=1e-12`). Plugin package identity is `da2e7a7b3213b44a6367475292d953ade2b813fb087f89aca4068632a6b52780`.
-
-The corrected plugin integrity JSON output worked: `plugin/integrity.json` contains a passed structured report while human-readable output is stored separately. The supplementary analyzer ran as `plugin.example_numeric_summary`, returned namespaced results for the four feature columns, and declared `requires_target: false`. The job failed because its final assertion expected `analyzer-ingest.json["columns"]` to be a list of feature names; the public ingest report returns the integer column count `4`. The smallest fix is to assert `d["columns"] == 4`; this workflow-only correction is local and unpushed.
+The corrected analyzer assertion also passed as part of the successful plugin lifecycle step. `plugin.example_numeric_summary` returned a successful namespaced streaming result over the four feature columns; its binding declared `requires_target: false`, and the report had no target column in its result. The separate feature-only ingest JSON reported `columns: 4`, matching the corrected assertion. The plugin integrity command's JSON report was published separately from its human-readable summary and reported `passed`.
 
 ### Hosted artifacts
 
-- `m5-canonical-acceptance-bundle`, artifact ID `12034171742`, SHA-256 `059a5c34fbe25315d13184825a7934b3871f33eee2a658bb59f25578acfeb3ef`.
-- `m5-clean-machine-results`, artifact ID `12034253726`, SHA-256 `d904e25b91a082a1b3c15e3bbed3fcc160e6d86e8b62d89c8a33c7516a128085`.
-- Replay/plugin job `116883207774` logs were downloaded and inspected; the failure occurred after canonical and plugin T2 had passed, at the supplementary analyzer assertion.
+Authenticated GitHub artifact metadata and downloaded ZIP hashes matched:
 
-The frozen acceptance specification `benchmarks/specs/m5-acceptance-v1.json` was not modified. M5's original clean-machine T2 and independent trainer exit criteria are satisfied. The overall hosted workflow remains red solely because the supplementary analyzer assertion uses the wrong ingest-report type; this does not hide or invalidate the successful analyzer output or trainer acceptance evidence.
+- `m5-canonical-acceptance-bundle`, artifact ID `12035803143`, SHA-256 `23e7a73d70da3f99be234c176496a9c1f4278eab1a4e4df440529d57e5ee9013`.
+- `m5-clean-machine-results`, artifact ID `12035709786`, SHA-256 `71d57040da54fa3d70f995ece662f73e6c1fb492cb3b9ae2d27edc9c3a3bb2fd`.
+
+Both archives were downloaded and inspected. The canonical bundle contains the acceptance spec, dataset and identity evidence, wheel hashes, plan/approval, canonical package and integrity report. The replay results contain the T2 JSON report, replay environment, plugin discovery and validation, plugin plan/approval/package, raw predictions, plugin T2 and integrity reports, analyzer report and feature-only ingest evidence. The complete workflow is green; the earlier analyzer type assertion and prior score mismatch do not reproduce on this final run. The acceptance spec and tolerances were not changed.
 
 ## Verdict and limitations
 
 | Evidence category | Result |
 |---|---|
-| Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, portable package metadata fix, verifier status aggregation and prediction mismatch diagnostics |
-| Locally verified | Windows clean-environment generated package, T2 comparisons, and separately installed trainer/analyzer public workflows |
-| Clean-environment verified | Yes, on two fresh non-editable environments on the same Windows 11 machine |
-| Hosted workflow | Run 38873459401: canonical bundle job passed; replay/plugin job completed with a supplementary analyzer assertion failure after canonical T2 and plugin acceptance checks passed |
-| Clean-machine verified | Yes; hosted Ubuntu T2 executed generated `source/training.py` and compared all 1,200 rows |
-| Third-party trainer | Separate 0.1.0 distribution completed approved generated training, package publication, raw-input prediction, integrity, and T2 replay |
+| Implemented | Versioned acceptance contract, generated training/replay, entry-point plugin lifecycle, and hosted acceptance workflow |
+| Locally verified | Windows clean-environment T2 and independent example trainer/analyzer workflows |
+| Clean-environment verified | Yes, with fresh non-editable environments on Windows; this is distinct from hosted evidence |
+| Hosted clean-machine verified | Yes; run 38878005806 passed both Ubuntu jobs on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a` |
+| Canonical T2 | Passed; generated `source/training.py` executed, 1,200 validation rows compared, maximum prediction and metric differences were 0.0 |
+| Third-party trainer | Passed; separately installed 0.1.0 plugin completed discovery, validation, approved generated training, packaging, raw prediction, integrity, and T2 replay |
+| Analyzer smoke test | Passed; namespaced streaming output, four feature columns, no target access, corrected `columns == 4` assertion |
 | M5 verdict | **Done** against the original exit criterion |
 
-The demonstrated models are the built-in in-memory logistic trainer and the
-separately installed example tree plugin; this does not establish clean-machine
-support for every backend. The prior run 38870239528 had a score mismatch but
-did not preserve replay predictions or a numeric difference. The latest run
-has exact prediction equality. Across independently generated canonical
-packages, preprocessing summaries match while top logistic coefficients vary
-by up to approximately `5.96e-8`; numeric optimizer variation is plausible for
-the prior mismatch but is not proven. The latest plugin integrity JSON output
-passed. Its overall job failed only because the supplemental analyzer assertion
-expected ingest `columns` to be a list, while the public ingest report returns
-the integer count `4`. The analyzer output itself passed with four namespaced
-feature results and no target access. The one-line correction is local and
-unhosted. Native LightGBM/XGBoost behavior and search replay evidence retain
-their existing limitations. T2 pins the package distributions recorded by the
-canonical artifact; it permits platform/Python differences and does not claim
-bitwise identity. The process-tree watchdog is not an OS-enforced resource
-limit. Pickle loading remains executable and is never part of integrity-only
-verification. The workflow is not fully green until the analyzer assertion
-correction is pushed and rerun, but the original M5 T2 and trainer-plugin exit
-criteria are satisfied.
+Acceptance covers the tested built-in logistic model and example decision-tree plugin configurations; it does not establish clean-machine reproducibility for every backend. LightGBM/XGBoost and search replay retain their documented evidence limitations. T2 pins the recorded package distributions and does not claim universal bitwise reproducibility. The process-tree watchdog is not an OS-enforced resource cap. Plugin distributions are trusted installed code, and pickle loading remains executable and is excluded from integrity-only verification. Earlier failed runs remain documented above as diagnostic history; the final run is the authoritative hosted acceptance result.
