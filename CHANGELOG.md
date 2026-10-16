@@ -5,6 +5,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Precision ML Workstation UI refinement: the Overview now leads with a compact
+  record-count strip and recent-job table, followed by concise dataset and
+  experiment lists. Dataset rows prefer recorded source filenames and retain
+  the dataset hash; hash-shaped storage names use a neutral fallback. The
+  workspace now defaults to near-black surfaces with Geist typography and a
+  restrained amber accent while retaining its light-theme toggle. Sidebar,
+  navigation, page sections, and tables share tighter spacing and hairline
+  separators without changing API calls or workflow state.
 - Browser evidence and artifact refinement: EDA results now present recorded
   profiles, column quality, numerical summaries, categorical frequencies,
   target analysis, correlations, findings, and Decision Ledger entries in

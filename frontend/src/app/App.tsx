@@ -21,7 +21,7 @@ function createQueryClient() {
 
 export function App() {
   const [queryClient] = useState(createQueryClient);
-  const [dark, setDark] = useState(() => typeof window !== "undefined" && window.localStorage.getItem("glassbox-theme") === "dark");
+  const [dark, setDark] = useState(() => typeof window !== "undefined" && (window.localStorage.getItem("glassbox-theme") ?? "dark") === "dark");
   useEffect(() => {
     document.documentElement.classList.toggle("dark", dark);
     window.localStorage.setItem("glassbox-theme", dark ? "dark" : "light");

@@ -246,7 +246,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
       <aside className={`sidebar${mobileOpen ? " sidebar-mobile-open" : ""}`} aria-label="Workspace navigation">
         <Link className="brand" to="/" aria-label="Glassbox home" onClick={closeMobile}>
           <span className="brand-mark" aria-hidden="true">G</span>
-          <span className="brand-copy"><strong>glassbox</strong><small>ML workspace</small></span>
+          <span className="brand-copy"><strong>glassbox</strong><small>ML workstation</small></span>
         </Link>
         <div className="nav-caption">WORKSPACE</div>
         <nav aria-label="Main navigation" className="main-nav">
@@ -259,7 +259,6 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
         </nav>
         <div className="sidebar-bottom">
           <div className="local-note"><span className="online-dot" />Local service</div>
-          <p>Explainable work.<br />Reproducible results.</p>
           <span className="version-label">M6 · service preview</span>
         </div>
       </aside>
@@ -274,7 +273,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
             </Button>
             <Breadcrumb items={crumbs} />
           </div>
-          <div className="topbar-right"><span className="secure-label">LOCAL WORKSPACE</span><ThemeToggle dark={dark} onToggle={onToggleTheme} /></div>
+          <div className="topbar-right"><ThemeToggle dark={dark} onToggle={onToggleTheme} /></div>
         </header>
         <main id="main-content" className="main-content"><Outlet /></main>
       </div>

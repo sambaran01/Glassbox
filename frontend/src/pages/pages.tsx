@@ -54,39 +54,48 @@ export function DashboardPage() {
   if (datasets.isPending || experiments.isPending || jobs.isPending) return <Loading />;
   const allJobs = jobs.data ?? [];
   const activeJobs = allJobs.filter((job) => ACTIVE.has(job.status));
-  const recentJobs = allJobs.slice(0, 4);
+  const recentJobs = allJobs.slice(0, 6);
+  const recentDatasets = datasets.data?.slice(0, 5) ?? [];
+  const recentExperiments = experiments.data?.slice(0, 5) ?? [];
   return (
     <>
-      <PageHeading eyebrow="WORKSPACE" title="Overview" description="Your datasets, experiments, and background work — all connected to the same Glassbox core." actions={<Link className="button button-primary" to="/datasets/upload">Upload dataset <span aria-hidden="true">↗</span></Link>} />
-      <div className="welcome-strip"><div className="welcome-icon" aria-hidden="true">✳</div><div><strong>Explainable work, from first upload to verified predictions.</strong><p>Glassbox keeps its recommendations, approval, and generated training path visible at every step.</p></div><span className={`readiness-pill ${ready.isSuccess ? "ready" : "not-ready"}`}><span className="status-dot" />{ready.isSuccess ? `Service ready · ${ready.data.queue}` : ready.isPending ? "Checking queue" : "Queue unavailable"}</span></div>
-      <section className="stat-grid" aria-label="Workspace record counts">
-        <StatCard label="Datasets" value={datasets.data?.length ?? 0} detail="Registered with Glassbox" icon="▤" />
-        <StatCard label="Experiments" value={experiments.data?.length ?? 0} detail="Recorded model runs" icon="⌁" />
-        <StatCard label="Active jobs" value={activeJobs.length} detail="Queued or running" icon="◷" accent />
-        <StatCard label="Recent jobs" value={allJobs.length} detail="Returned by the service" icon="↗" />
+      <PageHeading eyebrow="WORKSPACE" title="Overview" actions={<Link className="button button-primary" to="/datasets/upload">Upload dataset <span aria-hidden="true">↗</span></Link>} />
+      <section className="workspace-stat-strip" aria-label="Workspace at a glance">
+        <StatValue label="Datasets" value={datasets.data?.length ?? 0} />
+        <StatValue label="Experiments" value={experiments.data?.length ?? 0} />
+        <StatValue label="Active jobs" value={activeJobs.length} />
+        <span className={`readiness-pill ${ready.isSuccess ? "ready" : "not-ready"}`} role="status">
+          <span className="status-dot" />
+          {ready.isSuccess ? `${ready.data.queue} · ready` : ready.isPending ? "Checking queue" : "Queue unavailable"}
+        </span>
+        <span className="sr-only">Record counts reflect the latest records returned by the service.</span>
       </section>
-      <section className="content-grid overview-grid">
-        <Panel title="Recent jobs" action={<Link className="text-link" to="/jobs">All jobs →</Link>}>
-          {recentJobs.length ? <div className="stack-list">{recentJobs.map((job) => <Link key={job.id} className="job-link-card" to={`/jobs/${job.id}`}><JobMini job={job} /></Link>)}</div> : <EmptyState title="No jobs yet" description="Upload a dataset to start the ingestion workflow." action={<Link className="text-link" to="/datasets/upload">Upload your first dataset →</Link>} />}
-        </Panel>
-        <Panel title="Recent datasets" action={<Link className="text-link" to="/datasets">All datasets →</Link>}>
-          {datasets.data?.length ? <div className="stack-list">{datasets.data.slice(0, 5).map((dataset) => <DatasetRow key={dataset.id} dataset={dataset} />)}</div> : <EmptyState title="A clean slate" description="Start with a CSV or Parquet dataset. Glassbox validates and ingests it in a background worker." action={<Link className="text-link" to="/datasets/upload">Choose a dataset →</Link>} />}
-        </Panel>
-      </section>
-      <Panel title="Recent experiments" action={<Link className="text-link" to="/experiments">All experiments →</Link>}>
-        {experiments.data?.length ? <div className="stack-list">{experiments.data.slice(0, 5).map((experiment) => <Link key={experiment.id} className="dataset-row" to={`/experiments/${experiment.id}`}><span className="job-mini-icon" aria-hidden="true">⌁</span><span className="dataset-row-main"><strong>{experiment.id} · {humanize(experiment.task)}</strong><small>{humanize(experiment.status)} · {formatDate(experiment.created_at)}</small></span><span className="row-arrow" aria-hidden="true">↗</span></Link>)}</div> : <EmptyState title="No experiments yet" description="Completed training jobs create experiment records from the approved plan." action={<Link className="text-link" to="/datasets">Choose a dataset →</Link>} />}
+      <Panel title="Recent activity" className="overview-activity" action={<Link className="text-link" to="/jobs">All jobs →</Link>}>
+        {recentJobs.length ? <div className="table-wrap overview-table-wrap"><table className="overview-table"><thead><tr><th>Operation</th><th>Job ID</th><th>Status</th><th>Updated</th></tr></thead><tbody>{recentJobs.map((job) => <tr key={job.id}>
+          <td><Link className="activity-operation" to={`/jobs/${job.id}`}>{job.kind.toLowerCase() === "eda" ? "EDA" : humanize(job.kind)}{job.progress?.stage && <small>{humanize(job.progress.stage)}</small>}</Link></td>
+          <td><Link className="activity-job-id mono" title={job.id} to={`/jobs/${job.id}`}>{job.id}</Link></td>
+          <td><StatusBadge status={job.status} /></td>
+          <td><time className="activity-updated" dateTime={job.updated_at}>{formatDate(job.updated_at)}</time></td>
+        </tr>)}</tbody></table></div> : <EmptyState title="No jobs yet" description="Upload a dataset to start the ingestion workflow." action={<Link className="text-link" to="/datasets/upload">Upload your first dataset →</Link>} />}
       </Panel>
-      <Panel title="Workflow" className="workflow-panel"><div className="workflow-steps">{["Upload", "Explore", "Review", "Approve", "Train", "Verify", "Predict"].map((step, index) => <div key={step} className="workflow-step"><span>{String(index + 1).padStart(2, "0")}</span><strong>{step}</strong>{index < 6 && <i aria-hidden="true">→</i>}</div>)}</div></Panel>
+      <div className="overview-secondary-grid">
+        <Panel title="Recent datasets" action={<Link className="text-link" to="/datasets">All datasets →</Link>}>
+          {recentDatasets.length ? <div className="overview-record-list">{recentDatasets.map((dataset) => <DatasetRow key={dataset.id} dataset={dataset} />)}</div> : <EmptyState title="No datasets registered" description="Upload a CSV or Parquet file. Ingestion runs in a background worker." action={<Link className="text-link" to="/datasets/upload">Upload a dataset →</Link>} />}
+        </Panel>
+        <Panel title="Recent experiments" action={<Link className="text-link" to="/experiments">All experiments →</Link>}>
+          {recentExperiments.length ? <div className="overview-record-list">{recentExperiments.map((experiment) => <Link key={experiment.id} className="dataset-row" to={`/experiments/${experiment.id}`}><span className="dataset-row-main"><strong>{humanize(experiment.task)}</strong><small><code>{experiment.id}</code> · {humanize(experiment.status)} · {formatDate(experiment.created_at)}</small></span><span className="row-arrow" aria-hidden="true">↗</span></Link>)}</div> : <EmptyState title="No experiments yet" description="Approved training creates experiment records linked to their dataset and execution history." action={<Link className="text-link" to="/datasets">Choose a dataset →</Link>} />}
+        </Panel>
+      </div>
     </>
   );
 }
 
-function StatCard({ label, value, detail, icon, accent = false }: { label: string; value: number; detail: string; icon: string; accent?: boolean }) {
-  return <div className={`stat-card ${accent ? "stat-accent" : ""}`}><div className="stat-top"><span>{label}</span><span className="stat-icon" aria-hidden="true">{icon}</span></div><strong>{value.toLocaleString()}</strong><small>{detail}</small></div>;
+function StatValue({ label, value }: { label: string; value: number }) {
+  return <div className="workspace-stat"><span>{label}</span><strong>{value.toLocaleString()}</strong></div>;
 }
 
 function JobMini({ job }: { job: JobRecord }) {
-  return <><span className="job-mini-icon" aria-hidden="true">{job.status === "SUCCEEDED" ? "✓" : job.status === "FAILED" ? "!" : "·"}</span><span className="job-mini-main"><strong>{humanize(job.kind)}</strong><small>{job.progress?.stage ? humanize(job.progress.stage) : job.id.slice(0, 12)}</small></span><StatusBadge status={job.status} /><span className="row-arrow" aria-hidden="true">↗</span></>;
+  return <><span className="job-mini-main"><strong>{humanize(job.kind)}</strong><small>{job.progress?.stage ? humanize(job.progress.stage) : job.id.slice(0, 12)}</small></span><StatusBadge status={job.status} /><span className="row-arrow" aria-hidden="true">↗</span></>;
 }
 
 export function DatasetsPage() {
@@ -115,7 +124,7 @@ export function DatasetsPage() {
 }
 
 function DatasetIdentity({ dataset }: { dataset: DatasetRecord }) {
-  return <div className="identity-cell"><span className="dataset-glyph" aria-hidden="true">▤</span><span><strong>{dataset.name || "Dataset"}</strong><small className="mono">{dataset.dataset_hash.slice(0, 14)}…</small></span></div>;
+  return <div className="identity-cell"><span className="dataset-glyph" aria-hidden="true">▤</span><span><strong title={dataset.name}>{datasetDisplayName(dataset)}</strong><small className="mono" title={dataset.dataset_hash}>{dataset.dataset_hash.slice(0, 14)}…</small></span></div>;
 }
 
 export function UploadPage() {
@@ -846,7 +855,16 @@ export function PredictionsPage() {
 }
 
 function DatasetRow({ dataset }: { dataset: DatasetRecord }) {
-  return <Link className="dataset-row" to={`/datasets/${dataset.dataset_hash}`}><span className="dataset-glyph" aria-hidden="true">▤</span><span className="dataset-row-main"><strong>{dataset.name || "Dataset"}</strong><small>{dataset.rows.toLocaleString()} rows · {dataset.columns} columns · {dataset.dataset_hash.slice(0, 10)}…</small></span><span className="row-arrow" aria-hidden="true">↗</span></Link>;
+  return <Link className="dataset-row" to={`/datasets/${dataset.dataset_hash}`}><span className="dataset-row-main"><strong title={dataset.name}>{datasetDisplayName(dataset)}</strong><small>{dataset.rows.toLocaleString()} rows · {dataset.columns} columns · <code title={dataset.dataset_hash}>{dataset.dataset_hash.slice(0, 12)}…</code></small></span><span className="row-arrow" aria-hidden="true">↗</span></Link>;
+}
+
+function datasetDisplayName(dataset: DatasetRecord): string {
+  const upload = getRecentUploads().find((item) => item.sha256 === dataset.dataset_hash);
+  if (upload?.filename) return upload.filename;
+  const name = dataset.name.trim();
+  const baseName = name.replace(/\.[^.]+$/, "");
+  if (/^[a-f\d]{24,64}$/i.test(baseName)) return "Uploaded dataset";
+  return name || `Dataset · ${dataset.dataset_hash.slice(0, 8)}…`;
 }
 
 export function NotFoundPage() {

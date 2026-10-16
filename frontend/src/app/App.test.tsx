@@ -126,6 +126,36 @@ afterEach(() => {
 });
 
 describe("Glassbox browser workflow", () => {
+  it("keeps the overview data-first with an integrated count strip and compact activity records", async () => {
+    const opaqueName = "8a782e95241641448840b44f4eec70a1.csv";
+    const fullJobId = "job-0123456789abcdef0123456789abcdef";
+    apiMock.datasets.mockResolvedValue([{ ...sampleDataset, name: opaqueName }]);
+    apiMock.jobs.mockResolvedValue([job(fullJobId, "ingest", "SUCCEEDED")]);
+    apiMock.experiments.mockResolvedValue([{ id: "EXP-2026-00042", dataset_version_id: sampleDataset.id, task: "regression", config_hash: "a".repeat(64), status: "SUCCEEDED", seed: 42, created_at: "2026-10-16T10:00:00Z", finished_at: "2026-10-16T10:05:00Z" }]);
+    sessionStorage.setItem("glassbox.recent-uploads.v1", JSON.stringify([{ uploadId: "upload-1", filename: "bike-sharing.csv", sha256: sampleDataset.dataset_hash, sizeBytes: 4096, ingestionJobId: fullJobId, savedAt: "2026-10-16T10:00:00Z" }]));
+
+    render(<App />);
+
+    expect(await screen.findByRole("heading", { name: "Recent activity" })).toBeInTheDocument();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getByText(fullJobId)).toHaveAttribute("title", fullJobId);
+    expect(screen.getByText("bike-sharing.csv")).toBeInTheDocument();
+    expect(screen.getByText("EXP-2026-00042")).toBeInTheDocument();
+    expect(screen.queryByText(/Explainable work, from first upload/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Workflow" })).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Workspace at a glance" })).toHaveTextContent("Datasets1Experiments1Active jobs0");
+  });
+
+  it("uses a neutral dataset label when only a hash-shaped storage name is available", async () => {
+    apiMock.datasets.mockResolvedValue([{ ...sampleDataset, name: "8a782e95241641448840b44f4eec70a1.csv" }]);
+
+    render(<App />);
+
+    expect(await screen.findByText("Uploaded dataset")).toBeInTheDocument();
+    const datasetIdentity = screen.getByTitle(sampleDataset.dataset_hash);
+    expect(datasetIdentity).toHaveTextContent(`${sampleDataset.dataset_hash.slice(0, 12)}…`);
+  });
+
   it("navigates from overview to registered datasets", async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -490,11 +520,11 @@ describe("Glassbox browser workflow", () => {
   it("toggles and persists the dark theme", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole("button", { name: "Switch to dark mode" }));
+    expect(await screen.findByRole("button", { name: "Switch to light mode" })).toBeInTheDocument();
     expect(document.documentElement).toHaveClass("dark");
-    expect(localStorage.getItem("glassbox-theme")).toBe("dark");
-    expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Switch to light mode" }));
     expect(document.documentElement).not.toHaveClass("dark");
+    expect(localStorage.getItem("glassbox-theme")).toBe("light");
+    expect(screen.getByRole("button", { name: "Switch to dark mode" })).toBeInTheDocument();
   });
 });
