@@ -28,6 +28,10 @@ jobs:
   canonical-bundle:
     name: Build canonical acceptance bundle
     runs-on: ubuntu-latest
+    env:
+      GLASSBOX_MEMORY_GB: "2"
+      GLASSBOX_THREADS: "1"
+      GLASSBOX_TIME_MINUTES: "30"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -94,6 +98,10 @@ jobs:
     name: T2 replay and independent plugin acceptance
     needs: canonical-bundle
     runs-on: ubuntu-latest
+    env:
+      GLASSBOX_MEMORY_GB: "2"
+      GLASSBOX_THREADS: "1"
+      GLASSBOX_TIME_MINUTES: "30"
     steps:
       - uses: actions/setup-python@v5
         with:

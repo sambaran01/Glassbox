@@ -1,12 +1,12 @@
 # M5 final acceptance audit
 
-**Status: In progress.** The local clean-environment replay and independently
-installed example plugin passed. The acceptance workflow commits are present
-on the fetched `origin/main` at `ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`.
-The hosted run status and artifacts could not be independently inspected from
-this environment: GitHub CLI is not installed, and unauthenticated GitHub
-Actions/API requests return 404. No hosted success or failure is claimed. A
-local virtual environment is not counted as an independent clean machine.
+**Status: In progress.** Local clean-environment replay and independently
+installed example plugin passed. The hosted workflow ran and failed on
+`ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`; the failure is a workflow resource
+configuration defect before canonical package creation. The browser-authenticated
+Actions page and uploaded artifact were inspected. No hosted T2 or hosted
+plugin acceptance is claimed. A local virtual environment is not counted as an
+independent clean machine.
 
 ## Frozen acceptance contract
 
@@ -130,21 +130,46 @@ registered dataset, and performs the T2 verifier check. It also installs the
 independent plugin wheels, exercises the trainer package and analyzer, asserts
 their identities/results, and uploads reports and environment logs.
 
-**Execution status: unverified.** The fetched `origin/main` points to
-`ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`, which includes the workflow and
-acceptance changes. No run ID, job ID, runner OS version, or hosted test result
-could be retrieved here: `gh` is not installed, the unauthenticated Actions
-API and workflow page return 404, and no authenticated GitHub Actions client is
-available. This means the run may have been queued or completed, but its
-outcome and artifacts are not established by this audit. The workflow was
-reviewed locally: it uses two `ubuntu-latest` jobs, Python 3.12, a built
-non-editable Glassbox wheel, an artifact handoff to a second job without
-checkout, generated T2 replay assertions, a separately installed plugin wheel,
-public plugin discovery/inspect/validate, trainer package prediction and T2,
-analyzer smoke assertions, and artifact upload. These static checks do not
-constitute hosted execution evidence.
+### Hosted Ubuntu run — failed before training
 
-To retrieve evidence with an authenticated GitHub CLI, run:
+Workflow: [M5 clean-machine acceptance](https://github.com/sambaran01/Glassbox/actions/runs/38756308330).
+Run ID `38756308330`, pushed commit
+`ad1dfa89ccb97c5ed0faf32bc0308ecab2c357ac`, triggered 2026-10-15 at 20:29
+Asia/Calcutta. Job `116495558471` (Build canonical acceptance bundle) failed;
+job `116496055926` (T2 replay and independent plugin acceptance) was skipped.
+The run lasted 58 seconds. The runner used `ubuntu-latest`; the captured step
+environment reported Python 3.12.15. The wheel build and dependency install
+completed, but the public workflow stopped during initial `glassbox ingest`.
+
+The exact error was `Glassbox admission failed: resource admission rejected 4
+threads: host reports 2 logical CPUs` (exit code 1). The workflow later supplied
+`--threads 1` to `glassbox plan`, but `ingest` uses the environment-backed
+`Settings.threads` and has no `--threads` option. With `GLASSBOX_THREADS`
+unset, it used the default 4 and was rejected by normal admission. This was a
+workflow configuration error; no resource limit was weakened and training did
+not execute.
+
+The uploaded artifact `m5-canonical-acceptance-bundle` (GitHub artifact ID
+`11983970990`, 176 KB) has digest
+`sha256:0cf21463dcffcd34fedee9e73de4368cef014300cbb0dfdb9c0a0f2af6b21f5c`;
+the downloaded ZIP hash matched. Its contents were only `dataset.csv`,
+`dataset-evidence.json`, and an empty `ingest.json`. The fixture has exactly
+6,000 rows, seed 512, and source CSV SHA-256
+`bd881fda967946156cebe41fbdbf4fe450a7b43567df589deb1b59b329619037`. No
+registered Glassbox dataset identity, canonical package/hash, T2 report,
+metric comparison, prediction comparison, or plugin artifacts were produced.
+
+The local workflow correction sets job-level `GLASSBOX_MEMORY_GB=2`,
+`GLASSBOX_THREADS=1`, and `GLASSBOX_TIME_MINUTES=30` in both Ubuntu jobs so
+coordinator admission for ingest, replay, and analyzer work uses the approved
+limits. A focused regression test asserts these settings. This fix still needs
+to be pushed and exercised by a new hosted run; it does not change the frozen
+acceptance specification or establish acceptance.
+
+The repository's fetched `origin/main` is currently
+`aeee2a927d0e066e8d6c210e02e550037e75ccaf`; the workflow correction is local
+until its commit is published. After authorized publication, inspect the new
+run with:
 
 ```bash
 gh run list --repo sambaran01/Glassbox --workflow m5-acceptance.yml --branch main --limit 10
@@ -161,11 +186,12 @@ hosted run passes and its reports are reviewed.
 
 | Evidence category | Result |
 |---|---|
-| Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, and portable package metadata path fix |
-| Locally verified | Full suite, generated canonical package, T2 comparisons, and separately installed trainer/analyzer public workflows |
+| Implemented | Versioned acceptance contract, deterministic generator, separate-runner Ubuntu workflow, portable package metadata fix; local job-resource fix prepared |
+| Locally verified | Windows clean-environment generated package, T2 comparisons, and separately installed trainer/analyzer public workflows |
 | Clean-environment verified | Yes, on two fresh non-editable environments on the same Windows 11 machine |
-| Clean-machine verified | No hosted execution result is independently verified |
-| Third-party trainer | Locally verified from its separate wheel; hosted acceptance unverified |
+| Hosted workflow | Failed during initial ingest before training; corrected workflow has not been run |
+| Clean-machine verified | No; no successful hosted T2 report exists |
+| Third-party trainer | Locally verified from its separate wheel; hosted job was skipped |
 | M5 verdict | **In progress** |
 
 The demonstrated model is the built-in in-memory logistic trainer on this

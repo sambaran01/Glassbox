@@ -14,9 +14,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   while preparing the bundle was fixed by omitting the host-local dataset
   storage URI from newly published `metadata/dataset.json`; dataset/schema
   identities remain intact. Full pytest passed (561 passed, 3 skipped, 2
-  warnings), Ruff and strict mypy passed. The hosted workflow has not executed
-  because changes remain unpushed; no clean-machine result is claimed and M5
-  remains in progress.
+  warnings), Ruff and strict mypy passed. The first hosted attempt
+  ([run 38756308330](https://github.com/sambaran01/Glassbox/actions/runs/38756308330))
+  failed at initial ingest because the jobs did not set the configured thread
+  budget and Glassbox defaulted to four threads on a two-logical-CPU runner.
+  The replay/plugin job was skipped. A local workflow correction sets the
+  approved resource environment in both jobs; a successful rerun is still
+  required before M5 can close.
 - Added version-1 experiment presets and explicit portable `.pkl` export.
   Presets resolve through the existing planner (defaults, preset, CLI overrides,
   then capability/resource resolution), record content-hash provenance in the

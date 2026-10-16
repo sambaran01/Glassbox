@@ -18,9 +18,11 @@ presets, and explicit `.pkl` export with a non-deserializing SHA-256 sidecar
 check. The M5 final acceptance fixture and separate-runner Ubuntu workflow are
 documented in [the acceptance audit](docs/audits/m5-final-acceptance.md).
 Local T2 reproduction and the separately installed example trainer passed in
-fresh environments on Windows; hosted clean-machine T2/plugin verification is
-not yet independently verified, so M5 remains in progress. See the acceptance
-audit for current run-access status.
+fresh environments on Windows. The first hosted run failed before training
+because its initial ingest inherited a four-thread default; the replay and
+plugin job was skipped. A workflow correction is prepared, and hosted T2/plugin
+verification remains outstanding. M5 remains in progress; see the acceptance
+audit for run evidence and current status.
 
 M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
 `BatchSource`, and approved generated training with `SGDClassifier`,

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import yaml
 from benchmarks.m5_acceptance_dataset import generate
 
 
@@ -43,3 +44,15 @@ def test_m5_acceptance_generator_refuses_overwrite(tmp_path: Path) -> None:
     else:
         raise AssertionError("generator should refuse to overwrite existing files")
     assert path.read_text(encoding="utf-8") == "preserve me"
+
+
+def test_m5_acceptance_jobs_bind_single_thread_resource_budget() -> None:
+    workflow_path = Path(__file__).parents[2] / ".github/workflows/m5-acceptance.yml"
+    workflow = yaml.safe_load(workflow_path.read_text(encoding="utf-8"))
+
+    for job_name in ("canonical-bundle", "clean-machine-reproduction"):
+        job = workflow["jobs"][job_name]
+        assert job["runs-on"] == "ubuntu-latest"
+        assert job["env"]["GLASSBOX_MEMORY_GB"] == "2"
+        assert job["env"]["GLASSBOX_THREADS"] == "1"
+        assert job["env"]["GLASSBOX_TIME_MINUTES"] == "30"
