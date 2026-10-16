@@ -1,0 +1,2 @@
+# Optional PostgreSQL job backend; SQLite remains the zero-service default.
+-e .[service]

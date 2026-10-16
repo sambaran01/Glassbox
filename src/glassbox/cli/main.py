@@ -11,7 +11,7 @@ import tempfile
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Literal, ParamSpec, TypeVar, cast
+from typing import Annotated, Any, Literal, ParamSpec, TypeVar, cast
 
 import psutil
 import typer
@@ -84,6 +84,8 @@ features_app = typer.Typer(no_args_is_help=True)
 recommendations_app = typer.Typer(no_args_is_help=True)
 plugins_app = typer.Typer(no_args_is_help=True)
 presets_app = typer.Typer(no_args_is_help=True)
+worker_app = typer.Typer(no_args_is_help=True)
+jobs_app = typer.Typer(no_args_is_help=True)
 app.add_typer(datasets_app, name="datasets")
 app.add_typer(data_app, name="data")
 app.add_typer(ledger_app, name="ledger")
@@ -92,7 +94,156 @@ app.add_typer(experiments_app, name="experiments")
 app.add_typer(features_app, name="features")
 app.add_typer(plugins_app, name="plugins")
 app.add_typer(presets_app, name="presets")
+app.add_typer(worker_app, name="worker")
+app.add_typer(jobs_app, name="jobs")
 features_app.add_typer(recommendations_app, name="recommendations")
+
+
+def _job_payload_json(job: Any) -> dict[str, object]:
+    return {
+        "id": job.id,
+        "kind": job.kind,
+        "status": job.status.value,
+        "created_at": job.created_at.isoformat(),
+        "updated_at": job.updated_at.isoformat(),
+        "attempts": job.attempts,
+        "worker_id": job.worker_id,
+        "lease_expires_at": (
+            job.lease_expires_at.isoformat() if job.lease_expires_at else None
+        ),
+        "progress": job.progress,
+        "result": job.result,
+        "failure_reason": job.failure_reason,
+        "error_message": job.error_message,
+        "cancel_requested": job.cancel_requested,
+        "idempotency_key": job.idempotency_key,
+        "retry_safe": job.retry_safe,
+        "max_attempts": job.max_attempts,
+    }
+
+
+@worker_app.command("once")
+def worker_once_command(
+    worker_id: str | None = typer.Option(None, "--worker-id"),
+) -> None:
+    """Claim and execute at most one queued job."""
+    from glassbox.orchestration.queue_factory import open_job_queue
+    from glassbox.orchestration.worker import WorkerRuntime
+
+    settings = Settings()
+    try:
+        with open_job_queue(settings) as handle:
+            result = WorkerRuntime(handle.queue, settings, worker_id=worker_id).once()
+    except (RuntimeError, ValueError) as exc:
+        safe_echo(f"Worker could not start: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    safe_echo(json.dumps(result, sort_keys=True, ensure_ascii=True))
+    if result.get("status") in {"FAILED", "TIMED_OUT", "ownership_lost"}:
+        raise typer.Exit(code=1)
+
+
+@worker_app.command("run")
+def worker_run_command(
+    worker_id: str | None = typer.Option(None, "--worker-id"),
+) -> None:
+    """Poll and execute jobs until interrupted by SIGINT or SIGTERM."""
+    import threading
+
+    from glassbox.orchestration.queue_factory import open_job_queue
+    from glassbox.orchestration.worker import (
+        WorkerRuntime,
+        install_shutdown_handlers,
+        restore_shutdown_handlers,
+    )
+
+    stop_event = threading.Event()
+    previous = install_shutdown_handlers(stop_event)
+    try:
+        settings = Settings()
+        with open_job_queue(settings) as handle:
+            WorkerRuntime(handle.queue, settings, worker_id=worker_id).run(stop_event)
+    except (RuntimeError, ValueError) as exc:
+        safe_echo(f"Worker could not start: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    finally:
+        restore_shutdown_handlers(previous)
+
+
+@jobs_app.command("submit")
+def jobs_submit_command(
+    kind: str,
+    payload_file: Annotated[
+        Path, typer.Option(..., "--payload", exists=True, dir_okay=False)
+    ],
+    idempotency_key: str | None = typer.Option(None, "--idempotency-key"),
+    max_attempts: int = typer.Option(1, "--max-attempts", min=1, max=5),
+) -> None:
+    """Submit one validated, versioned built-in workflow payload."""
+    from glassbox.orchestration.queue_factory import open_job_queue
+    from glassbox.orchestration.worker import _PAYLOAD_TYPES, VerificationPayload
+
+    payload_type = _PAYLOAD_TYPES.get(kind)
+    if payload_type is None:
+        raise typer.BadParameter(f"unsupported job type {kind!r}")
+    try:
+        raw = payload_file.read_text(encoding="utf-8")
+        payload = payload_type.model_validate_json(raw)
+        retry_safe = isinstance(payload, VerificationPayload) and payload.tier is None
+        if max_attempts > 1 and not retry_safe:
+            raise ValueError(
+                "automatic retries are limited to offline integrity verification"
+            )
+        settings = Settings()
+        with open_job_queue(settings) as handle:
+            job = handle.queue.submit(
+                kind,
+                payload.model_dump(mode="json"),
+                idempotency_key=idempotency_key,
+                retry_safe=retry_safe,
+                max_attempts=max_attempts,
+            )
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise typer.BadParameter(f"job submission failed: {exc}") from exc
+    safe_echo(json.dumps(_job_payload_json(job), sort_keys=True, ensure_ascii=True))
+
+
+@jobs_app.command("list")
+def jobs_list_command(
+    limit: int = typer.Option(100, min=1, max=1000),
+) -> None:
+    """List the most recently updated jobs."""
+    from glassbox.orchestration.queue_factory import open_job_queue
+
+    with open_job_queue(Settings()) as handle:
+        rows = [_job_payload_json(job) for job in handle.queue.list(limit=limit)]
+    safe_echo(json.dumps(rows, sort_keys=True, ensure_ascii=True))
+
+
+@jobs_app.command("show")
+def jobs_show_command(job_id: str) -> None:
+    """Show a job's durable state, progress, and result."""
+    from glassbox.orchestration.queue_factory import open_job_queue
+
+    with open_job_queue(Settings()) as handle:
+        job = handle.queue.get(job_id)
+    if job is None:
+        safe_echo("Job not found.", err=True)
+        raise typer.Exit(code=1)
+    safe_echo(json.dumps(_job_payload_json(job), sort_keys=True, ensure_ascii=True))
+
+
+@jobs_app.command("cancel")
+def jobs_cancel_command(job_id: str) -> None:
+    """Cancel queued work or request cancellation from its running worker."""
+    from glassbox.orchestration.queue_factory import open_job_queue
+
+    try:
+        with open_job_queue(Settings()) as handle:
+            job = handle.queue.cancel(job_id)
+    except KeyError as exc:
+        safe_echo("Job not found.", err=True)
+        raise typer.Exit(code=1) from exc
+    safe_echo(json.dumps(_job_payload_json(job), sort_keys=True, ensure_ascii=True))
 
 
 @plugins_app.command("list")

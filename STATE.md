@@ -3,12 +3,12 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-16
-**Current milestone:** M6 Service layer (In progress; Phase 1 complete)
+**Current milestone:** M6 Service layer (In progress; Phase 2 implementation)
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
 
-M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The final hosted Ubuntu acceptance passed in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; both jobs passed, including clean-machine T2, the independent trainer lifecycle, and the corrected analyzer assertion. M5 is Done; see the final acceptance audit. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. Phase 1 adds the SQLite queue contract and lifecycle; PostgreSQL, worker execution loop, API/SSE, UI, and Compose remain open.
+M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The final hosted Ubuntu acceptance passed in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; both jobs passed, including clean-machine T2, the independent trainer lifecycle, and the corrected analyzer assertion. M5 is Done; see the final acceptance audit. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. Phase 1's SQLite queue is Done. Phase 2 implements the PostgreSQL queue, worker, and public commands; real PostgreSQL hosted verification remains pending. API/SSE, UI, and Compose have not started.
 
 ## Current status
 
@@ -19,6 +19,7 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 - M4: Done. The 2M-row Windows SGD acceptance and full-scale ordered-update in-memory comparison passed under the documented watchdog configuration; this does not establish 2M support for every backend.
 - M2: Local functional requirements are verified. Cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain open.
 - M6 Phase 1: `JobQueue` protocol, durable SQLite job records, atomic exclusive claims, ownership-checked updates, 64 KiB capped JSON metadata, and cancellation/failure states are implemented. On Windows 11/Python 3.12, focused tests passed (16); final full pytest passed (568 passed, 5 skipped, 2 warnings in 1,049.65 seconds). An earlier run had two transient LightGBM OOC admission rejections; the final run passed without changing admission. Ruff, affected-module strict mypy, documentation links, and diff checks passed. No hosted Ubuntu run has exercised Phase 1. See [M6](docs/milestones/M6.md).
+- M6 Phase 2 (in progress): PostgreSQL JSONB queue/migrations, `SKIP LOCKED` claims, server-clock leases, ownership/idempotency/recovery rules, optional psycopg extra, allowlisted monitored worker workflows, and `jobs`/`worker` CLI commands are implemented. Windows 11/Python 3.12 integration runs exercise all five job types through the public CLI. Full pytest passed: **580 passed, 11 skipped, 2 warnings** in 1,132.10 seconds; Ruff check/format, strict mypy on affected modules, local Markdown file links, and `git diff --check` passed. Real PostgreSQL tests are present but skipped because the local server requires unavailable credentials; a PostgreSQL 16 GitHub Actions workflow is added but has not been run. Dataset metadata and artifacts still use `GLASSBOX_HOME`; multi-host storage/coordination is not claimed. See [M6](docs/milestones/M6.md) and [job execution](docs/jobs.md).
 
 ## Done
 
@@ -106,7 +107,8 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## In progress
 
-- [x] M6 Phase 1: local durable job queue seam and lifecycle; later phases remain open.
+- [x] M6 Phase 1: local durable job queue seam and lifecycle.
+- [ ] M6 Phase 2: PostgreSQL queue and worker execution; awaiting hosted real-PostgreSQL acceptance.
 
 - M2 remains in progress for cloud/host pressure at scale, Lending Club H3, and the 33-row lineage discrepancy. POSIX coordinator tests are included in the user-reported M4 Ubuntu job; its run metadata was unavailable for independent inspection. See [M2 reliability audit](docs/audits/m2-reliability-audit.md).
 

@@ -29,7 +29,21 @@ glassbox data verify-shards SHARD_DIR [--dataset-fingerprint SHA256] [--split-id
 glassbox plugins list [--format text|json]
 glassbox plugins inspect PLUGIN_ID
 glassbox plugins validate PLUGIN_ID
+glassbox jobs submit KIND --payload PAYLOAD.json [--idempotency-key KEY]
+glassbox jobs list [--limit N]
+glassbox jobs show JOB_ID
+glassbox jobs cancel JOB_ID
+glassbox worker once [--worker-id ID]
+glassbox worker run [--worker-id ID]
 ```
+
+Jobs use strict version-1 JSON payloads for ingestion, EDA, approved training,
+verification, and prediction. `worker once` is useful for scripts and
+deterministic integration tests; `worker run` polls until interrupted. Set
+`GLASSBOX_JOB_BACKEND=postgresql` and `GLASSBOX_DATABASE_URL` to select the
+optional PostgreSQL queue, after installing `.[service]`. The default SQLite
+queue remains local and service-free. Payload contracts, leases, retry policy,
+cancellation, and backend limits are documented in [Job Execution](jobs.md).
 
 ### Trainer and analyzer plugins (M5 Part 2)
 

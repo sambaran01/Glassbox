@@ -8,6 +8,9 @@ version = "0.0.1"
 description = "Explained EDA and reproducible machine learning for tabular data"
 requires-python = ">=3.11"
 
+[project.optional-dependencies]
+service = ["psycopg[binary]>=3.2,<4"]
+
 [project.scripts]
 glassbox = "glassbox.cli.main:app"
 
@@ -30,7 +33,10 @@ select = ["E", "F", "I", "UP", "B"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["slow: marks tests as slow-running"]
+markers = [
+  "slow: marks tests as slow-running",
+  "postgresql: requires a real PostgreSQL service",
+]
 
 [tool.mypy]
 python_version = "3.11"

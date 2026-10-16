@@ -1,8 +1,11 @@
 """Environment-backed application settings."""
 
-from pathlib import Path
+from __future__ import annotations
 
-from pydantic import Field
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,3 +21,16 @@ class Settings(BaseSettings):
     memory_gb: float = Field(default=2.0, ge=2.0, allow_inf_nan=False)
     threads: int = Field(default=4, ge=1)
     time_minutes: float = Field(default=60.0, gt=0, allow_inf_nan=False)
+    job_backend: Literal["sqlite", "postgresql"] = "sqlite"
+    database_url: SecretStr | None = None
+    worker_poll_seconds: float = Field(default=1.0, ge=0.1, le=60.0)
+    worker_lease_seconds: int = Field(default=90, ge=5, le=3600)
+    worker_heartbeat_seconds: float = Field(default=20.0, ge=1.0, le=1200.0)
+
+    @model_validator(mode="after")
+    def validate_worker_timing(self) -> Settings:
+        if self.worker_heartbeat_seconds * 2 >= self.worker_lease_seconds:
+            raise ValueError(
+                "worker heartbeat interval must be less than half the lease"
+            )
+        return self

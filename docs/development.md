@@ -60,14 +60,17 @@ Optional extras, add when needed:
 # requirements-extras.txt (XGBoost 3.1.1 is the verified external-memory API)
 xgboost==3.1.1
 skops              # safer model export
-# requirements-service.txt (M6+)
-fastapi
-uvicorn
-python-multipart
-psycopg[binary]
-redis
-boto3
 ```
+
+Install the optional PostgreSQL queue driver with:
+
+```bash
+python -m pip install -e ".[service]"
+```
+The optional `service` extra installs only the maintained psycopg 3 binary
+driver used by the PostgreSQL `JobQueue`. It is not required for the core CLI
+or SQLite queue. FastAPI and other M6 Phase 3+ dependencies are not part of
+this extra yet.
 
 ## `pyproject.toml`
 

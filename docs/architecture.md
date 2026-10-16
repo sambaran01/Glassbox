@@ -81,7 +81,7 @@ A module imports only from modules to its left. `core` imports no third-party se
 | `experiments` | Successive halving, runner, tracking |
 | `artifacts` | Templates, code generator, SHA-256 package manifest and offline integrity checks, explicit pickle export and sidecar hashing |
 | `reporting` | Evidence loading/validation, view-model adapters, offline HTML rendering |
-| `orchestration` | `JobQueue` protocol and SQLite adapter (M6 Phase 1), subprocess runner, watchdog, `MetadataStore` |
+| `orchestration` | `JobQueue` protocol, SQLite and PostgreSQL adapters, lease-aware worker, subprocess runner and watchdog, `MetadataStore` |
 | `cli` | Typer commands |
 | `api` | FastAPI app (M6) |
 
@@ -120,7 +120,7 @@ training artifact in M1 part 4.
 | `BatchSource` | exposes immutable partition schema/count/identity and repeatable projected Arrow `RecordBatch` scans over verified Parquet shards |
 | `DatasetStorage` / `ArtifactStorage` | `put`, `get`, `exists`, `list`, `uri` |
 | `MetadataStore` | CRUD for datasets, runs, ledger, experiments, artifacts, jobs |
-| `JobQueue` | `submit`, `claim`, `heartbeat`, `complete`, `fail`, `cancel` |
+| `JobQueue` | `submit`, `claim`, `heartbeat`, `complete`, `fail`, `cancel`, `recover_expired` |
 
 ## Process model
 
@@ -161,9 +161,14 @@ The API or CLI creates a job. A runner starts `python -m glassbox.worker <job>` 
 
 M6 Phase 1 implements the persistent local `JobQueue` seam over the existing
 SQLite metadata engine. Queue claim is an atomic SQLite transaction, and
-heartbeat/completion/failure require the claiming worker identity. The service
-worker loop and PostgreSQL adapter remain future M6 phases; API requests do not
-yet create queue jobs.
+heartbeat/completion/failure require the claiming worker identity. M6 Phase 2
+adds a separate PostgreSQL JSONB job table with transactional row-locked
+`SKIP LOCKED` claims, worker leases, idempotency and retry metadata, plus a
+worker that invokes allowlisted existing CLI workflows in the monitored
+subprocess boundary. PostgreSQL selection is explicit; SQLite remains the
+default and service driver is optional. Dataset metadata and artifacts still
+use `GLASSBOX_HOME`, and the existing per-home lock is not a distributed lock.
+FastAPI, SSE, browser UI and Compose remain later M6 phases.
 
 ### Local CLI coordination and recovery
 

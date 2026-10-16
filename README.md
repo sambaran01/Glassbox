@@ -2,10 +2,11 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-**Current milestone:** M6 Service layer is in progress. Phase 1 adds the
-persistent SQLite `JobQueue` contract and lifecycle; PostgreSQL, worker
-execution, HTTP/SSE, browser UI, and Compose are still planned. See the
-[M6 phase plan](docs/milestones/M6.md).
+**Current milestone:** M6 Service layer is in progress. Phase 1 delivered the
+persistent SQLite `JobQueue` contract and lifecycle. Phase 2 implements a
+PostgreSQL queue and allowlisted worker execution; its real PostgreSQL hosted
+acceptance is pending. HTTP/SSE, browser UI, and Compose are later phases. See
+the [M6 phase plan](docs/milestones/M6.md).
 
 Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is Done within its documented scope: the 2M-row Windows SGD run passed against a full-scale in-memory equivalent, and the Ubuntu/POSIX integration success is user-reported. The configured watchdog is not an OS-enforced hard memory cap, and 2M-row behavior is not established for LightGBM/XGBoost. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
 
@@ -80,6 +81,12 @@ glassbox run data.csv --target churn --preset balanced --budget 20min
 ```
 
 Full setup and commands: [docs/development.md](docs/development.md) and [docs/cli.md](docs/cli.md).
+
+For queued workflows, install the optional PostgreSQL driver with
+`python -m pip install -e ".[service]"`, then configure
+`GLASSBOX_JOB_BACKEND=postgresql` and `GLASSBOX_DATABASE_URL`. Local installs
+continue to use SQLite by default. See [job execution](docs/jobs.md) for
+payload formats, worker lifecycle, recovery, and current multi-host limits.
 
 ## Documentation
 

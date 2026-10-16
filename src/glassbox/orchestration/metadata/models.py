@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -152,7 +153,17 @@ class JobRecord(Base):
     """Durable service job state; payloads contain metadata, never dataset rows."""
 
     __tablename__ = "jobs"
-    __table_args__ = (Index("ix_jobs_status_created_at", "status", "created_at"),)
+    __table_args__ = (
+        Index("ix_jobs_status_created_at", "status", "created_at"),
+        Index(
+            "uq_jobs_kind_idempotency_key",
+            "kind",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=text("idempotency_key IS NOT NULL"),
+            sqlite_where=text("idempotency_key IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[str] = mapped_column(String, primary_key=True)
     kind: Mapped[str] = mapped_column(String, nullable=False)
@@ -174,3 +185,9 @@ class JobRecord(Base):
     cancel_requested: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False
     )
+    idempotency_key: Mapped[str | None] = mapped_column(String)
+    lease_seconds: Mapped[int | None] = mapped_column(Integer)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
+    retry_safe: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False, default=1)

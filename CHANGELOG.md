@@ -5,6 +5,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M6 Phase 2 implementation: added a psycopg 3 optional service extra,
+  versioned PostgreSQL queue migrations, JSONB job records, atomic
+  `SKIP LOCKED` claims, bounded worker leases, ownership checks, idempotency,
+  explicit safe-retry metadata, cancellation and expired-lease recovery.
+  Added allowlisted worker execution for ingestion, EDA, approved generated
+  training, package verification, and raw-input prediction; worker/job CLI;
+  a real-PostgreSQL integration suite and PostgreSQL 16 hosted workflow.
+  Windows SQLite end-to-end execution passes for all five workflows. The
+  full Windows suite passed (580 passed, 11 skipped, 2 warnings); PostgreSQL
+  tests were skipped locally and the hosted workflow has not yet run. M6
+  Phase 2 remains in progress.
 - M5 closure: hosted Ubuntu run
   [38878005806](https://github.com/sambaran01/Glassbox/actions/runs/38878005806)
   passed both clean-machine acceptance jobs on commit

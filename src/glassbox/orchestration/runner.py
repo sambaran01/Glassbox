@@ -109,6 +109,26 @@ def _kill_tree(known: dict[tuple[int, float], psutil.Process]) -> None:
         psutil.wait_procs(processes, timeout=3)
 
 
+def _terminate_tree(
+    known: dict[tuple[int, float], psutil.Process], grace_seconds: float
+) -> None:
+    """Ask owned processes to stop, then force-kill survivors after a bound."""
+    processes = list(known.values())
+    for process in reversed(processes):
+        try:
+            process.terminate()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    _, alive = psutil.wait_procs(processes, timeout=grace_seconds)
+    for process in reversed(alive):
+        try:
+            process.kill()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    if alive:
+        psutil.wait_procs(alive, timeout=3)
+
+
 def _failure_reason(exit_code: int) -> FailureReason:
     if exit_code == 2 or exit_code == 4:
         return FailureReason.INVALID_CONFIG
@@ -125,11 +145,14 @@ def run_subprocess(
     budget: ResourceBudget,
     on_progress: Callable[[dict[str, object]], None] | None = None,
     sample_interval: float = SAMPLE_SECONDS,
+    cancel_event: threading.Event | None = None,
+    cancel_grace_seconds: float = 5.0,
 ) -> RunnerResult:
     """Run a child with process-tree RSS sampling and typed failure mapping."""
-    if not command or timeout <= 0 or sample_interval <= 0:
+    if not command or timeout <= 0 or sample_interval <= 0 or cancel_grace_seconds < 0:
         raise ValueError(
-            "command, positive timeout, and positive sample_interval are required"
+            "command, positive timeout/sample interval, and nonnegative "
+            "cancel grace are required"
         )
     child_env = os.environ.copy()
     if env is not None:
@@ -214,6 +237,10 @@ def run_subprocess(
                 stage_peak_rss.get(current_stage, 0), rss
             )
             elapsed = time.perf_counter() - started
+            if cancel_event is not None and cancel_event.is_set():
+                failure = (FailureReason.CANCELLED, "Subprocess cancellation requested")
+                _terminate_tree(known, cancel_grace_seconds)
+                break
             if rss > watchdog_bytes:
                 failure = (
                     FailureReason.MEMORY_LIMIT,

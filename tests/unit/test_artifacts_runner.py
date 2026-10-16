@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -50,6 +51,47 @@ def test_runner_timeout_is_typed() -> None:
             budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
         )
     assert captured.value.reason == FailureReason.TIMEOUT
+
+
+def test_runner_cancellation_terminates_owned_process_tree(tmp_path: Path) -> None:
+    import psutil
+
+    cancellation = threading.Event()
+    marker = tmp_path / "child.pid"
+
+    def cancel_after_child_starts() -> None:
+        deadline = time.monotonic() + 5
+        while not marker.exists() and time.monotonic() < deadline:
+            time.sleep(0.01)
+        cancellation.set()
+
+    thread = threading.Thread(target=cancel_after_child_starts)
+    thread.start()
+    child_script = (
+        f"import os,time; open({str(marker)!r},'w').write(str(os.getpid())); "
+        "time.sleep(30)"
+    )
+    script = (
+        "import subprocess,sys,time; "
+        f"subprocess.Popen([sys.executable,'-c',{child_script!r}]); "
+        "time.sleep(30)"
+    )
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [sys.executable, "-c", script],
+            cwd=".",
+            env={},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+            cancel_event=cancellation,
+            cancel_grace_seconds=0.1,
+        )
+    thread.join()
+    assert captured.value.reason == FailureReason.CANCELLED
+    assert marker.exists()
+    child_pid = int(marker.read_text())
+    time.sleep(0.1)
+    assert not psutil.pid_exists(child_pid)
 
 
 def test_runner_memory_watchdog_kills_process_tree(

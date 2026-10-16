@@ -17,6 +17,7 @@ class FailureReason(StrEnum):
     MISSING_FILE = "MISSING_FILE"
     DUCKDB_FAILURE = "DUCKDB_FAILURE"
     UNSUPPORTED_OPERATION = "UNSUPPORTED_OPERATION"
+    CANCELLED = "CANCELLED"
 
 
 class GlassboxError(Exception):

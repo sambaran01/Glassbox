@@ -1,56 +1,139 @@
 # Job Execution
 
 ```text
-CLI or API -> JobQueue.submit() -> worker -> Runner -> subprocess
-                                               |-> heartbeat + progress
-                                               |-> watchdog (RSS, wall time)
-                                               -> result URI + final state
+jobs submit -> JobQueue -> worker -> allowlisted Glassbox CLI -> Runner
+                                  |-> heartbeat + durable progress
+                                  |-> RSS watchdog + wall timeout
+                                  -> durable result or failure
 ```
 
-## States
+The worker accepts only versioned payloads for `ingest`, `eda`, `training`,
+`verification`, and `prediction`. Payloads are finite JSON objects capped at
+64 KiB. They contain paths and workflow options, never shell commands or
+arbitrary Python. Training references an already approved plan and uses the
+existing generated training route. Verification is integrity-only unless a
+reproduction tier is explicitly authorized. Prediction uses the existing
+package verification, raw-input schema checks, and monitored prediction path.
 
-QUEUED, RUNNING, SUCCEEDED, FAILED, CANCELLED, TIMED_OUT.
+## Queue configuration
 
-## Typed failure reasons
+SQLite is the default local queue and needs no service. PostgreSQL is an
+optional multi-process queue backend; install it with:
 
-`MEMORY_LIMIT`, `TIMEOUT`, `DISK_FULL`, `INVALID_CONFIG`, `DATA_ERROR`, `TRAINER_ERROR`, `DEPENDENCY_MISSING`.
+```powershell
+python -m pip install -e ".[service]"
+```
 
-## Rules
+Select it explicitly:
 
-- One heavy job at a time locally (`max_concurrent_jobs = 1`).
-- The watchdog samples RSS with `psutil` and kills at 85% of the memory limit.
-- Retries only for transient reasons.
-- Progress and ETA stream to the CLI (and SSE in the API).
-- Temp files are cleaned in `finally` blocks.
-- The API never runs computation inside a request.
+```powershell
+$env:GLASSBOX_JOB_BACKEND = "postgresql"
+$env:GLASSBOX_DATABASE_URL = "postgresql://user:password@host:5432/glassbox"
+glassbox worker run
+```
 
-## Current implementation
+`postgres` and `postgresql` URLs are normalized to SQLAlchemy's psycopg 3
+driver. A missing driver, invalid URL, connection failure, or migration failure
+is an error; PostgreSQL never falls back to SQLite. Credentials are held as
+secret settings and are not included in queue startup errors. The PostgreSQL
+adapter migrates the service queue table only. Core dataset metadata and local
+artifacts still use `GLASSBOX_HOME`; workers executing the same local workflow
+must have access to consistent data and artifacts. The existing home lock is
+not a distributed filesystem lock, so shared network storage and multi-host
+coordination are not claimed by this phase.
 
-The durable `JobQueue` protocol and SQLite lifecycle are implemented in
-`orchestration.jobs` and `orchestration.sqlite_jobs`. Job inputs, progress,
-and results are finite JSON metadata capped at 64 KiB each; dataset content
-stays in storage.
-SQLite claims are serialized and worker-owned updates are enforced. A running
-cancel request is persisted for the future worker loop to observe. The worker
-loop and its integration with the existing subprocess runner are not yet
-implemented.
+## Commands
 
-## Evolution
+```text
+glassbox jobs submit KIND --payload payload.json [--idempotency-key KEY] [--max-attempts 1..5]
+glassbox jobs list [--limit 100]
+glassbox jobs show JOB_ID
+glassbox jobs cancel JOB_ID
+glassbox worker once [--worker-id ID]
+glassbox worker run [--worker-id ID]
+```
 
-SQLite is the local queue. Redis/RQ or SQS and containerized workers can be
-added later behind the same `JobQueue` interface. In AWS the same worker
-entrypoint can run as an ECS/Fargate task.
-## Job execution
+Payload JSON uses `schema_version: 1`. For example:
 
-M1 runs generated training programs with `orchestration.runner.run_subprocess`.
-The portable watchdog samples RSS for the child and its recursive descendants
-every 100 ms by default (configurable for direct runner callers) and terminates
-the process tree at 85% of the supplied memory budget. The run result records
-the maximum sampled overshoot above that threshold and per-progress-stage RSS.
-It also enforces the time limit, captures bounded stdout/stderr tails,
-and parses JSON progress lines. Exit codes 1, 2, 3 and 4 map to trainer,
-configuration, data-hash and repeated-test-evaluation failures respectively.
-Thread environment variables are set from the explicit `ResourceBudget`.
+```json
+{"schema_version": 1, "input_path": "data.csv", "footer": "auto"}
+```
 
-The portable runner does not yet enforce network isolation or OS resource limits
-(rlimits/job objects). Those controls remain a security limitation.
+EDA also requires `dataset_prefix` and a nonempty `analyzers` list. Training
+requires `plan_path`. Verification requires `package_path`; optional tiers
+`T1`, `T2`, and `T3` also require `execute_generated_code: true`, and a tier
+that needs dataset evidence requires `dataset`. Prediction requires
+`package_path`, `input_path`, and a new `output_path`. Payload fields are
+strict; unknown fields fail validation.
+
+`worker once` claims no more than one job and returns status in JSON. It exits
+0 for idle or successfully handled work, 1 when a job fails or ownership is
+lost, and 2 for invalid worker configuration or backend startup. `worker run`
+polls with a configurable delay and stops on SIGINT/SIGTERM (and SIGBREAK on
+Windows). Defaults are in `Settings`: 1 second polling, 90 second lease, and
+20 second heartbeat. Lease duration is bounded to 5–3600 seconds and the
+heartbeat interval must be less than half the lease.
+
+## Ownership, progress, cancellation, recovery
+
+PostgreSQL claims are short transactions using
+`SELECT ... FOR UPDATE SKIP LOCKED`, ordered by creation time then job ID. The
+worker ID and lease expiry are persisted with the claim. PostgreSQL operations
+use the server clock for lease checks; SQLite uses its existing
+`BEGIN IMMEDIATE` claim policy. Neither backend holds a database transaction
+during workflow execution. Updates require the current owner and an unexpired
+lease. The queue uses versioned PostgreSQL/Alembic migrations and a
+transaction-scoped advisory lock to serialize concurrent startup migrations;
+it does not drop or rewrite existing metadata tables.
+
+Progress is a bounded `schema_version: 1` object containing a stage, status,
+optional completed/total units, an optional message, UTC timestamp, and attempt
+number. Unknown duration is left unknown; no percentage is invented. Progress
+is persisted for a later API/SSE reader, which is outside this phase.
+
+Cancelling queued work makes it terminal immediately. Cancelling running work
+sets a durable request. The worker polls that request independently of
+algorithm progress, asks the owned subprocess tree to terminate, waits a
+bounded grace period, then force-kills remaining processes and acknowledges
+cancellation. Process termination cannot undo already written files. Package
+training uses an attempt-specific destination, so an interrupted attempt does
+not overwrite a different attempt. A prediction output may be partial if the
+process is stopped during publication; inspect and remove such output before
+retrying it.
+
+Workers recover running jobs only after their leases expire. Explicitly
+retry-safe jobs may return to `QUEUED` up to their configured attempt limit;
+other work becomes `FAILED` with `LEASE_EXPIRED` and is not automatically
+re-executed. The CLI currently marks offline integrity-only verification as
+retry-safe. Training, ingestion, EDA and prediction are not automatically
+retried. This is not exactly-once execution: claims have one owner at a time,
+but a process can perform an external side effect and crash before recording
+completion. Optional idempotency keys are unique per job kind; resubmitting the
+same key and same payload returns the existing job, while a different payload
+is rejected. Identical completion requests are idempotent and different
+results cannot replace a terminal success.
+
+The worker starts only allowlisted Glassbox CLI commands through
+`run_subprocess`; shell execution is disabled. The watchdog samples process
+tree RSS and enforces a wall timeout, but it is not an OS-enforced resource
+limit or a security sandbox. Trusted verification tiers execute generated
+package code. Prediction loads joblib/pickle model artifacts; use only trusted
+packages.
+
+## PostgreSQL integration tests
+
+The real-database suite is isolated from SQLite unit tests. It skips unless
+`GLASSBOX_TEST_POSTGRES_URL` is set, and CI runs it against PostgreSQL 16 with
+separate schemas and concurrent worker processes:
+
+```powershell
+$env:GLASSBOX_TEST_POSTGRES_URL = "postgresql+psycopg://user:password@localhost/glassbox_test"
+python -m pytest -q tests/integration/test_postgres_jobs.py
+```
+
+Local skipped tests are unverified PostgreSQL behavior; mocks do not count as
+PostgreSQL acceptance. Operational failures should be diagnosed by checking
+the backend selection, the optional psycopg extra, URL scheme/host/database,
+database connectivity and privileges to create/alter the Glassbox schema,
+then inspecting the migration error in the process logs without printing the
+database URL.

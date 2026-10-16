@@ -127,3 +127,89 @@ def test_missing_job_and_bounded_listing(
     with pytest.raises(ValueError, match="between 1 and 1000"):
         jobs.list(limit=1001)
     metadata.close()
+
+
+def test_idempotency_lease_expiration_and_safe_retry(
+    queue: tuple[SQLiteJobQueue, SQLiteMetadataStore],
+) -> None:
+    jobs, metadata = queue
+    queued = jobs.submit(
+        "verification",
+        {"package": "pkg"},
+        idempotency_key="verify-pkg",
+        retry_safe=True,
+        max_attempts=2,
+    )
+    assert (
+        jobs.submit(
+            "verification",
+            {"package": "pkg"},
+            idempotency_key="verify-pkg",
+            retry_safe=True,
+            max_attempts=2,
+        ).id
+        == queued.id
+    )
+    with pytest.raises(ValueError, match="different payload"):
+        jobs.submit(
+            "verification",
+            {"package": "other"},
+            idempotency_key="verify-pkg",
+        )
+
+    claimed = jobs.claim("worker-a", lease_seconds=5)
+    assert claimed is not None
+    assert claimed.lease_expires_at is not None
+    recovered = jobs.recover_expired(now=claimed.lease_expires_at)
+    assert len(recovered) == 1
+    assert recovered[0].status is JobStatus.QUEUED
+    assert recovered[0].failure_reason == "LEASE_EXPIRED"
+    assert jobs.claim("worker-b", lease_seconds=5).attempts == 2
+    metadata.close()
+
+
+def test_expired_non_retry_safe_job_fails_without_reclaim(
+    queue: tuple[SQLiteJobQueue, SQLiteMetadataStore],
+) -> None:
+    jobs, metadata = queue
+    queued = jobs.submit("training", {"plan": "approved"})
+    claimed = jobs.claim("worker-a", lease_seconds=5)
+    assert claimed is not None and claimed.id == queued.id
+    assert claimed.lease_expires_at is not None
+    recovered = jobs.recover_expired(now=claimed.lease_expires_at)
+    assert recovered[0].status is JobStatus.FAILED
+    assert jobs.claim("worker-b", lease_seconds=5) is None
+    metadata.close()
+
+
+def test_expired_cancelled_job_never_becomes_retryable(
+    queue: tuple[SQLiteJobQueue, SQLiteMetadataStore],
+) -> None:
+    jobs, metadata = queue
+    queued = jobs.submit(
+        "verification", {}, retry_safe=True, max_attempts=3, idempotency_key="cancel"
+    )
+    claimed = jobs.claim("worker-a", lease_seconds=5)
+    assert claimed is not None and claimed.id == queued.id
+    jobs.cancel(queued.id)
+    assert claimed.lease_expires_at is not None
+    recovered = jobs.recover_expired(now=claimed.lease_expires_at)
+    assert recovered[0].status is JobStatus.CANCELLED
+    assert jobs.claim("worker-b", lease_seconds=5) is None
+    metadata.close()
+
+
+def test_success_result_is_immutable_but_identical_repeat_is_idempotent(
+    queue: tuple[SQLiteJobQueue, SQLiteMetadataStore],
+) -> None:
+    jobs, metadata = queue
+    queued = jobs.submit("verification", {})
+    claimed = jobs.claim("worker", lease_seconds=5)
+    assert claimed is not None and claimed.id == queued.id
+    first = jobs.complete(queued.id, "worker", {"status": "ok"})
+    repeated = jobs.complete(queued.id, "another worker", {"status": "ok"})
+    assert repeated.status is first.status
+    assert repeated.result == first.result
+    with pytest.raises(RuntimeError, match="immutable"):
+        jobs.complete(queued.id, "worker", {"status": "different"})
+    metadata.close()
