@@ -188,9 +188,42 @@ themes. The 18 frontend unit tests, typecheck, lint, and production build passed
 The existing Playwright smoke passed against the local Compose deployment with
 PostgreSQL 16 and a separate worker: CSV upload, ingestion, EDA, plan
 validation/approval, generated training, and training-result inspection. This
-run is not the independent Phase 5 acceptance. `npm audit` reported zero
-known dependency vulnerabilities after moving to Tailwind CSS 4.3.3 and its
-Vite plugin.
+was the Phase 4 smoke, not the independent acceptance. `npm audit` reported
+zero known dependency vulnerabilities after moving to Tailwind CSS 4.3.3 and
+its Vite plugin.
+
+## M6 Phase 5 acceptance
+
+Run the independent full-flow acceptance after starting the real Compose web
+profile and installing Playwright Chromium:
+
+```powershell
+$env:GLASSBOX_E2E_EXTERNAL = "1"
+$env:GLASSBOX_M6_RESTART_COMPOSE = "1"
+$env:POSTGRES_PORT = "55432" # choose an available host port
+cd frontend
+npm run test:e2e -- --grep "M6 v1 browser acceptance"
+```
+
+The test owns a fresh deterministic dataset, plan, jobs, package, and raw
+prediction input. It exercises upload, ingestion, EDA, Decision Ledger review,
+validation, identity-bound approval, generated training, integrity
+verification, and raw-input prediction through the browser. It also observes
+SSE reconnect after an API restart, checks an invalid prediction remains
+failed, cancels queued work through the UI, and force-recreates the Compose
+containers without deleting the named volumes before checking persisted
+results. The seed derivation, target rule, split, model, resource budget,
+verification mode, and assertions are frozen in
+[`docs/acceptance/m6-final-v1.md`](acceptance/m6-final-v1.md).
+
+Local Windows 11 acceptance passed against real Chromium, PostgreSQL 16, API,
+web, and worker containers. The complete Playwright flow passed in 2.3 minutes;
+the Phase 4 smoke passed in 52.0 seconds on the latest rerun. The separate PostgreSQL
+integration suite passed 9 tests in 22.10 seconds. The remote branch does not
+yet contain the M6 commits, so hosted PostgreSQL and browser workflows have not
+run and remain pending. These results establish only the documented single-
+host Compose topology; the API has no authentication and shared artifacts are
+not multi-host safe.
 
 ## Troubleshooting
 

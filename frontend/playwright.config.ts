@@ -8,6 +8,7 @@ export default defineConfig({
   use: {
     baseURL: process.env.GLASSBOX_WEB_URL ?? "http://127.0.0.1:4173",
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
     ...devices["Desktop Chrome"],
   },
   webServer: process.env.GLASSBOX_E2E_EXTERNAL

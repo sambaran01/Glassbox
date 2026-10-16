@@ -18,7 +18,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Done |
-| M6 | Service layer (API, jobs, UI) | 15-17 | In progress |
+| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (local acceptance passed; hosted CI pending) |
 | M7 | Cloud and operations | 18-20 | Not started |
 
 ### M0 Foundations and benchmark harness
@@ -78,6 +78,11 @@ for run details and the remaining analyzer workflow assertion correction.
 Scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, minimal React UI, Docker Compose with profiles.
 Exit criterion: the full flow works through the browser using the same core.
 Details and phased implementation: [M6 milestone](docs/milestones/M6.md).
+The original exit criterion, “the full flow works through the browser using the
+same core,” passed in local Phase 5 acceptance against Chromium, React, FastAPI,
+PostgreSQL 16, a separate worker, and existing Glassbox execution. M6 remains In
+progress until the hosted PostgreSQL and browser workflows run; the M6 commits
+have not been pushed. This is local acceptance, not hosted acceptance.
 
 ### M7 Cloud and operations
 

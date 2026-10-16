@@ -153,3 +153,25 @@ database URL.
 For local Compose startup, persistent volume behavior, frontend job monitoring,
 and the single-host storage assumption, see
 [Frontend and Compose setup](frontend-and-compose.md).
+
+## Phase 5 acceptance evidence
+
+The real PostgreSQL suite now includes deterministic running-cancellation and
+forced worker-termination cases in addition to concurrent migrations/claims,
+ownership, leases, recovery, idempotency, transaction rollback, and API-to-
+worker execution. On the local PostgreSQL 16 Compose service, all 9 tests
+passed. The crash case terminates the worker after claim, advances the queue's
+recovery clock past the persisted lease, verifies that an unsafe ingestion job
+fails with `LEASE_EXPIRED`, and confirms the stale owner cannot complete it.
+The running-cancellation case records the request in PostgreSQL, observes it
+through the worker's independent heartbeat, and confirms a cancelled terminal
+state with no result. It does not imply exactly-once external effects.
+
+The independent browser test also cancelled a queued EDA job while the worker
+was stopped; the queue persisted `CANCELLED`, and starting the worker did not
+execute it. The UI showed the real SSE snapshot and reconnected after an API
+restart with the stable `Last-Event-ID`. Progress remains snapshot-based, so
+the UI does not claim to replay coalesced intermediate events. Full details and
+the pinned acceptance fixture are in the
+[M6 final acceptance specification](acceptance/m6-final-v1.md) and
+[milestone record](milestones/M6.md).

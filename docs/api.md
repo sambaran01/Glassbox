@@ -138,3 +138,18 @@ Request bodies are capped at 1 MiB by default; uploads have a separate byte
 limit. Oversized requests return 413, schema errors 422, missing resources
 404, conflicts 409, and backend unavailability 503. Internal tracebacks,
 credentials, and filesystem paths are not included in error responses.
+
+## Phase 5 system acceptance
+
+The independent browser acceptance in
+[`acceptance/m6-final-v1.md`](acceptance/m6-final-v1.md) exercises these real
+API contracts through React, PostgreSQL, and a separate worker. It confirms the
+reviewed plan identity is the identity approved, an unapproved training request
+is rejected, integrity verification returns its explicit `integrity` result,
+and valid/invalid raw-input prediction jobs retain truthful terminal states.
+The training result endpoint rechecks the package manifest before returning
+metrics. Restarting the API while a browser SSE stream is active causes the
+browser to reconnect with `Last-Event-ID`; the API returns only its latest
+durable snapshot, not historical replay. Local Windows/Compose acceptance
+passed against PostgreSQL 16. Hosted CI remains pending because the M6 commits
+have not been pushed.

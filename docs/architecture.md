@@ -195,6 +195,17 @@ does not enable authentication. A separate worker readiness signal is not
 available, so Compose does not mark the worker healthy based only on process
 existence.
 
+M6 Phase 5 locally exercised the full upload-to-prediction browser flow against
+the same React, FastAPI, PostgreSQL 16, worker, and core paths. The test
+restarted the API during training, verified EventSource reconnection from the
+last event ID, and recreated the Compose containers without deleting volumes;
+job records, dataset metadata, and output artifacts remained readable. Both
+API and worker used the same writable `GLASSBOX_HOME=/var/lib/glassbox` volume.
+This demonstrates only single-host local-volume behavior, not a distributed
+filesystem or multi-host metadata safety. Hosted PostgreSQL/browser CI is still
+pending for the unpushed M6 commits. See the
+[M6 final acceptance specification](acceptance/m6-final-v1.md).
+
 ### Local CLI coordination and recovery
 
 Resource-intensive or shared-state CLI commands (`ingest`, `profile`, `derive`,

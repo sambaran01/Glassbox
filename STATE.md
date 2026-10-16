@@ -3,12 +3,12 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-16
-**Current milestone:** M6 Service layer (In progress; Phase 4 browser UI and Compose)
+**Current milestone:** M6 Service layer (In progress; local acceptance passed, hosted CI pending)
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
 
-M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The final hosted Ubuntu acceptance passed in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; both jobs passed, including clean-machine T2, the independent trainer lifecycle, and the corrected analyzer assertion. M5 is Done; see the final acceptance audit. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. Phase 1's SQLite queue is Done. Phase 2 implementation is complete but hosted PostgreSQL verification remains pending. Phase 3 HTTP/SSE passed its local Windows acceptance. Phase 4 implementation is complete; independent Phase 5 browser-flow acceptance has not started.
+M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The final hosted Ubuntu acceptance passed in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; both jobs passed, including clean-machine T2, the independent trainer lifecycle, and the corrected analyzer assertion. M5 is Done; see the final acceptance audit. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. The original browser-through-same-core exit criterion passed local Phase 5 acceptance against real Chromium, React, FastAPI, PostgreSQL 16, the separate worker, and existing Glassbox execution. **M6 locally accepted — hosted CI pending.** M6 remains In progress pending hosted PostgreSQL and browser workflows. No M7 work has started.
 
 ## Current status
 
@@ -19,7 +19,7 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 - M4: Done. The 2M-row Windows SGD acceptance and full-scale ordered-update in-memory comparison passed under the documented watchdog configuration; this does not establish 2M support for every backend.
 - M2: Local functional requirements are verified. Cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain open.
 - M6 Phase 1: `JobQueue` protocol, durable SQLite job records, atomic exclusive claims, ownership-checked updates, 64 KiB capped JSON metadata, and cancellation/failure states are implemented. On Windows 11/Python 3.12, focused tests passed (16); final full pytest passed (568 passed, 5 skipped, 2 warnings in 1,049.65 seconds). An earlier run had two transient LightGBM OOC admission rejections; the final run passed without changing admission. Ruff, affected-module strict mypy, documentation links, and diff checks passed. No hosted Ubuntu run has exercised Phase 1. See [M6](docs/milestones/M6.md).
-- M6 Phase 2 (implementation complete; hosted acceptance pending): PostgreSQL JSONB queue/migrations, `SKIP LOCKED` claims, server-clock leases, ownership/idempotency/recovery rules, optional psycopg extra, allowlisted monitored worker workflows, and `jobs`/`worker` CLI commands are implemented. Windows 11/Python 3.12 integration runs exercise all five job types through the public CLI. Full pytest passed: **580 passed, 11 skipped, 2 warnings** in 1,132.10 seconds; Ruff check/format, strict mypy on affected modules, local Markdown file links, and `git diff --check` passed. Real PostgreSQL tests are present but skipped because the local server requires unavailable credentials; a PostgreSQL 16 GitHub Actions workflow is added but has not been run. Dataset metadata and artifacts still use `GLASSBOX_HOME`; multi-host storage/coordination is not claimed. See [M6](docs/milestones/M6.md) and [job execution](docs/jobs.md).
+- M6 Phase 2 (implemented; local PostgreSQL acceptance passed, hosted acceptance pending): PostgreSQL JSONB queue/migrations, `SKIP LOCKED` claims, server-clock leases, ownership/idempotency/recovery rules, optional psycopg extra, allowlisted monitored worker workflows, and `jobs`/`worker` CLI commands are implemented. Local PostgreSQL 16 integration tests passed **9 tests**, including concurrent migrations/claims, ownership, leases/recovery, cancellation, rollback, idempotency, crash, and worker/API execution. The PostgreSQL 16 GitHub Actions workflow has not run because the M6 commits remain unpushed. Dataset metadata and artifacts still use `GLASSBOX_HOME`; multi-host storage/coordination is not claimed. See [M6](docs/milestones/M6.md) and [job execution](docs/jobs.md).
 
 ## M6 Phase 3 update (2026-10-16)
 
@@ -41,11 +41,12 @@ suite: **7 skipped** because `GLASSBOX_TEST_POSTGRES_URL` is unavailable.
 Ruff check/format, strict mypy on API, worker, and CLI modules, changed-doc
 local links, and `git diff --check` passed. Hosted PostgreSQL acceptance remains
 pending because the workflow changes are unpushed.
-The React browser UI and Compose profiles are now the active Phase 4 work; the
-independent Phase 5 acceptance is not started.
+The Phase 4 React UI and Compose profiles are complete. Phase 5 has passed
+locally; hosted acceptance remains pending.
 
-- M6 Phase 4: React/TypeScript/Vite browser client, existing-API workflow screens, SSE status with reconnect and polling fallback, Playwright real-backend smoke, and pinned single-host Compose images/profiles are implemented. Frontend checks and the real Compose/PostgreSQL browser smoke passed; API and Compose container restarts retained the job and dataset. Full Python pytest had four LightGBM host-admission failures plus one HTTP-to-worker failure that passed in isolation; see the [M6 milestone record](docs/milestones/M6.md). Phase 5 independent acceptance has not started. Hosted PostgreSQL acceptance remains pending because no workflow run is available to inspect.
-- M6 Phase 4 UI refinement (2026-10-16): standardized existing screens on Tailwind tokens and local shadcn-style components, with light/dark themes, a responsive collapsible sidebar, route breadcrumbs, compact data tables/tabs, expandable Decision Ledger evidence, plan approval review, and cancellation confirmation. No API contract or workflow execution changed. Windows frontend checks and the existing Compose/PostgreSQL Playwright upload-to-training smoke passed; the smoke still does not complete package verification, prediction, and restart acceptance. M6 Phase 5 remains pending.
+- M6 Phase 4: React/TypeScript/Vite browser client, existing-API workflow screens, SSE status with reconnect and polling fallback, Playwright real-backend smoke, and pinned single-host Compose images/profiles are implemented. Phase 5 acceptance completed the real workflow through prediction, exercised failure/cancellation paths, and verified API/worker/database/web recreation with persistent named volumes. See the [M6 milestone record](docs/milestones/M6.md). Hosted PostgreSQL and browser acceptance workflows remain pending.
+- M6 Phase 4 UI refinement (2026-10-16): standardized existing screens on Tailwind tokens and local shadcn-style components, with light/dark themes, a responsive collapsible sidebar, route breadcrumbs, compact data tables/tabs, expandable Decision Ledger evidence, plan approval review, and cancellation confirmation. No API contract or workflow execution changed. Refined desktop, dark, and mobile views were inspected with real Compose data.
+- M6 Phase 5 (2026-10-16): independent browser acceptance passed locally against real Chromium, React, FastAPI, PostgreSQL 16, the separate worker, generated training, package integrity verification, and raw-input prediction. SSE recovered after an API restart; queued cancellation stayed cancelled; volume-preserving container recreation retained dataset, jobs, and artifacts. PostgreSQL integration passed 9 tests. Full Windows pytest was **584 passed, 14 skipped, 4 failed**; two resource-admission rejections and two host-load-sensitive tests are detailed in `docs/milestones/M6.md`, with focused follow-ups recorded there. No resource threshold was weakened. **M6 locally accepted — hosted CI pending.** M6 remains In progress until hosted PostgreSQL and browser workflows run.
 
 ## Done
 
@@ -134,10 +135,10 @@ independent Phase 5 acceptance is not started.
 ## In progress
 
 - [x] M6 Phase 1: local durable job queue seam and lifecycle.
-- [ ] M6 Phase 2: PostgreSQL queue and worker execution; awaiting hosted real-PostgreSQL acceptance.
+- [x] M6 Phase 2 implementation and local PostgreSQL 16 acceptance (9 integration tests); hosted workflow pending.
 - [x] M6 Phase 3: optional FastAPI service and durable snapshot SSE; local Windows HTTP-to-worker acceptance passed.
-- [x] M6 Phase 4 implementation: React browser workspace and Docker Compose local deployment. Phase 5 independent acceptance remains pending.
-- [ ] M6 Phase 5: independent browser-flow acceptance; not started.
+- [x] M6 Phase 4 implementation: React browser workspace and Docker Compose local deployment.
+- [x] M6 Phase 5 local acceptance: browser workflow, package integrity, prediction, PostgreSQL, cancellation, and restart persistence passed locally. Hosted CI remains pending; M6 stays In progress.
 
 - M2 remains in progress for cloud/host pressure at scale, Lending Club H3, and the 33-row lineage discrepancy. POSIX coordinator tests are included in the user-reported M4 Ubuntu job; its run metadata was unavailable for independent inspection. See [M2 reliability audit](docs/audits/m2-reliability-audit.md).
 

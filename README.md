@@ -2,12 +2,11 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-**Current milestone:** M6 Service layer is in progress. Phase 1 delivered the
-persistent SQLite `JobQueue`; Phase 2's PostgreSQL queue and worker
-implementation awaits hosted real-PostgreSQL acceptance; Phase 3's HTTP/SSE
-service passed its local Windows acceptance; and Phase 4 provides the React
-workspace and single-host Compose deployment. Phase 5 remains independent
-browser-flow acceptance. See the [M6 phase plan](docs/milestones/M6.md).
+**Current milestone:** M6 Service layer is in progress. Its local Phase 5
+acceptance passed the full browser flow through React, FastAPI, PostgreSQL 16,
+the separate worker, and the existing core. Hosted PostgreSQL and browser
+acceptance remain pending; M6 stays In progress until those workflows run. See
+the [M6 phase plan](docs/milestones/M6.md).
 
 Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is Done within its documented scope: the 2M-row Windows SGD run passed against a full-scale in-memory equivalent, and the Ubuntu/POSIX integration success is user-reported. The configured watchdog is not an OS-enforced hard memory cap, and 2M-row behavior is not established for LightGBM/XGBoost. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
 
@@ -98,6 +97,15 @@ run `docker compose --profile dev up --build` and open
 worker and persist artifacts in the shared `glassbox-home` volume. This is a
 single-host local deployment with no API authentication; do not expose it to
 the public internet. See [frontend and Compose setup](docs/frontend-and-compose.md).
+
+The independent M6 browser acceptance now passes locally against Chromium,
+PostgreSQL 16, the API, and a separate worker, including package integrity,
+raw-input prediction, SSE reconnect, queued cancellation, and persistent
+container recreation. **M6 locally accepted — hosted CI pending.** M6 remains
+In progress until the hosted PostgreSQL and browser workflows run. The M6
+commits are not yet on the remote branch, so hosted acceptance is not claimed.
+See the
+[M6 final acceptance fixture and evidence](docs/acceptance/m6-final-v1.md).
 
 ## Documentation
 

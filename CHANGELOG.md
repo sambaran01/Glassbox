@@ -15,15 +15,30 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   review and approval, worker-backed training, SSE job monitoring, verification,
   and prediction views. Added pinned Python/frontend container build inputs and
   PostgreSQL/API/worker plus optional web and development Compose profiles,
-  sharing one persistent single-host Glassbox home volume. Phase 5 independent
-  browser-flow acceptance is not started; hosted PostgreSQL acceptance remains
-  pending. On Windows 11/Python 3.12, all 16 frontend tests, typecheck, lint,
+  sharing one persistent single-host Glassbox home volume. Phase 5 local
+  acceptance is recorded below; hosted acceptance remains pending. On Windows
+  11/Python 3.12, all 16 frontend tests, typecheck, lint,
   and production build passed. A real Playwright browser flow passed against
   Compose/PostgreSQL 16 through generated training; API restart and Compose
   recreation preserved jobs and datasets. Full pytest reported 583 passed,
   12 skipped, and 5 failures: four LightGBM resource-admission rejections and
   one HTTP-to-worker failure that passed in isolation. Details are in the M6
   milestone record.
+- M6 Phase 5 local system acceptance: added a frozen deterministic 256-row
+  fixture, an independent Chromium browser test, and a hosted Ubuntu/PostgreSQL
+  16 Compose workflow. The real browser-to-worker flow passed through upload,
+  EDA, exact-plan approval, generated training, package integrity verification,
+  and eight-row raw prediction. SSE reconnected with `Last-Event-ID` after an
+  API restart; queued cancellation stayed cancelled; API/worker/PostgreSQL/web
+  containers were recreated without deleting volumes and retained records and
+  artifacts. Real local PostgreSQL integration passed **9 tests**, the Phase 4
+  smoke passed, and frontend checks/build/audit passed. Hosted CI has not run:
+  the M6 commits remain unpushed. Full Python regression results are recorded
+  in `docs/milestones/M6.md`: **584 passed, 14 skipped, 4 failed**. Two
+  LightGBM cases failed closed under insufficient host memory; the HTTP worker
+  flow and watchdog timing test passed focused reruns. No resource threshold
+  was weakened. Local M6 acceptance passed; the milestone remains In progress
+  until hosted PostgreSQL and browser workflows run.
 - M6 Phase 3 HTTP service implementation: added an optional FastAPI/Uvicorn
   service factory over the existing SQLite/PostgreSQL queue, bounded request
   and upload bodies, path-safe CSV/Parquet uploads that enqueue ingestion,
