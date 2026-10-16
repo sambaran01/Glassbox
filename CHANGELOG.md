@@ -5,6 +5,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Browser evidence and artifact refinement: EDA results now present recorded
+  profiles, column quality, numerical summaries, categorical frequencies,
+  target analysis, correlations, findings, and Decision Ledger entries in
+  dedicated sections. Experiment workspaces distinguish frozen configuration
+  from executed preprocessing and surface provenance only from persisted
+  records. Training artifacts lead with downloads for the exact executed
+  `training.py` and the manifest-verified model package.
+- Self-hosted Geist variable fonts and a warm neutral/cobalt theme are used
+  consistently across light and dark modes. Nested evidence remains inspectable
+  without repeatedly nesting narrow key/value grids.
 - Job result and artifact access: successful ingestion results resolve to the
   registered dataset by source SHA-256 and show bounded identity/schema
   metadata in the browser. Job pages expose only fixed, persisted artifacts;

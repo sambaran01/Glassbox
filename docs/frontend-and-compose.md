@@ -128,12 +128,14 @@ for stage-only progress.
 
 The React client uses Tailwind CSS 4 with local shadcn-style components in
 `frontend/src/components/ui.tsx`. Shared color, spacing, and state tokens are
-defined in `frontend/src/design.css`, using Tailwind's Vite plugin and CSS-first
-theme configuration. The UI uses system Inter-compatible sans-serif and
-monospace stacks without a runtime font download. The theme toggle persists
-the selected light or dark palette in this browser. Sidebar collapse is a
-desktop preference for the current app session; mobile navigation opens as a
-keyboard-operable drawer.
+defined in `frontend/src/design.css` and `frontend/src/refinement.css`, using
+Tailwind's Vite plugin and CSS-first theme configuration. Geist and Geist Mono
+are self-hosted in the frontend bundle; browser use does not require a font
+service. The warm neutral surfaces use cobalt for primary actions and links,
+with semantic status colors retained for success and failure. The theme toggle
+persists the selected light or dark palette in this browser. Sidebar collapse
+is a desktop preference for the current app session; mobile navigation opens
+as a keyboard-operable drawer.
 
 Plan review separates recommendation summary, Decision Ledger evidence, and
 the frozen plan in tabs. Ledger evidence and alternatives expand per decision.
@@ -143,6 +145,33 @@ Job cancellation uses an alert dialog that describes the worker's cancellation
 request and possible already-published outputs. Training results and package
 verification controls are available in separate tabs. These controls do not
 edit plans or implement Glassbox operations in the browser.
+
+## EDA and experiment evidence
+
+Dataset EDA is rendered from the persisted analyzer response. The report groups
+dataset counts and quality totals, analyzer status and analysis mode, column
+profiles, numerical summaries, categorical frequencies, target analysis,
+recorded associations, findings, and Decision Ledger entries. Select a column
+to inspect its recorded evidence. Ledger entries expand to show the recorded
+rationale, evidence, alternatives, overrides, confidence, and timestamp where
+those values exist. Unknown report shapes remain available in a collapsed
+structured view; the interface does not synthesize missing metrics or
+transformations.
+
+Experiment pages organize the actual experiment/run/job records and the
+manifest-verified package into overview, data, decisions, features, training,
+evaluation, artifacts, and history sections. The approved configuration is
+shown separately from persisted preprocessing metadata produced during
+execution. The provenance rail labels only records the API returns; because
+job progress stores latest snapshots rather than event history, the browser
+does not reconstruct intermediate stages that were not persisted.
+
+Completed training jobs show **Download training.py** and **Download model
+package** as the primary artifacts. `training.py` is the exact stored source
+that produced the package. The ZIP is a transport of the existing package and
+its integrity manifest; it is checked by the API before download. The service
+does not create or expose pickle exports, and the UI does not deserialize
+pickle/joblib artifacts. See [artifact retrieval](api.md#result-summaries-and-artifact-access).
 
 ## Frontend development and tests
 
@@ -273,6 +302,31 @@ yet contain the M6 commits, so hosted PostgreSQL and browser workflows have not
 run and remain pending. These results establish only the documented single-
 host Compose topology; the API has no authentication and shared artifacts are
 not multi-host safe.
+
+UI evidence refinement on Windows 11 used the running Compose API, PostgreSQL,
+worker, and React image. Chromium screenshots were inspected at 375, 768,
+1280, and 1536 CSS pixels in light mode, and at mobile/desktop sizes in dark
+mode. The 120-row persisted dataset report, the completed training job and its
+real artifact downloads, and experiment tabs were reviewed. The document and
+body widths matched the viewport at each tested width, and no browser console
+or page errors were observed. The final production build emitted 99.00 kB of
+CSS (20.10 kB gzip) and 483.33 kB of JavaScript (146.38 kB gzip). The page
+heading was usable after 1.44 seconds in the inspected Compose experiment
+route. The associated API reads ranged from 8 ms (result summary) to 370 ms
+(preprocessing metadata); artifact listing took 138 ms and the 13-record
+Decision Ledger read took 235 ms. These are single-run observations, not a
+performance benchmark or a before/after optimization claim.
+
+Frontend typecheck, ESLint, **29 Vitest tests**, production build, and
+`npm audit` (zero known vulnerabilities) passed. The real-Compose Phase 4 browser
+smoke passed in 41.6 seconds. The full M6 Playwright acceptance passed in 2.3
+minutes against Chromium, React, FastAPI, PostgreSQL 16, and the worker,
+including package integrity verification, raw-input prediction, invalid-input
+failure, queued cancellation, SSE recovery after API restart, and final
+container recreation with named volumes preserved. Set `POSTGRES_PORT` in the
+Playwright process environment as well as when starting Compose so its
+volume-preserving service recreation uses the same host port. Hosted CI remains
+pending and is not inferred from local acceptance.
 
 ## Troubleshooting
 

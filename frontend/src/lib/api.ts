@@ -208,6 +208,8 @@ export interface JobArtifactList {
   pickle_export: { available: boolean; message: string } | null;
 }
 
+export type JsonArtifactId = "configuration" | "metrics" | "preprocessing" | "decision-ledger" | "manifest";
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -299,6 +301,7 @@ export const api = {
   jobResult: (id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/result`, { signal }, 30_000),
   artifacts: (id: string, signal?: AbortSignal) => request<JobArtifactList>(`/api/v1/jobs/${encodeURIComponent(id)}/artifacts`, { signal }),
   artifactUrl: (id: string, artifactId: string) => `${API_BASE}/api/v1/jobs/${encodeURIComponent(id)}/artifacts/${encodeURIComponent(artifactId)}`,
+  artifactJson: (id: string, artifactId: JsonArtifactId, signal?: AbortSignal) => readArtifactJson(id, artifactId, signal),
   cancelJob: (id: string) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/cancel`, { method: "POST" }),
   submitJob: (kind: string, payload: Record<string, unknown>) => request<JobRecord>("/api/v1/jobs", jsonBody({ kind, payload })),
   datasets: (signal?: AbortSignal) => request<DatasetRecord[]>("/api/v1/datasets?limit=100", { signal }),
@@ -317,6 +320,44 @@ export const api = {
   result: (kind: "eda" | "training" | "verification" | "prediction", id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/results/${kind}/${encodeURIComponent(id)}`, { signal }),
   uploadDataset: (file: File, onProgress: (loaded: number, total: number) => void, signal?: AbortSignal) => uploadDataset(file, onProgress, signal),
 };
+
+async function readArtifactJson(jobId: string, artifactId: JsonArtifactId, signal?: AbortSignal): Promise<unknown> {
+  try {
+    const response = await fetch(`${API_BASE}/api/v1/jobs/${encodeURIComponent(jobId)}/artifacts/${encodeURIComponent(artifactId)}`, {
+      headers: { Accept: "application/json" },
+      signal,
+    });
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null);
+      const errorBody = typeof body === "object" && body !== null && "error" in body
+        ? (body as { error: { code?: string; message?: string; details?: unknown } }).error
+        : undefined;
+      throw new ApiError(errorBody?.message ?? `Artifact request failed (${response.status}).`, response.status, errorBody?.code ?? "artifact_request_failed", errorBody?.details);
+    }
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      throw new ApiError("This persisted artifact is not a JSON document.", 415, "artifact_type_mismatch");
+    }
+    const contentLength = Number(response.headers.get("content-length"));
+    if (Number.isFinite(contentLength) && contentLength > 1_048_576) {
+      throw new ApiError("This artifact is too large to preview. Use its download action instead.", 413, "artifact_preview_too_large");
+    }
+    const text = await response.text();
+    if (text.length > 1_048_576) {
+      throw new ApiError("This artifact is too large to preview. Use its download action instead.", 413, "artifact_preview_too_large");
+    }
+    try {
+      return JSON.parse(text) as unknown;
+    } catch {
+      throw new ApiError("The persisted artifact is not valid JSON.", 422, "invalid_artifact_json");
+    }
+  } catch (error) {
+    if (error instanceof ApiError) throw error;
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    if (error instanceof TypeError) throw new ApiError("The Glassbox service could not be reached.", 0, "network_error");
+    throw error;
+  }
+}
 
 function uploadDataset(
   file: File,

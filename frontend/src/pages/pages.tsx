@@ -5,6 +5,7 @@ import { api, ApiError, type DatasetRecord, type JobArtifactList, type JobRecord
 import { getRecentUploads, rememberUpload } from "../lib/uploads";
 import { useJob } from "../hooks/useJob";
 import { JobProgress } from "../components/JobProgress";
+import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { Button, Checkbox, DataTable, Dialog, DialogContent, DialogTitle, EmptyState, ErrorNotice, FormLabel, Input, JsonTree, Loading, PageHeading, Panel, Select, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from "../components/ui";
 import { formatDate, humanize } from "../lib/format";
 
@@ -28,6 +29,17 @@ function errorText(error: unknown): string {
   if (error.status === 422) return `${error.message}${typeof error.details === "string" ? ` ${error.details}` : " Check the submitted values and file format."}`;
   if (error.status === 503) return "The configured job backend is unavailable. Check the API and database readiness.";
   return error.message;
+}
+
+async function copyText(value: string, onCopied: (copied: boolean) => void): Promise<void> {
+  try {
+    if (!navigator.clipboard?.writeText) return;
+    await navigator.clipboard.writeText(value);
+    onCopied(true);
+    window.setTimeout(() => onCopied(false), 1800);
+  } catch {
+    onCopied(false);
+  }
 }
 
 function QueryError({ error, retry }: { error: unknown; retry?: () => void }) {
@@ -172,6 +184,7 @@ export function DatasetDetailPage() {
   const [excludedColumns, setExcludedColumns] = useState<string[]>([]);
   const [additionalExclusions, setAdditionalExclusions] = useState("");
   const [leakageReviewed, setLeakageReviewed] = useState(false);
+  const [hashCopied, setHashCopied] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const dataset = useQuery({
@@ -179,6 +192,10 @@ export function DatasetDetailPage() {
     queryFn: ({ signal }) => api.dataset(datasetId, signal),
   });
   const edaJob = useJob(edaJobId || undefined);
+  const relatedExperiments = useQuery({
+    queryKey: ["experiments", "dataset", datasetId],
+    queryFn: ({ signal }) => api.experiments(signal),
+  });
   const edaResult = useQuery({
     queryKey: ["result", "eda", edaJobId],
     queryFn: ({ signal }) => api.result("eda", edaJobId, signal),
@@ -294,7 +311,7 @@ export function DatasetDetailPage() {
             </span>
             <div>
               <h2>{record.name || "Dataset"}</h2>
-              <code>{record.dataset_hash}</code>
+              <div className="dataset-hash-line"><code title={record.dataset_hash}>{record.dataset_hash}</code><Button variant="quiet" className="copy-hash-button" onClick={() => { void copyText(record.dataset_hash, setHashCopied); }}>{hashCopied ? "Copied" : "Copy hash"}</Button></div>
             </div>
           </div>
           <div className="metadata-grid">
@@ -308,6 +325,7 @@ export function DatasetDetailPage() {
             Column-level schema and EDA summaries are shown only when produced by
             Glassbox analysis. This API returns dataset counts and identity here.
           </p>
+          <div className="dataset-eda-status" role="status"><span className="field-label">EDA status</span>{edaJobId ? edaJob.isPending ? "Loading recorded EDA job…" : edaJob.data ? <><StatusBadge status={edaJob.data.status} /><Link className="text-link" to={`/jobs/${edaJobId}`}>Open EDA job</Link></> : edaJob.error ? "The linked EDA job is unavailable." : "No EDA job is linked to this dataset view." : "No EDA run is linked to this view."}</div>
         </Panel>
         <Panel title="Explore this dataset">
           <Tabs value={edaTab} onValueChange={setEdaTab}>
@@ -482,6 +500,12 @@ export function DatasetDetailPage() {
           </form>
         </Panel>
       </div>
+      <Panel title="Related experiments" action={<Link className="text-link" to="/experiments">All experiments →</Link>}>
+        {relatedExperiments.isPending ? <Loading label="Loading experiments for this dataset…" /> : relatedExperiments.error ? <QueryError error={relatedExperiments.error} retry={() => void relatedExperiments.refetch()} /> : (() => {
+          const related = (relatedExperiments.data ?? []).filter((experiment) => experiment.dataset_version_id === record.id);
+          return related.length ? <div className="stack-list">{related.slice(0, 8).map((experiment) => <Link className="dataset-row" key={experiment.id} to={`/experiments/${experiment.id}`}><span className="job-mini-icon" aria-hidden="true">⌁</span><span className="dataset-row-main"><strong>{experiment.id} · {humanize(experiment.task)}</strong><small>{humanize(experiment.status)} · {formatDate(experiment.created_at)}</small></span><span className="row-arrow" aria-hidden="true">↗</span></Link>)}</div> : <EmptyState title="No related experiments yet" description="Experiments are linked after approved training completes for this registered dataset." />;
+        })()}
+      </Panel>
     </>
   );
 }
@@ -491,7 +515,7 @@ function Meta({ label, value, mono = false }: { label: string; value: string; mo
 }
 
 function EdaResult({ result }: { result: ResultRecord }) {
-  return <div className="result-block"><div className="result-title"><div><span className="eyebrow">GLASSBOX EVIDENCE</span><h3>EDA report</h3></div><span className="result-label">Verified job result</span></div><JsonTree value={result.artifact} /></div>;
+  return <div className="result-block"><div className="result-title"><div><span className="eyebrow">GLASSBOX EVIDENCE</span><h3>EDA report</h3></div><span className="result-label">Persisted analyzer output</span></div><EdaReport value={result.artifact} /></div>;
 }
 
 export function ExperimentsPage() {
@@ -505,6 +529,14 @@ export function ExperimentDetailPage() {
   const runs = useQuery({ queryKey: ["experiment-runs", experimentId], queryFn: ({ signal }) => api.experimentRuns(experimentId, signal), enabled: experiment.isSuccess });
   const jobs = useQuery({ queryKey: ["experiment-jobs", experimentId], queryFn: ({ signal }) => api.experimentJobs(experimentId, signal), enabled: experiment.isSuccess });
   const datasets = useQuery({ queryKey: ["datasets"], queryFn: ({ signal }) => api.datasets(signal), enabled: experiment.isSuccess });
+  const trainingJobId = jobs.data?.[0]?.id ?? "";
+  const trainingResult = useQuery({ queryKey: ["result", "training", trainingJobId], queryFn: ({ signal }) => api.result("training", trainingJobId, signal), enabled: Boolean(trainingJobId) });
+  const jobSummary = useQuery({ queryKey: ["job-result-summary", trainingJobId], queryFn: ({ signal }) => api.jobResult(trainingJobId, signal), enabled: Boolean(trainingJobId) });
+  const artifacts = useQuery({ queryKey: ["job-artifacts", trainingJobId], queryFn: ({ signal }) => api.artifacts(trainingJobId, signal), enabled: Boolean(trainingJobId) });
+  const hasArtifact = (id: string) => (artifacts.data?.artifacts ?? []).some((artifact) => artifact.id === id && artifact.available !== false);
+  const configuration = useQuery({ queryKey: ["artifact-json", trainingJobId, "configuration"], queryFn: ({ signal }) => api.artifactJson(trainingJobId, "configuration", signal), enabled: hasArtifact("configuration") });
+  const preprocessing = useQuery({ queryKey: ["artifact-json", trainingJobId, "preprocessing"], queryFn: ({ signal }) => api.artifactJson(trainingJobId, "preprocessing", signal), enabled: hasArtifact("preprocessing") });
+  const decisionLedger = useQuery({ queryKey: ["artifact-json", trainingJobId, "decision-ledger"], queryFn: ({ signal }) => api.artifactJson(trainingJobId, "decision-ledger", signal), enabled: hasArtifact("decision-ledger") });
   if (experiment.isPending) return <Loading />;
   if (experiment.error) return <><PageHeading title="Experiment" /><QueryError error={experiment.error} retry={() => void experiment.refetch()} /></>;
   if (runs.isPending || jobs.isPending || datasets.isPending) return <Loading />;
@@ -512,27 +544,44 @@ export function ExperimentDetailPage() {
   if (jobs.error) return <><PageHeading title={experiment.data.id} /><QueryError error={jobs.error} retry={() => void jobs.refetch()} /></>;
   if (datasets.error) return <><PageHeading title={experiment.data.id} /><QueryError error={datasets.error} retry={() => void datasets.refetch()} /></>;
   const dataset = (datasets.data ?? []).find((item) => item.id === experiment.data.dataset_version_id);
+  const latestRun = runs.data?.[runs.data.length - 1];
+  const latestMetrics = latestRun ? parseJson(latestRun.metrics_json) : null;
+  const config = objectRecord(configuration.data);
+  const problem = objectRecord(config?.problem);
+  const model = objectRecord(config?.model);
+  const preprocessingConfig = objectRecord(config?.preprocessing);
+  const excludedFeatures = Array.isArray(preprocessingConfig?.excluded_columns) ? preprocessingConfig.excluded_columns : [];
+  const includedFeatures = Array.isArray(preprocessingConfig?.included_columns) ? preprocessingConfig.included_columns : [];
   return <>
-    <PageHeading eyebrow="EXPERIMENT" title={experiment.data.id} description="Frozen experiment metadata, recorded model metrics, and links to the persisted training artifacts." actions={<Link className="button button-secondary" to="/experiments">All experiments</Link>} />
-    <Panel title="Experiment record" action={dataset && <Link className="button button-secondary" to={`/datasets/${dataset.dataset_hash}`}>Open dataset</Link>}>
-      <div className="metadata-grid">
-        <Meta label="Task" value={humanize(experiment.data.task)} />
-        <Meta label="Status" value={humanize(experiment.data.status)} />
-        <Meta label="Dataset" value={dataset?.name ?? experiment.data.dataset_version_id} />
-        <Meta label="Seed" value={String(experiment.data.seed)} />
-        <Meta label="Configuration hash" value={experiment.data.config_hash} mono />
-        <Meta label="Created" value={formatDate(experiment.data.created_at)} />
-        <Meta label="Finished" value={formatDate(experiment.data.finished_at)} />
-      </div>
-    </Panel>
-    <Panel title="Model runs">
-      <DataTable headers={["Model", "Status", "Run time", "Peak RSS", "Metrics"]} rows={runs.data ?? []} renderRow={(run) => <tr key={run.id}><td><strong>{humanize(run.model)}</strong></td><td>{humanize(run.status)}</td><td>{run.train_seconds == null ? "—" : `${run.train_seconds.toFixed(2)} s`}</td><td>{run.peak_rss_mb == null ? "—" : `${run.peak_rss_mb.toFixed(1)} MiB`}</td><td><JsonTree value={parseJson(run.metrics_json)} /></td></tr>} empty={<EmptyState title="No run records" description="No model run summary is available for this experiment." />} />
-    </Panel>
-    <Panel title="Training jobs and artifacts">
-      <p className="panel-intro">These jobs are matched by the experiment identity recorded in a manifest-verified Glassbox package. Open a job to inspect metrics, the approved plan, Decision Ledger, and downloadable package files.</p>
-      <DataTable headers={["Job", "Status", "Attempts", "Updated", ""]} rows={jobs.data ?? []} renderRow={(item) => <tr key={item.id}><td><Link className="table-link mono" to={`/jobs/${item.id}`}>{item.id.slice(0, 14)}…</Link></td><td><StatusBadge status={item.status} /></td><td>{item.attempts}</td><td>{formatDate(item.updated_at)}</td><td><Link className="table-link" to={`/jobs/${item.id}`}>Results & artifacts →</Link></td></tr>} empty={<EmptyState title="No training package is linked" description="The experiment record has no completed package in the recent durable job window." />} />
-    </Panel>
+    <PageHeading eyebrow="EXPERIMENT WORKSPACE" title={experiment.data.id} description={`${dataset?.name ?? "Registered dataset"} · ${humanize(experiment.data.task)} · seed ${experiment.data.seed}`} actions={<>{dataset && <Link className="button button-secondary" to={`/datasets/${dataset.dataset_hash}`}>Open dataset & EDA</Link>}<Link className="button button-quiet" to="/experiments">All experiments</Link></>} />
+    <div className="experiment-provenance" aria-label="Recorded experiment provenance">
+      <div className="provenance-node"><span className="provenance-marker provenance-recorded" /><div><strong>Dataset registered</strong><small>{dataset ? formatDate(dataset.created_at) : "Dataset record unavailable"}</small></div></div>
+      <div className="provenance-node"><span className="provenance-marker provenance-recorded" /><div><strong>Experiment record</strong><small>{formatDate(experiment.data.created_at)} · {humanize(experiment.data.status)}</small></div></div>
+      {(jobs.data ?? []).slice(0, 4).map((item) => <div className="provenance-node" key={item.id}><span className={`provenance-marker provenance-${item.status.toLowerCase()}`} /><div><strong>Training execution</strong><small><Link className="mono" to={`/jobs/${item.id}`}>{item.id.slice(0, 12)}…</Link> · {humanize(item.status)} · {formatDate(item.updated_at)}</small></div></div>)}
+      <p className="provenance-note">This view shows durable dataset, experiment, and training job records. The queue stores the latest progress snapshot, not a complete historical event log; stages without persisted events are not reconstructed here.</p>
+    </div>
+    <Tabs defaultValue="overview" className="experiment-tabs" aria-label="Experiment sections">
+      <TabsList><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="data">Data & EDA</TabsTrigger><TabsTrigger value="decisions">Decisions</TabsTrigger><TabsTrigger value="features">Features</TabsTrigger><TabsTrigger value="training">Training</TabsTrigger><TabsTrigger value="evaluation">Evaluation</TabsTrigger><TabsTrigger value="artifacts">Artifacts</TabsTrigger><TabsTrigger value="history">History</TabsTrigger></TabsList>
+      <TabsContent value="overview"><Panel title="Experiment record" action={trainingJobId ? <Link className="button button-secondary" to={`/jobs/${trainingJobId}`}>Open training job</Link> : undefined}><div className="metadata-grid">
+        <Meta label="Task" value={humanize(experiment.data.task)} /><Meta label="Status" value={humanize(experiment.data.status)} /><Meta label="Dataset" value={dataset?.name ?? experiment.data.dataset_version_id} /><Meta label="Target" value={String(problem?.target ?? "Not present in summary")} /><Meta label="Model" value={String(model?.name ?? latestRun?.model ?? "Not present in summary")} /><Meta label="Training mode" value={String(config?.training_mode ?? objectRecord(config?.preprocessing)?.training_mode ?? "Not present in summary")} /><Meta label="Seed" value={String(experiment.data.seed)} /><Meta label="Configuration hash" value={experiment.data.config_hash} mono /><Meta label="Created" value={formatDate(experiment.data.created_at)} /><Meta label="Finished" value={formatDate(experiment.data.finished_at)} />
+      </div>{latestRun && <div className="experiment-metric-preview"><span className="field-label">Latest recorded run metrics</span><JsonTree value={latestMetrics} /> </div>}</Panel></TabsContent>
+      <TabsContent value="data"><Panel title="Registered data" action={dataset && <Link className="button button-secondary" to={`/datasets/${dataset.dataset_hash}`}>Open dataset & EDA</Link>}>
+        {dataset ? <><div className="metadata-grid"><Meta label="Dataset" value={dataset.name} /><Meta label="Rows" value={dataset.rows.toLocaleString()} /><Meta label="Columns" value={dataset.columns.toLocaleString()} /><Meta label="Source size" value={formatBytes(dataset.size_bytes)} /><Meta label="Dataset identity" value={dataset.dataset_hash} mono /><Meta label="Registered" value={formatDate(dataset.created_at)} /></div><p className="panel-intro">The experiment endpoint does not attach a particular EDA job to this record. Open the dataset to inspect its actual EDA reports and analyzer findings.</p></> : <EmptyState title="Dataset record unavailable" description="This experiment references a dataset version that is not present in the current dataset listing." />}
+      </Panel></TabsContent>
+      <TabsContent value="decisions"><Panel title="Decision Ledger"><p className="panel-intro">These entries are read from the manifest-verified training package. They show recorded decisions; the plan and preprocessing artifact separately describe approved configuration and executed feature outputs.</p>{decisionLedger.isPending && decisionLedger.fetchStatus === "fetching" ? <Loading label="Loading package Decision Ledger…" /> : decisionLedger.error ? <QueryError error={decisionLedger.error} retry={() => void decisionLedger.refetch()} /> : decisionLedger.data ? <LedgerRecords value={decisionLedger.data} /> : <EmptyState title="Decision Ledger unavailable" description="No manifest-verified training package with a Decision Ledger is linked to this experiment." />}</Panel></TabsContent>
+      <TabsContent value="features"><Panel title="Approved feature configuration"><p className="panel-intro">Configuration values are recommendations frozen into the approved training package. Executed preprocessing input/output names are shown separately below.</p>{artifacts.isPending && artifacts.fetchStatus === "fetching" ? <Loading label="Loading verified package artifacts…" /> : artifacts.error ? <QueryError error={artifacts.error} retry={() => void artifacts.refetch()} /> : !hasArtifact("configuration") ? <EmptyState title="Configuration artifact unavailable" description="No manifest-verified training configuration is linked to this experiment." /> : configuration.error ? <QueryError error={configuration.error} retry={() => void configuration.refetch()} /> : configuration.isPending && configuration.fetchStatus === "fetching" ? <Loading label="Loading approved configuration…" /> : <><div className="feature-group"><div><span className="field-label">Included input columns</span><div className="feature-chips">{includedFeatures.length ? includedFeatures.map((feature) => <code key={String(feature)}>{String(feature)}</code>) : <span className="small-note">No included columns are recorded.</span>}</div></div><div><span className="field-label">Excluded columns and reasons</span>{excludedFeatures.length ? <ul className="excluded-feature-list">{excludedFeatures.map((item, index) => { const excluded = objectRecord(item); return <li key={`${String(excluded?.name ?? "column")}-${index}`}><code>{String(excluded?.name ?? "Column not recorded")}</code><span>{String(excluded?.reason ?? "Reason not recorded")}</span></li>; })}</ul> : <p className="small-note">No excluded columns are recorded in this configuration.</p>}</div></div><div className="metadata-grid feature-meta"><Meta label="Numeric imputation" value={String(preprocessingConfig?.numeric_impute_strategy ?? "Not recorded")} /><Meta label="Missing-value policy" value={String(preprocessingConfig?.nan_policy ?? "Not recorded")} /><Meta label="Encoding columns" value={String((Array.isArray(preprocessingConfig?.categorical_low_columns) ? preprocessingConfig.categorical_low_columns.length : 0) + (Array.isArray(preprocessingConfig?.categorical_high_columns) ? preprocessingConfig.categorical_high_columns.length : 0))} /><Meta label="Numeric scaling" value={preprocessingConfig?.scale_numeric === true ? "Enabled" : preprocessingConfig?.scale_numeric === false ? "Disabled" : "Not recorded"} /></div></>}
+        <section className="executed-feature-schema"><h3>Executed preprocessing schema</h3><p className="small-note">This comes from the persisted preprocessing output metadata, not from a recommendation.</p>{!hasArtifact("preprocessing") ? <p className="small-note">No executed preprocessing schema is available in this package.</p> : preprocessing.error ? <QueryError error={preprocessing.error} retry={() => void preprocessing.refetch()} /> : preprocessing.isPending && preprocessing.fetchStatus === "fetching" ? <Loading label="Loading executed feature schema…" /> : <JsonTree value={preprocessing.data} />}</section>
+      </Panel></TabsContent>
+      <TabsContent value="training"><Panel title="Training execution"><div className="metadata-grid"><Meta label="Model" value={String(model?.name ?? latestRun?.model ?? "Not recorded")} /><Meta label="Training mode" value={String(config?.training_mode ?? preprocessingConfig?.training_mode ?? "Not recorded")} /><Meta label="Approved plan artifact" value={hasArtifact("approved-plan") ? "Present in verified package" : "Not available in linked package"} /><Meta label="Job" value={trainingJobId || "No linked training job"} mono /><Meta label="Execution duration" value={jobSummary.data?.wall_seconds == null ? "Not recorded" : `${jobSummary.data.wall_seconds.toFixed(2)} s`} /><Meta label="Peak sampled RSS" value={jobSummary.data?.peak_rss_mb == null ? "Not recorded" : `${jobSummary.data.peak_rss_mb.toFixed(1)} MiB`} /></div>{trainingResult.error && <QueryError error={trainingResult.error} retry={() => void trainingResult.refetch()} />}{trainingResult.data && <ResultView result={trainingResult.data} kind="training" />}</Panel></TabsContent>
+      <TabsContent value="evaluation"><Panel title="Recorded model runs"><DataTable headers={["Model", "Status", "Run time", "Peak RSS", "Metrics"]} rows={runs.data ?? []} renderRow={(run) => <tr key={run.id}><td><strong>{humanize(run.model)}</strong></td><td>{humanize(run.status)}</td><td>{run.train_seconds == null ? "Not recorded" : `${run.train_seconds.toFixed(2)} s`}</td><td>{run.peak_rss_mb == null ? "Not recorded" : `${run.peak_rss_mb.toFixed(1)} MiB`}</td><td><JsonTree value={parseJson(run.metrics_json)} /></td></tr>} empty={<EmptyState title="No run records" description="No model run summary is available for this experiment." />} /></Panel></TabsContent>
+      <TabsContent value="artifacts"><ArtifactsPanel jobId={trainingJobId} query={artifacts} /></TabsContent>
+      <TabsContent value="history"><Panel title="Durable job history"><p className="panel-intro">This endpoint links completed training jobs by verified package identity. It does not provide earlier ingestion, EDA, plan, or approval job history for this experiment.</p><DataTable headers={["Job", "Type", "Status", "Attempts", "Created", "Updated", ""]} rows={jobs.data ?? []} renderRow={(item) => <tr key={item.id}><td><Link className="table-link mono" to={`/jobs/${item.id}`}>{item.id}</Link></td><td>{humanize(item.kind)}</td><td><StatusBadge status={item.status} /></td><td>{item.attempts}</td><td>{formatDate(item.created_at)}</td><td>{formatDate(item.updated_at)}</td><td><Link className="table-link" to={`/jobs/${item.id}`}>Open →</Link></td></tr>} empty={<EmptyState title="No training job linked" description="The recent durable job window contains no completed training package for this experiment." />} /></Panel></TabsContent>
+    </Tabs>
   </>;
+}
+
+function objectRecord(value: unknown): Record<string, unknown> | null {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
 function parseJson(value: string): unknown {
@@ -656,10 +705,10 @@ export function JobPage() {
           {job.data.kind === "training" && job.data.status === "SUCCEEDED" ? <Tabs defaultValue="training" className="training-tabs">
             <TabsList aria-label="Training and verification"><TabsTrigger value="training">Training results</TabsTrigger><TabsTrigger value="verification">Package verification</TabsTrigger></TabsList>
             <TabsContent value="training">
+              <ArtifactsPanel jobId={job.data.id} query={artifacts} />
               {result.isPending && result.fetchStatus === "fetching" && <Loading label="Loading verified training metrics…" />}
               {result.error && <QueryError error={result.error} retry={() => void result.refetch()} />}
               {result.data && <div id="result"><ResultView result={result.data} kind={job.data.kind} /></div>}
-              <ArtifactsPanel jobId={job.data.id} query={artifacts} />
             </TabsContent>
             <TabsContent value="verification"><VerificationPanel trainingJobId={job.data.id} /></TabsContent>
           </Tabs> : hasTypedResult && <>
@@ -712,9 +761,11 @@ function ArtifactsPanel({ jobId, query }: { jobId: string; query: ReturnType<typ
   if (query.isPending && query.fetchStatus === "fetching") return <Loading label="Loading persisted artifact references…" />;
   if (query.error) return <QueryError error={query.error} retry={() => void query.refetch()} />;
   const artifacts = query.data?.artifacts ?? [];
-  return <Panel title="Artifacts" className="result-panel">
+  const featured = artifacts.filter((artifact) => artifact.available !== false && ["training-script", "model-package"].includes(artifact.id));
+  return <Panel title="Training artifacts" className="result-panel">
     <p className="panel-intro">Files are read from this job’s persisted result. Training package files are checked against their manifest before access. Integrity confirms file identity, not model quality or leakage-free features.</p>
-    {artifacts.length ? <ul className="artifact-list">{artifacts.map((artifact) => <li key={artifact.id}>
+    {featured.length > 0 && <div className="artifact-featured"><span className="artifact-featured-label">Primary training outputs</span>{featured.map((artifact) => <a className="button artifact-download-primary" key={artifact.id} href={api.artifactUrl(jobId, artifact.id)} download={artifact.filename}>{artifact.id === "training-script" ? "Download training.py" : "Download model package"}</a>)}</div>}
+    {artifacts.length ? <ul className="artifact-list">{artifacts.filter((artifact) => !featured.some((item) => item.id === artifact.id)).map((artifact) => <li key={artifact.id}>
       <div><strong>{artifact.label}</strong><span className="small-note">{artifact.available === false ? artifact.unavailable_message ?? "This persisted artifact is unavailable." : `${artifact.filename} · ${formatBytes(artifact.size_bytes)}${artifact.id === "model-package" ? " uncompressed contents; ZIP size varies" : ""}${artifact.identity_sha256 ? ` · ${artifact.id === "model-package" ? "Manifest SHA-256" : "SHA-256"} ${artifact.identity_sha256}` : ""}`}</span></div>
       {artifact.available === false ? <span className="small-note">Unavailable</span> : <a className="button button-secondary artifact-download" href={api.artifactUrl(jobId, artifact.id)} download={artifact.filename}>Download</a>}
     </li>)}</ul> : <EmptyState title="No downloadable artifacts" description="This completed job does not have a supported persisted artifact." />}
@@ -722,9 +773,46 @@ function ArtifactsPanel({ jobId, query }: { jobId: string; query: ReturnType<typ
   </Panel>;
 }
 
+const DISPLAY_METRICS = new Set([
+  "accuracy",
+  "precision",
+  "recall",
+  "f1",
+  "roc_auc",
+  "average_precision",
+  "mae",
+  "rmse",
+  "r2",
+  "log_loss",
+]);
+
+function RecordedTrainingMetrics({ value }: { value: unknown }) {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
+  const groups = Object.entries(value as Record<string, unknown>)
+    .filter(([name, group]) => ["train", "validation", "test"].includes(name) && typeof group === "object" && group !== null && !Array.isArray(group))
+    .map(([name, group]) => ({
+      name,
+      metrics: Object.entries(group as Record<string, unknown>).filter(
+        ([metric, recorded]) => DISPLAY_METRICS.has(metric) && typeof recorded === "number" && Number.isFinite(recorded),
+      ),
+    }))
+    .filter((group) => group.metrics.length > 0);
+
+  if (!groups.length) return null;
+  return <div className="recorded-training-metrics" aria-label="Recorded training metrics">
+    {groups.map((group) => <section className="recorded-training-metric-group" key={group.name}>
+      <h3>{humanize(group.name)} metrics</h3>
+      <div className="recorded-training-metric-grid">{group.metrics.map(([name, value]) => <div className="recorded-training-metric" key={name}>
+        <span className="field-label">{humanize(name)}</span>
+        <strong>{new Intl.NumberFormat(undefined, { maximumFractionDigits: 4 }).format(value as number)}</strong>
+      </div>)}</div>
+    </section>)}
+  </div>;
+}
+
 function ResultView({ result, kind }: { result: ResultRecord; kind: string }) {
   const title = `${humanize(kind)} result`;
-  return <Panel title={title} className="result-panel"><div className="result-meta"><span>{result.operation ? humanize(result.operation) : "Verified job artifact"}</span>{result.achieved_tier && <span className="tier-tag">{result.achieved_tier}</span>}{result.verification_status && <StatusBadge status={result.verification_status} />}</div>{kind === "training" && <p className="warning-note integrity-scope-note">Package integrity confirms that stored bytes match the manifest. It does not establish model quality or rule out feature leakage. Review the approved plan and Decision Ledger before treating this run as suitable for use; historical runs may predate target-aware leakage review.</p>}{result.artifact == null ? <EmptyState title="No report artifact was stored" description="The job completed, but this workflow did not persist an additional typed report." /> : <JsonTree value={result.artifact} />}</Panel>;
+  return <Panel title={title} className="result-panel"><div className="result-meta"><span>{result.operation ? humanize(result.operation) : "Verified job artifact"}</span>{result.achieved_tier && <span className="tier-tag">{result.achieved_tier}</span>}{result.verification_status && <StatusBadge status={result.verification_status} />}</div>{kind === "training" && <p className="warning-note integrity-scope-note">Package integrity confirms that stored bytes match the manifest. It does not establish model quality or rule out feature leakage. Review the approved plan and Decision Ledger before treating this run as suitable for use; historical runs may predate target-aware leakage review.</p>}{result.artifact == null ? <EmptyState title="No report artifact was stored" description="The job completed, but this workflow did not persist an additional typed report." /> : kind === "training" ? <><RecordedTrainingMetrics value={result.artifact} /><details className="persisted-result-details"><summary>View full recorded training result</summary><JsonTree value={result.artifact} /></details></> : <JsonTree value={result.artifact} />}</Panel>;
 }
 
 function VerificationPanel({ trainingJobId }: { trainingJobId: string }) {

@@ -72,6 +72,12 @@ package. Glassbox does not automatically export pickle files. See
 [Frontend and Compose setup](docs/frontend-and-compose.md) and the
 [HTTP API artifact contract](docs/api.md#result-summaries-and-artifact-access).
 
+The browser EDA view organizes persisted analyzer evidence into dataset
+quality, column profiles, numeric and categorical summaries, findings, and the
+Decision Ledger. Experiment pages separate the approved configuration from
+the preprocessing metadata produced by execution; they do not reconstruct
+missing job history. See [the browser workspace guide](docs/frontend-and-compose.md#eda-and-experiment-evidence).
+
 Not included: text/NLP, time-series modeling, geospatial, images, neural networks.
 
 ## Quickstart (planned interface)

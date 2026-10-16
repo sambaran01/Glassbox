@@ -39,3 +39,36 @@ describe("job result request deadline", () => {
     });
   });
 });
+
+describe("safe JSON artifact preview", () => {
+  it("fetches JSON only through an encoded job and fixed artifact identity", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response('{"validation":{"r2":0.81}}', {
+        headers: { "Content-Type": "application/json; charset=utf-8" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.artifactJson("job/one", "metrics")).resolves.toEqual({ validation: { r2: 0.81 } });
+    expect(fetchMock).toHaveBeenCalledWith("/api/v1/jobs/job%2Fone/artifacts/metrics", {
+      headers: { Accept: "application/json" },
+      signal: undefined,
+    });
+  });
+
+  it("rejects non-JSON and over-limit artifact previews clearly", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("not json", { headers: { "Content-Type": "text/plain" } }))
+      .mockResolvedValueOnce(new Response("{}", { headers: { "Content-Type": "application/json", "Content-Length": "1048577" } }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.artifactJson("job-one", "configuration")).rejects.toMatchObject({ code: "artifact_type_mismatch", status: 415 });
+    await expect(api.artifactJson("job-one", "configuration")).rejects.toMatchObject({ code: "artifact_preview_too_large", status: 413 });
+  });
+
+  it("reports malformed persisted JSON as an artifact error", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("{", { headers: { "Content-Type": "application/json" } })));
+
+    await expect(api.artifactJson("job-one", "decision-ledger")).rejects.toMatchObject({ code: "invalid_artifact_json", status: 422 });
+  });
+});

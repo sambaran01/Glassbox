@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import { api, ApiError, type DatasetRecord, type JobRecord, type PlanEnvelope, type ResultRecord } from "../lib/api";
@@ -80,6 +80,7 @@ beforeEach(() => {
   vi.spyOn(api, "job");
   vi.spyOn(api, "jobResult");
   vi.spyOn(api, "artifacts");
+  vi.spyOn(api, "artifactJson");
   vi.spyOn(api, "result");
   vi.spyOn(api, "submitJob");
   vi.spyOn(api, "createPlan");
@@ -165,7 +166,7 @@ describe("Glassbox browser workflow", () => {
     expect(await screen.findByText("Schema fingerprint")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Run numerical + quality EDA" }));
     expect(await screen.findByText("EDA report")).toBeInTheDocument();
-    expect(screen.getByText("feature")).toBeInTheDocument();
+    expect(screen.getByText(/feature, target/)).toBeInTheDocument();
   });
 
   it("requires target-aware leakage review before generating a plan", async () => {
@@ -404,16 +405,28 @@ describe("Glassbox browser workflow", () => {
   it("offers job-scoped artifact downloads for a completed training package", async () => {
     window.history.replaceState({}, "", "/jobs/training-artifacts");
     apiMock.job.mockResolvedValue(job("training-artifacts", "training", "SUCCEEDED"));
-    apiMock.result.mockResolvedValue({ job_id: "training-artifacts", artifact: { validation: { accuracy: 0.75 } } });
+    apiMock.result.mockResolvedValue({ job_id: "training-artifacts", artifact: { validation: { accuracy: 0.75, roc_auc: 0.81 }, test: { accuracy: 0.7, roc_auc: 0.78 } } });
     apiMock.artifacts.mockResolvedValue({
       job_id: "training-artifacts",
-      artifacts: [{ id: "training-script", label: "Generated training.py", filename: "training.py", content_type: "text/x-python", size_bytes: 512, identity_sha256: "a".repeat(64), download_url: "/api/v1/jobs/training-artifacts/artifacts/training-script" }],
+      artifacts: [
+        { id: "training-script", label: "Generated training.py", filename: "training.py", content_type: "text/x-python", size_bytes: 512, identity_sha256: "a".repeat(64), download_url: "/api/v1/jobs/training-artifacts/artifacts/training-script" },
+        { id: "model-package", label: "Portable model package", filename: "glassbox-model-package.zip", content_type: "application/zip", size_bytes: 1024, identity_sha256: "b".repeat(64), download_url: "/api/v1/jobs/training-artifacts/artifacts/model-package" },
+      ],
       pickle_export: { available: false, message: "A pickle export is not created for this job." },
     });
     render(<App />);
-    const link = await screen.findByRole("link", { name: "Download" });
+    const link = await screen.findByRole("link", { name: "Download training.py" });
     expect(link).toHaveAttribute("href", "/api/v1/jobs/training-artifacts/artifacts/training-script");
     expect(link).toHaveAttribute("download", "training.py");
+    const packageLink = screen.getByRole("link", { name: "Download model package" });
+    expect(packageLink).toHaveAttribute("href", "/api/v1/jobs/training-artifacts/artifacts/model-package");
+    expect(packageLink).toHaveAttribute("download", "glassbox-model-package.zip");
+    expect(await screen.findByRole("heading", { name: "Validation metrics" })).toBeInTheDocument();
+    const validationMetrics = screen.getByRole("heading", { name: "Validation metrics" }).parentElement;
+    expect(validationMetrics).not.toBeNull();
+    expect(within(validationMetrics as HTMLElement).getByText("Roc Auc")).toBeVisible();
+    expect(within(validationMetrics as HTMLElement).getByText("0.81")).toBeVisible();
+    expect(screen.getByText("View full recorded training result")).toBeInTheDocument();
     expect(await screen.findByText(/Pickle files can execute code/)).toBeInTheDocument();
   });
 
@@ -431,9 +444,11 @@ describe("Glassbox browser workflow", () => {
     });
     apiMock.experimentJobs.mockResolvedValue([job("training-job", "training", "SUCCEEDED")]);
     render(<App />);
-    expect(await screen.findByRole("heading", { name: "Training jobs and artifacts" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Open dataset" })).toHaveAttribute("href", `/datasets/${sampleDataset.dataset_hash}`);
-    expect(screen.getByRole("link", { name: "Results & artifacts →" })).toHaveAttribute("href", "/jobs/training-job");
+    expect(await screen.findByRole("heading", { name: "EXP-2026-00001" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Open dataset & EDA" })).toHaveAttribute("href", `/datasets/${sampleDataset.dataset_hash}`);
+    await userEvent.setup().click(screen.getByRole("tab", { name: "History" }));
+    const jobLinks = await screen.findAllByRole("link", { name: /training-job/ });
+    expect(jobLinks.some((link) => link.getAttribute("href") === "/jobs/training-job")).toBe(true);
   });
 
   it("renders prediction outputs returned by the service", async () => {

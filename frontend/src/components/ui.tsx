@@ -154,7 +154,11 @@ export function JsonTree({ value, depth = 0 }: { value: unknown; depth?: number 
   }
   const entries = Object.entries(value as Record<string, unknown>);
   if (!entries.length) return <span className="json-muted">None</span>;
-  return <dl className="json-grid">{entries.slice(0, 50).map(([key, child]) => <div className="json-field" key={key}><dt>{humanize(key)}</dt><dd><JsonTree value={child} depth={depth + 1} /></dd></div>)}{entries.length > 50 && <div className="json-muted">{entries.length - 50} additional fields</div>}</dl>;
+  return <dl className={`json-grid ${depth > 0 ? "json-grid-nested" : ""}`}>{entries.slice(0, 50).map(([key, child]) => {
+    const nested = typeof child === "object" && child !== null;
+    const count = Array.isArray(child) ? child.length : nested ? Object.keys(child as Record<string, unknown>).length : 0;
+    return <div className="json-field" key={key}><dt>{humanize(key)}</dt><dd>{nested ? <details className="json-nested"><summary>{Array.isArray(child) ? `${count} recorded items` : `${count} recorded fields`}</summary><JsonTree value={child} depth={depth + 1} /></details> : <JsonTree value={child} depth={depth + 1} />}</dd></div>;
+  })}{entries.length > 50 && <div className="json-muted">{entries.length - 50} additional fields</div>}</dl>;
 }
 
 export function DataTable<T>({ headers, rows, renderRow, empty }: { headers: string[]; rows: T[]; renderRow: (row: T) => ReactNode; empty: ReactNode }) {
