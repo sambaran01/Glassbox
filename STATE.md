@@ -45,6 +45,7 @@ The React browser UI and Compose profiles are now the active Phase 4 work; the
 independent Phase 5 acceptance is not started.
 
 - M6 Phase 4: React/TypeScript/Vite browser client, existing-API workflow screens, SSE status with reconnect and polling fallback, Playwright real-backend smoke, and pinned single-host Compose images/profiles are implemented. Frontend checks and the real Compose/PostgreSQL browser smoke passed; API and Compose container restarts retained the job and dataset. Full Python pytest had four LightGBM host-admission failures plus one HTTP-to-worker failure that passed in isolation; see the [M6 milestone record](docs/milestones/M6.md). Phase 5 independent acceptance has not started. Hosted PostgreSQL acceptance remains pending because no workflow run is available to inspect.
+- M6 Phase 4 UI refinement (2026-10-16): standardized existing screens on Tailwind tokens and local shadcn-style components, with light/dark themes, a responsive collapsible sidebar, route breadcrumbs, compact data tables/tabs, expandable Decision Ledger evidence, plan approval review, and cancellation confirmation. No API contract or workflow execution changed. Windows frontend checks and the existing Compose/PostgreSQL Playwright upload-to-training smoke passed; the smoke still does not complete package verification, prediction, and restart acceptance. M6 Phase 5 remains pending.
 
 ## Done
 

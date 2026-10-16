@@ -124,6 +124,26 @@ The UI labels this as latest status. If SSE cannot reconnect, it uses bounded
 status polling and stops on terminal states. It does not invent a percentage
 for stage-only progress.
 
+## Interface styling and interaction
+
+The React client uses Tailwind CSS 4 with local shadcn-style components in
+`frontend/src/components/ui.tsx`. Shared color, spacing, and state tokens are
+defined in `frontend/src/design.css`, using Tailwind's Vite plugin and CSS-first
+theme configuration. The UI uses system Inter-compatible sans-serif and
+monospace stacks without a runtime font download. The theme toggle persists
+the selected light or dark palette in this browser. Sidebar collapse is a
+desktop preference for the current app session; mobile navigation opens as a
+keyboard-operable drawer.
+
+Plan review separates recommendation summary, Decision Ledger evidence, and
+the frozen plan in tabs. Ledger evidence and alternatives expand per decision.
+Approval opens an explicit review of the frozen plan identity and resource
+budget, then sends that unchanged identity through the existing approval API.
+Job cancellation uses an alert dialog that describes the worker's cancellation
+request and possible already-published outputs. Training results and package
+verification controls are available in separate tabs. These controls do not
+edit plans or implement Glassbox operations in the browser.
+
 ## Frontend development and tests
 
 ```powershell
@@ -161,6 +181,16 @@ named volumes. The complete Python suite reported **583 passed, 12 skipped,
 5 failed**: four LightGBM out-of-core tests were rejected by the existing host
 memory admission check, and an HTTP-to-worker test passed when rerun alone.
 See the [M6 milestone verification record](milestones/M6.md).
+
+The 2026-10-16 UI refinement retained the Phase 4 API behavior and added
+accessible shared components, responsive navigation, and persisted color
+themes. The 18 frontend unit tests, typecheck, lint, and production build passed.
+The existing Playwright smoke passed against the local Compose deployment with
+PostgreSQL 16 and a separate worker: CSV upload, ingestion, EDA, plan
+validation/approval, generated training, and training-result inspection. This
+run is not the independent Phase 5 acceptance. `npm audit` reported zero
+known dependency vulnerabilities after moving to Tailwind CSS 4.3.3 and its
+Vite plugin.
 
 ## Troubleshooting
 

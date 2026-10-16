@@ -1,18 +1,22 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import { api, type JobRecord } from "../lib/api";
 import { formatDate } from "../lib/format";
-import { Button, Panel, StatusBadge } from "./ui";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogTitle, Button, Panel, StatusBadge } from "./ui";
 
 const terminalStates = new Set(["SUCCEEDED", "FAILED", "CANCELLED", "TIMED_OUT"]);
 
 export function JobProgress({ job, live = false }: { job: JobRecord; live?: boolean }) {
   const queryClient = useQueryClient();
+  const [cancelOpen, setCancelOpen] = useState(false);
   const cancel = useMutation({
     mutationFn: () => api.cancelJob(job.id),
     onSuccess: (updated) => {
       queryClient.setQueryData(["job", job.id], updated);
       void queryClient.invalidateQueries({ queryKey: ["jobs"] });
+      toast.success("Cancellation requested", { description: "The worker will acknowledge the request and stop its owned process." });
     },
   });
   const mayCancel = ["QUEUED", "RUNNING"].includes(job.status) && !job.cancel_requested;
@@ -36,7 +40,7 @@ export function JobProgress({ job, live = false }: { job: JobRecord; live?: bool
       </div>
       {job.failure_reason && <div className="failure-box"><strong>Failure reason</strong><p>{job.failure_reason.replaceAll("_", " ")}</p><small>The API exposes the stable failure category for this job. Internal exception details and paths are not returned.</small></div>}
       <div className="job-actions">
-        {mayCancel && <Button variant="danger" disabled={cancel.isPending} onClick={() => cancel.mutate()}>{cancel.isPending ? "Requesting…" : "Cancel job"}</Button>}
+        {mayCancel && <><Button variant="danger" disabled={cancel.isPending} onClick={() => setCancelOpen(true)}>{cancel.isPending ? "Requesting…" : "Cancel job"}</Button><AlertDialog open={cancelOpen} onOpenChange={setCancelOpen}><AlertDialogContent aria-describedby="cancel-job-description"><AlertDialogTitle className="dialog-title">Cancel this job?</AlertDialogTitle><AlertDialogDescription id="cancel-job-description" className="dialog-description">Glassbox will record a cancellation request and ask the worker to stop the process it owns. Work already published may remain available.</AlertDialogDescription><div className="dialog-actions"><AlertDialogCancel>Keep running</AlertDialogCancel><AlertDialogAction onClick={() => cancel.mutate()}>Request cancellation</AlertDialogAction></div></AlertDialogContent></AlertDialog></>}
         {job.cancel_requested && !terminalStates.has(job.status) && <span className="muted-text">Cancellation is pending worker acknowledgement.</span>}
         {cancel.error && <span role="alert" className="inline-error">{cancel.error.message}</span>}
         {job.status === "SUCCEEDED" && <Link className="text-link" to={`/jobs/${job.id}#result`}>View result</Link>}

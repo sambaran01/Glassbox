@@ -67,6 +67,7 @@ const apiMock = vi.mocked(api);
 beforeEach(() => {
   window.history.replaceState({}, "", "/");
   sessionStorage.clear();
+  localStorage.clear();
   vi.spyOn(api, "health");
   vi.spyOn(api, "ready");
   vi.spyOn(api, "datasets");
@@ -166,15 +167,19 @@ describe("Glassbox browser workflow", () => {
     window.history.replaceState({}, "", "/plans/plan-job");
     apiMock.job.mockImplementation(async (id) => id === "validation-job" ? job(id, "plan_validation", "SUCCEEDED") : job(id, "plan", "SUCCEEDED"));
     render(<App />);
-    expect(await screen.findByText("Target Selection")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "Recommendation overview" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Decision Ledger" }));
     expect(screen.getByRole("heading", { name: "Decision Ledger" })).toBeInTheDocument();
+    await user.click(screen.getByText("Target Selection"));
     expect(screen.getByText("Evidence · profile:target")).toBeInTheDocument();
-    const approve = screen.getByRole("button", { name: "Approve this plan" });
-    expect(approve).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Validate plan" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Plan validated" })).toBeDisabled());
+    const review = screen.getByRole("button", { name: "Review and approve" });
+    expect(review).toBeEnabled();
+    await user.click(review);
+    const approve = screen.getByRole("button", { name: "Approve this plan" });
     expect(approve).toBeDisabled();
-    await user.click(screen.getByRole("checkbox", { name: /I reviewed the recommendations/ }));
+    await user.click(screen.getByRole("checkbox", { name: /I reviewed the recommendation and approve/ }));
     expect(approve).toBeEnabled();
     await user.click(approve);
     expect(apiMock.approvePlan).toHaveBeenCalledWith("plan-job", "a".repeat(64));
@@ -246,6 +251,8 @@ describe("Glassbox browser workflow", () => {
     render(<App />);
     await screen.findByText("Profiling input");
     await user.click(screen.getByRole("button", { name: "Cancel job" }));
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Request cancellation" }));
     await waitFor(() => expect(apiMock.cancelJob).toHaveBeenCalledWith("running-job"));
     expect(await screen.findByText("CANCELLED")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Cancel job" })).not.toBeInTheDocument();
@@ -266,6 +273,7 @@ describe("Glassbox browser workflow", () => {
     apiMock.result.mockResolvedValue({ job_id: "training-job", artifact: { primary_metric: "roc_auc", value: 0.75 } });
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Training result" })).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Package verification" }));
     const verifyTier = screen.getByLabelText("Verification request");
     await user.selectOptions(verifyTier, "T2");
     const submit = screen.getByRole("button", { name: "Queue verification" });
@@ -294,6 +302,15 @@ describe("Glassbox browser workflow", () => {
     expect(screen.getByRole("button", { name: "Submit prediction job" })).toBeDisabled();
   });
 
+  it("explains unsupported raw prediction files before upload", async () => {
+    window.history.replaceState({}, "", "/predictions");
+    render(<App />);
+    const file = new File(["not tabular"], "notes.txt", { type: "text/plain" });
+    fireEvent.change(await screen.findByLabelText("Upload CSV or Parquet"), { target: { files: [file] } });
+    expect(await screen.findByRole("alert")).toHaveTextContent("Choose a CSV or Parquet file.");
+    expect(apiMock.uploadDataset).not.toHaveBeenCalled();
+  });
+
   it("provides keyboard reachable primary navigation", async () => {
     const user = userEvent.setup();
     render(<App />);
@@ -301,5 +318,16 @@ describe("Glassbox browser workflow", () => {
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveFocus();
     await user.tab();
     expect(screen.getByRole("link", { name: "Glassbox home" })).toHaveFocus();
+  });
+
+  it("toggles and persists the dark theme", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: "Switch to dark mode" }));
+    expect(document.documentElement).toHaveClass("dark");
+    expect(localStorage.getItem("glassbox-theme")).toBe("dark");
+    expect(screen.getByRole("button", { name: "Switch to light mode" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Switch to light mode" }));
+    expect(document.documentElement).not.toHaveClass("dark");
   });
 });

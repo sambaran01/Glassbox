@@ -1,47 +1,63 @@
-import type { ReactNode } from "react";
-import { NavLink, Link, Outlet } from "react-router-dom";
+import * as React from "react";
+import type { ButtonHTMLAttributes, HTMLAttributes, InputHTMLAttributes, LabelHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+import * as DialogPrimitive from "@radix-ui/react-dialog";
+import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
+import * as TabsPrimitive from "@radix-ui/react-tabs";
+import * as TooltipPrimitive from "@radix-ui/react-tooltip";
+import { Circle, LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, LayoutDashboard, Database, FlaskConical, ListTodo, WandSparkles } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import type { JobRecord, JobStatus } from "../lib/api";
 import { formatDate, humanize } from "../lib/format";
+import { cn } from "../lib/cn";
 
-const navigation = [
-  { to: "/", label: "Overview", end: true },
-  { to: "/datasets", label: "Datasets" },
-  { to: "/experiments", label: "Experiments" },
-  { to: "/jobs", label: "Jobs" },
-  { to: "/predictions", label: "Predictions" },
-];
+const buttonStyles = {
+  primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
+  secondary: "border border-input bg-background text-foreground shadow-sm hover:bg-accent hover:text-accent-foreground",
+  quiet: "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
+  danger: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+} as const;
 
-export function AppShell() {
+export function Button({
+  children,
+  variant = "primary",
+  className,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: keyof typeof buttonStyles }) {
   return (
-    <div className="app-frame">
-      <aside className="sidebar">
-        <Link className="brand" to="/" aria-label="Glassbox home">
-          <span className="brand-mark" aria-hidden="true">G</span>
-          <span><strong>glassbox</strong><small>ML workspace</small></span>
-        </Link>
-        <div className="nav-caption">WORKSPACE</div>
-        <nav aria-label="Main navigation" className="main-nav">
-          {navigation.map((item) => (
-            <NavLink key={item.to} end={item.end} to={item.to}>
-              <span className={`nav-symbol nav-${item.label.toLowerCase()}`} aria-hidden="true" />
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="local-note"><span className="online-dot" />Local service</div>
-          <p>Explainable work.<br />Reproducible results.</p>
-          <span className="version-label">M6 · service preview</span>
+    <button
+      className={cn(
+        "button inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+        buttonStyles[variant],
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Panel({
+  title,
+  action,
+  children,
+  className,
+}: {
+  title?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <section className={cn("panel card rounded-lg border bg-card text-card-foreground shadow-soft", className)}>
+      {(title || action) && (
+        <div className="panel-header flex items-center justify-between gap-4 border-b px-5 py-3.5">
+          {title && <h2 className="text-sm font-semibold tracking-tight">{title}</h2>}
+          {action}
         </div>
-      </aside>
-      <div className="workspace">
-        <header className="topbar">
-          <span className="breadcrumb">Glassbox <span>/</span> Workspace</span>
-          <div className="topbar-right"><span className="secure-label">LOCAL WORKSPACE</span><span className="user-mark" aria-label="Local user">G</span></div>
-        </header>
-        <main id="main-content" className="main-content"><Outlet /></main>
-      </div>
-    </div>
+      )}
+      <div className="panel-content p-5">{children}</div>
+    </section>
   );
 }
 
@@ -57,36 +73,49 @@ export function PageHeading({
   actions?: ReactNode;
 }) {
   return (
-    <div className="page-heading">
-      <div>{eyebrow && <div className="eyebrow">{eyebrow}</div>}<h1>{title}</h1>{description && <p>{description}</p>}</div>
-      {actions && <div className="heading-actions">{actions}</div>}
+    <div className="page-heading flex items-end justify-between gap-6">
+      <div className="min-w-0">
+        {eyebrow && <div className="eyebrow mb-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-muted-foreground">{eyebrow}</div>}
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {description && <p className="mt-1.5 max-w-3xl text-sm leading-6 text-muted-foreground">{description}</p>}
+      </div>
+      {actions && <div className="heading-actions flex shrink-0 items-center gap-2">{actions}</div>}
     </div>
   );
 }
 
-export function Button({
-  children,
-  variant = "primary",
-  className = "",
-  ...props
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { variant?: "primary" | "secondary" | "quiet" | "danger" }) {
-  return <button className={`button button-${variant} ${className}`} {...props}>{children}</button>;
+export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
+  return (
+    <div className="empty-state flex min-h-40 flex-col items-center justify-center px-5 py-8 text-center">
+      <span className="empty-glyph mb-3 grid size-9 place-items-center rounded-full border bg-muted text-muted-foreground" aria-hidden="true"><Circle size={16} strokeWidth={1.5} /></span>
+      <h3 className="text-sm font-medium">{title}</h3>
+      <p className="mt-1 max-w-sm text-sm leading-6 text-muted-foreground">{description}</p>
+      {action && <div className="mt-4">{action}</div>}
+    </div>
+  );
 }
 
-export function Panel({ title, action, children, className = "" }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
-  return <section className={`panel ${className}`}>{(title || action) && <div className="panel-header">{title && <h2>{title}</h2>}{action}</div>}{children}</section>;
+export function Skeleton({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
+  return <div className={cn("animate-pulse rounded-md bg-muted", className)} {...props} />;
 }
 
 export function Loading({ label = "Loading workspace data…" }: { label?: string }) {
-  return <div role="status" className="loading-state"><span className="spinner" />{label}</div>;
-}
-
-export function EmptyState({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
-  return <div className="empty-state"><span className="empty-glyph" aria-hidden="true">◇</span><h3>{title}</h3><p>{description}</p>{action}</div>;
+  return (
+    <div role="status" className="loading-state flex min-h-48 flex-col items-center justify-center gap-3 text-sm text-muted-foreground">
+      <div className="grid w-full max-w-2xl gap-3" aria-hidden="true"><Skeleton className="h-7 w-1/3" /><Skeleton className="h-24" /><Skeleton className="h-16" /></div>
+      <span>{label}</span>
+    </div>
+  );
 }
 
 export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: () => void }) {
-  return <div role="alert" className="error-notice"><strong>Something needs attention</strong><p>{message}</p>{onRetry && <Button variant="secondary" onClick={onRetry}>Try again</Button>}</div>;
+  return (
+    <div role="alert" className="error-notice rounded-md border border-destructive/25 bg-destructive/5 p-4 text-sm">
+      <strong className="font-medium text-destructive">Something needs attention</strong>
+      <p className="my-2 leading-6 text-muted-foreground">{message}</p>
+      {onRetry && <Button variant="secondary" onClick={onRetry}>Try again</Button>}
+    </div>
+  );
 }
 
 const statusClass: Record<JobStatus, string> = {
@@ -130,5 +159,139 @@ export function JsonTree({ value, depth = 0 }: { value: unknown; depth?: number 
 
 export function DataTable<T>({ headers, rows, renderRow, empty }: { headers: string[]; rows: T[]; renderRow: (row: T) => ReactNode; empty: ReactNode }) {
   if (!rows.length) return <>{empty}</>;
-  return <div className="table-wrap"><table><thead><tr>{headers.map((header) => <th key={header}>{header}</th>)}</tr></thead><tbody>{rows.map(renderRow)}</tbody></table></div>;
+  return <div className="table-wrap w-full overflow-x-auto"><table className="w-full caption-bottom text-sm"><thead><tr>{headers.map((header) => <th className="h-10 border-b px-3 text-left align-middle text-xs font-medium text-muted-foreground" key={header}>{header}</th>)}</tr></thead><tbody>{rows.map(renderRow)}</tbody></table></div>;
 }
+
+export const Tabs = TabsPrimitive.Root;
+export const TabsList = ({ className, ...props }: TabsPrimitive.TabsListProps) => <TabsPrimitive.List className={cn("tabs-list inline-flex h-9 items-center gap-1 rounded-md bg-muted p-1 text-muted-foreground", className)} {...props} />;
+export const TabsTrigger = ({ className, ...props }: TabsPrimitive.TabsTriggerProps) => <TabsPrimitive.Trigger className={cn("tabs-trigger inline-flex items-center justify-center rounded-sm px-3 py-1.5 text-sm font-medium transition-all hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 data-[state=active]:bg-background data-[state=active]:text-foreground data-[state=active]:shadow-sm", className)} {...props} />;
+export const TabsContent = ({ className, ...props }: TabsPrimitive.TabsContentProps) => <TabsPrimitive.Content className={cn("tabs-content mt-4 focus-visible:outline-none", className)} {...props} />;
+
+export const Dialog = DialogPrimitive.Root;
+export const DialogTrigger = DialogPrimitive.Trigger;
+export const DialogTitle = DialogPrimitive.Title;
+export function DialogContent({ className, children, ...props }: DialogPrimitive.DialogContentProps) {
+  return <DialogPrimitive.Portal><DialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]" /><DialogPrimitive.Content className={cn("dialog-content fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-card p-6 shadow-lg focus:outline-none", className)} {...props}>{children}<DialogPrimitive.Close aria-label="Close dialog" className="absolute right-4 top-4 rounded-sm p-1 text-muted-foreground opacity-70 transition-opacity hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"><X size={16} /></DialogPrimitive.Close></DialogPrimitive.Content></DialogPrimitive.Portal>;
+}
+
+export const AlertDialog = AlertDialogPrimitive.Root;
+export const AlertDialogTrigger = AlertDialogPrimitive.Trigger;
+export const AlertDialogTitle = AlertDialogPrimitive.Title;
+export const AlertDialogDescription = AlertDialogPrimitive.Description;
+export function AlertDialogContent({ className, children, ...props }: AlertDialogPrimitive.AlertDialogContentProps) {
+  return <AlertDialogPrimitive.Portal><AlertDialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]" /><AlertDialogPrimitive.Content className={cn("dialog-content fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-card p-6 shadow-lg focus:outline-none", className)} {...props}>{children}</AlertDialogPrimitive.Content></AlertDialogPrimitive.Portal>;
+}
+export function AlertDialogCancel({ className, ...props }: AlertDialogPrimitive.AlertDialogCancelProps) {
+  return <AlertDialogPrimitive.Cancel className={cn("button inline-flex min-h-9 items-center justify-center rounded-md border border-input bg-background px-3.5 text-sm font-medium shadow-sm hover:bg-accent", className)} {...props} />;
+}
+export function AlertDialogAction({ className, ...props }: AlertDialogPrimitive.AlertDialogActionProps) {
+  return <AlertDialogPrimitive.Action className={cn("button inline-flex min-h-9 items-center justify-center rounded-md bg-destructive px-3.5 text-sm font-medium text-destructive-foreground shadow-sm hover:bg-destructive/90", className)} {...props} />;
+}
+
+export function TooltipProvider({ children }: { children: ReactNode }) { return <TooltipPrimitive.Provider delayDuration={350}>{children}</TooltipPrimitive.Provider>; }
+export function Tooltip({ children, content }: { children: ReactNode; content: string }) {
+  return <TooltipPrimitive.Root><TooltipPrimitive.Trigger asChild>{children}</TooltipPrimitive.Trigger><TooltipPrimitive.Portal><TooltipPrimitive.Content sideOffset={6} className="tooltip-content z-50 rounded-md bg-foreground px-2.5 py-1.5 text-xs text-background shadow-md">{content}<TooltipPrimitive.Arrow className="fill-foreground" /></TooltipPrimitive.Content></TooltipPrimitive.Portal></TooltipPrimitive.Root>;
+}
+
+export function Breadcrumb({ items }: { items: { label: string; to?: string }[] }) {
+  return <nav aria-label="Breadcrumb" className="breadcrumb-nav"><ol className="flex items-center gap-2 text-sm text-muted-foreground">{items.map((item, index) => <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-2">{index > 0 && <span aria-hidden="true" className="text-border">/</span>}{item.to ? <Link className="truncate transition-colors hover:text-foreground" to={item.to}>{item.label}</Link> : <span aria-current="page" className="truncate text-foreground">{item.label}</span>}</li>)}</ol></nav>;
+}
+
+const navigation = [
+  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
+  { to: "/datasets", label: "Datasets", icon: Database },
+  { to: "/experiments", label: "Experiments", icon: FlaskConical },
+  { to: "/jobs", label: "Jobs", icon: ListTodo },
+  { to: "/predictions", label: "Predictions", icon: WandSparkles },
+];
+
+const pageLabels: Record<string, string> = {
+  datasets: "Datasets",
+  upload: "Upload dataset",
+  experiments: "Experiments",
+  plans: "Plan review",
+  jobs: "Jobs",
+  predictions: "Predictions",
+};
+
+function ThemeToggle({ dark, onToggle }: { dark: boolean; onToggle: () => void }) {
+  return (
+    <Button variant="quiet" className="icon-button size-9 px-0" aria-label={`Switch to ${dark ? "light" : "dark"} mode`} aria-pressed={dark} onClick={onToggle}>
+      {dark ? <Sun size={16} /> : <Moon size={16} />}
+    </Button>
+  );
+}
+
+export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
+  const location = useLocation();
+  const [collapsed, setCollapsed] = React.useState(false);
+  const [mobileOpen, setMobileOpen] = React.useState(false);
+  const segments = location.pathname.split("/").filter(Boolean);
+  const crumbs: { label: string; to?: string }[] = [{ label: "Workspace", to: "/" }];
+  for (let index = 0; index < segments.length; index += 1) {
+    const segment = segments[index]!;
+    const previous = index > 0 ? segments[index - 1] : "";
+    const label = pageLabels[segment] ?? (previous === "datasets" || previous === "experiments" || previous === "jobs" || previous === "plans" ? `${segment.slice(0, 10)}…` : segment);
+    crumbs.push(index === segments.length - 1 ? { label } : { label, to: `/${segments.slice(0, index + 1).join("/")}` });
+  }
+  const closeMobile = () => setMobileOpen(false);
+
+  return (
+    <div className={`app-frame${collapsed ? " sidebar-collapsed" : ""}`}>
+      {mobileOpen && <button className="mobile-overlay" aria-label="Close navigation" onClick={closeMobile} />}
+      <aside className={`sidebar${mobileOpen ? " sidebar-mobile-open" : ""}`} aria-label="Workspace navigation">
+        <Link className="brand" to="/" aria-label="Glassbox home" onClick={closeMobile}>
+          <span className="brand-mark" aria-hidden="true">G</span>
+          <span className="brand-copy"><strong>glassbox</strong><small>ML workspace</small></span>
+        </Link>
+        <div className="nav-caption">WORKSPACE</div>
+        <nav aria-label="Main navigation" className="main-nav">
+          {navigation.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} end={end} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
+              <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+              <span className="nav-label">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="local-note"><span className="online-dot" />Local service</div>
+          <p>Explainable work.<br />Reproducible results.</p>
+          <span className="version-label">M6 · service preview</span>
+        </div>
+      </aside>
+      <div className="workspace">
+        <header className="topbar">
+          <div className="topbar-leading">
+            <Button variant="quiet" className="icon-button nav-toggle" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((open) => !open)}>
+              {mobileOpen ? <X size={17} /> : <Menu size={17} />}
+            </Button>
+            <Button variant="quiet" className="icon-button collapse-toggle" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((value) => !value)}>
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
+            </Button>
+            <Breadcrumb items={crumbs} />
+          </div>
+          <div className="topbar-right"><span className="secure-label">LOCAL WORKSPACE</span><ThemeToggle dark={dark} onToggle={onToggleTheme} /></div>
+        </header>
+        <main id="main-content" className="main-content"><Outlet /></main>
+      </div>
+    </div>
+  );
+}
+
+export function Checkbox({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return <input type="checkbox" className={cn("checkbox size-4 rounded border-input accent-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2", className)} {...props} />;
+}
+
+export const Input = React.forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...props }, ref) {
+  return <input ref={ref} className={cn("field-control", className)} {...props} />;
+});
+
+export const Select = React.forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement>>(function Select({ className, ...props }, ref) {
+  return <select ref={ref} className={cn("field-control", className)} {...props} />;
+});
+
+export function FormLabel({ className, ...props }: LabelHTMLAttributes<HTMLLabelElement>) {
+  return <label className={cn("form-label", className)} {...props} />;
+}
+
+export function SpinnerIcon() { return <LoaderCircle size={15} className="animate-spin" aria-hidden="true" />; }

@@ -23,7 +23,8 @@ test("uploads a CSV and completes EDA, plan review, approval, and training", asy
   await expect(page.getByText("Canonical identity")).toBeVisible({ timeout: 120_000 });
   await page.getByRole("button", { name: "Validate plan" }).click();
   await expect(page.getByRole("button", { name: "Plan validated" })).toBeVisible({ timeout: 60_000 });
-  await page.getByRole("checkbox", { name: /I reviewed the recommendations/ }).check();
+  await page.getByRole("button", { name: "Review and approve" }).click();
+  await page.getByRole("checkbox", { name: /I reviewed the recommendation and approve/ }).check();
   await page.getByRole("button", { name: "Approve this plan" }).click();
   await expect(page.getByText("Approved frozen configuration")).toBeVisible({ timeout: 60_000 });
   await page.getByRole("button", { name: "Submit approved training" }).click();

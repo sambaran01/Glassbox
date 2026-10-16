@@ -5,6 +5,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- M6 Phase 4 UI refinement: added Tailwind CSS design tokens and local
+  shadcn-style primitives, a responsive collapsible sidebar, breadcrumbs,
+  persisted light/dark themes, accessible plan-approval and cancellation
+  dialogs, compact workflow tabs, and expandable Decision Ledger rows. Existing
+  routes and API operations are unchanged.
 - M6 Phase 4 browser workspace and local deployment: added a React/TypeScript
   application over the existing API with dataset upload and EDA, frozen plan
   review and approval, worker-backed training, SSE job monitoring, verification,

@@ -5,5 +5,7 @@ export function formatDate(value: string | null | undefined): string {
 }
 
 export function humanize(value: string): string {
-  return value.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const words = value.replaceAll("_", " ");
+  const normalized = words === words.toUpperCase() ? words.toLowerCase() : words;
+  return normalized.replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
