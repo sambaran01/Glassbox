@@ -19,6 +19,8 @@ import numpy as np
 from glassbox import __version__
 from glassbox.artifacts.generator import generate_search_source, generate_sources
 from glassbox.artifacts.package import build_package
+from glassbox.artifacts.plan_aware_codegen import generate_approved_sources
+from glassbox.artifacts.training_ir import compile_training_ir
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import DataError, InvalidConfigError, ResourceEstimateError
 from glassbox.core.settings import Settings
@@ -1286,6 +1288,7 @@ def run_experiment(
                 )
         run_records: list[dict[str, Any]] = []
         work: dict[str, tuple[Path, Path, ExperimentConfig, int]] = {}
+        generator_records: dict[str, dict[str, Any]] = {}
         search_execution: dict[str, Any] | None = None
         search_bundle_source_files: dict[str, str] = {}
         search_bundle_additional_files: dict[str, str] = {}
@@ -2038,9 +2041,28 @@ def run_experiment(
             config = configurations[name]
             source_dir = experiment_dir / "runs" / name
             source_dir.mkdir(parents=True, exist_ok=True)
-            source_files, config_json = generate_sources(
-                config, item["model"], item["trainer"]
-            )
+            if approved_plan is not None:
+                training_ir = compile_training_ir(approved_plan, name)
+                source_files, config_json, generator_record = generate_approved_sources(
+                    training_ir, item["trainer"]
+                )
+                generator_records[name] = generator_record
+                (source_dir / "generator.json").write_text(
+                    json.dumps(
+                        generator_record,
+                        ensure_ascii=False,
+                        sort_keys=True,
+                        indent=2,
+                        allow_nan=False,
+                    )
+                    + "\n",
+                    encoding="utf-8",
+                    newline="\n",
+                )
+            else:
+                source_files, config_json = generate_sources(
+                    config, item["model"], item["trainer"]
+                )
             for filename, source in source_files.items():
                 generated_path = source_dir / filename
                 generated_path.parent.mkdir(parents=True, exist_ok=True)
@@ -2164,6 +2186,14 @@ def run_experiment(
                         str(diagnostic_context_path),
                     ]
                 )
+            run_generator_record = generator_records.get(name)
+            if run_generator_record is not None:
+                persisted_script = (source_dir / "training.py").read_bytes()
+                persisted_identity = hashlib.sha256(persisted_script).hexdigest()
+                if persisted_identity != run_generator_record["training_sha256"]:
+                    raise DataError(
+                        "persisted generated training source changed before execution"
+                    )
             try:
                 result = runner(
                     command,
@@ -2174,6 +2204,14 @@ def run_experiment(
                     on_progress=on_progress,
                 )
                 timings[f"training_{name}"] = result.wall_seconds
+                if run_generator_record is not None:
+                    executed_script = (source_dir / "training.py").read_bytes()
+                    executed_identity = hashlib.sha256(executed_script).hexdigest()
+                    if executed_identity != run_generator_record["training_sha256"]:
+                        raise DataError(
+                            "generated training source changed before or during "
+                            "execution"
+                        )
                 run_metrics = json.loads(
                     (output_dir / "metrics.json").read_text(encoding="utf-8")
                 )
@@ -2744,6 +2782,9 @@ def run_experiment(
                     for decision in approved_plan.decisions
                 ],
             }
+            winner_generator_record = generator_records.get(winner)
+            if winner_generator_record is not None:
+                metadata_files["generator.json"] = winner_generator_record
         package_environment = {
             "threads": budget.threads,
             "seed": seed,
@@ -2814,6 +2855,18 @@ def run_experiment(
                 }
             ),
         )
+        winner_generator = generator_records.get(winner)
+        if winner_generator is not None:
+            persisted_script = (winner_source / "training.py").read_bytes()
+            packaged_script = (package_dir / "source" / "training.py").read_bytes()
+            expected_script_identity = winner_generator["training_sha256"]
+            if (
+                hashlib.sha256(persisted_script).hexdigest() != expected_script_identity
+                or persisted_script != packaged_script
+            ):
+                raise DataError(
+                    "executed and packaged training source bytes do not match"
+                )
         timings["package"] = time.perf_counter() - package_started
         if out is not None:
             destination = Path(out).resolve()

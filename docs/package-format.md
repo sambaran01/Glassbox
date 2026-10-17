@@ -19,6 +19,7 @@ environment.json
 manifest.json
 metadata/plan.json             # approved-plan runs
 metadata/diagnostics.json
+metadata/generator.json        # approved-plan runs after Stage C
 metrics.json
 model/model.joblib             # model-dependent name/format
 requirements.txt
@@ -46,12 +47,19 @@ provenance metadata as legacy rather than rewriting them.
 
 ## Plan-aware generator migration status
 
-The current change adds a canonical `glassbox-training-ir/1` representation
-compiled from one approved plan configuration. It does **not** yet change the
-package layout or generate `experiment.ipynb`. Specialized code generation,
-generator metadata in a future package schema, notebook hashes, and UI access
-remain pending. Their format must be versioned and additive so that v1 package
-verification and raw-input prediction continue to work.
+Approved-plan packages now include `metadata/generator.json` as an additive
+manifest-v1 file. It records the selected backend, canonical IR and approval
+identities, config identity, formatter version, and the SHA-256 and size of the
+exact generated `source/training.py`. The package schema is unchanged; old v1
+packages without this file remain valid legacy packages. This metadata is
+provenance, not a new verification tier.
+
+Plan-aware-v2 currently specializes the tested built-in in-memory/sampled
+single-model capability set. Out-of-core, successive-halving, and plugin
+training use the explicitly named legacy-v1 generator. See
+[training code generation](code-generation.md) for the supported matrix and
+evidence. Notebook files, notebook hashes, and UI access remain pending and
+must be added compatibly without changing existing package semantics.
 
 When notebook generation is implemented, the notebook should be included as a
 manifest-hashed package file. It must reuse recorded plan and run evidence,

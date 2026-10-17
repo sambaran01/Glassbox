@@ -12,19 +12,27 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
-- Plan-aware training generation (2026-10-17): audited the existing generator
-  before changes. `training.py.j2` is a shared runtime program; a measured test
-  fixture produced 1,237 lines for Dummy, Logistic, Random Forest, and
-  LightGBM. The generator selects imports/class names, but does not consume
-  trainer constructor/fit fragments; task/model/mode behavior still has
-  shared runtime branches. The monitored run writes and executes the generated
-  file, and package assembly reads those persisted source bytes. Added the
-  canonical approved-plan IR boundary, deterministic JSON identity, binding
-  validation, separate review-evidence identity, and focused tests. Added architecture/package notes
-  and ADR-0012. **This is the verified audit + IR stage only:** the specialized
-  script backend, differential matrix, notebook generation/package inclusion,
-  and frontend code/notebook tabs remain pending. No new experiment artifact or
-  historical package was changed. M6 status is unchanged.
+- Plan-aware training generation Stage C (2026-10-17): connected the approved
+  IR to plan-aware-v2 generation for Dummy, Logistic, Random Forest,
+  HistGradientBoosting, and LightGBM in-memory/sampled single-model runs.
+  Source specialization removes unselected model/task branches, publishes the
+  approved values in Python literals, and uses Ruff 0.16.10 to format the
+  result. Out-of-core, successive-halving, plugins, and unvalidated models are
+  explicitly tagged `legacy-v1`. Orchestration records `generator.json`, checks
+  the exact script hash after monitored execution, and verifies package source
+  byte identity; manifest v1 remains unchanged. Regression, binary, and
+  multiclass Logistic scripts matched legacy metrics, split identity, and
+  feature schema on fingerprinted deterministic Parquet fixtures; package
+  integrity and raw-input prediction passed. The supported source matrix
+  passed for all five built-ins. The approved out-of-core SGD compatibility
+  workflow passed. The LightGBM Sequence lifecycle was attempted for binary
+  and regression; both were rejected at planning because 1,275,093,184 bytes
+  were required while the host exposed 865,693,696 and 882,450,432 bytes.
+  Training did not start and resource admission was not changed. Full
+  cross-product differential coverage, including sampled variation, remaining
+  feature/cleaning operations, sufficient-memory LightGBM OOC, search, and
+  plugin behavior, remains pending. No notebook, frontend, or historical
+  artifact was changed. M6 remains In progress.
 
 - Bike Sharing correctness and workspace review (2026-10-17): audited the live
   17,379-row Bike Sharing project and its persisted plans/jobs rather than

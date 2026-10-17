@@ -18,3 +18,4 @@ alembic
 joblib
 pyyaml
 packaging
+ruff==0.16.10

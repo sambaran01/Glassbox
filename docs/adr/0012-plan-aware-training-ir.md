@@ -58,8 +58,12 @@ path, plugin compatibility, prediction, and reproducibility contract.
 
 ## Consequences
 
-The first implementation boundary is the canonical IR and its validation
-tests. The legacy generator remains active until the compatibility matrix is
-verified. This stages risk but means specialized scripts, notebooks, package
-metadata and frontend tabs are not delivered by the IR-only stage. No new
-runtime dependency is required for the IR.
+The canonical IR and its binding tests are implemented. Stage C now specializes
+the validated generated program for the tested built-in in-memory/sampled
+single-model set and leaves out-of-core, search, plugin, and other unvalidated
+configurations on an explicit legacy path. The existing monitored execution
+and package-v1 layout remain in place; `metadata/generator.json` is an
+additive, manifest-hashed provenance file. The pinned Ruff formatter is a
+runtime dependency of plan-aware source generation. The full differential
+matrix, notebooks, package-v2 changes, and frontend code access remain later
+stages.

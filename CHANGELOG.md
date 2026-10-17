@@ -10,9 +10,19 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   approved exclusions, preprocessing, model, split, evaluation, resource
   requirements, runtime dependencies, and expected package outputs. Nested
   config is revalidated before canonical serialization; recorded plan decisions
-  and overrides have a separate evidence digest. The legacy generator
-  remains active pending the differential acceptance matrix; this change does
-  not yet generate specialized `training.py`, notebooks, or new package files.
+  and overrides have a separate evidence digest.
+- Added plan-aware-v2 generation for approved built-in Dummy, Logistic, Random
+  Forest, HistGradientBoosting, and LightGBM single-model runs in in-memory or
+  sampled mode. The validated IR drives deterministic source specialization;
+  unselected estimator/task branches are pruned and the selected configuration
+  is visible as source literals. Out-of-core, successive-halving, plugin, and
+  unvalidated model cases report an explicit `legacy-v1` backend. The exact
+  persisted script runs through the existing monitored subprocess and is
+  checked byte-for-byte against its manifest-verified package copy. Approved
+  packages gain additive `metadata/generator.json`; manifest v1 is unchanged.
+  Focused execution comparisons passed for regression, binary classification,
+  and multiclass classification, including raw-input package prediction. The
+  expanded differential matrix and notebook stage remain pending.
 - Added a training-code generation audit, current package-format note, and
   ADR-0012 documenting staged migration and historical package compatibility.
 - Plan generation now provides an in-place **Run EDA for selected target**

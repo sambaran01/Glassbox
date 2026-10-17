@@ -1,8 +1,4 @@
-"""Canonical, approved-plan representation for generated training code.
-
-This module defines the validated boundary for the plan-aware generator. It
-does not generate Python or alter the legacy execution path yet.
-"""
+"""Canonical, approved-plan representation consumed by training code generation."""
 
 from __future__ import annotations
 
@@ -318,6 +314,7 @@ def compile_training_ir(
         "comparison.json",
         "metadata/plan.json",
         "metadata/diagnostics.json",
+        "metadata/generator.json",
         "requirements.txt",
         "environment.json",
         "manifest.json",

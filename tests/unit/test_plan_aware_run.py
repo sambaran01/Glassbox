@@ -1,0 +1,103 @@
+"""Approved-run integration for plan-aware source persistence and packaging."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+import numpy as np
+import pyarrow as pa
+import pyarrow.parquet as pq
+import pytest
+from typer.testing import CliRunner
+
+from glassbox.artifacts.package import verify_manifest
+from glassbox.cli.main import app
+from glassbox.orchestration import runner as runner_module
+
+
+@pytest.mark.slow
+def test_approved_cli_run_executes_and_packages_the_ir_generated_script(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rng = np.random.default_rng(14031)
+    feature = rng.normal(size=360)
+    target = np.where(feature + rng.normal(scale=0.5, size=360) > 0, "yes", "no")
+    dataset_path = tmp_path / "approved-run.parquet"
+    pq.write_table(pa.Table.from_pydict({"x": feature, "y": target}), dataset_path)
+    home = tmp_path / "glassbox-home"
+    env = {
+        "GLASSBOX_HOME": str(home),
+        "GLASSBOX_MEMORY_GB": "2",
+        "GLASSBOX_THREADS": "1",
+        "GLASSBOX_TIME_MINUTES": "5",
+    }
+    cli = CliRunner()
+    ingested = cli.invoke(app, ["ingest", str(dataset_path)], env=env)
+    assert ingested.exit_code == 0, ingested.output + str(ingested.exception)
+    dataset_hash = json.loads(ingested.stdout)["dataset_hash"]
+    plan_path = tmp_path / "approved-plan.yaml"
+    planned = cli.invoke(
+        app,
+        [
+            "plan",
+            dataset_hash[:12],
+            "--target",
+            "y",
+            "--model",
+            "logistic",
+            "--memory-gb",
+            "2",
+            "--threads",
+            "1",
+            "--time-minutes",
+            "5",
+            "--seed",
+            "14031",
+            "--output-yaml",
+            str(plan_path),
+            "--quiet",
+        ],
+        env=env,
+    )
+    assert planned.exit_code == 0, planned.output + str(planned.exception)
+    approved = cli.invoke(app, ["plan-approve", str(plan_path)], env=env)
+    assert approved.exit_code == 0, approved.output + str(approved.exception)
+
+    executed_sources: list[bytes] = []
+    real_runner = runner_module.run_subprocess
+
+    def recording_runner(command, **kwargs):
+        script_path = Path(command[2]) if len(command) > 2 else None
+        source = (
+            script_path.read_bytes()
+            if script_path is not None and script_path.name == "training.py"
+            else None
+        )
+        result = real_runner(command, **kwargs)
+        if source is not None:
+            assert script_path is not None
+            assert script_path.read_bytes() == source
+            executed_sources.append(source)
+        return result
+
+    monkeypatch.setattr(runner_module, "run_subprocess", recording_runner)
+    trained = cli.invoke(app, ["run", "--plan", str(plan_path), "--yes"], env=env)
+    assert trained.exit_code == 0, trained.output + str(trained.exception)
+    artifact_match = re.search(r"Artifact: (.+?) \(\d+ bytes;", trained.stdout)
+    assert artifact_match is not None, trained.stdout
+    package = Path(artifact_match.group(1))
+    assert verify_manifest(package) == []
+
+    generator = json.loads(
+        (package / "metadata" / "generator.json").read_text(encoding="utf-8")
+    )
+    packaged_script = (package / "source" / "training.py").read_bytes()
+    assert generator["backend"] == "plan-aware-v2"
+    assert executed_sources
+    assert packaged_script in executed_sources
+    assert all(source for source in executed_sources)
+    assert hashlib.sha256(packaged_script).hexdigest() == generator["training_sha256"]
+    assert "# Generator: plan-aware-v2" in packaged_script.decode("utf-8")
