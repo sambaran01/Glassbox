@@ -67,6 +67,7 @@ def test_approved_cli_run_executes_and_packages_the_ir_generated_script(
     assert approved.exit_code == 0, approved.output + str(approved.exception)
 
     executed_sources: list[bytes] = []
+    executed_configs: dict[bytes, bytes] = {}
     real_runner = runner_module.run_subprocess
 
     def recording_runner(command, **kwargs):
@@ -76,11 +77,18 @@ def test_approved_cli_run_executes_and_packages_the_ir_generated_script(
             if script_path is not None and script_path.name == "training.py"
             else None
         )
+        runtime_config = (
+            script_path.with_name("config.json").read_bytes()
+            if script_path is not None and source is not None
+            else None
+        )
         result = real_runner(command, **kwargs)
         if source is not None:
             assert script_path is not None
             assert script_path.read_bytes() == source
             executed_sources.append(source)
+            assert runtime_config is not None
+            executed_configs[source] = runtime_config
         return result
 
     monkeypatch.setattr(runner_module, "run_subprocess", recording_runner)
@@ -101,3 +109,30 @@ def test_approved_cli_run_executes_and_packages_the_ir_generated_script(
     assert all(source for source in executed_sources)
     assert hashlib.sha256(packaged_script).hexdigest() == generator["training_sha256"]
     assert "# Generator: plan-aware-v2" in packaged_script.decode("utf-8")
+
+    # The package runtime config must preserve the exact normalized config
+    # used with the executed script. Only validation_threshold is added after
+    # training, and the generated source deliberately excludes that value from
+    # its approved config identity.
+    runtime_config = json.loads(executed_configs[packaged_script])
+    package_config = json.loads(
+        (package / "config" / "config.json").read_text(encoding="utf-8")
+    )
+    runtime_config.pop("validation_threshold", None)
+    package_config.pop("validation_threshold", None)
+    assert package_config == runtime_config
+    runtime_config_identity = hashlib.sha256(
+        json.dumps(
+            runtime_config,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+            allow_nan=False,
+        ).encode("utf-8")
+    ).hexdigest()
+    assert runtime_config_identity in packaged_script.decode("utf-8")
+    plan_evidence = json.loads(
+        (package / "metadata" / "plan.json").read_text(encoding="utf-8")
+    )
+    assert generator["plan_identity"] == plan_evidence["plan_identity"]
+    assert generator["approval_identity"] == plan_evidence["approval_identity"]

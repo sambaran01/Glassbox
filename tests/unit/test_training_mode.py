@@ -90,6 +90,19 @@ def test_explicit_modes_are_never_replaced_by_an_alternative() -> None:
         )
 
 
+def test_explicit_out_of_core_mode_rejects_insufficient_host_availability() -> None:
+    with pytest.raises(
+        TrainingModePlanningError,
+        match="estimate plus host headroom requires 500 bytes available",
+    ):
+        _resolve(
+            requested_mode="out_of_core",
+            estimated_out_of_core_peak_bytes=400,
+            planning_host_available_bytes=499,
+            host_headroom_bytes=100,
+        )
+
+
 def test_preprocessing_and_scratch_constraints_reject_out_of_core() -> None:
     with pytest.raises(TrainingModePlanningError, match="unsupported preprocessing"):
         _resolve(

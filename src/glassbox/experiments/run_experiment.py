@@ -2662,15 +2662,11 @@ def run_experiment(
         )
         version_details = metadata.get_dataset_version(dataset_hash) or version
         package_dir = experiment_dir / "package"
-        winner_config_json = (
-            json.dumps(
-                winner_config.model_dump(mode="json"),
-                sort_keys=True,
-                ensure_ascii=False,
-                indent=2,
-            )
-            + "\n"
-        )
+        # Package the exact runtime config that accompanied the selected
+        # generated script. Re-serializing winner_config can reintroduce
+        # optional null fields omitted by generate_sources; plan-aware scripts
+        # bind their executable hash to that normalized runtime configuration.
+        winner_config_json = (winner_source / "config.json").read_text(encoding="utf-8")
         metadata_files = {
             "dataset.json": {
                 "dataset_hash": dataset_hash,

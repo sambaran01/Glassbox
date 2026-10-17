@@ -16,6 +16,7 @@ import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from tests.resource_requirements import require_lightgbm_sequence_test_memory
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -31,6 +32,12 @@ from glassbox.plans import load_plan
 def test_approved_lightgbm_sequence_plan_runs_generated_training_and_prediction(
     tmp_path: Path, task: str
 ) -> None:
+    # The planner itself requires about 1.2 GiB for the default native cache
+    # settings, and this integration adds a 512 MiB runner reserve. Check that
+    # prerequisite before asking the production planner to admit the plan.
+    require_lightgbm_sequence_test_memory(
+        train_rows=432, validation_rows=144, feature_count=3
+    )
     rng = np.random.default_rng(27)
     rows = 720
     signal = rng.normal(size=rows)

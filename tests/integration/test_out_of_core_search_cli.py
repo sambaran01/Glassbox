@@ -12,6 +12,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from tests.resource_requirements import require_lightgbm_sequence_test_memory
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -37,6 +38,9 @@ def test_approved_ooc_search_runs_generated_trials_and_replays(
 ) -> None:
     if model_name == "lightgbm":
         pytest.importorskip("lightgbm")
+        require_lightgbm_sequence_test_memory(
+            train_rows=288, validation_rows=96, feature_count=1
+        )
     if model_name == "xgboost":
         pytest.importorskip("xgboost")
     rng = np.random.default_rng(512)
