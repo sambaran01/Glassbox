@@ -5,6 +5,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added Stage L2's read-only Parquet leakage scanner. It discovers bounded
+  arithmetic target relationships, verifies candidates over the full eligible
+  dataset, audits exact cross-partition duplicates with canonical byte checks,
+  and reports proxy, identifier, temporal, and pipeline risks with separate
+  evidence status and detector coverage. The Bike Sharing hour source yielded
+  a verified 17,379/17,379 `cnt = casual + registered` finding. The scanner
+  does not change approved plans or training; workflow integration remains L3.
 - Added Stage L1 contracts and design for Leakage & Shortcuts and Model
   Failure Lab. Versioned findings distinguish impact severity from evidence
   status and forbid confirmed claims from sampled or metadata-only checks.

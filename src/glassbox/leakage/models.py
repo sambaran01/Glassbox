@@ -47,6 +47,7 @@ class VerificationScope(StrEnum):
     TRAIN_PARTITION = "train_partition"
     BOUNDED_SAMPLE = "bounded_sample"
     METADATA_ONLY = "metadata_only"
+    EXECUTION_RECORD = "execution_record"
 
 
 class ScanLimits(BaseModel):
@@ -60,6 +61,7 @@ class ScanLimits(BaseModel):
     memory_bytes: int = Field(default=512 * 1024**2, ge=16 * 1024**2)
     time_seconds: int = Field(default=300, ge=1, le=86_400)
     temporary_disk_bytes: int = Field(default=2 * 1024**3, ge=0)
+    max_findings: int = Field(default=100, ge=1, le=1000)
 
 
 class LeakageFinding(BaseModel):
@@ -106,7 +108,11 @@ class LeakageFinding(BaseModel):
     @model_validator(mode="after")
     def valid_evidence(self, info: ValidationInfo) -> LeakageFinding:
         canonical_bytes(self.evidence)
-        if self.status == EvidenceStatus.CONFIRMED and self.rows_checked == 0:
+        if (
+            self.status == EvidenceStatus.CONFIRMED
+            and self.rows_checked == 0
+            and self.verification_scope != VerificationScope.EXECUTION_RECORD
+        ):
             raise ValueError("confirmed findings require checked rows")
         if self.status == EvidenceStatus.CONFIRMED and self.verification_scope in {
             VerificationScope.BOUNDED_SAMPLE,

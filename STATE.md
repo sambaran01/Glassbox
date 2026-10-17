@@ -12,6 +12,20 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
+  versioned Parquet scanner with bounded deterministic arithmetic discovery,
+  full-file identity verification, disk-backed cross-partition byte equality,
+  advisory proxy/identifier/temporal checks, parsed temporal split overlap,
+  and a caller-supplied pipeline record adapter. The real Bike Sharing hour
+  source produced confirmed `cnt = casual + registered` evidence on all
+  17,379 eligible rows; an excluded-predictor rerun emitted no active
+  reconstruction finding. Synthetic 100K/1M/2M scans and measured peak RSS
+  are in `docs/leakage-engine.md`. Focused adversarial tests and existing
+  contamination/plan/IR/diagnostic regressions passed. L2 is analysis-only:
+  persisted split and execution evidence must be authenticated by L3; no
+  queue, API, Ledger, plan revision, UI, or artifact publication was changed.
+  M6 remains In progress.
+
 - Leakage & Model Failure Lab Stage L1 (2026-10-17): audited existing EDA
   leakage screening, predictor overlap audit, immutable plan approval,
   generated diagnostics, queue, API, and workspace. Added additive versioned

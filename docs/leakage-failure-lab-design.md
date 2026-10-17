@@ -14,6 +14,12 @@
 
 ## Gaps and artifact changes
 
+L2 now provides the read-only Parquet scanner and versioned result/coverage
+models documented in [the scanner guide](leakage-engine.md). It does not
+publish an artifact or connect to the queue, API, Ledger, or plan revision
+workflow. Those remain L3. The original design below describes the intended
+L3 artifact boundary.
+
 L2 will verify arithmetic candidates with a complete bounded pass before
 calling them confirmed, add structured proxy, identifier, temporal, duplicate,
 and pipeline checks, and report skipped coverage. A separate leakage scan

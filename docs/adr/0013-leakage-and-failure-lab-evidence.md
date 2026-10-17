@@ -34,6 +34,11 @@ must work with both legacy-v1 and plan-aware-v2 generated training sources.
 
 ## Consequences
 
+Stage L2 extends verification scope with `execution_record` for structural
+pipeline facts and adds a finding cap. The scanner keeps all execution
+read-only. It consumes caller-supplied split assignments and executed-pipeline
+facts; their provenance must be authenticated by L3 before publication.
+
 L1 provides contracts only. It detects no new leakage and persists no new
 failure artifacts. Subsequent stages must implement bounded execution,
 manifest verification, ledger and plan revision integration, and UI behavior

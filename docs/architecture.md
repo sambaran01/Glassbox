@@ -296,7 +296,9 @@ The additive Stage L1 leakage and Model Failure Lab evidence contracts are
 specified in [ADR-0013](adr/0013-leakage-and-failure-lab-evidence.md) and the
 [staged implementation design](leakage-failure-lab-design.md). They do not
 alter existing EDA findings, plan approvals, generated training, or package
-diagnostics. Detector and failure analysis execution remains future work.
+diagnostics. Stage L2 adds the read-only Parquet leakage scanner described in
+[the scanner guide](leakage-engine.md). Durable execution and failure analysis
+remain later stages.
 
 The `features` layer consumes an explicit transformed matrix, fixed output
 names, Part 2 lineage, train labels, and dataset/state/partition identities.
