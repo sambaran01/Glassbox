@@ -12,6 +12,40 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Bike Sharing correctness and workspace review (2026-10-17): audited the live
+  17,379-row Bike Sharing project and its persisted plans/jobs rather than
+  assuming the screenshot's labels referred to one run. The current project
+  target is `casual`; its new target-aware EDA correctly classifies it as
+  regression and found `casual = cnt - registered` in all 17,379 compared
+  rows. The finding is review-only and requires acknowledgement; nothing was
+  automatically excluded or retrained. The historical successful classifier
+  is a different run for `weekday`; its perfect scores are attributable to
+  `dteday` encoding the weekday target and must not be read as casual results.
+  Historical package and plan remain unchanged. The UI now separates current
+  target evidence from historical run results, marks cleaning/evaluation only
+  when their own persisted evidence exists, fixes histogram axis values, and
+  uses independent 12-column primary/evidence stacks to prevent ledger text
+  wrapping and bento holes. Real Chromium screenshots and layout checks passed
+  at 375, 768, 1024, 1280, 1440, and 1536px in light mode plus desktop dark
+  mode; no horizontal overflow, and the longest ledger summary stayed on one
+  line. Frontend tests
+  passed (47); focused leakage tests passed (17), Ruff and strict mypy passed.
+  A tablet hash chip was moved to a bounded second row after the first browser
+  measurement found a 15px page overflow at 768px. The same review fixed an
+  older mobile flex-order rule that placed navigation below the sidebar footer.
+  The drawer is now checked open/closed at 375px. The existing Playwright
+  upload-to-generated-training smoke was rerun against the real local
+  PostgreSQL/worker stack: its separate 120-row synthetic experiment succeeded
+  (training job `0795a99941ce433fa8123fdab26c16d6`, 15.18 s, 501.9 MB sampled
+  peak RSS). No Bike Sharing plan or model was changed or retrained.
+  Project-open profiling found 16 API paths; target-aware gating removed
+  historical diagnostics and a redundant package Ledger request, leaving 14
+  distinct paths. Local API timings varied (about 0.5–1.55 s for remaining
+  reports), so no response-time improvement is claimed.
+  The original target-selection actor cannot be established from project
+  metadata because it records the current value but not its edit history. No
+  current-target Bike Sharing model was trained. M6 remains In progress.
+
 - Plan generation flow (2026-10-17): the reported disabled button was gated
   because the existing Bike Sharing EDA report had no target analysis, while
   the selected target must match a successful EDA report containing both

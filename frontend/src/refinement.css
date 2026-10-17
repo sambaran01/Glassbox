@@ -20,7 +20,7 @@
   --ring: 36 53% 46%;
   --radius: 0.375rem;
   --font-sans: "Geist Variable", "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono Variable", "Cascadia Code", monospace;
+  --font-mono: "JetBrains Mono Variable", "Cascadia Code", monospace;
   --ink: #1c202b;
   --line: #dfe2e8;
   --panel: #fff;
@@ -77,7 +77,7 @@
 html { overflow-x: clip; }
 body { min-width: 320px; margin: 0; color: hsl(var(--foreground)); background: hsl(var(--background)); font-family: "Geist Variable", "Segoe UI", sans-serif; font-size: 16px; line-height: 1.55; }
 button, input, select, textarea { font: inherit; }
-code, pre, .mono, .mono-link, .identity-code { font-family: "Geist Mono Variable", "Cascadia Code", monospace; }
+code, pre, .mono, .mono-link, .identity-code { font-family: "JetBrains Mono Variable", "Cascadia Code", monospace; }
 a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 3px; }
 
@@ -97,12 +97,12 @@ a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .sidebar-bottom p { font-size: 13px; }
 .version-label { font-size: 11px; }
 .topbar { height: 58px; padding-inline: clamp(18px, 3vw, 40px); border-color: hsl(var(--border)); background: hsl(var(--background) / .94); backdrop-filter: blur(12px); }
-.secure-label { font-family: "Geist Mono Variable", monospace; font-size: 11px; }
+.secure-label { font-family: "JetBrains Mono Variable", monospace; font-size: 11px; }
 .main-content { width: min(100%, 1480px); padding: 32px clamp(18px, 3vw, 42px) 60px; }
 .page-heading { align-items: flex-end; gap: 24px; margin-bottom: 26px; }
 .page-heading h1 { font-size: clamp(31px, 2.3vw, 39px); font-weight: 600; line-height: 1.08; letter-spacing: -.035em; }
 .page-heading p { max-width: 68ch; font-size: 16px; line-height: 1.55; }
-.eyebrow { margin-bottom: 7px; color: hsl(var(--muted-foreground)); font-family: "Geist Mono Variable", monospace; font-size: 12px; letter-spacing: .08em; }
+.eyebrow { margin-bottom: 7px; color: hsl(var(--muted-foreground)); font-family: "JetBrains Mono Variable", monospace; font-size: 12px; letter-spacing: .08em; }
 .panel { border-color: hsl(var(--border)); border-radius: 8px; background: hsl(var(--card)); box-shadow: var(--shadow); }
 .panel-header { min-height: 52px; padding: 13px 18px; }
 .panel-header h2 { font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
@@ -162,7 +162,7 @@ tbody tr:hover { background: hsl(var(--muted) / .55); }
 .json-field dd { min-width: 0; font-size: 14px; line-height: 1.5; overflow-wrap: break-word; word-break: normal; }
 .json-list { padding-left: 20px; }
 .json-list li, .json-scalar { font-size: 14px; line-height: 1.5; overflow-wrap: break-word; word-break: normal; }
-.json-number { color: hsl(var(--accent-foreground)); font-family: "Geist Mono Variable", monospace; font-variant-numeric: tabular-nums; }
+.json-number { color: hsl(var(--accent-foreground)); font-family: "JetBrains Mono Variable", monospace; font-variant-numeric: tabular-nums; }
 .json-null, .json-muted { font-size: 13px; }
 .json-nested { min-width: 0; }
 .json-nested > summary { color: hsl(var(--accent-foreground)); cursor: pointer; font-size: 14px; }
@@ -312,7 +312,7 @@ tbody tr:hover { background: hsl(var(--muted) / .55); }
 .eda-ledger-record[open] > summary::after { content: "−"; }
 .eda-ledger-stage { color: hsl(var(--muted-foreground)); font-size: 12px; }
 .eda-ledger-record summary strong { font-size: 14px; }
-.eda-ledger-decision { min-width: 0; color: hsl(var(--muted-foreground)); font-family: "Geist Mono Variable", monospace; font-size: 13px; overflow-wrap: anywhere; }
+.eda-ledger-decision { min-width: 0; color: hsl(var(--muted-foreground)); font-family: "JetBrains Mono Variable", monospace; font-size: 13px; overflow-wrap: anywhere; }
 .eda-confidence { white-space: nowrap; color: hsl(var(--muted-foreground)); font-size: 12px; }
 .eda-ledger-body { display: grid; gap: 15px; padding: 3px 14px 14px; }
 .eda-ledger-body section { display: grid; gap: 7px; min-width: 0; }
@@ -322,12 +322,12 @@ tbody tr:hover { background: hsl(var(--muted) / .55); }
 .eda-evidence-grid { display: grid; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 8px; margin: 0; }
 .eda-evidence-grid > div { display: grid; min-width: 0; gap: 4px; padding: 9px; border: 1px solid hsl(var(--border)); border-radius: 5px; }
 .eda-evidence-grid dt { color: hsl(var(--muted-foreground)); font-size: 12px; }
-.eda-evidence-grid dd { min-width: 0; margin: 0; font-family: "Geist Mono Variable", monospace; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; word-break: normal; }
+.eda-evidence-grid dd { min-width: 0; margin: 0; font-family: "JetBrains Mono Variable", monospace; font-size: 13px; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; word-break: normal; }
 .eda-nested-evidence > summary, .eda-target-evidence > summary { color: hsl(var(--primary)); cursor: pointer; font-family: "Geist Variable", sans-serif; font-size: 13px; }
 .eda-nested-evidence pre { max-width: 100%; max-height: 280px; overflow: auto; padding: 10px; border-radius: 5px; background: hsl(var(--muted)); font-size: 12px; white-space: pre; }
 .eda-target-evidence { padding-top: 10px; border-top: 1px solid hsl(var(--border)); }
 .eda-target-evidence .eda-evidence-grid { margin-top: 10px; }
-.eda-number-cell { font-family: "Geist Mono Variable", monospace; font-variant-numeric: tabular-nums; text-align: right; }
+.eda-number-cell { font-family: "JetBrains Mono Variable", monospace; font-variant-numeric: tabular-nums; text-align: right; }
 .eda-empty-copy { margin: 0; color: hsl(var(--muted-foreground)); font-size: 14px; }
 .eda-fallback { margin-top: 12px; }
 
@@ -348,7 +348,7 @@ tbody tr:hover { background: hsl(var(--muted) / .55); }
 /* Precision ML Workstation: compact, neutral surfaces and a single amber interface accent. */
 :root {
   --font-sans: "Geist Variable", "Segoe UI", sans-serif;
-  --font-mono: "Geist Mono Variable", "Cascadia Code", monospace;
+  --font-mono: "JetBrains Mono Variable", "Cascadia Code", monospace;
   --radius: 0.375rem;
 }
 
@@ -373,13 +373,13 @@ tbody tr:hover { background: hsl(var(--muted) / .55); }
 .panel + .panel { margin-top: 18px; }
 .dialog-content, .alert-dialog-content { border-radius: 6px; }
 .tabs-list, .tabs-trigger, .status-badge, .dataset-glyph, .job-mini-icon { border-radius: 6px; }
-.mono, code, .mono-link, .identity-code, .version-label { font-family: "Geist Mono Variable", "Cascadia Code", monospace; font-variant-numeric: tabular-nums; }
+.mono, code, .mono-link, .identity-code, .version-label { font-family: "JetBrains Mono Variable", "Cascadia Code", monospace; font-variant-numeric: tabular-nums; }
 .main-content { width: min(100%, 1600px); padding: 30px clamp(22px, 3vw, 48px) 56px; }
 .sidebar { width: 224px; padding: 18px 12px 14px; background: hsl(var(--card)); }
 .workspace { margin-left: 224px; }
 .brand { padding-bottom: 12px; }
 .brand-mark { border-radius: 6px; }
-.nav-caption { margin-top: 24px; font-family: "Geist Mono Variable", monospace; font-size: 10px; letter-spacing: .09em; }
+.nav-caption { margin-top: 24px; font-family: "JetBrains Mono Variable", monospace; font-size: 10px; letter-spacing: .09em; }
 .main-nav { gap: 4px; }
 .main-nav a { min-height: 36px; gap: 10px; border-radius: 6px; font-size: 13px; }
 .sidebar-bottom { gap: 8px; padding-top: 12px; }
@@ -393,8 +393,8 @@ tbody tr:hover { background: hsl(var(--muted) / .55); }
 .workspace-stat:first-child { padding-left: 0; }
 .workspace-stat + .workspace-stat { border-left: 1px solid hsl(var(--border)); }
 .workspace-stat > span { color: hsl(var(--muted-foreground)); font-size: 12px; }
-.workspace-stat > strong { color: hsl(var(--foreground)); font-family: "Geist Mono Variable", monospace; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.readiness-pill { gap: 8px; margin-left: auto; padding: 0; border: 0; color: hsl(var(--muted-foreground)); background: transparent; font-family: "Geist Mono Variable", monospace; font-size: 11px; }
+.workspace-stat > strong { color: hsl(var(--foreground)); font-family: "JetBrains Mono Variable", monospace; font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.readiness-pill { gap: 8px; margin-left: auto; padding: 0; border: 0; color: hsl(var(--muted-foreground)); background: transparent; font-family: "JetBrains Mono Variable", monospace; font-size: 11px; }
 .readiness-pill.ready { color: hsl(var(--muted-foreground)); }
 .readiness-pill.ready .status-dot { background: #73a582; }
 .readiness-pill.not-ready .status-dot { background: hsl(var(--primary)); }

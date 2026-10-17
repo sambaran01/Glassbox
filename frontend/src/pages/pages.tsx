@@ -173,7 +173,13 @@ interface LeakageReviewFinding {
   columns: string[];
   message: string;
   severity: string;
-  evidence?: { requires_user_approval?: boolean };
+  evidence?: {
+    requires_user_approval?: boolean;
+    expression?: string;
+    match_fraction?: number;
+    matched_rows?: number;
+    compared_rows?: number;
+  };
 }
 
 interface DatasetEdaArtifact {
@@ -493,13 +499,20 @@ export function DatasetDetailPage() {
               <div className="warning-note" role="group" aria-label="Leakage review">
                 <strong>Review flagged features</strong>
                 <p>
-                  These EDA signals do not prove leakage. Select features to
-                  exclude, then acknowledge that you reviewed the remaining
-                  warnings. Exclusions are frozen into the plan.
+                  Review these findings before creating a plan. The target is
+                  shown as evidence but cannot be excluded here. Select any
+                  predictor columns that will not be available at prediction
+                  time, then acknowledge the remaining risks. Exclusions are
+                  frozen into the plan; Glassbox does not remove them silently.
                 </p>
+                {leakageFindings.filter((finding) => typeof finding.evidence?.expression === "string").map((finding, index) => <p className="target-identity-evidence" key={`${finding.columns.join("-")}-${index}`}>
+                  Recorded target relationship: <code>{finding.evidence!.expression}</code>
+                  {typeof finding.evidence?.match_fraction === "number" && ` · ${(finding.evidence.match_fraction * 100).toPrecision(4)}% match`}
+                  {typeof finding.evidence?.matched_rows === "number" && typeof finding.evidence?.compared_rows === "number" && ` (${finding.evidence.matched_rows.toLocaleString()} of ${finding.evidence.compared_rows.toLocaleString()} rows)`}.
+                </p>)}
                 {Array.from(
                   new Set(leakageFindings.flatMap((finding) => finding.columns)),
-                ).map((column) => {
+                ).filter((column) => column !== target.trim()).map((column) => {
                   const finding = leakageFindings.find((item) =>
                     item.columns.includes(column),
                   );

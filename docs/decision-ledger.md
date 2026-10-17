@@ -109,3 +109,13 @@ and peak memory, query count, selected columns, caps and skipped columns.
 `eda_findings` contains one entry per finding, with severity in the decision and
 evidence and an investigation recommendation. Re-running a cached analysis
 still writes planning and finding entries for its new run.
+
+Target-aware leakage screening also checks a bounded set of numeric feature
+pairs for near-exact sums and differences that reproduce a regression target.
+The analyzer uses at most 200 pairs and reports a candidate only when at least
+25% of sampled rows have finite values and at least 99.5% of those rows match
+within the recorded numeric tolerance. This is a review signal, not proof of
+causality or leakage: the finding is written to the Decision Ledger with the
+expression, sample counts, match fraction, and a required-user-approval flag.
+Feature eligibility is unchanged until the user explicitly excludes features
+and acknowledges review in the normal plan workflow.

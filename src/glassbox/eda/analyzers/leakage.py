@@ -36,13 +36,14 @@ _SAMPLE_ROWS = 20_000
 _FEATURE_CAP = 30
 _PROBE_CAP = 20
 _CARDINALITY_CAP = 100
+_ARITHMETIC_PAIR_CAP = 200
 
 
 class LeakageAnalyzer:
     """Detect suspicious signals without changing feature eligibility."""
 
     name = "leakage"
-    version = "2"
+    version = "3"
     requires = ("profile", "classification")
     roles = ()
 
@@ -64,7 +65,8 @@ class LeakageAnalyzer:
                 min(30, int(context.config.get("leakage_max_features", _FEATURE_CAP))),
             ),
         )
-        seconds = 1.0 + rows * columns / 250_000
+        arithmetic_pairs = min(_ARITHMETIC_PAIR_CAP, columns * max(columns - 1, 0) // 2)
+        seconds = 1.0 + rows * columns / 250_000 + rows * arithmetic_pairs / 2_000_000
         memory = 384 * 1024**2 + rows * max(columns, 1) * 24
         return Estimate(
             "SAMPLED",
@@ -565,6 +567,71 @@ class LeakageAnalyzer:
                     "split_identity": split_identity,
                 },
             )
+        arithmetic_relations: list[dict[str, Any]] = []
+        arithmetic_pairs_checked = 0
+        if not categorical and time.monotonic() < context.deadline:
+            arithmetic_relations, arithmetic_pairs_checked = (
+                _find_numeric_arithmetic_relations(
+                    sample,
+                    target,
+                    [name for name in candidates if name not in approved],
+                    pair_cap=max(
+                        1,
+                        min(
+                            _ARITHMETIC_PAIR_CAP,
+                            int(
+                                context.config.get(
+                                    "leakage_arithmetic_pair_cap",
+                                    _ARITHMETIC_PAIR_CAP,
+                                )
+                            ),
+                        ),
+                    ),
+                )
+            )
+            for relation in arithmetic_relations:
+                relation_columns = [
+                    target,
+                    str(relation["left"]),
+                    str(relation["right"]),
+                ]
+                findings.append(
+                    Finding(
+                        severity=Severity.CRITICAL,
+                        code="target_arithmetic_identity",
+                        message=(
+                            "A bounded numeric feature pair reproduces the selected "
+                            "target through an arithmetic identity."
+                        ),
+                        columns=relation_columns,
+                        evidence={
+                            **relation,
+                            "requires_user_approval": True,
+                            "final_feature_eligibility": True,
+                        },
+                        recommendation=(
+                            "Review feature timing and the recorded identity. "
+                            "Explicitly exclude one or more source columns when "
+                            "they would not be available at prediction time, then "
+                            "acknowledge the leakage finding before approval."
+                        ),
+                    )
+                )
+                context.ledger.record(
+                    stage="leakage",
+                    subject=f"{relation['left']} and {relation['right']} → {target}",
+                    decision="target_arithmetic_identity_requires_review",
+                    reasons=[
+                        "bounded numeric sample matched a pairwise arithmetic identity"
+                    ],
+                    evidence={
+                        **relation,
+                        "target": target,
+                        "requires_user_approval": True,
+                        "final_feature_eligibility": True,
+                        "override": False,
+                    },
+                )
         return AnalysisResult(
             analyzer=self.name,
             version=self.version,
@@ -578,6 +645,7 @@ class LeakageAnalyzer:
                 "features_screened": float(len(output)),
                 "probes_executed": float(probed),
                 "sample_rows": float(len(sample)),
+                "arithmetic_pairs_checked": float(arithmetic_pairs_checked),
             },
             columns_analyzed=len(output),
             columns_skipped={
@@ -585,6 +653,86 @@ class LeakageAnalyzer:
                 for name in candidates[len(output) :]
             },
         )
+
+
+def _find_numeric_arithmetic_relations(
+    sample: pd.DataFrame,
+    target: str,
+    candidates: list[str],
+    *,
+    pair_cap: int,
+) -> tuple[list[dict[str, Any]], int]:
+    """Find near-exact pairwise sums/differences in a bounded numeric sample.
+
+    This is a review signal only. It never changes feature eligibility. The
+    candidate and pair caps keep work predictable for wide datasets.
+    """
+    target_values = pd.to_numeric(sample[target], errors="coerce").to_numpy(dtype=float)
+    numeric_names = [
+        name
+        for name in candidates
+        if name in sample
+        and pd.api.types.is_numeric_dtype(sample[name].dtype)
+        and not pd.api.types.is_bool_dtype(sample[name].dtype)
+    ]
+    numeric_values = {
+        name: pd.to_numeric(sample[name], errors="coerce").to_numpy(dtype=float)
+        for name in numeric_names
+    }
+    matches_found: list[dict[str, Any]] = []
+    pairs_checked = 0
+    minimum_rows = max(20, int(len(sample) * 0.25))
+    for left_index, left in enumerate(numeric_names):
+        for right in numeric_names[left_index + 1 :]:
+            if pairs_checked >= pair_cap:
+                return matches_found, pairs_checked
+            pairs_checked += 1
+            left_values = numeric_values[left]
+            right_values = numeric_values[right]
+            valid = (
+                np.isfinite(target_values)
+                & np.isfinite(left_values)
+                & np.isfinite(right_values)
+            )
+            valid_rows = int(np.count_nonzero(valid))
+            if valid_rows < minimum_rows:
+                continue
+            comparisons = (
+                (f"{left} + {right}", left_values + right_values),
+                (f"{left} - {right}", left_values - right_values),
+                (f"{right} - {left}", right_values - left_values),
+            )
+            for expression, derived in comparisons:
+                exact_matches = np.isclose(
+                    target_values[valid],
+                    derived[valid],
+                    rtol=1e-10,
+                    atol=1e-12,
+                )
+                matched_rows = int(np.count_nonzero(exact_matches))
+                match_fraction = matched_rows / valid_rows
+                if match_fraction >= 0.995:
+                    matches_found.append(
+                        {
+                            "method": "pairwise_numeric_arithmetic_identity",
+                            "expression": expression,
+                            "left": left,
+                            "right": right,
+                            "matched_rows": matched_rows,
+                            "compared_rows": valid_rows,
+                            "sample_rows": len(sample),
+                            "match_fraction": match_fraction,
+                            "tolerance": {"relative": 1e-10, "absolute": 1e-12},
+                        }
+                    )
+    matches_found.sort(
+        key=lambda item: (
+            -float(item["match_fraction"]),
+            -int(item["matched_rows"]),
+            str(item["expression"]),
+        )
+    )
+    return matches_found, pairs_checked
 
 
 def _encode_feature(

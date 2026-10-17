@@ -55,14 +55,30 @@ function AnalyzerStatus({ analyzer }: { analyzer: ObjectValue }) {
   </span>;
 }
 
-export function LedgerRecords({ value }: { value: unknown }) {
+export function LedgerRecords({ value, limit = 100, prioritizeTarget }: { value: unknown; limit?: number; prioritizeTarget?: string | null }) {
   const records = Array.isArray(value)
     ? value.map(objectValue).filter((item): item is ObjectValue => item !== null)
     : [];
   if (!records.length) return <p className="eda-empty-copy">No Decision Ledger records were included in this report.</p>;
+  const visibleRecords = prioritizeTarget
+    ? records.map((record, index) => ({ record, index })).sort((first, second) => {
+      const priority = (record: ObjectValue) => {
+        const stage = String(record.stage ?? "").toLowerCase();
+        const subject = String(record.subject ?? "");
+        const decision = String(record.decision ?? "").toLowerCase();
+        if (stage === "problem_detection" && subject === prioritizeTarget) return 0;
+        if (stage === "column_classification" && subject === prioritizeTarget) return 1;
+        if (decision.includes("target_arithmetic_identity")) return 2;
+        const evidence = objectValue(record.evidence);
+        if (evidence?.requires_user_approval === true) return 3;
+        return 4;
+      };
+      return priority(first.record) - priority(second.record) || first.index - second.index;
+    }).map(({ record }) => record)
+    : records;
 
   return <div className="eda-ledger-list">
-    {records.slice(0, 100).map((record, index) => {
+    {visibleRecords.slice(0, limit).map((record, index) => {
       const subject = typeof record.subject === "string" ? record.subject : "Decision";
       const stage = typeof record.stage === "string" ? record.stage : "stage not recorded";
       const decision = typeof record.decision === "string" ? record.decision : "Decision value not recorded";
@@ -75,11 +91,12 @@ export function LedgerRecords({ value }: { value: unknown }) {
       return <details className="eda-ledger-record" key={`${String(record.run_id ?? "run")}-${sequence ?? index}`}>
         <summary>
           <span className="eda-ledger-stage">{humanize(stage)}</span>
-          <strong>{humanize(subject)}</strong>
-          <span className="eda-ledger-decision">{decision}</span>
+          <strong className="eda-ledger-subject" title={subject}>{humanize(subject)}</strong>
+          <code className="eda-ledger-decision" title={decision}>{decision}</code>
           {confidence !== null && <span className="eda-confidence">{Math.round(confidence * 100)}% confidence</span>}
         </summary>
         <div className="eda-ledger-body">
+          <section><h4>Recorded decision</h4><code className="eda-ledger-full-decision">{decision}</code></section>
           {reasons.length > 0 && <section><h4>Rationale</h4><ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></section>}
           {evidence && <section><h4>Recorded evidence</h4><EvidenceFields value={evidence} /> </section>}
           {alternatives.length > 0 && <section><h4>Alternatives</h4><ul>{alternatives.map((alternative) => <li key={alternative}>{alternative}</li>)}</ul></section>}
@@ -88,7 +105,7 @@ export function LedgerRecords({ value }: { value: unknown }) {
         </div>
       </details>;
     })}
-    {records.length > 100 && <p className="small-note">The API report contains {records.length} ledger records; the first 100 are shown.</p>}
+    {records.length > limit && <p className="small-note">Showing {Math.min(limit, records.length)} of {records.length} recorded decisions. Open the full record to review the complete ledger.</p>}
   </div>;
 }
 
@@ -107,6 +124,9 @@ function EvidenceFields({ value }: { value: ObjectValue }) {
 function NumericDetails({ column }: { column: ObjectValue }) {
   const quantiles = objectValue(column.quantiles);
   const histogram = objectValue(column.histogram);
+  const edges = Array.isArray(histogram?.edges) ? histogram.edges.map(numberValue).filter((value): value is number => value !== null) : [];
+  const lowerBound = edges[0] ?? numberValue(quantiles?.["0.01"]);
+  const upperBound = edges.at(-1) ?? numberValue(quantiles?.["0.99"]);
   const counts = Array.isArray(histogram?.counts) ? histogram.counts.map(numberValue).filter((value): value is number => value !== null) : [];
   const max = Math.max(1, ...counts);
   const outliers = objectValue(column.outliers_1_5_iqr);
@@ -126,7 +146,7 @@ function NumericDetails({ column }: { column: ObjectValue }) {
       <div className="eda-histogram" role="img" aria-label={`Recorded histogram for ${String(column.dtype ?? "numeric")} column`}>
         {counts.map((count, index) => <span key={index} title={`Bin ${index + 1}: ${count}`} style={{ height: `${Math.max(3, (count / max) * 100)}%` }} />)}
       </div>
-      <p className="small-note">Histogram bars use the analyzer’s persisted bin counts. Range quantiles: {Array.isArray(column.histogram_range_quantiles) ? column.histogram_range_quantiles.join("–") : "not recorded"}.</p>
+      <p className="small-note">Bars use persisted counts. The plotted range is the recorded 1st–99th percentile: {lowerBound === null ? "lower bound unavailable" : displayNumber(lowerBound)} to {upperBound === null ? "upper bound unavailable" : displayNumber(upperBound)}. Values outside the range are counted separately when available.</p>
     </section>}
   </>;
 }

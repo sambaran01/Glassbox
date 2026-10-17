@@ -212,3 +212,60 @@ M6 notes reported four admission/load-sensitive failures and one HTTP worker
 failure; this campaign's complete suite instead produced the two LightGBM
 admission failures above, and the real HTTP/worker flows passed. These runs are
 not combined into a single all-green claim.
+
+## 2026-10-17 — Bike Sharing `casual` target audit
+
+This is a targeted correctness re-check of the existing “Bike Sharing · UI
+review” project, not a new training benchmark. The project reuses the previously
+registered Bike Sharing hour file; the source bytes and historical package
+were not modified.
+
+| Project | Dataset rows | Target | Task | Ingestion | Target-aware EDA | Training | Verification | Prediction | Status |
+|---|---:|---|---|---|---|---|---|---|---|
+| Bike Sharing · UI review | 17,379 | `casual` | Regression | Existing registration/hash reused | PASS; job `f29636f411a248e1852cad39706732fb`; regression profile; exact arithmetic review signal in all 17,379 compared rows; EDA job wall 6.85 s, 309.0 MB sampled peak RSS; leakage analyzer 0.911 s | NOT_RUN; review-worthy target identity has not been acknowledged in a new plan | NOT_RUN | NOT_RUN | EDA PASS; supervised workflow pending explicit review |
+
+The current project target is `casual`, but project metadata has no target edit
+history or actor field. The user who originally set it therefore cannot be
+identified. The target-aware EDA operation used for this audit explicitly
+submitted `casual`. It recorded 322 distinct values over 0–367, so regression
+is the appropriate task for this count-valued target. The target profile is
+based on the real registered dataset; the EDA result is labelled `SAMPLED`,
+and the arithmetic comparison included all 17,379 available rows in this
+dataset. The leakage analyzer checked 105 numeric pairs and screened 16
+features in its 17,379-row sample. The job's 6.85-second wall time includes
+the full target-aware EDA workflow; the 0.911-second value is the leakage
+analyzer's own reported wall time. The 309.0 MB RSS is sampled worker telemetry,
+not a memory cap.
+
+An independent standard-library CSV check found the Bike Sharing identity
+`cnt = casual + registered` on every source row. Glassbox's new bounded
+pairwise arithmetic screen reported `casual = cnt - registered`, match
+fraction 1.0, with 17,379 matched/compared rows. The finding is CRITICAL and
+requires user review, but it does not remove either feature or change an
+approved plan. A new plan, explicit exclusions, acknowledgement, approval,
+and generated training are required before these features are omitted from a
+future run. Peak RSS was not retained for this EDA job.
+
+### Historical classifier and perfect scores
+
+The earlier completed model belongs to training job
+`b67e7a1f4338450389dd12e9506f12f8`, experiment `EXP-2026-00065`, and approved
+plan `826aeef2e29c48ac9ae288ee237fd752`. Its frozen identity is
+`abfe4de04e268858d9ebb9d5efe65e59d6e79c2e288523913b7ad2d774f49d6d`. Its
+stored target is `weekday`, its task is multiclass classification, its model
+is Logistic, and it uses a stratified 60/20/20 split (10,427 train, 3,476
+validation, 3,476 test). The approved feature configuration included
+`dteday`. In the source file, every `dteday` deterministically maps to its
+`weekday` value. The perfect validation/test accuracy and macro-F1 (1.0) and
+log losses 0.060035/0.060148 are thus target-date leakage results, not evidence
+that the model generalizes to unseen weekday information. The recorded dummy
+majority baseline accuracy was 0.144. The target/task mismatch in the old
+workspace view joined the current `casual` project field to this separate
+`weekday` training result; it did not prove a `casual` multiclass model existed.
+
+The historical plan, generated script and package have not been rewritten or
+deleted. The project screen now identifies them as historical and does not
+show their scores as `casual` metrics. The system currently lacks a durable
+artifact trust-invalidation record, so this display warning is not a general
+package revocation mechanism. No new training, verification, or prediction
+was run as part of this audit.

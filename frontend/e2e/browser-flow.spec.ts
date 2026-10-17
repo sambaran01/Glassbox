@@ -26,7 +26,7 @@ test("uploads a CSV and completes EDA, plan review, approval, and training", asy
   await page.getByRole("link", { name: "Open dataset" }).click();
   await expect(page.getByLabel("Target column")).toBeVisible();
 
-  await page.getByLabel("Target column").fill("target");
+  await page.getByLabel("Target column").selectOption("target");
   await page.getByRole("button", { name: "Run target-aware EDA" }).click();
   await expect(page.getByText("EDA report")).toBeVisible({ timeout: 60_000 });
 

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { EdaReport } from "./EdaReport";
+import { EdaReport, LedgerRecords } from "./EdaReport";
 
 const longColumn = "customer_region_with_a_deliberately_long_identifier_for_layout_regression";
 const longCategory = "A regional category value with enough words to verify that normal word boundaries remain readable on narrow layouts";
@@ -49,9 +49,9 @@ const report = {
       columns: {
         feature: {
           dtype: "DOUBLE",
+          quantiles: { "0.01": 1.5, "0.25": 38, "0.5": 42.5, "0.75": 47, "0.99": 9.5 },
           mean: 42.75,
           std: 6.2,
-          quantiles: { "0.25": 38, "0.5": 42.5, "0.75": 47 },
           quantiles_approximate: false,
           histogram: { counts: [2, 6, 4, 8] },
           zero_share: 0,
@@ -142,5 +142,55 @@ describe("EDA report", () => {
   it("shows an honest empty report when structured analyzer output is missing", () => {
     render(<EdaReport value={{ job_id: "eda-1", artifact: null }} />);
     expect(screen.getByText("This job did not return a structured EDA report. No profile values are available to display.")).toBeInTheDocument();
+  });
+
+  it("keeps long Ledger values horizontal and exposes the full decision and bounded evidence when expanded", () => {
+    const technicalValue = `role=NUMERICAL; feature=${longColumn}; source=${"identifier".repeat(12)}`;
+    render(<LedgerRecords value={[{
+      run_id: "long-record",
+      seq: 1,
+      stage: "eda_findings",
+      subject: longColumn,
+      decision: technicalValue,
+      reasons: ["The recorded numeric type is retained for review."],
+      evidence: { source_dtype: "INT64", identifiers: ["field_1", "field_2"], nested: { recorded: true } },
+      confidence: 0.6,
+      alternatives: ["CATEGORICAL"],
+    }]} limit={1} />);
+
+    const details = screen.getByText("Eda Findings").closest("details");
+    expect(details).not.toBeNull();
+    expect(details?.querySelector("summary code")?.textContent).toBe(technicalValue);
+    expect(details?.querySelector("summary code")).toHaveClass("eda-ledger-decision");
+    details?.setAttribute("open", "");
+    expect(screen.getAllByText(technicalValue)).toHaveLength(2);
+    expect(screen.getByText("The recorded numeric type is retained for review.")).toBeInTheDocument();
+    expect(screen.getAllByText("Show recorded details").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Showing 1 of 1 recorded decisions/)).not.toBeInTheDocument();
+  });
+
+  it("keeps the selected target and exact arithmetic-risk decision visible in a compact workspace Ledger", () => {
+    const { container } = render(<LedgerRecords value={[
+      { stage: "profiling", subject: "duplicates", decision: "duplicate_rows=0" },
+      { stage: "column_classification", subject: "instant", decision: "role=IDENTIFIER" },
+      { stage: "column_classification", subject: "casual", decision: "role=TARGET" },
+      { stage: "problem_detection", subject: "casual", decision: "task=regression" },
+      { stage: "eda_findings", subject: "casual,cnt,registered", decision: "target_arithmetic_identity" },
+      { stage: "column_classification", subject: "dteday", decision: "role=DATETIME" },
+    ]} limit={3} prioritizeTarget="casual" />);
+
+    const decisions = [...container.querySelectorAll(".eda-ledger-decision")];
+    expect(decisions.map((decision) => decision.textContent)).toEqual([
+      "task=regression",
+      "role=TARGET",
+      "target_arithmetic_identity",
+    ]);
+    expect(container.textContent).toContain("Showing 3 of 6 recorded decisions.");
+  });
+
+  it("explains the plotted range using recorded percentile values rather than quantile probabilities", () => {
+    render(<EdaReport value={report} />);
+    expect(screen.getByText(/plotted range is the recorded 1st–99th percentile/)).toBeInTheDocument();
+    expect(screen.queryByText(/Range quantiles: 0.01/)).not.toBeInTheDocument();
   });
 });

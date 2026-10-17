@@ -384,6 +384,40 @@ the time of Part 2.
 - Added independent and combined advanced EDA benchmark scenarios with cold/cache-hit measurements at 100K, 1M, and 2M rows and 2 GB / 3 GB budgets.
 
 ### Fixed
+- Fixed the project workspace's competing 6/12-column breakpoints, which
+  reduced the Decision Ledger to 116px at 1024px, and separated the primary
+  workflow stack from the evidence stack so expanded findings no longer create
+  empty gaps beneath model cards. Evidence now uses responsive label/value
+  grids; the project view remains single-column through 1280px and uses the
+  12-column bento layout on wider screens.
+- Tied project metrics, model ranking, and pipeline stage status to the
+  persisted target used by each approved plan and training result. Historical
+  weekday classification scores and package artifacts are now labelled as
+  historical when the project target is `casual`; they are not shown as
+  `casual` model results. Cleaning and evaluation are not marked complete
+  without their own persisted evidence.
+- Fixed EDA histogram axes that displayed quantile probabilities as values.
+  The charts now use the recorded histogram edges and label the displayed
+  percentile range.
+- Added bounded pairwise numeric sum/difference screening for near-exact
+  target identities. It emits CRITICAL review evidence and Decision Ledger
+  records but never changes feature eligibility; explicit exclusions and
+  acknowledgement remain required.
+- Fixed the tablet dataset identity strip overflowing the viewport by moving
+  its hash into a bounded, truncated row while preserving the full value in
+  the title. Restored the mobile drawer's vertical navigation order so links
+  no longer appear below the footer. Added real-browser coverage for responsive
+  page width, ledger readability, drawer open/close, theme, and bento balance.
+- Avoided two unnecessary project-page artifact requests: historical
+  diagnostics are not downloaded when their target does not match the project,
+  and the packaged training Ledger is not loaded when the persisted EDA Ledger
+  already supplies the decisions being shown. Browser measurements fell from
+  16 to 14 unique API paths; no latency improvement is claimed because local
+  response times varied between runs.
+- Updated the existing Playwright workflow smoke to select the target through
+  the real column dropdown. Its live Compose/PostgreSQL/worker run completed
+  ingestion, target-aware EDA, plan validation and approval, and generated
+  training on a separate deterministic small dataset.
 - Corrected M3 Part 5 benchmark labeling: the 50.3975157-second / 488,996,864-byte process-tree measurement covers one lifecycle pytest command, not the full suite. The original full suite summary was 437 passed, 2 skipped in 543.42 seconds; it had no captured whole-suite RSS.
 - Corrected model-search memory calibration reporting to identify runner-shared source-hash phase mismatches instead of treating those Dummy worker rows as equivalent per-process comparisons; the 70% estimate gate and 85% watchdog remain unchanged.
 - Calibrated datetime planning time against the recorded M2 Part 2 measurements; leakage screening now prioritizes explicitly configured and target-derived feature names within its cap.

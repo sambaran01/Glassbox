@@ -190,11 +190,12 @@ describe("Glassbox browser workflow", () => {
         { id: "training-script", label: "Generated training.py", filename: "training.py", content_type: "text/x-python", size_bytes: 32, identity_sha256: "c".repeat(64), download_url: "/api/v1/jobs/training/artifacts/training-script" },
         { id: "configuration", label: "Configuration", filename: "config.json", content_type: "application/json", size_bytes: 64, identity_sha256: "b".repeat(64), download_url: "/api/v1/jobs/training/artifacts/configuration" },
         { id: "preprocessing", label: "Preprocessing metadata", filename: "features.json", content_type: "application/json", size_bytes: 48, identity_sha256: "e".repeat(64), download_url: "/api/v1/jobs/training/artifacts/preprocessing" },
+        { id: "decision-ledger", label: "Training decision ledger", filename: "ledger.json", content_type: "application/json", size_bytes: 64, identity_sha256: "d".repeat(64), download_url: "/api/v1/jobs/training/artifacts/decision-ledger" },
       ],
       pickle_export: { available: false, message: "Pickle export is not enabled." },
     });
     apiMock.artifactJson.mockImplementation(async (_jobId, artifactId) => {
-      if (artifactId === "configuration") return { problem: { primary_metric: "roc_auc", metric_direction: "maximize", task: "binary_classification" }, model: { name: "logistic" } };
+      if (artifactId === "configuration") return { problem: { target: "target", primary_metric: "roc_auc", metric_direction: "maximize", task: "binary_classification" }, model: { name: "logistic" } };
       if (artifactId === "preprocessing") return { input: ["feature"], output: ["feature"] };
       if (artifactId === "diagnostics") return { feature_importance: { status: "unavailable", reason: "No native importance is recorded for this estimator." } };
       return { ledger: [] };
@@ -212,14 +213,50 @@ describe("Glassbox browser workflow", () => {
     expect(screen.getByRole("heading", { name: "Best model" })).toBeInTheDocument();
     expect(screen.getByText(/Selected by recorded Roc Auc/)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Missing values" })).toBeInTheDocument();
-    expect(screen.getByRole("img", { name: "Persisted histogram for feature" })).toBeInTheDocument();
-    expect(screen.getByText("Run completed · no separate report")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: /Persisted histogram for feature; 3 bins/ })).toBeInTheDocument();
+    expect(screen.getByText("No separate cleaning result persisted")).toBeInTheDocument();
     expect(screen.getByText("Executed input/output schema")).toBeInTheDocument();
     expect(screen.getByText("Executed feature schema")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download package" })).toHaveAttribute("href", expect.stringContaining("model-package"));
+    expect(apiMock.artifactJson).not.toHaveBeenCalledWith(trainingJob.id, "decision-ledger", expect.any(AbortSignal));
     await user.click(screen.getByRole("button", { name: "View source" }));
     expect(await screen.findByText("# generated Glassbox script")).toBeInTheDocument();
     expect(apiMock.artifactText).toHaveBeenCalledWith(trainingJob.id, "training-script", expect.any(AbortSignal));
+  });
+
+  it("does not attribute historical metrics or stages to a different project target", async () => {
+    const currentProject = { ...sampleProject, target: "casual" };
+    const edaJob = job("e".repeat(32), "eda", "SUCCEEDED");
+    const trainingJob = job("f".repeat(32), "training", "SUCCEEDED");
+    apiMock.project.mockResolvedValue(currentProject);
+    apiMock.projectJobs.mockResolvedValue([edaJob]);
+    apiMock.experiments.mockResolvedValue([{ id: "EXP-2026-00065", dataset_version_id: sampleDataset.id, task: "multiclass_classification", config_hash: "b".repeat(64), status: "SUCCEEDED", seed: 42, created_at: sampleDataset.created_at, finished_at: sampleDataset.created_at }]);
+    apiMock.experimentJobs.mockResolvedValue([trainingJob]);
+    apiMock.experimentRuns.mockResolvedValue([{ id: "run-1", experiment_id: "EXP-2026-00065", model: "logistic", rung: null, metrics_json: JSON.stringify({ validation_metrics: { accuracy: 1, f1_macro: 1 } }), train_seconds: 3, peak_rss_mb: 220, status: "succeeded", created_at: sampleDataset.created_at }]);
+    apiMock.job.mockResolvedValue(trainingJob);
+    apiMock.artifacts.mockResolvedValue({ job_id: trainingJob.id, artifacts: [{ id: "model-package", label: "Portable model package", filename: "package.zip", content_type: "application/zip", size_bytes: 100, identity_sha256: "a".repeat(64), download_url: "/artifact" }, { id: "configuration", label: "Configuration", filename: "config.json", content_type: "application/json", size_bytes: 100, identity_sha256: "b".repeat(64), download_url: "/configuration" }], pickle_export: null });
+    apiMock.artifactJson.mockImplementation(async (_jobId, artifactId) => artifactId === "configuration"
+      ? { problem: { target: "weekday", task: "multiclass_classification", primary_metric: "f1_macro", metric_direction: "maximize" }, model: { name: "logistic" } }
+      : {});
+    apiMock.result.mockImplementation(async (kind): Promise<ResultRecord> => kind === "eda"
+      ? { job_id: edaJob.id, artifact: { target: "weekday", dataset_profile: { rows: 120, columns: 3 }, classifications: {}, results: [{ analyzer: "target", columns: { weekday: { task: "multiclass_classification" } } }], ledger: [] } }
+      : { job_id: trainingJob.id, artifact: { validation: { accuracy: 1 }, test: { accuracy: 1 } } });
+
+    window.history.replaceState({}, "", `/projects/${currentProject.id}`);
+    render(<App />);
+
+    expect(await screen.findByText("Historical results use a different target")).toBeInTheDocument();
+    expect(screen.getByRole("alert").textContent).toContain("casual");
+    expect(screen.getByRole("alert").textContent).toContain("weekday");
+    expect(screen.getByText("Target-aware EDA required")).toBeInTheDocument();
+    expect(screen.getByText("Metrics belong to another target")).toBeInTheDocument();
+    expect(screen.getByText("No separate cleaning result persisted")).toBeInTheDocument();
+    expect(screen.getByText("Historical runs use another target")).toBeInTheDocument();
+    expect(screen.getByText("No current-target model ranking")).toBeInTheDocument();
+    expect(screen.queryByText("1.0000")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Model package" })).toHaveTextContent("HISTORICAL PACKAGE");
+    expect(screen.getByRole("region", { name: "Model package" })).toHaveTextContent("weekday");
+    expect(apiMock.artifactJson).not.toHaveBeenCalledWith(trainingJob.id, "diagnostics", expect.any(AbortSignal));
   });
 
   it("keeps the overview data-first with an integrated count strip and compact activity records", async () => {
@@ -315,6 +352,13 @@ describe("Glassbox browser workflow", () => {
                 severity: "CRITICAL",
                 evidence: { requires_user_approval: true },
               },
+              {
+                code: "target_arithmetic_identity",
+                columns: ["target", "feature"],
+                message: "A feature relationship reproduces the selected target.",
+                severity: "CRITICAL",
+                evidence: { requires_user_approval: true, expression: "feature + 1", match_fraction: 1, matched_rows: 120, compared_rows: 120 },
+              },
             ],
           },
         ],
@@ -349,6 +393,8 @@ describe("Glassbox browser workflow", () => {
     expect(await screen.findByText("EDA report")).toBeInTheDocument();
     const generatePlan = screen.getByRole("button", { name: "Generate plan" });
     expect(generatePlan).toBeDisabled();
+    expect(screen.getByText(/Recorded target relationship:/)).toHaveTextContent("feature + 1");
+    expect(screen.queryByRole("checkbox", { name: /Exclude target/ })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("checkbox", { name: /Exclude feature/ }));
     await user.click(

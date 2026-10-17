@@ -182,6 +182,59 @@ def test_leakage_screen_is_bounded_review_only_and_ledgered(tmp_path: Path) -> N
     engine.close()
 
 
+def test_leakage_screen_flags_pairwise_arithmetic_target_identity(
+    tmp_path: Path,
+) -> None:
+    registered = list(range(100, 200))
+    casual = [index % 23 for index in range(100)]
+    total = [left + right for left, right in zip(registered, casual, strict=True)]
+    table = pa.table(
+        {
+            "registered": registered,
+            "total": total,
+            "casual": casual,
+        }
+    )
+    context, engine = _context(
+        tmp_path,
+        table,
+        {
+            "registered": ColumnRole.NUMERICAL,
+            "total": ColumnRole.NUMERICAL,
+            "casual": ColumnRole.TARGET,
+        },
+    )
+    context.target = "casual"
+    context.config["target_problem"] = {"task": "regression"}
+    plan = AnalyzerPlan(
+        analyzer="leakage",
+        mode=AnalysisMode.SAMPLED,
+        estimate=Estimate("SAMPLED", 1, 1, 2),
+        columns=("registered", "total", "casual"),
+        skipped={},
+        reason="bounded arithmetic identity fixture",
+    )
+
+    result = LeakageAnalyzer().run(context, plan)
+
+    relation = next(
+        finding
+        for finding in result.findings
+        if finding.code == "target_arithmetic_identity"
+    )
+    assert relation.evidence["expression"] == "total - registered"
+    assert relation.evidence["match_fraction"] == 1.0
+    assert relation.evidence["requires_user_approval"] is True
+    assert set(relation.columns) == {"casual", "registered", "total"}
+    ledger = context.ledger.query(stage="leakage")
+    assert any(
+        item.decision == "target_arithmetic_identity_requires_review" for item in ledger
+    )
+    assert result.columns["registered"]["eligible"] is True
+    assert result.columns["total"]["eligible"] is True
+    engine.close()
+
+
 def test_leakage_patterns_are_prioritized_within_feature_cap(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
