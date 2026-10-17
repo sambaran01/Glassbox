@@ -45,6 +45,23 @@ The `ledger_entries` table stores one row per decision and has a unique
 arrays and evidence are stored in JSON text columns. SQLite assigns each append
 the next sequence inside a write transaction.
 
+## Leakage review decisions
+
+L3-B and L3-C use existing `LedgerRecord` rows for leakage review. Each event
+references the verified scan/finding identity, detector and evidence,
+recommended action, user decision, optional reason, selected feature columns,
+and resulting plan identity when an exclusion creates a revision. The
+`ledger_run_id` is the scan ID and its sequence is stable within that run. The
+versioned `LeakageDecisionRecord` provides bounded project lookup and
+idempotency; it does not replace or rewrite Ledger history.
+
+The four decisions retain distinct meaning: `exclude_features` records an
+explicit predictor choice and links to a pending plan revision; `dismiss`,
+`acknowledge`, and `expected` record review without changing a plan. A later
+decision appends another Ledger event. Approval uses the existing plan
+approval event and the immutable proposed plan's approval identity. The
+project workspace links each decision back to its finding and scan evidence.
+
 ## Usage
 
 ```python

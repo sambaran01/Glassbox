@@ -5,6 +5,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added Stage L3-C's project-scoped Leakage & Shortcuts workspace and APIs.
+  Projects explicitly select a dataset/target/task-validated plan revision with
+  optimistic concurrency; scans bind that identity and recheck it in the
+  existing worker. Verified findings, coverage, and provenance are served only
+  after artifact checksum verification. Users can preview actual exclusion
+  diffs, append distinct review decisions to the existing Decision Ledger,
+  create immutable pending revisions, and queue approval through the existing
+  plan approval job. SQLite API-to-worker and PostgreSQL queue correction
+  tests, React component test, TypeScript check, lint, and production build
+  passed. L3-D Bike Sharing browser acceptance and visual/performance checks
+  remain pending.
 - Added Stage L3-B backend review decisions for verified leakage findings.
   Dismissal, acknowledgement, and expected-relationship actions append to the
   existing Decision Ledger. Explicit feature exclusion creates a new pending,
@@ -12,13 +23,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   its Ledger event and project revision head. Existing approval and canonical
   IR gates remain in force. A real Bike Sharing backend acceptance verified
   the 17,379-row arithmetic identity and approved an isolated corrected plan;
-  no model was retrained. API/UI and browser acceptance remain L3-C/L3-D.
+  no model was retrained. Project APIs/workspace were added in L3-C; browser
+  acceptance remains L3-D.
 - Added Stage L3-A durable leakage jobs on the existing worker and queue.
   Registered dataset and optional plan identities are checked before scanning;
   successful jobs publish atomic, job-scoped evidence with SHA-256 verification
   and retry-safe identity checks. Split and executed-pipeline checks remain
-  unsupported without authenticated records. Review actions, plan revisions,
-  API, workspace, and end-to-end acceptance remain pending L3 checkpoints.
+  unsupported without authenticated records. Review actions and plan revisions
+  were added in L3-B; project API/workspace are L3-C and end-to-end acceptance
+  remains L3-D.
 - Added Stage L2's read-only Parquet leakage scanner. It discovers bounded
   arithmetic target relationships, verifies candidates over the full eligible
   dataset, audits exact cross-partition duplicates with canonical byte checks,

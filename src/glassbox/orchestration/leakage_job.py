@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy.orm import Session
 
 from glassbox.leakage.models import ScanLimits, canonical_bytes
 from glassbox.leakage.scan import scan_leakage
@@ -17,6 +18,7 @@ from glassbox.orchestration.leakage_artifacts import (
     publish_scan_artifact,
     verify_scan_artifact,
 )
+from glassbox.orchestration.metadata.models import ProjectPlanHead
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.plans.schema import load_plan, plan_identity
 from glassbox.storage.local import LocalDatasetStorage
@@ -94,6 +96,14 @@ def validate_registered_scan(
         )
     ):
         raise ValueError("bound plan identity or configuration changed")
+    with SQLiteMetadataStore(home / "glassbox.db") as metadata:
+        with Session(metadata.engine) as session:
+            selected = session.get(ProjectPlanHead, payload.project_id)
+            if selected is not None and (
+                selected.source_plan_id != payload.plan_job_id
+                or selected.plan_identity != identity
+            ):
+                raise ValueError("project selected plan changed before scan execution")
     return path, identity
 
 

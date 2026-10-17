@@ -23,10 +23,13 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   `hr`; the existing plan-approve CLI approved the revision, and canonical IR
   compilation passed. No model was trained. PostgreSQL queue/migration tests
   passed locally, including one decision workflow with PostgreSQL jobs and
-  SQLite metadata. L3-C API/workspace and L3-D browser acceptance remain
-  pending. Current metadata does not associate independently generated plans
-  with a project head until a plan-bound review establishes it. L3 is not
-  complete. The focused leakage/plan/IR/worker/PostgreSQL gate passed 120 tests
+  SQLite metadata. L3-C adds explicit project plan selection using the
+  existing `ProjectPlanHead`, project-scoped scan/evidence/decision/revision/
+  approval APIs, and an integrated Leakage & Shortcuts workspace. Generated
+  plans remain unselected until an explicit compare-and-swap selection. The
+  L3-C focused SQLite API workflow and PostgreSQL durable-job correction
+  workflow passed; browser and real Bike Sharing HTTP acceptance remain L3-D.
+  L3 is not complete. The focused leakage/plan/IR/worker/PostgreSQL gate passed 120 tests
   with one scikit-learn warning; Ruff, format, strict mypy, and diff checks
   passed. An unrestricted full-suite run was interrupted after several minutes
   in slow early integration tests and has no completion result.
@@ -38,8 +41,22 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   checksum manifest files. Publication is retry-safe and verification rejects
   tampering. Focused SQLite queue/subprocess tests passed. No authenticated
   persisted row assignments or executed-pipeline facts have been bound; those
-  checks stay unsupported. L3-B decisions/revisions, L3-C API/workspace, and
-  L3-D PostgreSQL/Bike/browser acceptance remain pending. L3 is not complete.
+  checks stay unsupported. L3-B decisions/revisions and L3-C API/workspace are
+  implemented; L3-D real Bike Sharing/browser acceptance remains pending. L3
+  is not complete.
+
+- Leakage & Shortcut Detection Stage L3-C (2026-10-17): made the existing
+  `ProjectPlanHead` the explicit current-plan pointer without adding a second
+  plan registry. New project routes list and validate plans, select by
+  optimistic identity, submit durable scans, return only verified findings and
+  coverage, preview actual exclusion diffs, append four distinct Ledger
+  decisions, retrieve pending revisions, and queue the existing approval job.
+  The integrated workspace shows real job status, evidence, limitations,
+  explicit predictor choices, plan diff, approval state, and review history.
+  SQLite API-to-worker correction/approval tests and an isolated PostgreSQL
+  queue version passed. Frontend component, typecheck, lint, and build passed.
+  The full L3-C regression gate is being finalized; browser/real Bike
+  acceptance, responsive screenshots, and performance measurements are L3-D.
 
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,

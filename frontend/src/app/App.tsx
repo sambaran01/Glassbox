@@ -8,6 +8,7 @@ import { Toaster } from "sonner";
 
 const ProjectsPage = lazy(() => import("../pages/projects").then((module) => ({ default: module.ProjectsPage })));
 const ProjectWorkspacePage = lazy(() => import("../pages/projects").then((module) => ({ default: module.ProjectWorkspacePage })));
+const LeakageWorkspacePage = lazy(() => import("../pages/LeakageWorkspace").then((module) => ({ default: module.LeakageWorkspacePage })));
 const ModelRegistryPage = lazy(() => import("../pages/projects").then((module) => ({ default: module.ModelRegistryPage })));
 const ReportsPage = lazy(() => import("../pages/projects").then((module) => ({ default: module.ReportsPage })));
 const SettingsPage = lazy(() => import("../pages/projects").then((module) => ({ default: module.SettingsPage })));
@@ -47,6 +48,7 @@ export function App() {
               <Route index element={<DashboardPage />} />
               <Route path="projects" element={<LazyRoute><ProjectsPage /></LazyRoute>} />
               <Route path="projects/:projectId" element={<LazyRoute><ProjectWorkspacePage /></LazyRoute>} />
+              <Route path="projects/:projectId/leakage" element={<LazyRoute><LeakageWorkspacePage /></LazyRoute>} />
               <Route path="models" element={<LazyRoute><ModelRegistryPage /></LazyRoute>} />
               <Route path="reports" element={<LazyRoute><ReportsPage /></LazyRoute>} />
               <Route path="settings" element={<LazyRoute><SettingsPage dark={dark} onToggleTheme={() => setDark((value) => !value)} /></LazyRoute>} />

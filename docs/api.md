@@ -64,6 +64,21 @@ All endpoints use `/api/v1`.
 | GET | `/projects/{project_id}` | Reads project identity and registered dataset metadata |
 | PATCH | `/projects/{project_id}` | Updates the project name or schema-validated target |
 | GET | `/projects/{project_id}/jobs` | Lists safe jobs associated with its dataset or verified experiment package |
+| GET | `/projects/{project_id}/plans` | Lists compatible generated plans and project-owned leakage revisions |
+| GET | `/projects/{project_id}/plans/current` | Reads the explicit current plan selection and approval state |
+| GET | `/projects/{project_id}/plans/{plan_id}` | Reads a validated plan belonging to the project dataset |
+| POST | `/projects/{project_id}/plans/select` | Selects a plan with expected-current-identity concurrency protection |
+| POST | `/projects/{project_id}/leakage/scans` | Queues a scan against the exact selected plan and registered dataset |
+| GET | `/projects/{project_id}/leakage/scans` | Lists bounded project-scoped scan jobs |
+| GET | `/projects/{project_id}/leakage/scans/{scan_id}` | Reads job state and, on success, verified summary and provenance |
+| GET | `/projects/{project_id}/leakage/scans/{scan_id}/findings` | Reads stable, paginated findings from a verified artifact |
+| GET | `/projects/{project_id}/leakage/scans/{scan_id}/findings/{finding_id}` | Reads one verified finding |
+| GET | `/projects/{project_id}/leakage/scans/{scan_id}/coverage` | Reads detector coverage and split/pipeline limitations |
+| POST | `/projects/{project_id}/leakage/scans/{scan_id}/plan-preview` | Verifies evidence and returns a non-persisted, validated exclusion diff |
+| POST | `/projects/{project_id}/leakage/scans/{scan_id}/decisions` | Appends a verified decision; requires an `Idempotency-Key` header |
+| GET | `/projects/{project_id}/leakage/decisions` | Reads bounded project review history with Ledger references |
+| GET | `/projects/{project_id}/leakage/decisions/{decision_id}/plan` | Reads the proposal, structured diff, and approval state |
+| POST | `/projects/{project_id}/leakage/decisions/{decision_id}/approve` | Queues the existing plan approval job for the current revision |
 | GET | `/experiments?dataset_id=HASH&limit=100` | Lists safe experiment summaries |
 | GET | `/experiments/{experiment_id}` | Reads one experiment summary |
 | GET | `/experiments/{experiment_id}/runs` | Reads bounded model/run metrics |
@@ -93,6 +108,28 @@ schema. `PATCH` may change the name or validated target but cannot change the
 dataset identity. Project job listings contain safe job summaries only; they
 reuse the durable queue and verified experiment-package relationship rather
 than creating a second execution or experiment store.
+
+Leakage scanning is available at `/projects/{project_id}/leakage`. A project
+must have a validated target and an explicitly selected plan. The selector
+accepts a successful generated plan for the same registered dataset or a
+correction revision recorded for that project. It validates dataset/schema
+fingerprints, target, task, and plan identity and uses an expected-current
+identity compare-and-swap. Scan submission derives predictors from the
+selected plan and resolves the registered Parquet file server-side. No file
+path, split assignment, or evidence content is accepted from the browser.
+
+Scan detail, findings, coverage, and provenance routes verify the completed
+job's manifest digest and each artifact checksum. Failed/running jobs return
+state without fabricated coverage. Findings are bounded to 100 rows per page.
+An individually verified finding can be reviewed when unrelated detectors
+remain incomplete or unsupported; those states remain visible. Exclusion
+preview verifies evidence and the current plan and returns actual validated
+executable changes without persisting them. Decision submission uses the
+existing L3-B transaction, append-only Ledger event, idempotency key, and
+project plan-head check. Exclusion creates a pending revision; approval queues
+the existing `plan_approval` job and does not start training. No new
+authentication layer is introduced; keep the service behind the existing
+trusted-local boundary.
 
 Dataset upload accepts `.csv` and `.parquet`, checks content against the
 extension, caps file size (100 MiB by default), writes a generated filename to

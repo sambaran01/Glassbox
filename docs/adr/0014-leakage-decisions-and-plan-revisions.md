@@ -34,10 +34,13 @@ training path.
 
 ## Consequences
 
-The first plan-bound scan establishes a project head. Subsequent corrections
-must use the current head and a new scan. This protects against competing
-leakage revisions. A separately generated plan is not yet registered as the
-project head; L3-C must establish that project association in its workflow.
-No split assignments or executed-pipeline evidence are manufactured. An
-individually verified finding may be reviewed while other detector coverage is
-unsupported or incomplete; the scan coverage remains visible and unchanged.
+Subsequent corrections must use the current head and a new scan. This protects
+against competing leakage revisions. The L3-C workspace also uses
+`ProjectPlanHead` as the explicit current-plan pointer: separately generated
+plans are validated and selected with an expected-current-identity
+compare-and-swap before scanning. Existing projects remain unselected until a
+user chooses a compatible plan; no implicit or ambiguous plan selection is
+performed. Selection does not approve a plan. No split assignments or
+executed-pipeline evidence are manufactured. An individually verified finding
+may be reviewed while other detector coverage is unsupported or incomplete;
+the scan coverage remains visible and unchanged.

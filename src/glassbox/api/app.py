@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import UTC
 from pathlib import Path
-from typing import Annotated, Any, cast
+from typing import Annotated, Any, Literal, cast
 
 from fastapi import FastAPI, File, Header, HTTPException, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
@@ -33,7 +33,24 @@ from glassbox.api.artifacts import (
 from glassbox.api.config import ServiceConfig
 from glassbox.core.settings import Settings
 from glassbox.ingest.formats import detect_format
+from glassbox.leakage.models import ScanLimits
 from glassbox.orchestration.jobs import Job, JobQueue, JobStatus
+from glassbox.orchestration.leakage_artifacts import verify_scan_artifact
+from glassbox.orchestration.leakage_decisions import (
+    LeakageDecisionRequest,
+    StaleLeakageScanError,
+    leakage_revision_state,
+    list_leakage_decisions,
+    preview_leakage_plan_revision,
+    record_leakage_decision,
+)
+from glassbox.orchestration.leakage_job import LeakageScanPayload
+from glassbox.orchestration.leakage_workspace import (
+    StaleProjectPlanError,
+    current_project_plan,
+    select_project_plan,
+    validate_project_plan,
+)
 from glassbox.orchestration.metadata.protocol import MetadataStore
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.queue_factory import QueueHandle, open_job_queue
@@ -173,6 +190,46 @@ class ProjectUpdateRequest(BaseModel):
     target: str | None = Field(default=None, min_length=1, max_length=256)
 
 
+class ProjectPlanSelectionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    plan_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    plan_identity: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_current_identity: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$"
+    )
+
+
+class ProjectLeakageScanRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    limits: ScanLimits = Field(default_factory=ScanLimits)
+
+
+class LeakageReviewRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    finding_id: str = Field(pattern=r"^[0-9a-f]{64}$")
+    decision: Literal["exclude_features", "dismiss", "acknowledge", "expected"]
+    selected_columns: list[Annotated[str, Field(min_length=1, max_length=256)]] = Field(
+        default_factory=list, max_length=128
+    )
+    reason: str | None = Field(default=None, max_length=4000)
+
+    @model_validator(mode="after")
+    def validate_action(self) -> LeakageReviewRequest:
+        if self.decision == "exclude_features":
+            if not self.selected_columns or len(self.selected_columns) != len(
+                set(self.selected_columns)
+            ):
+                raise ValueError("select one or more unique predictor columns")
+        elif self.selected_columns:
+            raise ValueError("only feature exclusion may select columns")
+        if self.reason is not None and not self.reason.strip():
+            raise ValueError("reason cannot be blank")
+        return self
+
+
 class VerificationRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -200,6 +257,43 @@ def _job_document(job: Job) -> dict[str, object]:
         "failure_reason": job.failure_reason,
         "cancel_requested": job.cancel_requested,
     }
+
+
+def _verified_project_scan(
+    *, home: Path, jobs: JobQueue, project_id: str, scan_id: str
+) -> tuple[Job, LeakageScanPayload, Any, dict[str, Any]]:
+    """Resolve one completed project scan and verify its immutable artifact."""
+    if not _PROJECT_ID.fullmatch(project_id) or not _JOB_ID.fullmatch(scan_id):
+        raise LookupError("scan was not found")
+    job = jobs.get(scan_id)
+    if job is None or job.kind != "leakage_scan":
+        raise LookupError("scan was not found")
+    payload = LeakageScanPayload.model_validate(job.payload)
+    if payload.project_id != project_id:
+        raise LookupError("scan was not found")
+    if job.status is not JobStatus.SUCCEEDED:
+        raise RuntimeError("scan has not completed successfully")
+    manifest_hash = (job.result or {}).get("artifact_manifest_sha256")
+    if not isinstance(manifest_hash, str) or not re.fullmatch(
+        r"[0-9a-f]{64}", manifest_hash
+    ):
+        raise ValueError("completed scan is missing artifact verification metadata")
+    scan, provenance = verify_scan_artifact(
+        home,
+        scan_id,
+        expected_project_id=project_id,
+        expected_dataset_fingerprint=payload.dataset_fingerprint,
+        expected_manifest_sha256=manifest_hash,
+    )
+    if (
+        provenance.get("request_identity") != payload.request_identity()
+        or provenance.get("plan_identity") != payload.plan_identity
+        or scan.schema_fingerprint != payload.schema_fingerprint
+        or scan.target != payload.target
+        or scan.task != payload.task
+    ):
+        raise ValueError("scan provenance does not match its durable request")
+    return job, payload, scan, provenance
 
 
 def _safe_home_path(value: str, home: Path, *, field: str) -> Path:
@@ -1118,6 +1212,793 @@ def create_app(
                 detail=_error("project_not_found", "Project was not found."),
             ) from exc
 
+    def project_metadata(request: Request) -> SQLiteMetadataStore:
+        return cast(SQLiteMetadataStore, request.app.state.metadata)
+
+    async def require_project(project_id: str, request: Request) -> dict[str, object]:
+        if not _PROJECT_ID.fullmatch(project_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        project = await run_in_threadpool(
+            request.app.state.metadata.get_project, project_id
+        )
+        if project is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            )
+        return cast(dict[str, object], project)
+
+    @app.get("/api/v1/projects/{project_id}/plans")
+    async def list_project_plans(
+        project_id: str,
+        request: Request,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, object]:
+        project = await require_project(project_id, request)
+        if not 1 <= limit <= 100 or not 0 <= offset <= 10_000:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_pagination", "Plan pagination is out of range."),
+            )
+        metadata = project_metadata(request)
+        jobs = await run_in_threadpool(
+            request.app.state.queue.list, limit=config.max_jobs_per_request
+        )
+        candidates: dict[str, dict[str, object]] = {}
+        for job in jobs:
+            if job.kind != "plan" or job.status is not JobStatus.SUCCEEDED:
+                continue
+            prefix = job.payload.get("dataset_prefix")
+            if not isinstance(prefix, str) or not str(
+                project["dataset_hash"]
+            ).startswith(prefix.lower()):
+                continue
+            try:
+                plan, identity, _ = await run_in_threadpool(
+                    validate_project_plan,
+                    home=config.home,
+                    metadata=metadata,
+                    jobs=request.app.state.queue,
+                    project_id=project_id,
+                    plan_id=job.id,
+                )
+            except (OSError, ValueError):
+                continue
+            task = next(iter(plan.configurations.values())).problem.task
+            candidates[job.id] = {
+                "plan_id": job.id,
+                "plan_identity": identity,
+                "approval_status": plan.approval.status,
+                "target": project["target"],
+                "task": task,
+                "source": "generated",
+                "created_at": job.created_at.isoformat(),
+            }
+        decisions = await run_in_threadpool(
+            list_leakage_decisions, metadata, project_id, limit=1000
+        )
+        for decision in decisions:
+            if not decision.proposed_plan_identity:
+                continue
+            plan_id = decision.decision_id[:32]
+            try:
+                plan, identity, _ = await run_in_threadpool(
+                    validate_project_plan,
+                    home=config.home,
+                    metadata=metadata,
+                    jobs=request.app.state.queue,
+                    project_id=project_id,
+                    plan_id=plan_id,
+                    expected_identity=decision.proposed_plan_identity,
+                )
+            except (OSError, ValueError):
+                continue
+            task = next(iter(plan.configurations.values())).problem.task
+            candidates[plan_id] = {
+                "plan_id": plan_id,
+                "plan_identity": identity,
+                "approval_status": plan.approval.status,
+                "target": project["target"],
+                "task": task,
+                "source": "leakage_revision",
+                "decision_id": decision.decision_id,
+                "created_at": decision.created_at.isoformat(),
+            }
+        ordered = sorted(
+            candidates.values(),
+            key=lambda item: (str(item["created_at"]), str(item["plan_id"])),
+            reverse=True,
+        )
+        return {
+            "items": ordered[offset : offset + limit],
+            "limit": limit,
+            "offset": offset,
+            "total": len(ordered),
+            "current_plan_id": project.get("current_plan_id"),
+            "current_plan_identity": project.get("current_plan_identity"),
+        }
+
+    @app.get("/api/v1/projects/{project_id}/plans/current")
+    async def get_current_project_plan(
+        project_id: str, request: Request
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        current = current_project_plan(project_metadata(request), project_id)
+        if current is None:
+            return {"selected": False, "project_id": project_id}
+        try:
+            plan, identity, revision_id = await run_in_threadpool(
+                validate_project_plan,
+                home=config.home,
+                metadata=project_metadata(request),
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                plan_id=str(current["plan_id"]),
+                expected_identity=str(current["plan_identity"]),
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "stale_project_plan", "The selected project plan is stale."
+                ),
+            ) from exc
+        return {
+            "selected": True,
+            "project_id": project_id,
+            "plan_id": current["plan_id"],
+            "plan_identity": identity,
+            "revision_id": revision_id,
+            "approval_status": plan.approval.status,
+            "target": plan.configurations[
+                next(iter(plan.configurations))
+            ].problem.target,
+            "task": plan.configurations[next(iter(plan.configurations))].problem.task,
+            "plan": plan.model_dump(mode="json"),
+        }
+
+    @app.post("/api/v1/projects/{project_id}/plans/select")
+    async def select_current_project_plan(
+        project_id: str,
+        body: ProjectPlanSelectionRequest,
+        request: Request,
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        try:
+            selected = await run_in_threadpool(
+                select_project_plan,
+                home=config.home,
+                metadata=project_metadata(request),
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                plan_id=body.plan_id,
+                plan_identity_value=body.plan_identity,
+                expected_current_identity=body.expected_current_identity,
+            )
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            ) from exc
+        except StaleProjectPlanError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("stale_plan_selection", str(exc)),
+            ) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_project_plan", str(exc)),
+            ) from exc
+        project = await require_project(project_id, request)
+        project.update(
+            current_plan_id=selected["plan_id"],
+            current_plan_identity=selected["plan_identity"],
+            current_plan_revision_id=selected["revision_id"],
+        )
+        return project
+
+    @app.get("/api/v1/projects/{project_id}/plans/{plan_id}")
+    async def get_project_plan(
+        project_id: str, plan_id: str, request: Request
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        try:
+            plan, identity, revision_id = await run_in_threadpool(
+                validate_project_plan,
+                home=config.home,
+                metadata=project_metadata(request),
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                plan_id=plan_id,
+            )
+        except KeyError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_not_found", "Project was not found."),
+            ) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("project_plan_not_found", "Plan is unavailable."),
+            ) from exc
+        return {
+            "plan_id": plan_id,
+            "plan_identity": identity,
+            "revision_id": revision_id,
+            "approval_status": plan.approval.status,
+            "plan": plan.model_dump(mode="json"),
+        }
+
+    @app.post(
+        "/api/v1/projects/{project_id}/leakage/scans",
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def submit_project_leakage_scan(
+        project_id: str,
+        body: ProjectLeakageScanRequest,
+        request: Request,
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> JSONResponse:
+        project = await require_project(project_id, request)
+        current = current_project_plan(project_metadata(request), project_id)
+        if current is None:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_selection_required", "Select a validated plan first."
+                ),
+            )
+        try:
+            plan, identity, _ = await run_in_threadpool(
+                validate_project_plan,
+                home=config.home,
+                metadata=project_metadata(request),
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                plan_id=str(current["plan_id"]),
+                expected_identity=str(current["plan_identity"]),
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "stale_project_plan", "Select or refresh the project plan."
+                ),
+            ) from exc
+        config_values = tuple(plan.configurations.values())
+        target = config_values[0].problem.target
+        task = config_values[0].problem.task
+        active = {
+            column
+            for item in config_values
+            for column in item.preprocessing.included_columns
+        }
+        excluded = tuple(sorted(set(plan.dataset.columns) - active - {target}))
+        payload = LeakageScanPayload(
+            project_id=project_id,
+            dataset_fingerprint=str(project["dataset_hash"]),
+            schema_fingerprint=str(project["schema_hash"]),
+            target=target,
+            task=task,
+            excluded_predictors=excluded,
+            plan_job_id=str(current["plan_id"]),
+            plan_identity=identity,
+            limits=body.limits,
+        )
+        try:
+            job = await enqueue(
+                request,
+                "leakage_scan",
+                validate_job_payload("leakage_scan", payload.model_dump(mode="json")),
+                idempotency_key=idempotency_key,
+                max_attempts=2,
+                retry_safe=True,
+            )
+        except HTTPException:
+            raise
+        document = _job_document(job)
+        document["events_url"] = f"/api/v1/jobs/{job.id}/events"
+        document["scan_url"] = f"/api/v1/projects/{project_id}/leakage/scans/{job.id}"
+        document["plan_identity"] = identity
+        return JSONResponse(status_code=202, content=document)
+
+    @app.get("/api/v1/projects/{project_id}/leakage/scans")
+    async def list_project_leakage_scans(
+        project_id: str,
+        request: Request,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        if not 1 <= limit <= 100 or not 0 <= offset <= 10_000:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_pagination", "Scan pagination is out of range."),
+            )
+        jobs = await run_in_threadpool(
+            request.app.state.queue.list, limit=config.max_jobs_per_request
+        )
+        matches = []
+        for job in jobs:
+            if (
+                job.kind != "leakage_scan"
+                or job.payload.get("project_id") != project_id
+            ):
+                continue
+            matches.append(_job_document(job))
+        matches.sort(
+            key=lambda item: (str(item["created_at"]), str(item["id"])), reverse=True
+        )
+        return {
+            "items": matches[offset : offset + limit],
+            "limit": limit,
+            "offset": offset,
+            "total": len(matches),
+        }
+
+    @app.get("/api/v1/projects/{project_id}/leakage/scans/{scan_id}")
+    async def get_project_leakage_scan(
+        project_id: str, scan_id: str, request: Request
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        job = await run_in_threadpool(request.app.state.queue.get, scan_id)
+        if (
+            not _JOB_ID.fullmatch(scan_id)
+            or job is None
+            or job.kind != "leakage_scan"
+            or job.payload.get("project_id") != project_id
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("scan_not_found", "Leakage scan was not found."),
+            )
+        result: dict[str, object] = {"job": _job_document(job)}
+        if job.status is not JobStatus.SUCCEEDED:
+            result["coverage_status"] = "unavailable_until_success"
+            return result
+        try:
+            _, payload, scan, provenance = await run_in_threadpool(
+                _verified_project_scan,
+                home=config.home,
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                scan_id=scan_id,
+            )
+        except (ValueError, OSError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "scan_artifact_invalid", "Verified scan evidence is unavailable."
+                ),
+            ) from exc
+        statuses = [item.status.value for item in scan.coverage]
+        result.update(
+            {
+                "dataset_fingerprint": payload.dataset_fingerprint,
+                "schema_fingerprint": payload.schema_fingerprint,
+                "target": scan.target,
+                "task": scan.task,
+                "plan_id": payload.plan_job_id,
+                "plan_identity": payload.plan_identity,
+                "scanner_version": str(provenance.get("scanner_version", "unknown")),
+                "finding_count": len(scan.findings),
+                "confirmed_count": sum(
+                    item.status.value == "confirmed" for item in scan.findings
+                ),
+                "suspected_count": sum(
+                    item.status.value
+                    in {"strongly_suspected", "requires_domain_review"}
+                    for item in scan.findings
+                ),
+                "inconclusive_count": sum(
+                    item.status.value == "inconclusive" for item in scan.findings
+                ),
+                "checks_passed": statuses.count("passed"),
+                "checks_incomplete": statuses.count("incomplete"),
+                "checks_unsupported": statuses.count("unsupported"),
+                "checks_failed": statuses.count("failed"),
+                "coverage_complete": all(
+                    value in {"passed", "findings"} for value in statuses
+                ),
+                "split_identity": scan.split_identity,
+                "verification_provenance": provenance,
+            }
+        )
+        return result
+
+    @app.get("/api/v1/projects/{project_id}/leakage/scans/{scan_id}/findings")
+    async def list_project_scan_findings(
+        project_id: str,
+        scan_id: str,
+        request: Request,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        if not 1 <= limit <= 100 or not 0 <= offset <= 10_000:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_pagination", "Finding pagination is out of range."
+                ),
+            )
+        try:
+            _, _, scan, _ = await run_in_threadpool(
+                _verified_project_scan,
+                home=config.home,
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                scan_id=scan_id,
+            )
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("scan_not_found", "Leakage scan was not found."),
+            ) from exc
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("scan_not_complete", str(exc)),
+            ) from exc
+        except (ValueError, OSError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "scan_artifact_invalid", "Verified scan evidence is unavailable."
+                ),
+            ) from exc
+        findings = sorted(
+            scan.findings, key=lambda item: (item.detector, item.finding_id)
+        )
+        return {
+            "items": [
+                item.model_dump(mode="json")
+                for item in findings[offset : offset + limit]
+            ],
+            "limit": limit,
+            "offset": offset,
+            "total": len(findings),
+        }
+
+    @app.get("/api/v1/projects/{project_id}/leakage/scans/{scan_id}/coverage")
+    async def get_project_scan_coverage(
+        project_id: str, scan_id: str, request: Request
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        try:
+            _, _, scan, provenance = await run_in_threadpool(
+                _verified_project_scan,
+                home=config.home,
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                scan_id=scan_id,
+            )
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("scan_not_found", "Leakage scan was not found."),
+            ) from exc
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("scan_evidence_unavailable", str(exc)),
+            ) from exc
+        return {
+            "scan_id": scan_id,
+            "coverage": [item.model_dump(mode="json") for item in scan.coverage],
+            "coverage_complete": all(
+                item.status.value in {"passed", "findings"} for item in scan.coverage
+            ),
+            "split_identity": scan.split_identity,
+            "pipeline_provenance": provenance.get("pipeline_evidence"),
+        }
+
+    @app.get(
+        "/api/v1/projects/{project_id}/leakage/scans/{scan_id}/findings/{finding_id}"
+    )
+    async def get_project_scan_finding(
+        project_id: str, scan_id: str, finding_id: str, request: Request
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        try:
+            _, _, scan, _ = await run_in_threadpool(
+                _verified_project_scan,
+                home=config.home,
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                scan_id=scan_id,
+            )
+        except LookupError as exc:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("scan_not_found", "Leakage scan was not found."),
+            ) from exc
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("scan_evidence_unavailable", str(exc)),
+            ) from exc
+        finding = next(
+            (item for item in scan.findings if item.finding_id == finding_id), None
+        )
+        if finding is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "finding_not_found", "Finding was not found in verified evidence."
+                ),
+            )
+        return cast(dict[str, object], finding.model_dump(mode="json"))
+
+    @app.get("/api/v1/projects/{project_id}/leakage/decisions")
+    async def list_project_leakage_decisions(
+        project_id: str, request: Request, limit: int = 100
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        if not 1 <= limit <= 1000:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_limit", "Decision limit is out of range."),
+            )
+        decisions = await run_in_threadpool(
+            list_leakage_decisions, project_metadata(request), project_id, limit=limit
+        )
+        return {
+            "items": [item.model_dump(mode="json") for item in decisions],
+            "limit": limit,
+        }
+
+    @app.post("/api/v1/projects/{project_id}/leakage/scans/{scan_id}/plan-preview")
+    async def preview_project_leakage_plan_revision(
+        project_id: str,
+        scan_id: str,
+        body: LeakageReviewRequest,
+        request: Request,
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        if body.decision != "exclude_features":
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "exclusion_required", "Plan preview requires an exclusion action."
+                ),
+            )
+        current = current_project_plan(project_metadata(request), project_id)
+        if current is None:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_selection_required", "Select a project plan first."
+                ),
+            )
+        decision_request = LeakageDecisionRequest(
+            project_id=project_id,
+            scan_id=scan_id,
+            finding_id=body.finding_id,
+            base_plan_id=str(current["plan_id"]),
+            base_plan_identity=str(current["plan_identity"]),
+            decision="exclude_features",
+            selected_columns=tuple(body.selected_columns),
+            reason=body.reason,
+            idempotency_key=f"preview-{body.finding_id}",
+        )
+        try:
+            preview = await run_in_threadpool(
+                preview_leakage_plan_revision,
+                home=config.home,
+                jobs=request.app.state.queue,
+                metadata=project_metadata(request),
+                request=decision_request,
+            )
+        except StaleLeakageScanError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("stale_scan_conflict", str(exc)),
+            ) from exc
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_plan_preview", str(exc)),
+            ) from exc
+        return cast(dict[str, object], preview.model_dump(mode="json"))
+
+    @app.post(
+        "/api/v1/projects/{project_id}/leakage/scans/{scan_id}/decisions",
+        status_code=status.HTTP_201_CREATED,
+    )
+    async def record_project_leakage_decision(
+        project_id: str,
+        scan_id: str,
+        body: LeakageReviewRequest,
+        request: Request,
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        if idempotency_key is None:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "idempotency_key_required", "Send an Idempotency-Key header."
+                ),
+            )
+        current = current_project_plan(project_metadata(request), project_id)
+        if current is None:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_selection_required", "Select a project plan first."
+                ),
+            )
+        decision_request = LeakageDecisionRequest(
+            project_id=project_id,
+            scan_id=scan_id,
+            finding_id=body.finding_id,
+            base_plan_id=str(current["plan_id"]),
+            base_plan_identity=str(current["plan_identity"]),
+            decision=body.decision,
+            selected_columns=tuple(body.selected_columns),
+            reason=body.reason,
+            idempotency_key=idempotency_key,
+        )
+        try:
+            result = await run_in_threadpool(
+                record_leakage_decision,
+                home=config.home,
+                jobs=request.app.state.queue,
+                metadata=project_metadata(request),
+                request=decision_request,
+            )
+        except StaleLeakageScanError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("stale_scan_conflict", str(exc)),
+            ) from exc
+        except (OSError, ValueError) as exc:
+            message = str(exc)
+            code = (
+                "idempotency_conflict"
+                if "idempotency key" in message
+                else "invalid_leakage_decision"
+            )
+            raise HTTPException(
+                status_code=409 if code == "idempotency_conflict" else 422,
+                detail=_error(code, message),
+            ) from exc
+        return result.model_dump(mode="json")
+
+    @app.get("/api/v1/projects/{project_id}/leakage/decisions/{decision_id}/plan")
+    async def get_leakage_plan_revision(
+        project_id: str, decision_id: str, request: Request
+    ) -> dict[str, object]:
+        await require_project(project_id, request)
+        if not re.fullmatch(r"[0-9a-f]{64}", decision_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "plan_revision_not_found", "Plan revision was not found."
+                ),
+            )
+        decisions = await run_in_threadpool(
+            list_leakage_decisions, project_metadata(request), project_id, limit=1000
+        )
+        decision = next(
+            (item for item in decisions if item.decision_id == decision_id), None
+        )
+        if decision is None or decision.proposed_plan_identity is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "plan_revision_not_found", "Plan revision was not found."
+                ),
+            )
+        try:
+            state = await run_in_threadpool(
+                leakage_revision_state, config.home, decision
+            )
+            plan, identity, _ = await run_in_threadpool(
+                validate_project_plan,
+                home=config.home,
+                metadata=project_metadata(request),
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                plan_id=decision.decision_id[:32],
+                expected_identity=decision.proposed_plan_identity,
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_revision_invalid", "The proposed plan is no longer valid."
+                ),
+            ) from exc
+        return {
+            "decision": decision.model_dump(mode="json"),
+            "plan_id": decision.decision_id[:32],
+            "plan_identity": identity,
+            "approval_status": state.approval_status,
+            "approval_identity": state.approval_identity,
+            "plan_diff": {
+                "base_plan": f"sha256:{decision.base_plan_identity}",
+                "proposed_plan": f"sha256:{identity}",
+                "changes": list(decision.plan_changes),
+                "requires_approval": True,
+            },
+            "plan": plan.model_dump(mode="json"),
+        }
+
+    @app.post(
+        "/api/v1/projects/{project_id}/leakage/decisions/{decision_id}/approve",
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def approve_leakage_plan_revision(
+        project_id: str,
+        decision_id: str,
+        body: PlanApprovalRequest,
+        request: Request,
+        idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+    ) -> JSONResponse:
+        await require_project(project_id, request)
+        decisions = await run_in_threadpool(
+            list_leakage_decisions, project_metadata(request), project_id, limit=1000
+        )
+        decision = next(
+            (item for item in decisions if item.decision_id == decision_id), None
+        )
+        if decision is None or decision.proposed_plan_identity is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "plan_revision_not_found", "Plan revision was not found."
+                ),
+            )
+        plan_id = decision.decision_id[:32]
+        current = current_project_plan(project_metadata(request), project_id)
+        if (
+            current is None
+            or current["plan_id"] != plan_id
+            or current["plan_identity"] != body.plan_identity
+            or body.plan_identity != decision.proposed_plan_identity
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "stale_plan_revision",
+                    "Only the current reviewed revision can be approved.",
+                ),
+            )
+        try:
+            state = await run_in_threadpool(
+                leakage_revision_state, config.home, decision
+            )
+            if state.approval_status != "pending":
+                raise ValueError("plan revision is no longer pending approval")
+            plan_path = config.home / "plans" / f"{plan_id}.yaml"
+            payload = validate_job_payload(
+                "plan_approval",
+                {
+                    "schema_version": 1,
+                    "plan_path": str(plan_path),
+                    "expected_plan_identity": body.plan_identity,
+                },
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error("plan_approval_conflict", str(exc)),
+            ) from exc
+        job = await enqueue(
+            request,
+            "plan_approval",
+            payload,
+            idempotency_key=idempotency_key or f"leakage-approval-{decision_id}",
+        )
+        return JSONResponse(status_code=202, content=_job_document(job))
+
     @app.get("/api/v1/projects/{project_id}/jobs")
     async def list_project_jobs(
         project_id: str, request: Request
@@ -1142,6 +2023,11 @@ def create_app(
         related_plan_ids: set[str] = set()
         related: dict[str, Job] = {}
         for job in jobs:
+            if (
+                job.kind == "leakage_scan"
+                and job.payload.get("project_id") == project_id
+            ):
+                related[job.id] = job
             prefix = job.payload.get("dataset_prefix")
             if isinstance(prefix, str) and dataset_hash.startswith(prefix.lower()):
                 related[job.id] = job

@@ -3,9 +3,11 @@
 `glassbox.leakage.scan.scan_leakage` is an analysis-only Python API. It reads a
 registered Parquet file, validates the supplied schema and logical dataset
 fingerprints, and returns a versioned `LeakageScanResult`. It does not write a
-plan, Ledger entry, package, or dataset file. L3-A adds a durable job wrapper
-and immutable scan artifact; review, approval, API, and UI integration remain
-separate checkpoints.
+plan, Ledger entry, package, or dataset file. L3-A adds durable job execution
+and immutable scan artifacts. L3-B adds verified review decisions and
+immutable proposed revisions. L3-C exposes those services through
+project-scoped API routes and the React workspace; L3-D acceptance is still
+required before this user-facing workflow can be called complete.
 
 ## L3-A durable execution and artifact boundary
 
@@ -35,8 +37,8 @@ found in the existing persisted metadata. This wrapper passes neither to L2:
 cross-partition contamination and pipeline checks report unsupported, even if
 a plan contains a split seed or preprocessing configuration. It does not
 reconstruct partitions, infer execution compliance, or alter a plan. The L3-B
-decision and plan workflow is described below. L3-C endpoints and workspace,
-and L3-D browser acceptance remain pending.
+decision and plan workflow is described below. The workspace reports these
+checks as unsupported and never presents them as passed.
 
 ## L3-B verified decisions and corrective plans
 
@@ -73,10 +75,13 @@ auto-approved or trained. The existing `plan-approve` command writes the
 approval Ledger event and hash binding; canonical IR compilation still rejects
 the pending revision.
 
-The first bound review establishes a project plan head. Plans generated
-separately outside that chain have no project association in current metadata;
-L3-C must register/select them explicitly before presenting a correction as
-the current project plan. The backend decision API has no HTTP route yet.
+The existing `ProjectPlanHead` is also the explicit selected-plan pointer.
+L3-C lists compatible successful generated plans and project-owned correction
+revisions, validates dataset/schema/target/task/identity, and selects only on
+an explicit request with expected-current-identity compare-and-swap. Historical
+projects remain unselected until a user chooses a plan. Scan submission binds
+that exact identity, and the worker checks that the project selection has not
+changed before execution.
 
 Local backend acceptance registered the real `hour.csv` as a temporary Parquet
 version in an isolated project, ran the L3-A worker, and verified the same
@@ -89,6 +94,46 @@ The arithmetic finding ID was
 then approved the new plan with the existing CLI and compiled canonical IR.
 No training or corrected model metrics were produced. This was an isolated
 backend acceptance, not the existing project's historical plan or the L3-C UI.
+
+## L3-C project workspace and API
+
+The workspace is available at `/projects/{project_id}/leakage`; the existing
+project workspace links to it. It lists compatible plans and shows the exact
+selected revision, dataset identity, target/task, approval state, latest job,
+summary counts, finding evidence, and detector coverage. A plan must be
+explicitly selected before scan submission. Scan jobs use the existing durable
+queue, progress snapshots, SSE endpoint, registered dataset resolver, and
+L3-A artifact publisher.
+
+Project-scoped routes are listed in `docs/api.md`. Findings, coverage, and
+provenance are returned only after the job succeeds and the server verifies
+the manifest and artifact checksums. Results are stably ordered and bounded.
+An individually verified finding may be reviewed while unrelated detectors
+are incomplete or unsupported; the coverage limitation stays visible and does
+not become a clean-dataset claim. A scan without authenticated split identity
+explains that partition contamination could not be established.
+
+Feature exclusion has a non-persisting preview route. It verifies the scan,
+finding, current selected plan, and active predictor set, then returns the
+actual validated executable plan diff. The user selects each active column
+explicitly and confirms. The decision appends the existing Decision Ledger
+event and creates a new pending revision. Dismissal, acknowledgement, and
+expected-relationship decisions append history without changing a plan. The
+approval action queues the existing `plan_approval` job; it never trains.
+
+This checkpoint uses the already-migrated SQLite `ProjectPlanHead`; no second
+plan registry or database migration was introduced. In the current service
+topology metadata and leakage decisions remain SQLite-backed while durable
+jobs can use PostgreSQL. Browser requests contain no dataset path, plan file
+path, or finding evidence trusted by the server. Existing trusted-local
+deployment assumptions remain in force.
+
+L3-C verification covers the API-to-worker correction path on SQLite and a
+PostgreSQL-backed queue, plus the React component, typecheck, and build. L3-D
+still needs real Bike Sharing through PostgreSQL and Playwright, viewport
+screenshots, deployed-stack tamper/recovery acceptance, and end-to-end
+performance measurements. Persisted split assignments and authenticated
+executed-pipeline facts remain unavailable and are not claimed.
 
 ```python
 from pathlib import Path

@@ -23,6 +23,7 @@ from glassbox.orchestration.metadata.models import (
     IngestSource,
     LedgerRecord,
     Project,
+    ProjectPlanHead,
     Run,
 )
 from glassbox.orchestration.metadata.protocol import MetadataStore
@@ -516,6 +517,7 @@ class SQLiteMetadataStore(MetadataStore):
         dataset = session.get(Dataset, version.dataset_id)
         if dataset is None:
             raise RuntimeError("project dataset is missing")
+        plan_head = session.get(ProjectPlanHead, row.id)
 
         def utc_iso(value: datetime) -> str:
             normalized = (
@@ -530,11 +532,15 @@ class SQLiteMetadataStore(MetadataStore):
             "name": row.name,
             "dataset_version_id": row.dataset_version_id,
             "dataset_hash": version.dataset_hash,
+            "schema_hash": version.schema_hash,
             "dataset_name": dataset.name,
             "rows": version.rows,
             "columns": version.columns,
             "size_bytes": version.size_bytes,
             "target": row.target,
+            "current_plan_id": plan_head.source_plan_id if plan_head else None,
+            "current_plan_identity": plan_head.plan_identity if plan_head else None,
+            "current_plan_revision_id": plan_head.revision_id if plan_head else None,
             "created_at": utc_iso(row.created_at),
             "updated_at": utc_iso(row.updated_at),
         }

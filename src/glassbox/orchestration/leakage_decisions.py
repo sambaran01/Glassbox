@@ -108,6 +108,22 @@ class LeakageRevisionState(BaseModel):
     approval_ledger_sequence: int | None
 
 
+class LeakagePlanPreview(BaseModel):
+    """Validated, non-persisted preview of an explicit feature exclusion."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    schema_version: Literal[1] = 1
+    project_id: str
+    scan_id: str
+    finding_id: str
+    base_plan_identity: str
+    proposed_plan_identity: str
+    selected_columns: tuple[str, ...]
+    changes: tuple[dict[str, Any], ...]
+    requires_approval: Literal[True] = True
+
+
 class StaleLeakageScanError(ValueError):
     """The project, scan, or plan head changed since evidence was recorded."""
 
@@ -159,6 +175,48 @@ def list_leakage_decisions(
             .limit(limit)
         ).all()
         return [_result(row) for row in rows]
+
+
+def preview_leakage_plan_revision(
+    *,
+    home: Path,
+    jobs: JobQueue,
+    metadata: SQLiteMetadataStore,
+    request: LeakageDecisionRequest,
+) -> LeakagePlanPreview:
+    """Verify evidence and current project state, then compute a pure plan diff."""
+    if request.decision != "exclude_features":
+        raise ValueError("a plan preview requires an exclusion decision")
+    payload, finding, base, _, base_file_hash = _verified_context(home, jobs, request)
+    proposed = propose_feature_exclusions(
+        base,
+        request.selected_columns,
+        reason=request.reason or f"Reviewed leakage finding {finding.finding_id}",
+    )
+    proposed_identity = plan_identity(proposed)
+    with metadata.engine.connect() as connection:
+        with Session(bind=connection) as session:
+            head = session.get(ProjectPlanHead, request.project_id)
+        if head is not None and (
+            head.source_plan_id != request.base_plan_id
+            or head.plan_identity != request.base_plan_identity
+        ):
+            raise StaleLeakageScanError(
+                "a newer plan revision exists; refresh the scan"
+            )
+        _check_project(connection, request, payload)
+    base_path = home / "plans" / f"{request.base_plan_id}.yaml"
+    if hashlib.sha256(base_path.read_bytes()).hexdigest() != base_file_hash:
+        raise StaleLeakageScanError("bound plan changed during preview")
+    return LeakagePlanPreview(
+        project_id=request.project_id,
+        scan_id=request.scan_id,
+        finding_id=finding.finding_id,
+        base_plan_identity=request.base_plan_identity,
+        proposed_plan_identity=proposed_identity,
+        selected_columns=request.selected_columns,
+        changes=tuple(executable_plan_diff(base, proposed)),
+    )
 
 
 def leakage_revision_state(

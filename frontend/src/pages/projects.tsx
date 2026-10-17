@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Award, Box, Database, FileCode2, FolderKanban, Package, Play, Save } from "lucide-react";
+import { ArrowUpRight, Award, Box, Database, FileCode2, FolderKanban, Package, Play, Save, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { JobProgress } from "../components/JobProgress";
@@ -241,6 +241,7 @@ export function ProjectWorkspacePage() {
         <div><span className="project-eyebrow">PROJECT WORKSPACE</span><h1>{project.name}</h1><p>{project.dataset_name} · {taskLabel}</p></div>
       </div>
       <div className="project-heading-actions">
+        <Link className="button button-secondary" to={`/projects/${project.id}/leakage`}><ShieldAlert size={15} />Leakage &amp; shortcuts</Link>
         <Link className="button button-primary" to={currentPlanAvailable ? `/plans/${latestPlan!.id}` : datasetUrl}>
           {currentPlanAvailable ? <FileCode2 size={15} /> : <Play size={15} fill="currentColor" />}
           {currentPlanAvailable ? "Review current-target plan" : "Continue pipeline"}

@@ -80,8 +80,153 @@ export interface ProjectRecord {
   columns: number;
   size_bytes: number;
   target: string | null;
+  schema_hash?: string;
+  current_plan_id?: string | null;
+  current_plan_identity?: string | null;
+  current_plan_revision_id?: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export interface ProjectPlanOption {
+  plan_id: string;
+  plan_identity: string;
+  approval_status: "pending" | "approved";
+  target: string | null;
+  task: string;
+  source: "generated" | "leakage_revision";
+  decision_id?: string;
+  created_at: string;
+}
+
+export interface ProjectPlanList {
+  items: ProjectPlanOption[];
+  total: number;
+  current_plan_id: string | null;
+  current_plan_identity: string | null;
+}
+
+export interface ProjectPlanEnvelope {
+  selected?: boolean;
+  plan_id: string;
+  plan_identity: string;
+  revision_id: string | null;
+  approval_status: "pending" | "approved";
+  target?: string;
+  task?: string;
+  plan: PlanDocument;
+}
+
+export type ProjectCurrentPlan =
+  | { selected: false; project_id: string }
+  | (ProjectPlanEnvelope & { selected: true; project_id: string });
+
+export interface LeakageFinding {
+  schema_version: number;
+  finding_id: string;
+  dataset_fingerprint: string;
+  schema_fingerprint: string;
+  target: string;
+  task: string;
+  detector: string;
+  detector_version: string;
+  status: "confirmed" | "strongly_suspected" | "requires_domain_review" | "inconclusive";
+  severity: "critical" | "high" | "medium" | "informational";
+  columns: string[];
+  evidence: Record<string, JsonValue>;
+  sampling_strategy: string;
+  sample_size: number;
+  verification_scope: string;
+  rows_checked: number;
+  resource_usage: Record<string, number>;
+  limitations: string[];
+  explanation: string;
+  suggested_actions: string[];
+  requires_approval: boolean;
+}
+
+export interface LeakageCoverage {
+  detector: string;
+  detector_version: string;
+  status: "passed" | "findings" | "skipped" | "unsupported" | "incomplete" | "failed";
+  rows_examined: number;
+  columns_examined: number;
+  candidates_examined: number;
+  reason: string | null;
+  measurements: Record<string, number>;
+}
+
+export interface LeakageScanSummary {
+  job: JobRecord;
+  dataset_fingerprint?: string;
+  schema_fingerprint?: string;
+  target?: string;
+  task?: string;
+  plan_id?: string | null;
+  plan_identity?: string | null;
+  scanner_version?: string;
+  finding_count?: number;
+  confirmed_count?: number;
+  suspected_count?: number;
+  inconclusive_count?: number;
+  checks_passed?: number;
+  checks_incomplete?: number;
+  checks_unsupported?: number;
+  checks_failed?: number;
+  coverage_complete?: boolean;
+  split_identity?: string | null;
+  verification_provenance?: Record<string, JsonValue>;
+  coverage_status?: string;
+}
+
+export interface LeakageDecision {
+  schema_version: number;
+  decision_id: string;
+  project_id: string;
+  dataset_fingerprint: string;
+  scan_id: string;
+  finding_id: string;
+  artifact_manifest_sha256: string;
+  decision: "exclude_features" | "dismiss" | "acknowledge" | "expected";
+  selected_columns: string[];
+  reason: string | null;
+  base_plan_identity: string;
+  proposed_plan_identity: string | null;
+  proposed_plan_path: string | null;
+  added_exclusions: string[];
+  removed_predictors: string[];
+  plan_changes: Record<string, JsonValue>[];
+  ledger_run_id: string;
+  ledger_sequence: number;
+  requires_approval: boolean;
+  created_at: string;
+}
+
+export interface LeakagePlanPreview {
+  schema_version: number;
+  project_id: string;
+  scan_id: string;
+  finding_id: string;
+  base_plan_identity: string;
+  proposed_plan_identity: string;
+  selected_columns: string[];
+  changes: Record<string, JsonValue>[];
+  requires_approval: true;
+}
+
+export interface LeakagePlanRevision {
+  decision: LeakageDecision;
+  plan_id: string;
+  plan_identity: string;
+  approval_status: "pending" | "approved";
+  approval_identity: string | null;
+  plan_diff: {
+    base_plan: string;
+    proposed_plan: string;
+    changes: Record<string, JsonValue>[];
+    requires_approval: true;
+  };
+  plan: PlanDocument;
 }
 
 export interface ExperimentRun {
@@ -333,6 +478,21 @@ export const api = {
   projects: (signal?: AbortSignal) => request<ProjectRecord[]>("/api/v1/projects", { signal }),
   project: (id: string, signal?: AbortSignal) => request<ProjectRecord>(`/api/v1/projects/${encodeURIComponent(id)}`, { signal }),
   projectJobs: (id: string, signal?: AbortSignal) => request<JobRecord[]>(`/api/v1/projects/${encodeURIComponent(id)}/jobs`, { signal }),
+  projectPlans: (id: string, signal?: AbortSignal) => request<ProjectPlanList>("/api/v1/projects/" + encodeURIComponent(id) + "/plans?limit=100", { signal }),
+  projectPlan: (id: string, planId: string, signal?: AbortSignal) => request<ProjectPlanEnvelope>("/api/v1/projects/" + encodeURIComponent(id) + "/plans/" + encodeURIComponent(planId), { signal }),
+  currentProjectPlan: (id: string, signal?: AbortSignal) => request<ProjectCurrentPlan>("/api/v1/projects/" + encodeURIComponent(id) + "/plans/current", { signal }),
+  selectProjectPlan: (id: string, input: { plan_id: string; plan_identity: string; expected_current_identity: string | null }) => request<ProjectRecord>("/api/v1/projects/" + encodeURIComponent(id) + "/plans/select", jsonBody(input)),
+  leakageScans: (id: string, signal?: AbortSignal) => request<{ items: JobRecord[]; total: number }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans?limit=100", { signal }),
+  submitLeakageScan: (id: string, idempotencyKey: string) => request<JobRecord>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans", { ...jsonBody({}), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } }),
+  leakageScan: (id: string, scanId: string, signal?: AbortSignal) => request<LeakageScanSummary>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId), { signal }),
+  leakageFindings: (id: string, scanId: string, signal?: AbortSignal) => request<{ items: LeakageFinding[]; total: number }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/findings?limit=100", { signal }),
+  leakageFinding: (id: string, scanId: string, findingId: string, signal?: AbortSignal) => request<LeakageFinding>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/findings/" + encodeURIComponent(findingId), { signal }),
+  leakageCoverage: (id: string, scanId: string, signal?: AbortSignal) => request<{ coverage: LeakageCoverage[]; coverage_complete: boolean; split_identity: string | null; pipeline_provenance: JsonValue | null }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/coverage", { signal }),
+  previewLeakageRevision: (id: string, scanId: string, input: { finding_id: string; decision: "exclude_features"; selected_columns: string[]; reason?: string }) => request<LeakagePlanPreview>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/plan-preview", jsonBody(input)),
+  leakageDecisions: (id: string, signal?: AbortSignal) => request<{ items: LeakageDecision[] }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/decisions?limit=1000", { signal }),
+  recordLeakageDecision: (id: string, scanId: string, input: { finding_id: string; decision: LeakageDecision["decision"]; selected_columns?: string[]; reason?: string }, idempotencyKey: string) => request<LeakageDecision>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/decisions", { ...jsonBody(input), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } }),
+  leakagePlanRevision: (id: string, decisionId: string, signal?: AbortSignal) => request<LeakagePlanRevision>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/decisions/" + encodeURIComponent(decisionId) + "/plan", { signal }),
+  approveLeakageRevision: (id: string, decisionId: string, identity: string) => request<JobRecord>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/decisions/" + encodeURIComponent(decisionId) + "/approve", { ...jsonBody({ plan_identity: identity }), headers: { "Content-Type": "application/json", "Idempotency-Key": "leakage-approval-" + decisionId } }),
   createProject: (input: { name: string; dataset_hash: string; target?: string }) => request<ProjectRecord>("/api/v1/projects", jsonBody(input)),
   updateProject: (id: string, input: { name?: string; target?: string | null }) => request<ProjectRecord>(`/api/v1/projects/${encodeURIComponent(id)}`, { ...jsonBody(input), method: "PATCH" }),
   experiment: (id: string, signal?: AbortSignal) => request<ExperimentRecord>(`/api/v1/experiments/${encodeURIComponent(id)}`, { signal }),
