@@ -104,6 +104,19 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   L3-D Playwright, responsive screenshots, and resource measurements passed;
   see `docs/leakage-engine.md` for the exact evidence and limitations.
 
+- H3 provenance contract (2026-10-17): audited the generated in-memory and
+  out-of-core execution paths and added strict version-1 execution manifest,
+  split-artifact reference, and pipeline-event contracts. The documented row
+  identity is the physical row ordinal in the immutable registered Parquet
+  dataset, bound to dataset/schema fingerprints; assignments use a compact
+  one-byte-per-source-row format that distinguishes filtered, train,
+  train-not-fitted, validation, test, and omitted rows. Checksum verification
+  is explicitly anchored to the controlled runner's durable successful job
+  record, since package hashes alone do not prove claims. Focused contract and
+  corruption tests pass (4). No generated training path emits or publishes
+  these artifacts yet, so integrated split and pipeline checks remain
+  unsupported. H3-B/C/D remain pending.
+
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,
   full-file identity verification, disk-backed cross-partition byte equality,

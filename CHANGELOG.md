@@ -5,6 +5,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added the H3-A versioned training provenance contract and trust model. It
+  defines physical registered-Parquet row ordinals, compact one-byte split
+  assignments, bound execution events, and external durable-job/package
+  checksum verification. Actual training instrumentation and scanner
+  integration remain pending; historical runs are not retrofitted.
 - Added the PostgreSQL metadata adapter using the same SQLAlchemy store
   operations as SQLite. Service deployments can keep projects, datasets,
   current plan selections, approvals, leakage decisions, Decision Ledger

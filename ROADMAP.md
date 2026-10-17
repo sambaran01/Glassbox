@@ -109,6 +109,12 @@ acceptance is recorded in `docs/leakage-engine.md`; hosted CI remains pending.
 Model Failure Lab stages remain pending, and M6 remains In progress until
 hosted PostgreSQL and browser acceptance runs.
 
+The H3 provenance contract checkpoint has since documented the actual
+in-memory and out-of-core order and introduced strict, versioned contracts for
+compact assignments and runtime events. Contract tests pass, but no training
+code emits these artifacts yet; split and pipeline auditing therefore remain
+unsupported. H3-B/C/D are pending.
+
 ### M7 Cloud and operations
 
 Scope: S3 and SQS adapters, ECS/Fargate, RDS, Terraform, CloudWatch, release pipeline.
