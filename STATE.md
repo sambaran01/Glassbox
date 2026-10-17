@@ -12,6 +12,16 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
+  worker now accepts a validated `leakage_scan` job for a registered project
+  dataset. A watched subprocess rechecks dataset and optional plan identities,
+  invokes L2, and atomically publishes job-scoped scan, provenance, and
+  checksum manifest files. Publication is retry-safe and verification rejects
+  tampering. Focused SQLite queue/subprocess tests passed. No authenticated
+  persisted row assignments or executed-pipeline facts have been bound; those
+  checks stay unsupported. L3-B decisions/revisions, L3-C API/workspace, and
+  L3-D PostgreSQL/Bike/browser acceptance remain pending. L3 is not complete.
+
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,
   full-file identity verification, disk-backed cross-partition byte equality,

@@ -65,7 +65,11 @@ The current diagnostics UI remains available for historical packages.
 
 L1 tests contract identity, proof scope, limits, and partition coverage. L2
 requires detector unit and fault tests plus Bike Sharing full-row evidence.
-L3 requires queue/API/Ledger/immutable plan integration. F1/F2 require
+L3-A now uses the existing queue and worker subprocess for registered-dataset
+scans and publishes checksum-verified, job-scoped artifacts. No authenticated
+row assignment or executed-pipeline facts are supplied yet, so those checks
+remain unsupported. L3-B decisions and immutable plan revisions, L3-C API/UI,
+and L3-D PostgreSQL/browser acceptance remain open. F1/F2 require
 classification and regression fixtures, parity against recorded metrics,
 calibration and slice tests, artifact verification, and index pagination.
 F3 requires responsive browser tests at 375, 768, 1280, and 1536 px. Stage V

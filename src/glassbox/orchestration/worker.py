@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import queue
@@ -20,6 +21,10 @@ from glassbox.core.errors import FailureReason
 from glassbox.core.logging import configure_logging
 from glassbox.core.settings import Settings
 from glassbox.orchestration.jobs import Job, JobQueue
+from glassbox.orchestration.leakage_job import (
+    LeakageScanPayload,
+    validate_registered_scan,
+)
 from glassbox.orchestration.runner import RunnerFailure, RunnerResult, run_subprocess
 
 
@@ -100,10 +105,11 @@ JobPayload: TypeAlias = Annotated[
     | EdaPayload
     | TrainingPayload
     | VerificationPayload
-    | PredictionPayload,
+    | PredictionPayload
+    | LeakageScanPayload,
     Field(discriminator="schema_version"),
 ]
-_PAYLOAD_TYPES: dict[str, type[_Payload]] = {
+_PAYLOAD_TYPES: dict[str, type[BaseModel]] = {
     "ingest": IngestPayload,
     "eda": EdaPayload,
     "training": TrainingPayload,
@@ -112,6 +118,7 @@ _PAYLOAD_TYPES: dict[str, type[_Payload]] = {
     "plan": PlanPayload,
     "plan_validation": PlanValidationPayload,
     "plan_approval": PlanApprovalPayload,
+    "leakage_scan": LeakageScanPayload,
 }
 
 
@@ -288,7 +295,12 @@ class WorkerRuntime:
         if cancellation_requested.is_set():
             cancelled = self.jobs.acknowledge_cancellation(job.id, self.worker_id)
             return {"job_id": job.id, "status": cancelled.status.value}
-        result = self._structured_result(job, run_result, result_metadata)
+        try:
+            result = self._structured_result(job, run_result, result_metadata)
+        except Exception as exc:
+            return self._record_failure(
+                job, FailureReason.TRAINER_ERROR.value, str(exc)
+            )
         try:
             completed_progress = ProgressV1(
                 stage=job.kind,
@@ -526,6 +538,32 @@ class WorkerRuntime:
             command = [*base, "plan-approve", str(plan_path), "--quiet"]
             metadata["plan_path"] = str(plan_path)
             metadata["plan_identity"] = payload.expected_plan_identity
+        elif isinstance(payload, LeakageScanPayload):
+            validate_registered_scan(self.settings.home, payload)
+            attempt = self._attempt_directory(job)
+            payload_path = attempt / "leakage-request.json"
+            payload_path.write_text(payload.model_dump_json(), encoding="utf-8")
+            budget = ResourceBudget(
+                memory_gb=max(2.0, payload.limits.memory_bytes / 1024**3 * 1.5),
+                threads=1,
+                time_minutes=(payload.limits.time_seconds + 60) / 60,
+            )
+            command = [
+                sys.executable,
+                "-m",
+                "glassbox.orchestration.leakage_job",
+                "--home",
+                str(self.settings.home),
+                "--job-id",
+                job.id,
+                "--payload",
+                str(payload_path),
+            ]
+            metadata["scan_artifact_path"] = str(
+                self.settings.home / "leakage" / job.id
+            )
+            metadata["project_id"] = payload.project_id
+            metadata["dataset_fingerprint"] = payload.dataset_fingerprint
         else:
             raise ValueError("unsupported job payload")
         metadata["attempt"] = job.attempts
@@ -616,6 +654,22 @@ class WorkerRuntime:
                 result["achieved_tier"] = report.get("achieved_tier")
             except (OSError, json.JSONDecodeError):
                 result["verification_status"] = "report_unreadable"
+        if job.kind == "leakage_scan":
+            from glassbox.orchestration.leakage_artifacts import (
+                scan_artifact_path,
+                verify_scan_artifact,
+            )
+
+            expected_project = metadata.get("project_id")
+            if not isinstance(expected_project, str):
+                raise ValueError("scan project identity is missing")
+            verify_scan_artifact(
+                self.settings.home, job.id, expected_project_id=expected_project
+            )
+            manifest = scan_artifact_path(self.settings.home, job.id) / "manifest.json"
+            result["artifact_manifest_sha256"] = hashlib.sha256(
+                manifest.read_bytes()
+            ).hexdigest()
         return result
 
     def _record_failure(self, job: Job, reason: str, message: str) -> dict[str, object]:

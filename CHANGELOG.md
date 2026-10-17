@@ -5,6 +5,12 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added Stage L3-A durable leakage jobs on the existing worker and queue.
+  Registered dataset and optional plan identities are checked before scanning;
+  successful jobs publish atomic, job-scoped evidence with SHA-256 verification
+  and retry-safe identity checks. Split and executed-pipeline checks remain
+  unsupported without authenticated records. Review actions, plan revisions,
+  API, workspace, and end-to-end acceptance remain pending L3 checkpoints.
 - Added Stage L2's read-only Parquet leakage scanner. It discovers bounded
   arithmetic target relationships, verifies candidates over the full eligible
   dataset, audits exact cross-partition duplicates with canonical byte checks,

@@ -3,8 +3,40 @@
 `glassbox.leakage.scan.scan_leakage` is an analysis-only Python API. It reads a
 registered Parquet file, validates the supplied schema and logical dataset
 fingerprints, and returns a versioned `LeakageScanResult`. It does not write a
-plan, job, Ledger entry, package, or dataset file. L3 will connect it to the
-durable workflow.
+plan, Ledger entry, package, or dataset file. L3-A adds a durable job wrapper
+and immutable scan artifact; review, approval, API, and UI integration remain
+separate checkpoints.
+
+## L3-A durable execution and artifact boundary
+
+The existing worker accepts the `leakage_scan` job kind. Its validated payload
+binds project, registered dataset and schema fingerprints, target, task,
+predictor exclusions, optional plan identity, and scanner limits. It carries no
+HTTP-supplied file path. The worker resolves the project's registered Parquet
+version from metadata, checks the bound plan if supplied, and runs the scanner
+in its watched subprocess. The same registration checks run again in the child.
+The existing queue handles leasing, retries, cancellation, and restart recovery.
+The subprocess reports real validation, scanning, and publication stages; the
+worker watchdog supplies a hard process deadline beyond the scanner's own
+cooperative deadline.
+
+Successful jobs publish `scan.json`, `provenance.json`, and `manifest.json` under
+the job ID in the Glassbox home `leakage` directory. A sibling staging directory
+is renamed into place only after all files and SHA-256 entries are written.
+`verify_scan_artifact` checks file layout, checksums, L1/L2 result validation,
+project and dataset binding, and the manifest digest stored in the completed
+job result when supplied. Retries return an existing verified artifact with
+the same request identity; conflicting or tampered artifacts are rejected.
+At-least-once execution may still leave an unpublished staging directory after
+a hard crash. Such a directory is never exposed as a completed scan.
+
+No row-level split assignment or authenticated executed-pipeline record was
+found in the existing persisted metadata. This wrapper passes neither to L2:
+cross-partition contamination and pipeline checks report unsupported, even if
+a plan contains a split seed or preprocessing configuration. It does not
+reconstruct partitions, infer execution compliance, or alter a plan. The L3-B
+decision and plan workflow, L3-C endpoints and workspace, and L3-D real
+PostgreSQL/browser acceptance are pending.
 
 ```python
 from pathlib import Path
