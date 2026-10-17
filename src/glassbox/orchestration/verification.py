@@ -20,7 +20,7 @@ from glassbox.orchestration.coordinator import (
     CoordinationError,
     coordinated_operation,
 )
-from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.metadata.factory import open_metadata_store_for_home
 from glassbox.orchestration.runner import RunnerFailure, run_subprocess
 from glassbox.storage.local import LocalDatasetStorage
 
@@ -448,7 +448,7 @@ def reproduce_package(
                 )
             ],
         )
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as store:
+    with open_metadata_store_for_home(settings.home) as store:
         versions = store.find_versions_by_prefix(dataset_prefix)
     matches = [row for row in versions if row.get("dataset_hash") == dataset_hash]
     if len(versions) != 1 or len(matches) != 1:

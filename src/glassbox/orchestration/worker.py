@@ -596,8 +596,13 @@ class WorkerRuntime:
             "GLASSBOX_MEMORY_GB": str(budget.memory_gb),
             "GLASSBOX_THREADS": str(budget.threads),
             "GLASSBOX_TIME_MINUTES": str(budget.time_minutes),
+            "GLASSBOX_JOB_BACKEND": self.settings.job_backend,
             "PYTHONDONTWRITEBYTECODE": "1",
         }
+        if self.settings.database_url is not None:
+            environment["GLASSBOX_DATABASE_URL"] = (
+                self.settings.database_url.get_secret_value()
+            )
         if job_id is not None:
             environment["GLASSBOX_JOB_ID"] = job_id
         return environment

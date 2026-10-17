@@ -5,6 +5,19 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added the PostgreSQL metadata adapter using the same SQLAlchemy store
+  operations as SQLite. Service deployments can keep projects, datasets,
+  current plan selections, approvals, leakage decisions, Decision Ledger
+  entries, and jobs in PostgreSQL. Local workflows continue to default to
+  SQLite; a configured PostgreSQL failure never falls back silently. Added an
+  explicit dry-run-first, transactional SQLite-to-PostgreSQL metadata import
+  that verifies row identities, rejects conflicts and queued local jobs, and
+  preserves the SQLite source.
+- Added H1 generated-script replay hardening: runtime config reconstruction no
+  longer inserts non-normalized null sections; tests compare the exact
+  executed, packaged, and replayed configurations and source hashes. Production
+  memory admission was left intact; resource-dependent integration tests
+  report unmet measured host prerequisites explicitly.
 - Added local L3-D real service acceptance evidence after implementing L3-C. The
   real `hour.csv` was uploaded and ingested through the API, analyzed by a
   PostgreSQL-queued durable worker, and reviewed in Playwright against the

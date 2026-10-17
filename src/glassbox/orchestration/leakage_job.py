@@ -18,8 +18,8 @@ from glassbox.orchestration.leakage_artifacts import (
     publish_scan_artifact,
     verify_scan_artifact,
 )
+from glassbox.orchestration.metadata.factory import open_metadata_store_for_home
 from glassbox.orchestration.metadata.models import ProjectPlanHead
-from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.plans.schema import load_plan, plan_identity
 from glassbox.storage.local import LocalDatasetStorage
 
@@ -60,7 +60,7 @@ def validate_registered_scan(
     home: Path, payload: LeakageScanPayload
 ) -> tuple[Path, str | None]:
     """Recheck project, dataset, and optional plan against durable metadata."""
-    with SQLiteMetadataStore(home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(home) as metadata:
         project = metadata.get_project(payload.project_id)
         version = metadata.get_dataset_version(payload.dataset_fingerprint)
     if project is None or version is None:
@@ -96,7 +96,7 @@ def validate_registered_scan(
         )
     ):
         raise ValueError("bound plan identity or configuration changed")
-    with SQLiteMetadataStore(home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(home) as metadata:
         with Session(metadata.engine) as session:
             selected = session.get(ProjectPlanHead, payload.project_id)
             if selected is not None and (

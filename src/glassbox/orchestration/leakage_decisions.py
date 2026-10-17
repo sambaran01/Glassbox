@@ -29,7 +29,7 @@ from glassbox.orchestration.metadata.models import (
     ProjectPlanHead,
     Run,
 )
-from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.metadata.sqlalchemy_store import SQLAlchemyMetadataStore
 from glassbox.plans.schema import (
     PlanDecision,
     PlanDocument,
@@ -162,7 +162,7 @@ def _result(row: LeakageDecisionRecord) -> LeakageDecisionResult:
 
 
 def list_leakage_decisions(
-    metadata: SQLiteMetadataStore, project_id: str, *, limit: int = 100
+    metadata: SQLAlchemyMetadataStore, project_id: str, *, limit: int = 100
 ) -> list[LeakageDecisionResult]:
     """Read bounded append-only decision history for one project."""
     if re.fullmatch(r"[0-9a-f]{32}", project_id) is None or not 1 <= limit <= 1000:
@@ -181,7 +181,7 @@ def preview_leakage_plan_revision(
     *,
     home: Path,
     jobs: JobQueue,
-    metadata: SQLiteMetadataStore,
+    metadata: SQLAlchemyMetadataStore,
     request: LeakageDecisionRequest,
 ) -> LeakagePlanPreview:
     """Verify evidence and current project state, then compute a pure plan diff."""
@@ -377,6 +377,10 @@ def _append_review_ledger(
                 code_version="leakage-decision-v1",
             )
         )
+    elif connection.dialect.name == "postgresql":
+        connection.execute(
+            select(Run.id).where(Run.id == request.scan_id).with_for_update()
+        ).scalar_one()
     sequence = (
         int(
             connection.execute(
@@ -474,7 +478,7 @@ def record_leakage_decision(
     *,
     home: Path,
     jobs: JobQueue,
-    metadata: SQLiteMetadataStore,
+    metadata: SQLAlchemyMetadataStore,
     request: LeakageDecisionRequest,
 ) -> LeakageDecisionResult:
     """Append a verified decision; exclusion also indexes a new pending plan."""
@@ -501,8 +505,9 @@ def record_leakage_decision(
     )
     created_path = False
     with metadata.engine.connect() as connection:
-        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        metadata.begin_write(connection)
         try:
+            metadata.lock_project(connection, request.project_id)
             with Session(bind=connection) as session:
                 existing = session.scalar(
                     select(LeakageDecisionRecord).where(

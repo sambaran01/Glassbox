@@ -51,8 +51,9 @@ from glassbox.orchestration.leakage_workspace import (
     select_project_plan,
     validate_project_plan,
 )
+from glassbox.orchestration.metadata.factory import open_metadata_store
 from glassbox.orchestration.metadata.protocol import MetadataStore
-from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.metadata.sqlalchemy_store import SQLAlchemyMetadataStore
 from glassbox.orchestration.queue_factory import QueueHandle, open_job_queue
 from glassbox.orchestration.worker import validate_job_payload
 
@@ -583,9 +584,9 @@ def create_app(
         raise ValueError(
             "upload directory must be an owned directory under GLASSBOX_HOME"
         )
-    owned_metadata_store: SQLiteMetadataStore | None = None
+    owned_metadata_store: SQLAlchemyMetadataStore | None = None
     if metadata is None:
-        owned_metadata_store = SQLiteMetadataStore(config.home / "glassbox.db")
+        owned_metadata_store = open_metadata_store(config.settings)
         metadata = owned_metadata_store
 
     @asynccontextmanager
@@ -1212,8 +1213,8 @@ def create_app(
                 detail=_error("project_not_found", "Project was not found."),
             ) from exc
 
-    def project_metadata(request: Request) -> SQLiteMetadataStore:
-        return cast(SQLiteMetadataStore, request.app.state.metadata)
+    def project_metadata(request: Request) -> SQLAlchemyMetadataStore:
+        return cast(SQLAlchemyMetadataStore, request.app.state.metadata)
 
     async def require_project(project_id: str, request: Request) -> dict[str, object]:
         if not _PROJECT_ID.fullmatch(project_id):

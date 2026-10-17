@@ -3,16 +3,18 @@
 The ledger is an append-only record of automatic choices and explicit user
 overrides. Its package is independent of persistence: `glassbox.ledger` defines
 the entry model, `LedgerStore` protocol, in-memory store, query operations and
-renderers. SQLite persistence is implemented in
-`glassbox.orchestration.metadata`; orchestration bridges ingestion reports to
-the ledger. Ingest does not import orchestration.
+renderers. Persistence is implemented in `glassbox.orchestration.metadata` and
+can use SQLite for local workflows or PostgreSQL in the service deployment.
+Both backends use the same SQLAlchemy metadata-store operations and migrations;
+orchestration bridges ingestion reports to the ledger. Ingest does not import
+orchestration.
 
 L3-B leakage reviews use this same `ledger_entries` table. A verified scan job
 ID is the review `run_id`; each user decision appends a new `leakage_review`
 entry for the stable finding ID. Evidence includes the scan manifest digest,
 detector/version, evidence status, observed measurements, selected predictors,
 reason, and base/proposed plan identities. The versioned decision index stores
-the Ledger `(run_id, seq)` reference and idempotency key in the same SQLite
+the Ledger `(run_id, seq)` reference and idempotency key in the same metadata
 transaction. A later dismissal, acknowledgement, expectation, or exclusion
 adds another entry; no earlier review is overwritten. The existing plan
 approval command records its own Ledger event and links it from the approved
@@ -38,12 +40,15 @@ or removed. `query()` hides superseded entries by default; pass
 `include_superseded=True` to view the complete history. `effective()` returns the
 latest decision for each `(stage, subject)` pair.
 
-## SQLite schema
+## Persistence schema
 
 The `ledger_entries` table stores one row per decision and has a unique
 `(run_id, seq)` constraint plus an index on `(run_id, stage, subject)`. JSON
-arrays and evidence are stored in JSON text columns. SQLite assigns each append
-the next sequence inside a write transaction.
+arrays and evidence are stored in JSON text columns. Both database backends
+allocate the next sequence within a write transaction. PostgreSQL uses row
+locks for project and ledger sequence concurrency; SQLite uses its serialized
+write transaction. Project selection, leakage decision index, proposed
+revision head, and Ledger entry share the same transaction in either backend.
 
 ## Leakage review decisions
 

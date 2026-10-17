@@ -28,18 +28,33 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   passed against the Compose app and captured 375/768/1280/1536 screenshots.
   Frontend tests passed (48), with typecheck, lint, and build passing. The
   narrow synthetic 100K/1M/2M scan measurements and real worker measurements
-  are documented in `docs/leakage-engine.md`. L3-D is not complete: project and
-  decision metadata are still SQLite-backed; PostgreSQL decision transactions,
-  concurrency and recovery, authenticated split/pipeline evidence, wide or
-  split-bound benchmarks remain unverified. The full Python suite completed
-  with 659 passed, 15 skipped, and 7 failed in 1,252.81 seconds. Four failures
-  were LightGBM out-of-core plans rejected by the existing memory admission
-  guard (available RAM was below the 1.275 GB requirement). Three failures
-  reproduced individually in unrelated generated-script replay/config-hash
-  checks (`Approved config does not match source` / `DATA_ERROR`). No resource
-  threshold or generated training behavior was changed.
+  are documented in `docs/leakage-engine.md`. At the initial L3-D baseline,
+  project and decision metadata were SQLite-backed and the full suite reported
+  659 passed, 15 skipped, and 7 failed; H1/H2 investigation and newer results
+  are recorded below. Authenticated split/pipeline evidence and wide or
+  split-bound benchmarks remain unverified.
   M6 remains in progress pending hosted acceptance; Model Failure Lab stages
   remain pending.
+
+- L3-D hardening H1/H2 (2026-10-17): H1 fixed generated package configuration
+  replay so the packaged runtime configuration is the exact normalized config
+  used by the executed script; strengthened executable/package SHA-256 and
+  canonical plan identity assertions. Four LightGBM out-of-core cases were
+  correctly rejected by production resource admission, so those integration
+  lifecycle tests now declare a measured host-memory prerequisite while a
+  deterministic rejection test keeps the guard covered. The H1 full suite
+  passed (661 passed, 21 skipped). H2 added the PostgreSQL metadata adapter to
+  the same SQLAlchemy store implementation used by SQLite, selected explicitly
+  for PostgreSQL service deployments. Local SQLite remains the default.
+  SQLite-to-PostgreSQL row migration is explicit, dry-run by default,
+  transactional, identity-checked, conflict-detecting, and preserves the
+  source file. Isolated PostgreSQL integration passed (13 tests); SQLite
+  metadata/API regressions passed (37 passed, 2 skipped). The H2 full-suite
+  run reported 665 passed, 22 skipped, 1 failure: a cross-process lock retry
+  subprocess transiently failed the existing 0.50 GiB admission check at
+  0.47 GiB; the isolated test passed on rerun. No production admission rule
+  was changed. H3 authenticated split and execution provenance audits remain
+  open; no unsupported evidence is promoted to verified.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project

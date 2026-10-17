@@ -13,7 +13,7 @@ from glassbox.orchestration.metadata.models import (
     LeakageDecisionRecord,
     ProjectPlanHead,
 )
-from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.metadata.sqlalchemy_store import SQLAlchemyMetadataStore
 from glassbox.plans.schema import PlanDocument, load_plan, plan_identity
 
 _PLAN_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -25,7 +25,7 @@ class StaleProjectPlanError(ValueError):
 
 
 def current_project_plan(
-    metadata: SQLiteMetadataStore, project_id: str
+    metadata: SQLAlchemyMetadataStore, project_id: str
 ) -> dict[str, str | None] | None:
     """Return the selected immutable plan identity, if one is selected."""
     with Session(metadata.engine) as session:
@@ -40,7 +40,7 @@ def current_project_plan(
 
 
 def _registered_plan_owner(
-    metadata: SQLiteMetadataStore,
+    metadata: SQLAlchemyMetadataStore,
     jobs: JobQueue,
     *,
     project_id: str,
@@ -71,7 +71,7 @@ def _registered_plan_owner(
 def validate_project_plan(
     *,
     home: Path,
-    metadata: SQLiteMetadataStore,
+    metadata: SQLAlchemyMetadataStore,
     jobs: JobQueue,
     project_id: str,
     plan_id: str,
@@ -121,7 +121,7 @@ def validate_project_plan(
 def select_project_plan(
     *,
     home: Path,
-    metadata: SQLiteMetadataStore,
+    metadata: SQLAlchemyMetadataStore,
     jobs: JobQueue,
     project_id: str,
     plan_id: str,
@@ -145,8 +145,9 @@ def select_project_plan(
         raise ValueError("invalid expected current plan identity")
 
     with metadata.engine.connect() as connection:
-        connection.exec_driver_sql("BEGIN IMMEDIATE")
+        metadata.begin_write(connection)
         try:
+            metadata.lock_project(connection, project_id)
             with Session(bind=connection) as session:
                 head = session.get(ProjectPlanHead, project_id)
             if head is not None and (

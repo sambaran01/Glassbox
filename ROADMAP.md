@@ -96,10 +96,15 @@ PostgreSQL durable-job/workspace tests passed. The L3-D benchmark rerun recorded
 100K/1M/2M narrow synthetic scanner behavior; it does not establish wide,
 split-bound 2M-row full detector coverage. Cross-partition and pipeline checks
 remain unsupported when persisted split assignments and authenticated
-execution facts are absent. Project and decision metadata still use SQLite;
-PostgreSQL metadata transactions, correction concurrency, restart/recovery,
-and the full L3-D gate remain open. Model Failure Lab stages and hosted CI
-remain pending; M6 remains in progress pending hosted acceptance.
+execution facts are absent. H1 repaired generated runtime/package config
+identity and strengthened byte/hash replay checks. H2 added the shared
+PostgreSQL metadata adapter and an explicit dry-run-first SQLite import.
+PostgreSQL metadata tests use isolated schemas, not the user's persistent
+data. The H2 full-suite run had one transient resource-admission failure in a
+coordinator subprocess; that test passed individually on rerun, and the guard
+was not weakened. H3 authenticated split/pipeline evidence and H4 final
+browser/benchmark acceptance remain open. Model Failure Lab stages and hosted
+CI remain pending; M6 remains in progress pending hosted acceptance.
 
 ### M7 Cloud and operations
 

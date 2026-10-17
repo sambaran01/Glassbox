@@ -50,7 +50,8 @@ from glassbox.orchestration.coordinator import (
     require_estimated_headroom,
 )
 from glassbox.orchestration.derive import FilterSpec, compile_filters, parse_filter
-from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from glassbox.orchestration.metadata.factory import open_metadata_store_for_home
+from glassbox.orchestration.metadata.sqlalchemy_store import SQLAlchemyMetadataStore
 from glassbox.orchestration.register import register_ingested_dataset
 from glassbox.plans import (
     apply_plan_override,
@@ -667,7 +668,7 @@ def _plan_memory_explanation(
 
 
 def _validate_registered_plan(
-    plan: Any, metadata: SQLiteMetadataStore
+    plan: Any, metadata: SQLAlchemyMetadataStore
 ) -> dict[str, Any]:
     """Check plan reference and registered fingerprint without training."""
     reference = plan.dataset.reference.lower()
@@ -710,7 +711,7 @@ def _replace_plan_file(plan: Any, path: Path) -> None:
 
 
 def _record_plan_decision(
-    metadata: SQLiteMetadataStore,
+    metadata: SQLAlchemyMetadataStore,
     plan: Any,
     *,
     stage: str,
@@ -742,6 +743,42 @@ def version(quiet: bool = typer.Option(False, "--quiet")) -> None:
         safe_echo(__version__)
 
 
+@app.command("metadata-migrate-postgresql")
+def metadata_migrate_postgresql_command(
+    sqlite_path: Path | None = typer.Option(  # noqa: B008
+        None, "--sqlite-path", exists=True, dir_okay=False
+    ),  # noqa: B008
+    apply: bool = typer.Option(  # noqa: B008
+        False,
+        "--apply",
+        help=(
+            "Commit the verified copy. Without this flag, run a rollback-only dry run."
+        ),
+    ),
+) -> None:
+    """Explicitly copy existing SQLite metadata into configured PostgreSQL."""
+    from glassbox.orchestration.metadata.migration import (
+        migrate_sqlite_metadata_to_postgresql,
+    )
+
+    settings = Settings()
+    if settings.job_backend != "postgresql" or settings.database_url is None:
+        raise typer.BadParameter(
+            "set GLASSBOX_JOB_BACKEND=postgresql and GLASSBOX_DATABASE_URL first"
+        )
+    source = sqlite_path or settings.home / "glassbox.db"
+    try:
+        result = migrate_sqlite_metadata_to_postgresql(
+            sqlite_path=source,
+            database_url=settings.database_url.get_secret_value(),
+            apply=apply,
+        )
+    except (OSError, ValueError, RuntimeError) as exc:
+        safe_echo(f"Metadata migration stopped safely: {exc}", err=True)
+        raise typer.Exit(code=2) from exc
+    safe_echo(json.dumps(result.as_json(), ensure_ascii=True, sort_keys=True, indent=2))
+
+
 @app.command("plan-validate")
 @_coordinate_cli("plan-validate")
 def plan_validate_command(
@@ -752,7 +789,7 @@ def plan_validate_command(
     try:
         plan = load_plan(plan_file)
         settings = Settings()
-        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        with open_metadata_store_for_home(settings.home) as metadata:
             _validate_registered_plan(plan, metadata)
         validate_executable_compatibility(plan)
         approved_identity = (
@@ -840,7 +877,7 @@ def plan_approve_command(
         if plan.approval.status != "pending":
             raise InvalidConfigError("only a pending plan can be approved")
         settings = Settings()
-        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        with open_metadata_store_for_home(settings.home) as metadata:
             _validate_registered_plan(plan, metadata)
             approved = approve_plan(plan, actor=actor)
             entry = _record_plan_decision(
@@ -927,7 +964,7 @@ def plan_override_command(
             raise InvalidConfigError("override does not change the plan")
         settings = Settings()
         ledger_entries: dict[str, Any] = {}
-        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        with open_metadata_store_for_home(settings.home) as metadata:
             _validate_registered_plan(updated, metadata)
             for override_field, previous_value, replacement_value in override_events:
                 ledger_entries[override_field] = _record_plan_decision(
@@ -999,7 +1036,7 @@ def report_command(
     else:
         assert experiment_id is not None
         settings = Settings()
-        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        with open_metadata_store_for_home(settings.home) as metadata:
             experiment = metadata.get_experiment(experiment_id)
             if experiment is None:
                 raise typer.BadParameter(f"unknown experiment {experiment_id!r}")
@@ -1182,7 +1219,7 @@ def derive(
         ensure_ascii=False,
         separators=(",", ":"),
     )
-    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    metadata = open_metadata_store_for_home(settings.home)
     tmp_path: Path | None = None
     try:
         parents = metadata.find_versions_by_prefix(dataset_prefix.lower())
@@ -1461,7 +1498,7 @@ def run_command(
         try:
             approved_plan = load_plan(plan_file)
             validate_approved_plan(approved_plan)
-            with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+            with open_metadata_store_for_home(settings.home) as metadata:
                 _validate_registered_plan(approved_plan, metadata)
             first_config = next(iter(approved_plan.configurations.values()))
             approved_parameter_space = first_config.search.out_of_core_parameter_space
@@ -1502,7 +1539,7 @@ def run_command(
             if time_minutes is not None
             else settings.time_minutes,
         )
-        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        with open_metadata_store_for_home(settings.home) as metadata:
             result = run_experiment(
                 path_or_prefix,
                 target=target,
@@ -1704,7 +1741,7 @@ def ingest(
     if not quiet:
         safe_echo("stage start: ingest", err=True)
     try:
-        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        with open_metadata_store_for_home(settings.home) as metadata:
             report = ingest_dataset(
                 path,
                 LocalDatasetStorage(settings.home),
@@ -1778,7 +1815,7 @@ def shard_dataset(
         threads=settings.threads if threads is None else threads,
         time_minutes=settings.time_minutes if time_minutes is None else time_minutes,
     )
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         versions = metadata.find_versions_by_prefix(dataset_prefix.lower())
         if len(versions) != 1:
             raise typer.BadParameter("dataset prefix is unknown or ambiguous")
@@ -1893,7 +1930,7 @@ def profile(
         threads=settings.threads,
         time_minutes=settings.time_minutes,
     )
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         candidate = Path(target_or_prefix)
         if candidate.is_file():
             report = ingest_dataset(
@@ -2289,7 +2326,7 @@ def plan(
         if preset_config is not None
         else settings.time_minutes,
     )
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
         if len(matches) != 1:
             raise typer.BadParameter("dataset prefix is unknown or ambiguous")
@@ -3035,7 +3072,7 @@ def list_datasets(
 ) -> None:
     """List registered dataset versions."""
     settings = Settings()
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         rows = metadata.list_datasets()
         if output_format == "json":
             if not quiet:
@@ -3098,7 +3135,7 @@ def list_experiments(
 ) -> None:
     """List recorded experiments, optionally filtered by dataset prefix."""
     settings = Settings()
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         version_id = None
         if dataset_prefix is not None:
             if (
@@ -3130,7 +3167,7 @@ def show_experiment(
 ) -> None:
     """Show an experiment configuration, runs and its ledgered selection."""
     settings = Settings()
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         experiment = metadata.get_experiment(experiment_id)
         if experiment is None:
             safe_echo(f"Unknown experiment {experiment_id!r}", err=True)
@@ -3177,7 +3214,7 @@ def ledger_show(
     if output_format not in {"text", "json", "markdown"}:
         raise typer.BadParameter("format must be text, json, or markdown")
     settings = Settings()
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
         if not matches:
             message = f"No dataset matches prefix {dataset_prefix!r}"
@@ -3239,7 +3276,7 @@ def ledger_show(
                 )
 
 
-def _runs_for_version(metadata: SQLiteMetadataStore, version_id: str) -> list[str]:
+def _runs_for_version(metadata: SQLAlchemyMetadataStore, version_id: str) -> list[str]:
     """Return run ids that refer to a dataset version."""
     return metadata.run_ids_for_version(version_id)
 
@@ -3440,7 +3477,7 @@ def eda(
         },
     }
     storage = LocalDatasetStorage(settings.home)
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
         if len(matches) != 1:
             raise typer.BadParameter("dataset prefix is unknown or ambiguous")
@@ -3750,7 +3787,7 @@ def _recommendation_review_context(
         recommendation_file, evidence_file
     )
     settings = Settings()
-    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    metadata = open_metadata_store_for_home(settings.home)
     try:
         version = _validate_registered_plan(plan, metadata)
         if str(version["dataset_hash"]) != artifact.dataset_fingerprint:
@@ -3810,7 +3847,7 @@ def list_feature_recommendations(
         review_recommendations,
     )
 
-    metadata: SQLiteMetadataStore | None = None
+    metadata: SQLAlchemyMetadataStore | None = None
     try:
         artifact, _bundle, evidence, schema_types, metadata = (
             _recommendation_review_context(
@@ -3902,7 +3939,7 @@ def import_feature_recommendations(
         review_recommendations,
     )
 
-    metadata: SQLiteMetadataStore | None = None
+    metadata: SQLAlchemyMetadataStore | None = None
     ledger_run_id: str | None = None
     owns_run = False
     run_finished = False
@@ -4087,7 +4124,7 @@ def discover_feature_recommendations(
 
     started = clock.perf_counter()
     storage = LocalDatasetStorage(settings.home)
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         matches = metadata.find_versions_by_prefix(dataset_prefix.lower())
         if len(matches) != 1:
             raise typer.BadParameter("dataset prefix is unknown or ambiguous")
@@ -4317,7 +4354,7 @@ def export_package_features_command(
         raise typer.BadParameter(
             f"cannot read package dataset identity: {exc}"
         ) from exc
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         versions = metadata.find_versions_by_prefix(fingerprint)
         version_id = str(versions[0]["id"]) if len(versions) == 1 else None
         run_id = metadata.create_run(
@@ -4619,7 +4656,7 @@ def audit_partition_contamination_command(
         if output_path.exists():
             raise FileExistsError(f"audit output already exists: {output_path}")
         run_id: str | None = None
-        with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+        with open_metadata_store_for_home(settings.home) as metadata:
             versions = metadata.find_versions_by_prefix(dataset_fingerprint)
             version_id = str(versions[0]["id"]) if len(versions) == 1 else None
             run_id = metadata.create_run(
@@ -4680,7 +4717,7 @@ def evaluate_feature_utility_command(
 
     plan = load_plan(plan_path)
     settings = Settings()
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         versions = metadata.find_versions_by_prefix(plan.dataset.fingerprint)
         version_id = str(versions[0]["id"]) if len(versions) == 1 else None
         run_id = metadata.create_run(
@@ -4851,7 +4888,7 @@ def select_transformed_features(
     del frame
     if hasattr(transformed, "to_numpy"):
         transformed = transformed.to_numpy()
-    with SQLiteMetadataStore(settings.home / "glassbox.db") as metadata:
+    with open_metadata_store_for_home(settings.home) as metadata:
         versions = metadata.find_versions_by_prefix(dataset_fingerprint)
         version_id = str(versions[0]["id"]) if len(versions) == 1 else None
         run_id = metadata.create_run(
