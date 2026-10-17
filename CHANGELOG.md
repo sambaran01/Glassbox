@@ -10,6 +10,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   assignments, bound execution events, and external durable-job/package
   checksum verification. Actual training instrumentation and scanner
   integration remain pending; historical runs are not retrofitted.
+- Added H3-B actual split capture for generated in-memory and supported
+  out-of-core runs. Split artifacts use one byte per registered Parquet row,
+  retain target-filtered and omitted rows, bind to the dataset/plan/split
+  identities, and are included in the package's existing SHA-256 manifest. The
+  coordinator compares in-memory assignments to its split result; out-of-core
+  assignments come from the split object used for verified shard creation.
+  Successful worker training results now retain the verified package-manifest
+  digest and training job ID as the external provenance reference. Historical
+  packages remain unchanged; scanner integration is still pending.
 - Added the PostgreSQL metadata adapter using the same SQLAlchemy store
   operations as SQLite. Service deployments can keep projects, datasets,
   current plan selections, approvals, leakage decisions, Decision Ledger

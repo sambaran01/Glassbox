@@ -109,11 +109,13 @@ acceptance is recorded in `docs/leakage-engine.md`; hosted CI remains pending.
 Model Failure Lab stages remain pending, and M6 remains In progress until
 hosted PostgreSQL and browser acceptance runs.
 
-The H3 provenance contract checkpoint has since documented the actual
-in-memory and out-of-core order and introduced strict, versioned contracts for
-compact assignments and runtime events. Contract tests pass, but no training
-code emits these artifacts yet; split and pipeline auditing therefore remain
-unsupported. H3-B/C/D are pending.
+H3-A documented the actual in-memory and out-of-core order and introduced
+strict, versioned contracts for compact assignments and runtime events. H3-B
+now captures and packages actual assignments for generated in-memory and
+supported out-of-core runs, with coordinator identity comparison and a durable
+training-job/package checksum reference. Historical packages are unchanged.
+The scanner does not consume those assignments yet; pipeline event capture and
+H3-D integration remain pending, so integrated checks are still unsupported.
 
 ### M7 Cloud and operations
 

@@ -14,6 +14,8 @@ from typer.testing import CliRunner
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.plans import load_plan
+from glassbox.provenance.models import SplitArtifactReference
+from glassbox.provenance.runtime import verify_split_assignment_file
 
 
 def test_approved_sgd_plan_runs_generated_out_of_core_training(
@@ -100,6 +102,16 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
     package = packages[0].parent
     assert verify_manifest(package) == []
     assert (package / "source" / "out_of_core.py").is_file()
+    split_reference = SplitArtifactReference.model_validate_json(
+        (package / "metadata" / "split-provenance.json").read_bytes()
+    )
+    assert split_reference.dataset_fingerprint == dataset_identity
+    assert split_reference.split_strategy == "stratified"
+    assert split_reference.row_count == rows
+    assert split_reference.partition_counts == verify_split_assignment_file(
+        package / "metadata" / "split-assignments.bin", expected_rows=rows
+    )
+    assert sum(split_reference.partition_counts.values()) == rows
     package_config = json.loads(
         (package / "config" / "config.json").read_text(encoding="utf-8")
     )

@@ -25,7 +25,7 @@ class SplitArtifactReference(BaseModel):
     format: Literal["glassbox-row-partitions-v1"]
     path: Literal["metadata/split-assignments.bin"]
     sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    size_bytes: int = Field(ge=17)
+    size_bytes: int = Field(ge=16)
     dataset_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     schema_fingerprint: str = Field(pattern=r"^[0-9a-f]{64}$")
     training_run_id: str = Field(min_length=1, max_length=128)

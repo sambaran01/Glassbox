@@ -675,6 +675,24 @@ class WorkerRuntime:
             result["artifact_manifest_sha256"] = hashlib.sha256(
                 manifest.read_bytes()
             ).hexdigest()
+        elif job.kind == "training":
+            from glassbox.artifacts.package import verify_manifest
+
+            raw_package = metadata.get("package_path")
+            if not isinstance(raw_package, str):
+                raise ValueError("training package path is missing")
+            package_path = self._existing_directory(raw_package, "package_path")
+            failures = verify_manifest(package_path)
+            if failures:
+                raise ValueError(
+                    "training package verification failed before job completion: "
+                    + ", ".join(failures)
+                )
+            manifest_path = package_path / "manifest.json"
+            result["training_job_id"] = job.id
+            result["package_manifest_sha256"] = hashlib.sha256(
+                manifest_path.read_bytes()
+            ).hexdigest()
         return result
 
     def _record_failure(self, job: Job, reason: str, message: str) -> dict[str, object]:

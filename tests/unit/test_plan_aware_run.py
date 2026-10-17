@@ -16,6 +16,8 @@ from typer.testing import CliRunner
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.orchestration import runner as runner_module
+from glassbox.provenance.models import SplitArtifactReference
+from glassbox.provenance.runtime import verify_split_assignment_file
 
 
 @pytest.mark.slow
@@ -102,6 +104,16 @@ def test_approved_cli_run_executes_and_packages_the_ir_generated_script(
     generator = json.loads(
         (package / "metadata" / "generator.json").read_text(encoding="utf-8")
     )
+    split_reference = SplitArtifactReference.model_validate_json(
+        (package / "metadata" / "split-provenance.json").read_bytes()
+    )
+    assert split_reference.dataset_fingerprint == dataset_hash
+    assert split_reference.plan_identity == generator["plan_identity"]
+    assert split_reference.row_count == 360
+    assert split_reference.partition_counts == verify_split_assignment_file(
+        package / "metadata" / "split-assignments.bin", expected_rows=360
+    )
+    assert sum(split_reference.partition_counts.values()) == 360
     packaged_script = (package / "source" / "training.py").read_bytes()
     assert generator["backend"] == "plan-aware-v2"
     assert executed_sources

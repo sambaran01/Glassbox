@@ -35,6 +35,14 @@ from diagnostics import (
     regression_diagnostics,
     validate_diagnostics_report,
 )
+from provenance_runtime import (
+    assignment_codes,
+    compute_partition_identity,
+    filtering_identity,
+    sha256_file,
+    write_runtime_manifest,
+    write_split_assignments,
+)
 from preprocessing import (
     build_preprocessor_from_dict,
     decode_class_labels,
@@ -134,6 +142,9 @@ def main() -> int:
     parser.add_argument("--plan-identity")
     parser.add_argument("--experiment-id")
     parser.add_argument("--training-job-id")
+    parser.add_argument("--training-run-id")
+    parser.add_argument("--expected-script-sha256")
+    parser.add_argument("--canonical-ir-identity")
     parser.add_argument("--diagnostic-context", type=Path)
     args = parser.parse_args()
     started = time.perf_counter()
@@ -158,6 +169,12 @@ def main() -> int:
     hash_seconds = time.perf_counter() - hash_started
     hash_check = "skipped_by_runner" if args.skip_hash_check else "verified"
     _progress("hash_verification", status=hash_check, seconds=hash_seconds)
+    executed_script_sha256 = sha256_file(Path(__file__).resolve())
+    if (
+        args.expected_script_sha256 is not None
+        and executed_script_sha256 != args.expected_script_sha256
+    ):
+        raise ValueError("generated training script hash differs from runner binding")
 {% if out_of_core_enabled %}
     if config.get("training_mode") == "OUT_OF_CORE":
         required = (
@@ -186,6 +203,11 @@ def main() -> int:
             hash_verified_by_runner=args.runner_hash_verified,
             experiment_id=args.experiment_id,
             training_job_id=args.training_job_id,
+            training_run_id=args.training_run_id,
+            generated_script_sha256=args.expected_script_sha256
+            or executed_script_sha256,
+            executed_script_sha256=executed_script_sha256,
+            canonical_ir_identity=args.canonical_ir_identity,
             diagnostic_context=args.diagnostic_context,
         )
         _progress(
@@ -244,21 +266,13 @@ def main() -> int:
         groups=groups,
         temporal_gap_seconds=float(config["split"].get("temporal_gap_seconds", 0.0)),
     )
-    partition_digest = hashlib.sha256()
-    partition_digest.update(config["dataset_hash"].encode("utf-8"))
-    partition_digest.update(
-        json.dumps(config["split"], sort_keys=True, separators=(",", ":")).encode(
-            "utf-8"
-        )
+    partition_identity = compute_partition_identity(
+        str(config["dataset_hash"]),
+        config["split"],
+        train_indices,
+        valid_indices,
+        test_indices,
     )
-    for partition_name, partition_indices in (
-        ("train", train_indices),
-        ("validation", valid_indices),
-        ("test", test_indices),
-    ):
-        partition_digest.update(partition_name.encode("utf-8"))
-        partition_digest.update(np.asarray(partition_indices, dtype=np.int64).tobytes())
-    partition_identity = partition_digest.hexdigest()
     feature_config = None
     feature_config_identity = None
     if config.get("feature_engineering") is not None:
@@ -325,6 +339,45 @@ def main() -> int:
     )
     out_dir = args.out.resolve()
     (out_dir / "model").mkdir(parents=True, exist_ok=True)
+    original_rows = int(pq.ParquetFile(args.data, pre_buffer=False).metadata.num_rows)
+    assignment_codes_array = assignment_codes(
+        original_rows,
+        non_null_rows,
+        train_indices,
+        valid_indices,
+        test_indices,
+        train_selection,
+    )
+    partition_counts = write_split_assignments(
+        out_dir / "split-assignments.bin", memoryview(assignment_codes_array)
+    )
+    split_reference = {
+        "schema_version": 1,
+        "format": "glassbox-row-partitions-v1",
+        "path": "metadata/split-assignments.bin",
+        "sha256": sha256_file(out_dir / "split-assignments.bin"),
+        "size_bytes": (out_dir / "split-assignments.bin").stat().st_size,
+        "dataset_fingerprint": str(config["dataset_hash"]),
+        "schema_fingerprint": str(config["schema_hash"]),
+        "training_run_id": args.training_run_id
+        or args.training_job_id
+        or args.experiment_id
+        or "standalone-generated-run",
+        "training_job_id": args.training_job_id,
+        "plan_identity": args.plan_identity,
+        "canonical_ir_identity": args.canonical_ir_identity,
+        "split_identity": partition_identity,
+        "split_strategy": str(config["split"]["strategy"]),
+        "split_implementation": "glassbox.split_indices/1",
+        "filtering_identity": filtering_identity(
+            str(config["dataset_hash"]), target_name, non_null_rows
+        ),
+        "row_identity": "registered_parquet_physical_ordinal",
+        "row_count": original_rows,
+        "partition_counts": partition_counts,
+        "fit_row_count": len(train_rows),
+    }
+    write_runtime_manifest(out_dir / "split-provenance.json", split_reference)
     timer = time.perf_counter()
     is_dummy = config["model"]["name"] == "dummy"
     if is_dummy:

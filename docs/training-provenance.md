@@ -47,3 +47,23 @@ Trust levels are:
 
 H3 implementation status is recorded in `STATE.md`; this contract alone does
 not make old or new runs verified.
+
+## Split capture status
+
+New generated in-memory executions write `split-assignments.bin` and
+`split-provenance.json` from the exact target-filtered row ordinals and split
+indices used by the generated script. Before packaging, the coordinator
+recomputes the canonical split identity and expected assignment bytes from its
+own split object and rejects a mismatch. Out-of-core assignments are written
+from that same coordinator split after final test evaluation; the worker's
+verified shard manifests bind the train/validation membership used by the
+generated out-of-core executable. The package manifest covers both files, and
+the successful worker job result stores the package-manifest SHA-256 and job
+identity. Assignment access can be memory-mapped and does not materialize a
+row-sized list of strings.
+
+This checkpoint covers the generated in-memory/sampled path and supported
+out-of-core training modes. Existing historical packages were not modified.
+Leakage jobs do not yet load these records, and pipeline event capture is still
+pending; integrated contamination and pipeline audit coverage must therefore
+remain unsupported until H3-C/D.

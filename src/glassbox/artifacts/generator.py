@@ -51,6 +51,7 @@ from glassbox.modeling.split import (
     split_indices,
 )
 from glassbox.modeling.trainers.base import Trainer
+from glassbox.provenance import runtime as execution_provenance_runtime
 
 _ALLOWED_ROOTS = {
     "base64",
@@ -77,6 +78,7 @@ _ALLOWED_ROOTS = {
     "resource",
     "shutil",
     "statistics",
+    "struct",
     "subprocess",
     "sys",
     "tempfile",
@@ -92,6 +94,7 @@ _ALLOWED_ROOTS = {
     "xgboost",
     "joblib",
     "preprocessing",
+    "provenance_runtime",
     "out_of_core",
     "evaluation",
     "scipy",
@@ -259,6 +262,7 @@ def generate_sources(
         "evaluation.py": evaluation_source,
         "predict.py": predict_source,
         "diagnostics.py": _portable_module_source(diagnostics_runtime),
+        "provenance_runtime.py": _portable_module_source(execution_provenance_runtime),
     }
     if spec.model.name == "xgboost":
         from glassbox.modeling import xgboost_external_memory as xgboost_training

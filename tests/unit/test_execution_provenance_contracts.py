@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import hashlib
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
 from glassbox.provenance.artifacts import MappedPartitionLabels
 from glassbox.provenance.models import ExecutionEvent, SplitArtifactReference
 from glassbox.provenance.runtime import (
+    assignment_codes,
     verify_split_assignment_file,
     write_split_assignments,
 )
@@ -49,6 +51,27 @@ def test_compact_assignment_verifier_rejects_truncation_and_unknown_codes(
     path.write_bytes(path.read_bytes()[:-1])
     with pytest.raises(ValueError, match="truncated"):
         verify_split_assignment_file(path)
+
+
+def test_duplicate_valued_physical_rows_keep_distinct_partition_identity(
+    tmp_path,
+) -> None:
+    path = tmp_path / "split-assignments.bin"
+    codes = assignment_codes(
+        4,
+        eligible_rows=np.array([0, 1, 2]),
+        train_indices=np.array([0]),
+        validation_indices=np.array([1]),
+        test_indices=np.array([2]),
+        fit_train_indices=np.array([0]),
+    )
+    write_split_assignments(path, memoryview(codes))
+    with MappedPartitionLabels(path, expected_rows=4) as labels:
+        # Rows 0 and 1 may have identical values but remain distinct ordinals.
+        assert labels[0] == "train"
+        assert labels[1] == "validation"
+        assert labels[2] == "test"
+        assert labels[3] == "omitted"
 
     write_split_assignments(path, bytes([1, 2]))
     path.write_bytes(path.read_bytes()[:16] + bytes([9, 2]))

@@ -113,9 +113,23 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   train-not-fitted, validation, test, and omitted rows. Checksum verification
   is explicitly anchored to the controlled runner's durable successful job
   record, since package hashes alone do not prove claims. Focused contract and
-  corruption tests pass (4). No generated training path emits or publishes
-  these artifacts yet, so integrated split and pipeline checks remain
-  unsupported. H3-B/C/D remain pending.
+  corruption tests pass (now 5). H3-B subsequently added actual split capture;
+  pipeline event capture and leakage-job integration remain pending.
+
+- H3-B split capture (2026-10-17): generated in-memory training writes a
+  one-byte-per-registered-Parquet-row assignment artifact, including rows
+  filtered by target validity, each actual partition, and train rows not used
+  by a bounded sample. The coordinator recomputes and compares the split
+  identity and assignment checksum against its own split result before
+  packaging. Out-of-core training records the same assignments from the split
+  object used to create verified train/validation/test shards, after final test
+  evaluation opens the test lockbox. This covers generated in-memory/sampled
+  and supported out-of-core executions; it does not retrofit historical
+  packages. The existing worker now records a verified package-manifest SHA-256
+  and job identity in successful training results as an external trust anchor.
+  Plan-aware in-memory, temporal/group split, and SGD out-of-core artifact and
+  replay tests pass. Pipeline events and scanner consumption are still pending,
+  so integrated contamination and pipeline checks remain unsupported.
 
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,

@@ -15,6 +15,8 @@ import struct
 from pathlib import Path
 from typing import Any
 
+import numpy as np
+
 _SPLIT_MAGIC = b"GBXSPLT1"
 _SPLIT_HEADER = struct.Struct(">8sQ")
 _SPLIT_CODES = {
@@ -25,6 +27,7 @@ _SPLIT_CODES = {
     "omitted": 4,
     "train_not_fitted": 5,
 }
+_SPLIT_NAMES = {code: name for name, code in _SPLIT_CODES.items()}
 
 
 class ExecutionEventWriter:
@@ -112,7 +115,7 @@ def write_split_assignments(
         raise ValueError(f"invalid split assignment code(s): {sorted(invalid)}")
     counts = {name: 0 for name in _SPLIT_CODES}
     for value in values:
-        counts[next(name for name, code in _SPLIT_CODES.items() if code == value)] += 1
+        counts[_SPLIT_NAMES[value]] += 1
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(path.name + ".tmp")
     with temporary.open("wb") as stream:
@@ -122,6 +125,65 @@ def write_split_assignments(
         os.fsync(stream.fileno())
     os.replace(temporary, path)
     return counts
+
+
+def assignment_codes(
+    row_count: int,
+    eligible_rows: np.ndarray[Any, Any],
+    train_indices: np.ndarray[Any, Any],
+    validation_indices: np.ndarray[Any, Any],
+    test_indices: np.ndarray[Any, Any],
+    fit_train_indices: np.ndarray[Any, Any],
+) -> np.ndarray[Any, Any]:
+    """Map eligible-row split indices onto registered physical row ordinals."""
+    if row_count < 0:
+        raise ValueError("row_count must be non-negative")
+    eligible = np.asarray(eligible_rows, dtype=np.int64)
+    if eligible.ndim != 1 or (
+        eligible.size and (eligible.min() < 0 or eligible.max() >= row_count)
+    ):
+        raise ValueError("eligible row ordinals are outside the source dataset")
+    codes = np.zeros(row_count, dtype=np.uint8)
+    codes[eligible] = 4
+    codes[eligible[np.asarray(train_indices, dtype=np.int64)]] = 5
+    codes[eligible[np.asarray(validation_indices, dtype=np.int64)]] = 2
+    codes[eligible[np.asarray(test_indices, dtype=np.int64)]] = 3
+    codes[eligible[np.asarray(fit_train_indices, dtype=np.int64)]] = 1
+    return codes
+
+
+def filtering_identity(
+    dataset_fingerprint: str, target: str, eligible_rows: np.ndarray[Any, Any]
+) -> str:
+    """Identify the ordered set of physical rows retained by target filtering."""
+    digest = hashlib.sha256()
+    digest.update(dataset_fingerprint.encode("ascii"))
+    digest.update(target.encode("utf-8"))
+    digest.update(np.asarray(eligible_rows, dtype=np.int64).tobytes())
+    return digest.hexdigest()
+
+
+def compute_partition_identity(
+    dataset_fingerprint: str,
+    split_config: dict[str, Any],
+    train_indices: np.ndarray[Any, Any],
+    validation_indices: np.ndarray[Any, Any],
+    test_indices: np.ndarray[Any, Any],
+) -> str:
+    """Canonical in-memory split identity shared by coordinator and runtime."""
+    digest = hashlib.sha256()
+    digest.update(dataset_fingerprint.encode("utf-8"))
+    digest.update(
+        json.dumps(split_config, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    )
+    for name, indices in (
+        ("train", train_indices),
+        ("validation", validation_indices),
+        ("test", test_indices),
+    ):
+        digest.update(name.encode("utf-8"))
+        digest.update(np.asarray(indices, dtype=np.int64).tobytes())
+    return digest.hexdigest()
 
 
 def verify_split_assignment_file(
@@ -144,9 +206,7 @@ def verify_split_assignment_file(
             if not block:
                 raise ValueError("split assignment artifact is truncated")
             for value in block:
-                name = next(
-                    (key for key, code in _SPLIT_CODES.items() if code == value), None
-                )
+                name = _SPLIT_NAMES.get(value)
                 if name is None:
                     raise ValueError(
                         "split assignment artifact contains an invalid code"

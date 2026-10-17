@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -131,6 +132,11 @@ def test_worker_cli_ingestion_and_eda_workflows(tmp_path: Path) -> None:
     assert training_job.result is not None
     package_path = Path(training_job.result["package_path"])
     assert (package_path / "manifest.json").is_file()
+    assert training_job.result["training_job_id"] == training_id
+    package_manifest_sha256 = hashlib.sha256(
+        (package_path / "manifest.json").read_bytes()
+    ).hexdigest()
+    assert training_job.result["package_manifest_sha256"] == package_manifest_sha256
     metadata.close()
 
     verification_payload = _write_payload(

@@ -58,6 +58,7 @@ from glassbox.modeling.split import (
     SplitResolution,
     SplitSpec,
     make_split,
+    nested_training_sample,
     resolve_split_strategy,
 )
 from glassbox.modeling.trainers import default_registry
@@ -73,6 +74,17 @@ from glassbox.profiling import (
     profile_dataset,
 )
 from glassbox.profiling.ledgering import write_classification_ledger
+from glassbox.provenance.runtime import (
+    assignment_codes,
+    compute_partition_identity,
+    filtering_identity,
+    verify_split_assignment_file,
+    write_runtime_manifest,
+    write_split_assignments,
+)
+from glassbox.provenance.runtime import (
+    sha256_file as provenance_sha256_file,
+)
 from glassbox.storage.local import LocalDatasetStorage
 
 
@@ -1346,6 +1358,7 @@ def run_experiment(
         out_of_core_sources: dict[str, Path] = {}
         out_of_core_source_identities: dict[str, str] = {}
         out_of_core_split_identity: str | None = None
+        test_compact_indices_for_provenance: np.ndarray[Any, Any] | None = None
         if training_mode == "OUT_OF_CORE":
             if rows_used != len(split.train_indices):
                 raise InvalidConfigError(
@@ -1734,6 +1747,7 @@ def run_experiment(
                 if out_of_core_split_identity is None:
                     raise DataError("out-of-core split identity was not recorded")
                 test_compact_indices = split.test_set.access(run_id)
+                test_compact_indices_for_provenance = test_compact_indices
                 test_source_indices = non_null_rows[test_compact_indices]
                 test_role_digest = hashlib.sha256()
                 test_role_digest.update(out_of_core_split_identity.encode("ascii"))
@@ -2170,6 +2184,30 @@ def run_experiment(
             training_job_id = os.environ.get("GLASSBOX_JOB_ID")
             if training_job_id:
                 command.extend(["--training-job-id", training_job_id])
+            training_run_id = training_job_id or f"{experiment_id}:{name}"
+            script_path = source_dir / "training.py"
+            script_bytes = script_path.read_bytes()
+            expected_script_sha256 = hashlib.sha256(script_bytes).hexdigest()
+            command.extend(
+                [
+                    "--training-run-id",
+                    training_run_id,
+                    "--expected-script-sha256",
+                    expected_script_sha256,
+                ]
+            )
+            run_generator_record = generator_records.get(name)
+            if run_generator_record is not None:
+                if expected_script_sha256 != run_generator_record["training_sha256"]:
+                    raise DataError(
+                        "persisted generated training source changed before execution"
+                    )
+                command.extend(
+                    [
+                        "--canonical-ir-identity",
+                        str(run_generator_record["ir_identity"]),
+                    ]
+                )
             if config.training_mode == "OUT_OF_CORE" and name != "dummy":
                 assert out_of_core_split_identity is not None
                 command.extend(
@@ -2186,14 +2224,6 @@ def run_experiment(
                         str(diagnostic_context_path),
                     ]
                 )
-            run_generator_record = generator_records.get(name)
-            if run_generator_record is not None:
-                persisted_script = (source_dir / "training.py").read_bytes()
-                persisted_identity = hashlib.sha256(persisted_script).hexdigest()
-                if persisted_identity != run_generator_record["training_sha256"]:
-                    raise DataError(
-                        "persisted generated training source changed before execution"
-                    )
             try:
                 result = runner(
                     command,
@@ -2204,14 +2234,12 @@ def run_experiment(
                     on_progress=on_progress,
                 )
                 timings[f"training_{name}"] = result.wall_seconds
-                if run_generator_record is not None:
-                    executed_script = (source_dir / "training.py").read_bytes()
-                    executed_identity = hashlib.sha256(executed_script).hexdigest()
-                    if executed_identity != run_generator_record["training_sha256"]:
-                        raise DataError(
-                            "generated training source changed before or during "
-                            "execution"
-                        )
+                executed_script = (source_dir / "training.py").read_bytes()
+                executed_identity = hashlib.sha256(executed_script).hexdigest()
+                if executed_identity != expected_script_sha256:
+                    raise DataError(
+                        "generated training source changed before or during execution"
+                    )
                 run_metrics = json.loads(
                     (output_dir / "metrics.json").read_text(encoding="utf-8")
                 )
@@ -2513,6 +2541,7 @@ def run_experiment(
                 if out_of_core_split_identity is None:
                     raise DataError("out-of-core split identity was not recorded")
                 test_compact_indices = split.test_set.access(run_id)
+                test_compact_indices_for_provenance = test_compact_indices
                 test_source_indices = non_null_rows[test_compact_indices]
                 test_role_digest = hashlib.sha256()
                 test_role_digest.update(out_of_core_split_identity.encode("ascii"))
@@ -2595,6 +2624,126 @@ def run_experiment(
             (winner_output / "metrics.json").read_text(encoding="utf-8")
         )
         test_metrics = combined_metrics["test"]
+        if test_compact_indices_for_provenance is None:
+            test_compact_indices_for_provenance = split.test_set.access(run_id)
+        training_job_identity = os.environ.get("GLASSBOX_JOB_ID")
+        training_run_identity = training_job_identity or f"{experiment_id}:{winner}"
+        generator_provenance = generator_records.get(winner)
+        canonical_ir_identity = (
+            str(generator_provenance["ir_identity"])
+            if generator_provenance is not None
+            else None
+        )
+        if (
+            winner_config.training_mode == "OUT_OF_CORE"
+            and winner_config.model.name != "dummy"
+        ):
+            if out_of_core_split_identity is None:
+                raise DataError("out-of-core split identity was not recorded")
+            assignment_file = winner_output / "split-assignments.bin"
+            assigned = assignment_codes(
+                int(profile.rows),
+                non_null_rows,
+                split.train_indices,
+                split.valid_indices,
+                test_compact_indices_for_provenance,
+                split.train_indices,
+            )
+            partition_counts = write_split_assignments(
+                assignment_file, memoryview(assigned)
+            )
+            split_identity_for_artifact = out_of_core_split_identity
+            split_strategy = split_resolution.spec.strategy
+            fit_row_count = len(split.train_indices)
+        else:
+            assignment_file = winner_output / "split-assignments.bin"
+            if not assignment_file.is_file():
+                raise DataError("generated training omitted split assignments")
+            generated_split = json.loads(
+                (winner_output / "split-provenance.json").read_text(encoding="utf-8")
+            )
+            split_identity_for_artifact = str(generated_split["split_identity"])
+            expected_split_identity = compute_partition_identity(
+                dataset_hash,
+                json.loads((winner_source / "config.json").read_text("utf-8"))["split"],
+                split.train_indices,
+                split.valid_indices,
+                test_compact_indices_for_provenance,
+            )
+            if split_identity_for_artifact != expected_split_identity:
+                raise DataError(
+                    "generated partition identity differs from the coordinator split"
+                )
+            selected_train_indices = nested_training_sample(
+                split.train_indices,
+                labels
+                if problem.task == "regression"
+                else encode_class_labels(labels, list(problem.classes)),
+                int(winner_config.sample_rows or len(split.train_indices)),
+                int(winner_config.sample_seed or winner_config.seed),
+                stratified=problem.task != "regression"
+                and winner_config.split.strategy == "stratified",
+            )
+            expected_assignments = assignment_codes(
+                int(profile.rows),
+                non_null_rows,
+                split.train_indices,
+                split.valid_indices,
+                test_compact_indices_for_provenance,
+                selected_train_indices,
+            )
+            expected_assignment_digest = hashlib.sha256()
+            expected_assignment_digest.update(b"GBXSPLT1")
+            expected_assignment_digest.update(int(profile.rows).to_bytes(8, "big"))
+            expected_assignment_digest.update(memoryview(expected_assignments))
+            if (
+                provenance_sha256_file(assignment_file)
+                != expected_assignment_digest.hexdigest()
+            ):
+                raise DataError(
+                    "generated row assignments differ from the coordinator split"
+                )
+            partition_counts = verify_split_assignment_file(
+                assignment_file, expected_rows=int(profile.rows)
+            )
+            split_strategy = str(generated_split["split_strategy"])
+            fit_row_count = len(selected_train_indices)
+            if generated_split.get("filtering_identity") != filtering_identity(
+                dataset_hash, problem.target, non_null_rows
+            ):
+                raise DataError("generated target-filter identity differs from source")
+        split_reference = {
+            "schema_version": 1,
+            "format": "glassbox-row-partitions-v1",
+            "path": "metadata/split-assignments.bin",
+            "sha256": provenance_sha256_file(assignment_file),
+            "size_bytes": assignment_file.stat().st_size,
+            "dataset_fingerprint": dataset_hash,
+            "schema_fingerprint": schema_identity,
+            "training_run_id": training_run_identity,
+            "training_job_id": training_job_identity,
+            "plan_identity": plan_identity,
+            "canonical_ir_identity": canonical_ir_identity,
+            "split_identity": split_identity_for_artifact,
+            "split_strategy": split_strategy,
+            "split_implementation": "glassbox.split_indices/1",
+            "filtering_identity": filtering_identity(
+                dataset_hash, problem.target, non_null_rows
+            ),
+            "row_identity": "registered_parquet_physical_ordinal",
+            "row_count": int(profile.rows),
+            "partition_counts": partition_counts,
+            "fit_row_count": fit_row_count,
+        }
+        from glassbox.provenance.models import SplitArtifactReference
+
+        validated_split_reference = SplitArtifactReference.model_validate(
+            split_reference
+        )
+        write_runtime_manifest(
+            winner_output / "split-provenance.json",
+            validated_split_reference.model_dump(mode="json"),
+        )
         if test_metrics.get("bootstrap_ci"):
             ledger.record(
                 stage="evaluation",
@@ -2812,6 +2961,7 @@ def run_experiment(
                     "evaluation.py",
                     "predict.py",
                     "diagnostics.py",
+                    "provenance_runtime.py",
                 )
             },
         }
@@ -2845,6 +2995,14 @@ def run_experiment(
                         (
                             "metadata/validation-predictions.parquet",
                             "predictions_validation.parquet",
+                        ),
+                        (
+                            "metadata/split-assignments.bin",
+                            "split-assignments.bin",
+                        ),
+                        (
+                            "metadata/split-provenance.json",
+                            "split-provenance.json",
                         ),
                     )
                     if (winner_output / output_name).is_file()

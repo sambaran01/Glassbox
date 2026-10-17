@@ -266,6 +266,10 @@ def execute_training(
     experiment_id: str | None = None,
     training_job_id: str | None = None,
     diagnostic_context: Path | None = None,
+    training_run_id: str | None = None,
+    generated_script_sha256: str | None = None,
+    executed_script_sha256: str | None = None,
+    canonical_ir_identity: str | None = None,
 ) -> dict[str, Any]:
     """Fit the generated estimator using only the approved shard partitions."""
     config = _runtime_config(payload)
