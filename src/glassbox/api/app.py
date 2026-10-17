@@ -228,6 +228,49 @@ def _safe_home_path(value: str, home: Path, *, field: str) -> Path:
     return resolved
 
 
+def _registered_dataset_schema(
+    home: Path, dataset_hash: object
+) -> tuple[list[dict[str, object]], str]:
+    """Read bounded registered column metadata for dataset detail responses."""
+    if (
+        not isinstance(dataset_hash, str)
+        or re.fullmatch(r"[0-9a-f]{64}", dataset_hash) is None
+    ):
+        return [], "unavailable"
+    try:
+        schema_path = _safe_home_path(
+            str(home / "datasets" / dataset_hash / "schema.json"),
+            home,
+            field="dataset schema",
+        )
+        if schema_path.stat().st_size > _SAFE_SCHEMA_BYTES:
+            return [], "too_large"
+        document = json.loads(schema_path.read_text(encoding="utf-8"))
+    except (HTTPException, OSError, UnicodeError, ValueError, json.JSONDecodeError):
+        return [], "unavailable"
+
+    raw_columns = document.get("columns") if isinstance(document, dict) else None
+    if not isinstance(raw_columns, list):
+        return [], "unavailable"
+    columns: list[dict[str, object]] = []
+    for column in raw_columns:
+        if not isinstance(column, dict):
+            continue
+        name = column.get("name")
+        logical_type = column.get("logical_type")
+        if not isinstance(name, str) or not isinstance(logical_type, str):
+            continue
+        nullable = column.get("nullable")
+        columns.append(
+            {
+                "name": name,
+                "logical_type": logical_type,
+                "nullable": nullable if isinstance(nullable, bool) else None,
+            }
+        )
+    return columns, "available"
+
+
 def _sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as stream:
@@ -1149,7 +1192,7 @@ def create_app(
                 ),
             )
         row = rows[0]
-        return {
+        document = {
             key: row.get(key)
             for key in (
                 "id",
@@ -1163,6 +1206,12 @@ def create_app(
             )
             if key in row
         }
+        schema, schema_status = _registered_dataset_schema(
+            config.home, row.get("dataset_hash")
+        )
+        document["schema"] = schema
+        document["schema_status"] = schema_status
+        return document
 
     @app.get("/api/v1/experiments")
     async def list_experiments(

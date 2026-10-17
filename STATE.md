@@ -12,6 +12,17 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Dataset target selector (2026-10-17): replaced free-text target entry on the
+  dataset detail workflow with a dropdown populated from the registered
+  processed schema and logical types. The dataset detail API returns the
+  schema through bounded, symlink-safe inspection under `GLASSBOX_HOME`;
+  unavailable/oversized schema is reported while non-targeted EDA remains
+  available. Focused API tests passed (9), frontend tests passed (43), and
+  TypeScript, ESLint, production build, Ruff, and strict mypy passed. Rebuilt
+  the local Compose API/web services and confirmed in Chromium that all three
+  registered columns appear and selecting the actual `target` enables
+  target-aware EDA. M6 remains In progress.
+
 - Screenshot-aligned project workstation (2026-10-17): refined the existing
   dataset-backed project route to follow the supplied ML workspace reference:
   compact brand/navigation, project breadcrumb and metadata, a seven-stage

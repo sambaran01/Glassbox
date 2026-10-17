@@ -357,6 +357,15 @@ def test_projects_persist_dataset_identity_target_and_related_jobs(
         encoding="utf-8",
     )
 
+    dataset_response = _request(app, "GET", f"/api/v1/datasets/{dataset_hash}")
+    assert dataset_response.status_code == 200
+    assert dataset_response.json()["schema"] == [
+        {"name": "feature", "logical_type": "float", "nullable": None},
+        {"name": "target", "logical_type": "integer", "nullable": None},
+    ]
+    assert dataset_response.json()["schema_status"] == "available"
+    assert str(home) not in dataset_response.text
+
     response = _request(
         app,
         "POST",

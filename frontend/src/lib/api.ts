@@ -49,6 +49,14 @@ export interface DatasetRecord {
   size_bytes: number;
   name: string;
   created_at: string;
+  schema?: DatasetColumn[];
+  schema_status?: "available" | "unavailable" | "too_large";
+}
+
+export interface DatasetColumn {
+  name: string;
+  logical_type: string;
+  nullable: boolean | null;
 }
 
 export interface ExperimentRecord {

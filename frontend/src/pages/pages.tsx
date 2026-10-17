@@ -332,8 +332,8 @@ export function DatasetDetailPage() {
             <Meta label="Schema fingerprint" value={`${record.schema_hash.slice(0, 20)}…`} mono />
           </div>
           <p className="small-note">
-            Column-level schema and EDA summaries are shown only when produced by
-            Glassbox analysis. This API returns dataset counts and identity here.
+            Column names and types come from the registered processed schema.
+            Statistical summaries and quality findings appear after EDA.
           </p>
           <div className="dataset-eda-status" role="status"><span className="field-label">EDA status</span>{edaJobId ? edaJob.isPending ? "Loading recorded EDA job…" : edaJob.data ? <><StatusBadge status={edaJob.data.status} /><Link className="text-link" to={`/jobs/${edaJobId}`}>Open EDA job</Link></> : edaJob.error ? "The linked EDA job is unavailable." : "No EDA job is linked to this dataset view." : "No EDA run is linked to this view."}</div>
         </Panel>
@@ -416,19 +416,33 @@ export function DatasetDetailPage() {
             }}
           >
             <FormLabel htmlFor="target-column">Target column</FormLabel>
-            <Input
+            <Select
               id="target-column"
               value={target}
+              disabled={!record.schema?.length}
+              required
               onChange={(event) => {
                 setTarget(event.target.value);
                 setLeakageReviewed(false);
                 setExcludedColumns([]);
                 setAdditionalExclusions("");
               }}
-              placeholder="e.g. churn"
-              required
-              maxLength={256}
-            />
+              aria-describedby="target-column-help"
+            >
+              <option value="">Choose a processed column…</option>
+              {(record.schema ?? []).map((column) => (
+                <option key={column.name} value={column.name}>
+                  {column.name} · {column.logical_type}
+                </option>
+              ))}
+            </Select>
+            <p className="small-note" id="target-column-help">
+              {record.schema?.length
+                ? `Choose from ${record.schema.length.toLocaleString()} processed columns. The selected column is used for target-aware EDA and plan generation.`
+                : record.schema_status === "too_large"
+                  ? "The registered schema is too large to inspect here. You can still run numerical and quality EDA without selecting a target."
+                  : "Processed column names are unavailable. You can still run numerical and quality EDA without selecting a target."}
+            </p>
             {target.trim() && !targetAwareEda && (
               <p className="small-note" role="status">
                 Run EDA for this target before generating a plan.

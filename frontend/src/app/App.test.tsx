@@ -14,6 +14,12 @@ const sampleDataset: DatasetRecord = {
   size_bytes: 2048,
   name: "acceptance.csv",
   created_at: "2026-10-16T10:00:00Z",
+  schema: [
+    { name: "feature", logical_type: "double", nullable: false },
+    { name: "category", logical_type: "varchar", nullable: true },
+    { name: "target", logical_type: "integer", nullable: false },
+  ],
+  schema_status: "available",
 };
 
 const sampleProject: ProjectRecord = {
@@ -316,10 +322,17 @@ describe("Glassbox browser workflow", () => {
     });
     render(<App />);
 
-    const targetInput = await screen.findByLabelText("Target column");
+    const targetSelect = await screen.findByLabelText("Target column");
+    expect(targetSelect.tagName).toBe("SELECT");
+    expect(within(targetSelect).getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Choose a processed column…",
+      "feature · double",
+      "category · varchar",
+      "target · integer",
+    ]);
     const generatePlan = screen.getByRole("button", { name: "Generate plan" });
     expect(generatePlan).toBeDisabled();
-    await user.type(targetInput, "target");
+    await user.selectOptions(targetSelect, "target");
     await user.click(screen.getByRole("button", { name: "Run target-aware EDA" }));
     await waitFor(() =>
       expect(apiMock.submitJob).toHaveBeenCalledWith(

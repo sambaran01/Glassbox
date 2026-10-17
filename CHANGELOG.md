@@ -5,6 +5,10 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Dataset target selection now uses a dropdown populated from the registered
+  processed schema, including every available column name and logical type.
+  Dataset detail reads the bounded schema metadata safely; unavailable schema
+  is explained and leaves non-targeted EDA available.
 - Screenshot-aligned project workstation: the existing project route now
   presents the dataset identity and seven-stage workflow above a dense analysis
   layout with persisted EDA tabs, Decision Ledger, model comparison, ranked
