@@ -8,6 +8,7 @@ import os
 import platform
 import re
 import shutil
+import uuid
 from importlib import metadata
 from pathlib import Path, PurePosixPath
 from typing import Any
@@ -173,7 +174,10 @@ def build_package(
         raise DataError(f"Package destination already exists: {destination}")
     destination.parent.mkdir(parents=True, exist_ok=True)
     root = create_staging_directory(
-        destination.parent, kind="package", destination=destination
+        destination.parent,
+        kind="package",
+        destination=destination,
+        operation_id=uuid.uuid4().hex,
     )
     try:
         (root / "model").mkdir(parents=True)

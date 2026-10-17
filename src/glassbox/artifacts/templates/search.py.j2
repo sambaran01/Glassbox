@@ -270,6 +270,23 @@ def main() -> int:
             "--threads",
             str(args.threads),
         ]
+        training_job_id = plan.get("training_job_id")
+        experiment_id = plan.get("experiment_id")
+        if not isinstance(training_job_id, str) or not training_job_id:
+            training_job_id = None
+        if training_job_id is not None:
+            candidate_run_id = training_job_id
+            command.extend(["--training-job-id", training_job_id])
+        elif isinstance(experiment_id, str) and experiment_id:
+            candidate_run_id = f"{experiment_id}:{name}:round_{rung + 1}"
+        else:
+            # Compatibility for historical standalone search bundles whose
+            # plans predate explicit experiment/run binding.
+            candidate_run_id = "standalone-generated-run"
+        command.extend(["--training-run-id", candidate_run_id])
+        plan_identity = plan.get("plan_identity")
+        if isinstance(plan_identity, str) and plan_identity:
+            command.extend(["--plan-identity", plan_identity])
         if plan.get("training_mode") == "OUT_OF_CORE":
             sources = plan.get("out_of_core_sources")
             if args.split_identity and args.split_identity != plan.get(
@@ -330,8 +347,6 @@ def main() -> int:
                     str(
                         args.partition_identity or plan["validation_partition_identity"]
                     ),
-                    "--plan-identity",
-                    str(plan["plan_identity"]),
                 ]
             )
         if hash_verified:

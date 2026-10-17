@@ -64,8 +64,10 @@ row-sized list of strings.
 
 This checkpoint covers the generated in-memory/sampled path and supported
 out-of-core training modes. Existing historical packages were not modified.
-Leakage jobs do not yet load these records, so integrated contamination and
-pipeline audit coverage remain unsupported until H3-D.
+H3-D connects these artifacts to leakage scans only when the caller selects a
+successful durable training job for the exact selected plan and registered
+dataset. Historical packages and runs without the controlled job reference
+remain unsupported.
 
 ## Pipeline event capture
 
@@ -95,5 +97,82 @@ out-of-core preprocessor and model are separate events. This is runtime
 evidence tied to the controlled source and durable job, not an independent
 hardware attestation. Checksums establish that the bytes match the trusted job
 reference; they do not establish truth without that controlled execution
-boundary. L3-D still needs to connect verified events and assignments to the
-leakage job's pipeline and contamination detectors.
+boundary.
+
+## Leakage scan consumption
+
+The project API lists successful training jobs that use the exact selected
+plan and whose package, external package-manifest checksum, dataset/schema,
+script, split assignment, and event stream all verify. A scan may optionally
+bind one of those job IDs. The worker resolves the job from the existing queue;
+the request cannot supply a filesystem path or row assignments. The scan child
+repeats the verification before opening the assignment artifact.
+
+Assignment labels are exposed as an mmap-backed sequence; the scanner does not
+materialize a row-sized Python list. The L2 contamination detector consumes
+the physical-row assignment sequence against the exact registered Parquet
+version. It reports incomplete coverage if row counts or resource limits do
+not permit a complete comparison. Temporal and entity split context is passed
+only when the single-model plan configuration agrees with the authenticated
+split strategy. A missing or ambiguous plan context is not reconstructed.
+
+The pipeline auditor receives a distinct internal verified-evidence adapter,
+not the caller-supplied `PipelineEvidence` contract. It checks event bindings,
+split-before-fit ordering, paired fit/model start and completion events,
+the model-to-plan predictor binding, training-only fit partitions, and
+evaluation ordering. Proven non-training fits produce confirmed execution
+findings. Missing, unmatched, or unbound events produce incomplete coverage.
+The audit is limited to operation boundaries recorded by the generated
+Glassbox runtime; it does not inspect arbitrary third-party estimator internals
+or independently attest the host process.
+
+Scans without a selected training job continue as pre-training scans. Their
+partition contamination and executed-pipeline checks remain unsupported. A
+verified finding from a selected run does not imply that every detector
+completed; the scan retains each detector's own coverage state.
+
+The version-1 assignment format describes the outer train/validation/test
+partition only. It does not yet persist per-fold cross-validation membership;
+training modes whose effective fit membership cannot be represented by this
+outer assignment must remain unsupported for fold-specific contamination
+claims.
+
+## H3-D verification scope (2026-10-18)
+
+A real generated training job and a subsequent durable leakage job were run on
+a deterministic 120-row synthetic classification dataset. The scanner
+consumed the verified assignment artifact and reported cross-partition
+duplicate feature vectors with conflicting labels. Its pipeline audit passed
+for the captured train-only fit events. This path passed once through SQLite
+and once against an isolated schema on the local PostgreSQL Compose service.
+The integration validates actual capture and consumption for this supported
+in-memory route; it does not establish large-data training overhead.
+
+The real Bike Sharing browser acceptance ran without selecting a training
+execution. It confirmed the target arithmetic identity and correctly kept
+partition contamination and executed-pipeline coverage unsupported. A
+training run is optional for pre-training scans; unsupported checks must not
+be read as passed.
+
+The event verifier has adversarial tests for tampering, missing or unpaired
+fit events, mismatched run/dataset/plan bindings, and unknown partitions. A
+confirmed held-out fit from verified event evidence is exercised through the
+pipeline audit contract, but an intentionally leaky generated training
+execution has not yet been run end to end. The generated Glassbox paths tested
+here fit preprocessing on training rows.
+
+The 100K/1M/2M provenance primitive benchmark measures assignment mapping,
+atomic write, verification, checksum, and a bounded event write in isolation.
+At 2M rows it used a 2,000,016-byte assignment file, peaked at 63.28 MiB RSS,
+and took 0.94 seconds including subprocess startup. It is not a paired
+training-on/training-off comparison. Total training-runtime overhead remains
+unquantified. The provenance benchmark is reproducible with:
+
+```powershell
+python -m benchmarks.provenance_capture --rows 100000 1000000 2000000
+```
+
+The complete Python suite on 2026-10-18 passed 692 tests, skipped 25, and
+reported 2 warnings in 1,248.02 seconds. Four LightGBM out-of-core variants
+remained gated by the host memory prerequisite. Hosted CI and fold-specific
+CV assignment evidence remain outstanding.

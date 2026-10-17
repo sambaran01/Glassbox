@@ -5,6 +5,20 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added H3-D leakage-scan provenance integration. The project API can resolve
+  successful training jobs for the explicitly selected plan, verify the durable
+  package-manifest reference and bound split/event artifacts, and expose only
+  verified job IDs to scan submission. The scan worker repeats the checks,
+  streams partition labels from the compact artifact using mmap, and passes
+  runtime events through a separate verified pipeline-audit adapter. Runs
+  without original authenticated evidence remain unsupported. A generated
+  120-row training run followed by a durable leakage scan passed in SQLite and
+  PostgreSQL; the scanner found conflicting-label cross-partition duplicates
+  and passed the train-only pipeline audit. The current Compose Bike Sharing
+  browser workflow also passed through correction, approval and refresh. A
+  100K/1M/2M artifact-primitive harness measures assignment writing and
+  verification; full training-overhead comparison and an intentionally leaky
+  generated execution remain pending.
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package
@@ -17,7 +31,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   assignments come from the split object used for verified shard creation.
   Successful worker training results now retain the verified package-manifest
   digest and training job ID as the external provenance reference. Historical
-  packages remain unchanged; scanner integration is still pending.
+  packages remain unchanged; H3-D now consumes these artifacts when selected.
 - Added H3-C execution-time pipeline event capture for generated in-memory
   and supported out-of-core training. Events record actual split, preprocessing
   fit boundaries, transformations, model fitting, and validation evaluation,
@@ -25,8 +39,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   coordinator validates event schemas and bindings before packaging; the
   worker verifies provenance against the approved plan and dataset before
   completing the durable job. Artifact verification, generated in-memory, and
-  SGD out-of-core replay tests pass. Leakage scanner consumption remains
-  pending in H3-D.
+  SGD out-of-core replay tests pass. H3-D passes verified runtime events to
+  the existing scanner audit.
 - Added the PostgreSQL metadata adapter using the same SQLAlchemy store
   operations as SQLite. Service deployments can keep projects, datasets,
   current plan selections, approvals, leakage decisions, Decision Ledger

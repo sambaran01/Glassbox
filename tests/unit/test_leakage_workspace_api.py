@@ -81,6 +81,22 @@ def test_project_plan_scan_review_and_existing_approval_workflow(
     assert selected.status_code == 200, selected.text
     assert selected.json()["current_plan_id"] == selected_plan_id
 
+    training_runs = _request(app, "GET", f"{root}/leakage/training-runs")
+    assert training_runs.status_code == 200, training_runs.text
+    assert training_runs.json()["items"] == []
+    assert training_runs.json()["results_limited"] is False
+    assert training_runs.json()["candidate_limit"] == 100
+    fabricated_run = _request(
+        app,
+        "POST",
+        f"{root}/leakage/scans",
+        json={"training_job_id": "9" * 32},
+    )
+    assert fabricated_run.status_code == 409
+    assert (
+        fabricated_run.json()["error"]["code"] == "execution_provenance_unavailable"
+    ), fabricated_run.text
+
     submitted = _request(
         app,
         "POST",
@@ -99,6 +115,10 @@ def test_project_plan_scan_review_and_existing_approval_workflow(
     summary = _request(app, "GET", f"{root}/leakage/scans/{scan_id}")
     assert summary.status_code == 200, summary.text
     assert summary.json()["coverage_complete"] is False
+    assert (
+        summary.json()["verification_provenance"]["execution_evidence"]["status"]
+        == "unsupported"
+    )
     findings = _request(app, "GET", f"{root}/leakage/scans/{scan_id}/findings")
     assert findings.status_code == 200, findings.text
     finding = next(

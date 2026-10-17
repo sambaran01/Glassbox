@@ -47,7 +47,13 @@ out-of-core training. H3-C emits fit-boundary events for cleaning, the grouped
 in-memory preprocessor, feature operations, the incremental preprocessor, and
 model fitting. The coordinator validates event bindings and stores the event
 manifest; the worker verifies it against the approved plan and dataset before
-completing the durable job. Scanner consumption remains a separate checkpoint.
+completing the durable job. H3-D now lets a leakage scan opt into one verified
+successful training job for the selected plan and dataset. The scan worker
+re-verifies the package and sends mmap-backed assignments and validated
+runtime events to the existing contamination and pipeline detectors. Historical
+runs and scans without a selected verified run remain unsupported for those
+checks. Fresh actual-training-to-scan acceptance is still required before H3
+can be called complete.
 
 ## Trust boundary
 
@@ -73,5 +79,9 @@ seed or retrofitted into historical packages.
   execution provenance.
 - Historical artifacts remain unchanged and unsupported where provenance was
   not captured at execution time.
-- Leakage jobs must still bind these verified artifacts to contamination and
-  pipeline audit checks before integrated coverage can be marked complete.
+- Cross-validation fold assignments are not represented by version 1; any
+  fold-specific claim remains unsupported.
+- Runtime events cover the instrumented Glassbox operation boundaries, not
+  independent host attestation or arbitrary third-party estimator internals.
+- End-to-end detector acceptance must demonstrate the worker-produced evidence
+  is consumed by the scan; schemas and artifact integrity alone are not enough.

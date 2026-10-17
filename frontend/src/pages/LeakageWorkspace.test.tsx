@@ -95,6 +95,7 @@ describe("LeakageWorkspacePage", () => {
       plan,
     });
     vi.spyOn(api, "leakageScans").mockResolvedValue({ items: [], total: 0 });
+    vi.spyOn(api, "leakageTrainingRuns").mockResolvedValue({ plan_id: planId, plan_identity: planIdentity, items: [], unsupported_successful_runs: 0, results_limited: false, candidate_limit: 100 });
     vi.spyOn(api, "leakageDecisions").mockResolvedValue({ items: [] });
     const submit = vi.spyOn(api, "submitLeakageScan").mockResolvedValue(queuedJob);
 
@@ -105,6 +106,56 @@ describe("LeakageWorkspacePage", () => {
     expect(screen.getByText(/cnt · regression/i)).toBeInTheDocument();
     expect(screen.getByText("No scan performed")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Run leakage scan" }));
-    await waitFor(() => expect(submit).toHaveBeenCalledWith(projectId, expect.any(String)));
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(projectId, expect.any(String), undefined));
+  });
+
+  it("binds an opted-in scan to a verified run from the selected plan", async () => {
+    const trainingJobId = "9".repeat(32);
+    vi.spyOn(api, "project").mockResolvedValue(project);
+    vi.spyOn(api, "projectPlans").mockResolvedValue({
+      items: [{ plan_id: planId, plan_identity: planIdentity, approval_status: "approved", target: "cnt", task: "regression", source: "generated", created_at: "2026-10-17T00:00:00Z" }],
+      total: 1,
+      current_plan_id: planId,
+      current_plan_identity: planIdentity,
+    });
+    vi.spyOn(api, "currentProjectPlan").mockResolvedValue({
+      selected: true,
+      project_id: projectId,
+      plan_id: planId,
+      plan_identity: planIdentity,
+      revision_id: null,
+      approval_status: "approved",
+      target: "cnt",
+      task: "regression",
+      plan,
+    });
+    vi.spyOn(api, "leakageScans").mockResolvedValue({ items: [], total: 0 });
+    vi.spyOn(api, "leakageTrainingRuns").mockResolvedValue({
+      plan_id: planId,
+      plan_identity: planIdentity,
+      items: [{
+        training_job_id: trainingJobId,
+        created_at: "2026-10-17T00:00:00Z",
+        plan_identity: planIdentity,
+        dataset_fingerprint: datasetHash,
+        split_identity: "8".repeat(64),
+        generator_backend: "plan-aware-v2",
+        pipeline_event_count: 6,
+      }],
+      unsupported_successful_runs: 0,
+      results_limited: false,
+      candidate_limit: 100,
+    });
+    vi.spyOn(api, "leakageDecisions").mockResolvedValue({ items: [] });
+    const submit = vi.spyOn(api, "submitLeakageScan").mockResolvedValue(queuedJob);
+
+    renderWorkspace();
+
+    const runSelector = await screen.findByLabelText(/Training execution evidence/);
+    fireEvent.change(runSelector, { target: { value: trainingJobId } });
+    fireEvent.click(screen.getByRole("button", { name: "Run leakage scan" }));
+    await waitFor(() =>
+      expect(submit).toHaveBeenCalledWith(projectId, expect.any(String), trainingJobId),
+    );
   });
 });

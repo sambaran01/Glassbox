@@ -23,6 +23,13 @@
 .leak-plan-bar { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 11px 13px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--card)); }
 .leak-plan-bar > label { color: hsl(var(--muted-foreground)); font-size: 12px; font-weight: 600; white-space: nowrap; }
 .leak-plan-bar select, .leak-review-form > select { min-width: 0; min-height: 36px; flex: 1 1 auto; padding: 0 10px; border: 1px solid hsl(var(--input)); border-radius: 6px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 12px; }
+.leak-provenance-source { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .75fr) auto; align-items: center; gap: 10px; min-width: 0; padding: 11px 13px; border: 1px solid hsl(var(--border)); border-radius: 8px; background: hsl(var(--card)); }
+.leak-provenance-source > div:first-child { display: grid; min-width: 0; gap: 4px; }
+.leak-provenance-source label { color: hsl(var(--foreground)); font-size: 11px; font-weight: 650; }
+.leak-provenance-source label span { color: hsl(var(--muted-foreground)); font-weight: 400; }
+.leak-provenance-source p { margin: 0; color: hsl(var(--muted-foreground)); font-size: 10px; line-height: 1.45; }
+.leak-provenance-source select { min-width: 0; min-height: 36px; padding: 0 10px; border: 1px solid hsl(var(--input)); border-radius: 6px; background: hsl(var(--background)); color: hsl(var(--foreground)); font-size: 11px; }
+.leak-provenance-source > .leak-limitation, .leak-provenance-source > [role="alert"] { grid-column: 1 / -1; }
 .leak-plan-identity { display: flex; flex: 0 1 auto; align-items: center; gap: 8px; min-width: 0; }
 .leak-plan-identity code { color: hsl(var(--muted-foreground)); font-size: 10px; }
 .leak-approval { display: inline-flex; width: fit-content; align-items: center; padding: 3px 7px; border-radius: 99px; font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
@@ -91,6 +98,11 @@
 .leak-coverage-status { display: inline-flex; flex: 0 0 auto; align-items: center; gap: 5px; font-size: 10px; font-weight: 600; }
 .leak-coverage-status i { width: 7px; height: 7px; border-radius: 50%; background: #2c9666; }
 .leak-coverage-status.is-limited i { background: #c58c2d; }
+.leak-execution-provenance { display: grid; gap: 5px; margin-top: 11px; padding: 10px; border: 1px solid hsl(var(--primary) / .22); border-radius: 6px; background: hsl(var(--primary) / .045); font-size: 10px; }
+.leak-execution-provenance strong { color: hsl(var(--foreground)); }
+.leak-execution-provenance span, .leak-provenance-note { color: hsl(var(--muted-foreground)); overflow-wrap: anywhere; }
+.leak-execution-provenance code { overflow-wrap: anywhere; font-family: var(--font-mono); }
+.leak-provenance-note { margin: 9px 0 0; font-size: 10px; line-height: 1.45; }
 .leak-review-panel { margin-top: 1px; }
 .leak-review-grid { display: grid; grid-template-columns: minmax(260px, .85fr) minmax(0, 1.2fr); gap: 16px; }
 .leak-review-form { display: grid; align-content: start; gap: 9px; min-width: 0; }
@@ -156,6 +168,8 @@
   .leak-plan-bar > label { flex: 1 1 100%; }
   .leak-plan-bar select { flex: 1 1 calc(100% - 116px); }
   .leak-plan-identity { flex: 1 1 100%; justify-content: space-between; }
+  .leak-provenance-source { grid-template-columns: minmax(0, 1fr); }
+  .leak-provenance-source > button { width: 100%; }
   .leak-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .leak-metrics > div:first-child { grid-column: span 2; }
   .leak-finding-list { grid-template-columns: minmax(0, 1fr); }

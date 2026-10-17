@@ -8,9 +8,11 @@ and immutable scan artifacts. L3-B adds verified review decisions and
 immutable proposed revisions. L3-C exposes those services through
 project-scoped API routes and the React workspace. Local L3-D browser and
 service acceptance has passed, including a current-code PostgreSQL-metadata
-workflow. Historical split and executed-pipeline evidence remain unsupported,
-wide split-bound 2M-row coverage is not established, and hosted acceptance is
-pending; see the hardening results below.
+workflow. The H3-D integration now accepts authenticated split and pipeline
+evidence from a selected successful training job. Historical runs and scans
+without a selected verified training job still report those checks as
+unsupported. Wide split-bound 2M-row coverage is not established, and hosted
+acceptance is pending; see the hardening results below.
 
 ## L3-A durable execution and artifact boundary
 
@@ -35,13 +37,14 @@ the same request identity; conflicting or tampered artifacts are rejected.
 At-least-once execution may still leave an unpublished staging directory after
 a hard crash. Such a directory is never exposed as a completed scan.
 
-No row-level split assignment or authenticated executed-pipeline record was
-found in the existing persisted metadata. This wrapper passes neither to L2:
-cross-partition contamination and pipeline checks report unsupported, even if
-a plan contains a split seed or preprocessing configuration. It does not
-reconstruct partitions, infer execution compliance, or alter a plan. The L3-B
-decision and plan workflow is described below. The workspace reports these
-checks as unsupported and never presents them as passed.
+At the L3-A checkpoint, no row-level split assignment or authenticated
+executed-pipeline record was available in persisted metadata. The L3-D
+integration described below adds an opt-in binding to a selected successful
+training job. A scan without that verified run still passes neither evidence
+type to L2: cross-partition contamination and pipeline checks report
+unsupported, even if a plan contains a split seed or preprocessing
+configuration. No partition is reconstructed and no execution compliance is
+inferred from configuration.
 
 ## L3-B verified decisions and corrective plans
 
@@ -417,3 +420,86 @@ coverage: split-bound contamination ran only on the 100K case, and the 1M/2M
 cases had no persisted split. The benchmark temp-file sampler tolerates spill
 files being removed between directory enumeration and `stat`; this fixed a
 measurement-harness race and does not change scanner behavior.
+
+### H3-D verified training provenance integration (2026-10-18)
+
+The project workspace can list successful training jobs bound to the exact
+selected plan and registered dataset. It verifies the durable job result's
+package-manifest checksum, package manifest, dataset/schema identity, plan
+identity, generated/executed script hashes, split artifact, and pipeline event
+stream before offering a run for a leakage scan. Scan requests contain only
+the training job ID; worker code resolves the package through the existing
+durable queue and rejects missing, failed, mismatched, tampered, or
+out-of-home references. No run is required for a pre-training scan.
+
+For a selected run, assignment codes are checksum- and content-verified, then
+read through an mmap-backed sequence against the same registered Parquet
+version. The existing contamination detector therefore compares physical row
+ordinals, not feature hashes as row identities. Pipeline events are supplied
+through a separate internal verified-evidence adapter. Paired preprocessing
+and model-fit events on a non-training partition produce confirmed execution
+findings; unknown or incomplete boundaries remain incomplete. The scan summary
+records the training job, run, package manifest hash, split identity and event
+stream checksum. The workspace coverage panel displays that provenance or an
+explicit unsupported state.
+
+The durable training-to-scan integration was exercised with a 120-row
+synthetic dataset in both SQLite and PostgreSQL. A real generated training job
+emitted the assignment and event artifacts; the later durable leakage job
+verified the package reference, consumed mmap-backed assignments, found
+cross-partition duplicate feature vectors with conflicting labels, and passed
+the train-only pipeline audit. The PostgreSQL case passed against an isolated
+schema on the local Compose PostgreSQL service. This validates the capture,
+verification, and scanner-consumption path for that supported in-memory
+classification case; it is not evidence for 2M-row split-bound performance.
+
+The current-source Playwright workflow also passed against the rebuilt Compose
+API, worker, web app, and PostgreSQL metadata backend. The real Bike Sharing
+scan confirmed `cnt = casual + registered` on 17,379/17,379 eligible rows,
+with zero mismatches and zero maximum deviation. The workflow persisted the
+feature exclusion decision, approved the proposed revision through the
+existing approval path, preserved the original plan, and verified Ledger and
+approval state after refresh. The browser scan intentionally had no training
+run selected, so cross-partition and execution checks remained visibly
+unsupported. Screenshots were captured at 375, 768, 1280, and 1536 pixels.
+
+The full Python suite passed **692 tests, with 25 skipped and 2 warnings, in
+1,248.02 seconds**. Ruff, formatting, strict mypy on affected modules, frontend
+tests/typecheck/lint/build, the focused PostgreSQL provenance integration,
+and `git diff --check` passed. The 25 skips include environment-, platform-,
+and resource-gated cases; four LightGBM out-of-core variants were not run on
+this host because their measured admission prerequisite was unavailable. No
+resource guard was weakened.
+
+`python -m benchmarks.provenance_capture --rows 100000 1000000 2000000`
+measured the split-assignment mapping, atomic artifact write, artifact
+verification, checksum, and three-event write primitives. The 2M-row compact
+assignment artifact was 2,000,016 bytes; its measured process-tree peak was
+63.28 MiB and the complete subprocess took 0.94 seconds. This isolates
+provenance artifact work; it does **not** measure a paired model-training
+runtime delta or establish full 2M-row scanner coverage. The wide 2M scan
+benchmark remains no-split evidence only.
+
+H3-D scanner integration and local browser acceptance are implemented and
+verified at these scopes. H3 is still not marked complete: an actual
+deliberately leaky generated fit has not been executed end to end, total
+training-runtime overhead has not been measured against a no-provenance
+control, fold-specific CV assignments remain unsupported, and hosted CI is
+unverified. Runtime events are tied to the controlled Glassbox worker and
+exact source/package hashes, but are not independent host attestation and do
+not inspect arbitrary third-party estimator internals. Historical packages
+remain unchanged and unsupported when they lack original evidence.
+
+The Compose API initially observed an empty PostgreSQL metadata store while
+the preserved shared Glassbox home contained prior SQLite metadata. The
+documented rollback-only migration dry run reported no conflicts; the explicit
+transactional import copied 51 datasets, 51 dataset versions, 358 runs, 7,163
+Ledger entries, 66 experiments, 132 experiment runs, 54 ingest-source rows,
+5 projects, 4 plan heads, and 4 leakage decisions. The SQLite file remained
+intact. This local import was required for the current-source browser workflow;
+it is not performed automatically at application startup.
+
+After the browser workflow, the Compose PostgreSQL container was restarted.
+The API returned ready on the PostgreSQL queue and all seven project rows
+(including the preserved Bike Sharing seed project and the browser-created
+acceptance projects) remained queryable.

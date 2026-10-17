@@ -25,6 +25,9 @@ _CODE_LABELS = {
     4: "omitted",
     5: "train",  # selected training partition, not selected for a sampled fit
 }
+_MAX_EVENT_RECORD_BYTES = 64 * 1024
+_MAX_EVENT_FILE_BYTES = 64 * 1024 * 1024
+_MAX_EVENT_COUNT = 100_000
 
 
 def sha256_file(path: Path) -> str:
@@ -125,6 +128,15 @@ def verify_execution_provenance(
         or manifest.plan_identity != expected_plan_identity
     ):
         raise ValueError("execution provenance does not match its training job")
+    split = manifest.split
+    if (
+        split.training_job_id != manifest.training_job_id
+        or split.training_run_id != manifest.training_run_id
+        or split.dataset_fingerprint != manifest.dataset_fingerprint
+        or split.schema_fingerprint != manifest.schema_fingerprint
+        or split.plan_identity != manifest.plan_identity
+    ):
+        raise ValueError("split artifact identity differs from execution manifest")
     script_path = root / "source" / "training.py"
     script_hash = sha256_file(script_path)
     if (
@@ -146,10 +158,9 @@ def verify_execution_event_file(
     """Verify event bytes, count, sequence, and all provenance bindings."""
     if path.is_symlink() or not path.is_file():
         raise ValueError("pipeline event artifact is unavailable")
-    if (
-        path.stat().st_size != manifest.events_size_bytes
-        or sha256_file(path) != manifest.events_sha256
-    ):
+    if path.stat().st_size > _MAX_EVENT_FILE_BYTES:
+        raise ValueError("pipeline event artifact exceeds the file size limit")
+    if path.stat().st_size != manifest.events_size_bytes:
         raise ValueError("pipeline event artifact checksum mismatch")
     return _read_events(path, manifest)
 
@@ -174,11 +185,18 @@ def _read_events(
 ) -> tuple[ExecutionEvent, ...]:
     if path.is_symlink() or not path.is_file():
         raise ValueError("pipeline event artifact is unavailable")
+    if path.stat().st_size > _MAX_EVENT_FILE_BYTES:
+        raise ValueError("pipeline event artifact exceeds the file size limit")
     events: list[ExecutionEvent] = []
+    digest = hashlib.sha256()
+    size_bytes = 0
     with path.open("rb") as stream:
-        for expected_sequence, line in enumerate(stream):
-            if len(line) > 64 * 1024:
+        expected_sequence = 0
+        while line := stream.readline(_MAX_EVENT_RECORD_BYTES + 1):
+            if len(line) > _MAX_EVENT_RECORD_BYTES:
                 raise ValueError("pipeline event exceeds the per-record size limit")
+            size_bytes += len(line)
+            digest.update(line)
             try:
                 event = ExecutionEvent.model_validate_json(line)
             except ValueError as exc:
@@ -194,8 +212,14 @@ def _read_events(
             ):
                 raise ValueError("pipeline event binding or sequence is invalid")
             events.append(event)
-            if len(events) > 100_000:
+            expected_sequence += 1
+            if len(events) > _MAX_EVENT_COUNT:
                 raise ValueError("pipeline event count exceeds the safety limit")
+    if (
+        size_bytes != manifest.events_size_bytes
+        or digest.hexdigest() != manifest.events_sha256
+    ):
+        raise ValueError("pipeline event artifact checksum mismatch")
     if len(events) != manifest.event_count:
         raise ValueError("pipeline event count differs from the provenance manifest")
     return tuple(events)

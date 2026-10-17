@@ -2,7 +2,7 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-17
+**Last updated:** 2026-10-18
 **Current milestone:** M6 Service layer (In progress; local acceptance passed, hosted CI pending)
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
@@ -21,18 +21,23 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   verified artifact, browser
   review, exclusion, pending revision, approval, Ledger history, and refresh.
   The verified `cnt = casual + registered` finding matched 17,379/17,379 rows;
-  two unsupported checks remained visibly incomplete because no authenticated
-  split or executed-pipeline evidence was available. The original plan file
+  two unsupported checks remained visibly incomplete because this was a
+  pre-training scan with no authenticated run selected. The original plan file
   SHA-256 matched before and after (`b5bc020e...bbd070`); no training ran.
   PostgreSQL durable-job/workspace integration passed (10 tests). Playwright
   passed against the Compose app and captured 375/768/1280/1536 screenshots.
   Frontend tests passed (48), with typecheck, lint, and build passing. The
   narrow synthetic 100K/1M/2M scan measurements and real worker measurements
-  are documented in `docs/leakage-engine.md`. At the initial L3-D baseline,
-  project and decision metadata were SQLite-backed and the full suite reported
-  659 passed, 15 skipped, and 7 failed; H1/H2 investigation and newer results
-  are recorded below. Authenticated split/pipeline evidence and wide or
-  split-bound benchmarks remain unverified.
+  are documented in `docs/leakage-engine.md`. H3-D now wires verified run
+  evidence into the scanner. Actual SQLite and PostgreSQL training-job-to-scan
+  acceptance passed on synthetic data. The current-source Compose browser flow
+  passed the real Bike Sharing correction workflow after the documented,
+  additive SQLite-to-PostgreSQL metadata import; the SQLite source remains
+  intact. The browser pre-training scan correctly left split/pipeline checks
+  unsupported. The latest full Python suite passed 692, skipped 25, and
+  reported 2 warnings in 1,248.02 seconds. Provenance primitive costs are
+  measured at 100K/1M/2M, but paired total-training overhead and full 2M
+  split-bound scanning remain unverified.
   M6 remains in progress pending hosted acceptance; Model Failure Lab stages
   remain pending.
 
@@ -57,9 +62,10 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   available memory was about 1.392 GB against their 1.812 GB prerequisite, so
   no native LightGBM training was attempted.
   A full Python rerun with PostgreSQL integration enabled passed: 682 passed,
-  8 skipped, 2 warnings in 1,302.37 seconds. H3 confirmed that exact historical
-  row assignments and an independently anchored run-to-artifact digest are
-  absent; integrated split and execution checks remain unsupported.
+  8 skipped, 2 warnings in 1,302.37 seconds. At that H1/H2 baseline, exact
+  historical row assignments and an independently anchored run-to-artifact
+  digest were absent. H3-D later added opt-in consumption of verified new-run
+  artifacts; historical checks and integrated acceptance remain pending.
   Caller-supplied pipeline records can no longer produce passed coverage when
   no violation is reported.
 
@@ -76,20 +82,22 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   Ledger, and a claimed job persisted; expired-lease recovery retried and
   completed the job. Wide 20-column synthetic benchmarks ran at 100K
   split-bound (synthetic labels), 1M, and 2M rows; detailed measurements and
-  incomplete coverage are documented in `docs/leakage-engine.md`. H3 remains
-  partial: integrated exact split membership and authenticated pipeline
-  execution evidence are not available. Hosted CI is pending; M6 remains in
-  progress.
+  incomplete coverage are documented in `docs/leakage-engine.md`. At that H4
+  browser run, no training job was selected. H3-D now wires authenticated new
+  execution evidence into scan jobs, but actual training-job-to-scan
+  contamination acceptance, injected leaky-fit acceptance, and current browser
+  regression remain pending. Hosted CI is pending; M6 remains in progress.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project
   dataset. A watched subprocess rechecks dataset and optional plan identities,
   invokes L2, and atomically publishes job-scoped scan, provenance, and
   checksum manifest files. Publication is retry-safe and verification rejects
-  tampering. Focused SQLite queue/subprocess tests passed. No authenticated
-  persisted row assignments or executed-pipeline facts have been bound; those
-  checks stay unsupported unless authenticated records are supplied. L3-B/C/D
-  acceptance is documented above; hosted CI remains pending.
+  tampering. Focused SQLite queue/subprocess tests passed. At L3-A no
+  authenticated split or execution facts were bound; H3-D adds an optional
+  verified training-job binding, while scans without it keep those checks
+  unsupported. L3-B/C/D acceptance is documented above; hosted CI remains
+  pending.
 
 - Leakage & Shortcut Detection Stage L3-C (2026-10-17): made the existing
   `ProjectPlanHead` the explicit current-plan pointer without adding a second
@@ -114,7 +122,9 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   is explicitly anchored to the controlled runner's durable successful job
   record, since package hashes alone do not prove claims. Focused contract and
   corruption tests pass (now 5). H3-B subsequently added actual split capture;
-  pipeline event capture and leakage-job integration remain pending.
+  H3-C and H3-D later added execution events and verified leakage-job
+  consumption, with their current acceptance and remaining limits recorded
+  below.
 
 - H3-B split capture (2026-10-17): generated in-memory training writes a
   one-byte-per-registered-Parquet-row assignment artifact, including rows
@@ -128,14 +138,34 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   packages. The existing worker now records a verified package-manifest SHA-256
   and job identity in successful training results as an external trust anchor.
   Plan-aware in-memory, temporal/group split, and SGD out-of-core artifact and
-  replay tests pass. H3-C now emits run-bound split, preprocessing fit,
+  replay tests pass. H3-C emits run-bound split, preprocessing fit,
   transformation, model fit, and validation events from the generated runtime
   and out-of-core fitting functions. The coordinator validates sequence and
   provenance bindings before packaging; the worker rejects packages that do
   not match the approved plan, registered dataset, and durable job. In-memory
   and SGD out-of-core replay tests pass, along with artifact tamper tests.
-  Scanner consumption remains pending, so integrated contamination and
-  pipeline checks remain unsupported until H3-D.
+
+- H3-D provenance integration (2026-10-18): the leakage API lists successful
+  runs for the exact selected plan and binds a selected durable training job
+  to a new scan only after verifying package, split, and event evidence. The
+  scanner child re-verifies those bindings, streams mmap-backed assignments
+  into contamination analysis, and supplies a distinct verified runtime-event
+  adapter to the pipeline audit. Actual generated training followed by a
+  durable leakage scan passed in SQLite and PostgreSQL on a 120-row synthetic
+  classification fixture; the scanner found cross-partition feature-vector
+  duplicates with conflicting labels and passed the train-only pipeline audit.
+  The real Bike Sharing Playwright flow passed against current Compose source
+  and PostgreSQL metadata: 17,379/17,379 `cnt = casual + registered` rows,
+  approved correction, unchanged base plan, Ledger persistence after refresh,
+  and screenshots at 375/768/1280/1536px. No training run was selected in that
+  browser scan, so its split and pipeline checks remained unsupported. The
+  full Python suite passed 692 with 25 skips and 2 warnings. A reproducible
+  provenance-primitive benchmark now covers 100K/1M/2M assignment artifact
+  operations, but it does not measure total training overhead. H3 remains
+  incomplete pending an actual deliberately leaky generated execution,
+  paired training-overhead measurement, full 2M split-bound scanner coverage,
+  and hosted CI; historical packages remain unchanged and unsupported without
+  original evidence.
 
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,

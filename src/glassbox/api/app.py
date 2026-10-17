@@ -44,7 +44,10 @@ from glassbox.orchestration.leakage_decisions import (
     preview_leakage_plan_revision,
     record_leakage_decision,
 )
-from glassbox.orchestration.leakage_job import LeakageScanPayload
+from glassbox.orchestration.leakage_job import (
+    LeakageScanPayload,
+    verify_training_job_execution,
+)
 from glassbox.orchestration.leakage_workspace import (
     StaleProjectPlanError,
     current_project_plan,
@@ -205,6 +208,7 @@ class ProjectLeakageScanRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     limits: ScanLimits = Field(default_factory=ScanLimits)
+    training_job_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
 
 
 class LeakageReviewRequest(BaseModel):
@@ -286,15 +290,109 @@ def _verified_project_scan(
         expected_dataset_fingerprint=payload.dataset_fingerprint,
         expected_manifest_sha256=manifest_hash,
     )
+    execution_evidence = provenance.get("execution_evidence")
+    execution_binding_matches = (
+        isinstance(execution_evidence, dict)
+        and execution_evidence.get("training_job_id") == payload.training_job_id
+        and (
+            payload.training_job_id is None
+            or execution_evidence.get("status") == "verified_execution"
+        )
+    )
+    # Earlier verified scan artifacts predate the execution-evidence summary.
+    legacy_pretraining_scan = (
+        payload.training_job_id is None and execution_evidence is None
+    )
     if (
         provenance.get("request_identity") != payload.request_identity()
         or provenance.get("plan_identity") != payload.plan_identity
         or scan.schema_fingerprint != payload.schema_fingerprint
         or scan.target != payload.target
         or scan.task != payload.task
+        or not (execution_binding_matches or legacy_pretraining_scan)
     ):
         raise ValueError("scan provenance does not match its durable request")
     return job, payload, scan, provenance
+
+
+def _verified_project_training_runs(
+    *,
+    home: Path,
+    jobs: JobQueue,
+    project_id: str,
+    plan_id: str,
+    plan_identity: str,
+    dataset_fingerprint: str,
+    schema_fingerprint: str,
+    target: str,
+    task: Literal["regression", "binary_classification", "multiclass_classification"],
+    limit: int,
+) -> dict[str, object]:
+    """List successful runs bound to the exact selected plan and verified package."""
+    if not _JOB_ID.fullmatch(plan_id):
+        raise ValueError("selected plan identity is invalid")
+    expected_path = home / "plans" / f"{plan_id}.yaml"
+    if expected_path.is_symlink() or not expected_path.is_file():
+        raise ValueError("selected plan file is unavailable")
+    expected_path = expected_path.resolve(strict=True)
+    eligible: list[dict[str, object]] = []
+    unsupported = 0
+    candidate_limit = min(limit, 100)
+    candidates = jobs.list(limit=candidate_limit)
+    for job in candidates:
+        if job.kind != "training" or job.status is not JobStatus.SUCCEEDED:
+            continue
+        raw_plan_path = job.payload.get("plan_path")
+        if not isinstance(raw_plan_path, str):
+            continue
+        source_plan = Path(raw_plan_path).expanduser()
+        try:
+            same_plan = (
+                not source_plan.is_symlink()
+                and source_plan.resolve(strict=True) == expected_path
+            )
+        except OSError:
+            same_plan = False
+        if not same_plan:
+            continue
+        payload = LeakageScanPayload(
+            project_id=project_id,
+            dataset_fingerprint=dataset_fingerprint,
+            schema_fingerprint=schema_fingerprint,
+            target=target,
+            task=task,
+            plan_job_id=plan_id,
+            plan_identity=plan_identity,
+            training_job_id=job.id,
+        )
+        try:
+            execution = verify_training_job_execution(home, payload, job)
+        except (OSError, ValueError):
+            unsupported += 1
+            continue
+        eligible.append(
+            {
+                "training_job_id": job.id,
+                "created_at": job.created_at.isoformat(),
+                "plan_identity": plan_identity,
+                "dataset_fingerprint": dataset_fingerprint,
+                "split_identity": execution.manifest.split.split_identity,
+                "generator_backend": execution.manifest.generator_backend,
+                "pipeline_event_count": execution.manifest.event_count,
+            }
+        )
+    eligible.sort(
+        key=lambda item: (str(item["created_at"]), str(item["training_job_id"])),
+        reverse=True,
+    )
+    return {
+        "plan_id": plan_id,
+        "plan_identity": plan_identity,
+        "items": eligible,
+        "unsupported_successful_runs": unsupported,
+        "results_limited": len(candidates) == candidate_limit,
+        "candidate_limit": candidate_limit,
+    }
 
 
 def _safe_home_path(value: str, home: Path, *, field: str) -> Path:
@@ -1435,6 +1533,53 @@ def create_app(
             "plan": plan.model_dump(mode="json"),
         }
 
+    @app.get("/api/v1/projects/{project_id}/leakage/training-runs")
+    async def list_project_leakage_training_runs(
+        project_id: str, request: Request
+    ) -> dict[str, object]:
+        project = await require_project(project_id, request)
+        selected = current_project_plan(project_metadata(request), project_id)
+        if selected is None:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "plan_selection_required",
+                    "Select a plan before resolving training provenance.",
+                ),
+            )
+        try:
+            plan, identity, _ = await run_in_threadpool(
+                validate_project_plan,
+                home=config.home,
+                metadata=project_metadata(request),
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                plan_id=str(selected["plan_id"]),
+                expected_identity=str(selected["plan_identity"]),
+            )
+            first = next(iter(plan.configurations.values()))
+            return await run_in_threadpool(
+                _verified_project_training_runs,
+                home=config.home,
+                jobs=request.app.state.queue,
+                project_id=project_id,
+                plan_id=str(selected["plan_id"]),
+                plan_identity=identity,
+                dataset_fingerprint=str(project["dataset_hash"]),
+                schema_fingerprint=str(project["schema_hash"]),
+                target=first.problem.target,
+                task=first.problem.task,
+                limit=min(config.max_jobs_per_request, 100),
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "stale_project_plan",
+                    "Refresh the selected plan before resolving training provenance.",
+                ),
+            ) from exc
+
     @app.post(
         "/api/v1/projects/{project_id}/leakage/scans",
         status_code=status.HTTP_202_ACCEPTED,
@@ -1489,8 +1634,25 @@ def create_app(
             excluded_predictors=excluded,
             plan_job_id=str(current["plan_id"]),
             plan_identity=identity,
+            training_job_id=body.training_job_id,
             limits=body.limits,
         )
+        if body.training_job_id is not None:
+            try:
+                await run_in_threadpool(
+                    verify_training_job_execution,
+                    config.home,
+                    payload,
+                    request.app.state.queue.get(body.training_job_id),
+                )
+            except (OSError, ValueError) as exc:
+                raise HTTPException(
+                    status_code=409,
+                    detail=_error(
+                        "execution_provenance_unavailable",
+                        "The selected run is not verifiable for this dataset and plan.",
+                    ),
+                ) from exc
         try:
             job = await enqueue(
                 request,
@@ -1506,6 +1668,7 @@ def create_app(
         document["events_url"] = f"/api/v1/jobs/{job.id}/events"
         document["scan_url"] = f"/api/v1/projects/{project_id}/leakage/scans/{job.id}"
         document["plan_identity"] = identity
+        document["training_job_id"] = body.training_job_id
         return JSONResponse(status_code=202, content=document)
 
     @app.get("/api/v1/projects/{project_id}/leakage/scans")
@@ -1696,7 +1859,8 @@ def create_app(
                 item.status.value in {"passed", "findings"} for item in scan.coverage
             ),
             "split_identity": scan.split_identity,
-            "pipeline_provenance": provenance.get("pipeline_evidence"),
+            "execution_evidence": provenance.get("execution_evidence"),
+            "pipeline_provenance": provenance.get("execution_evidence"),
         }
 
     @app.get(

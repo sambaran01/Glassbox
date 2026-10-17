@@ -116,7 +116,8 @@ test("Bike Sharing leakage evidence flows through the real workspace and approva
   await page.keyboard.press("Enter");
   await expect(page.locator("#finding-evidence")).toContainText("cnt = casual + registered");
   await expect(page.locator("#finding-evidence")).toContainText("17,379");
-  await expect(page.locator(".leak-detail-column")).toContainText("no authenticated persisted split assignment");
+  await expect(page.locator(".leak-detail-column")).toContainText("no persisted split supplied");
+  await expect(page.locator(".leak-detail-column")).toContainText("no training execution was selected");
 
   await page.getByRole("checkbox", { name: "casual" }).check();
   await page.getByRole("checkbox", { name: "registered" }).check();

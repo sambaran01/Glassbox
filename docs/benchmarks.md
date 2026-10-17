@@ -1,5 +1,33 @@
 # Benchmarks
 
+## H3 provenance capture primitives (2026-10-18)
+
+`benchmarks/provenance_capture.py` measures deterministic assignment-code
+construction, atomic split-artifact writing, bounded assignment verification,
+SHA-256 checksumming, and three execution-event writes. The parent process
+measures each child process tree. Dataset/model generation and fitting are not
+included, so these results quantify provenance artifact primitives and must
+not be interpreted as a total training-runtime overhead comparison.
+
+Command:
+
+```powershell
+python -m benchmarks.provenance_capture --rows 100000 1000000 2000000
+```
+
+| Rows | Assignment artifact | Event artifact | Code mapping | Atomic write | Verify | Checksums | 3 event writes | Child wall / sampled peak RSS | Temp artifact bytes |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 100,000 | 100,016 B | 2,236 B | 0.0009 s | 0.0094 s | 0.0373 s | 0.0210 s | 0.0035 s | 0.795 s / 46.50 MiB | 102,252 B |
+| 1,000,000 | 1,000,016 B | 2,242 B | 0.0124 s | 0.0771 s | 0.0856 s | 0.0124 s | 0.0028 s | 0.920 s / 54.73 MiB | 1,002,258 B |
+| 2,000,000 | 2,000,016 B | 2,244 B | 0.0249 s | 0.1409 s | 0.1537 s | 0.0189 s | 0.0019 s | 0.941 s / 63.28 MiB | 2,002,260 B |
+
+Assignments and physical row ordinals are synthetic and generated outside
+model training. This microbenchmark does not exercise dataset I/O, partition
+generation, model fitting, leakage scanning, or admission; it does not
+establish full 2M-row split-bound detector coverage. A paired
+training-with/without-provenance comparison remains outstanding. These helper
+measurements do not justify raising any production ResourceBudget.
+
 ## M2 Part 4 successive-halving search (2026-10-13)
 
 Measured on clean commit `ef5c75f24325357177fd738c750884e51661c2ae`

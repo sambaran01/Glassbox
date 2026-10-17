@@ -1623,6 +1623,8 @@ def run_experiment(
                     "stages": plan_stages,
                 }
             search_plan = {
+                "experiment_id": experiment_id,
+                "training_job_id": os.environ.get("GLASSBOX_JOB_ID"),
                 "dataset_fingerprint": {
                     "dataset_hash": dataset_hash,
                     "schema_hash": schema_identity,
@@ -2629,7 +2631,14 @@ def run_experiment(
         if test_compact_indices_for_provenance is None:
             test_compact_indices_for_provenance = split.test_set.access(run_id)
         training_job_identity = os.environ.get("GLASSBOX_JOB_ID")
-        training_run_identity = training_job_identity or f"{experiment_id}:{winner}"
+        if training_job_identity is not None:
+            training_run_identity = training_job_identity
+        elif search_execution is not None:
+            training_run_identity = (
+                f"{experiment_id}:{winner}:round_{len(search_fractions)}"
+            )
+        else:
+            training_run_identity = f"{experiment_id}:{winner}"
         generator_provenance = generator_records.get(winner)
         canonical_ir_identity = (
             str(generator_provenance["ir_identity"])

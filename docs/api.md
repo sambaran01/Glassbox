@@ -68,6 +68,7 @@ All endpoints use `/api/v1`.
 | GET | `/projects/{project_id}/plans/current` | Reads the explicit current plan selection and approval state |
 | GET | `/projects/{project_id}/plans/{plan_id}` | Reads a validated plan belonging to the project dataset |
 | POST | `/projects/{project_id}/plans/select` | Selects a plan with expected-current-identity concurrency protection |
+| GET | `/projects/{project_id}/leakage/training-runs` | Lists recent successful training jobs whose verified execution artifacts match the exact selected plan and dataset |
 | POST | `/projects/{project_id}/leakage/scans` | Queues a scan against the exact selected plan and registered dataset |
 | GET | `/projects/{project_id}/leakage/scans` | Lists bounded project-scoped scan jobs |
 | GET | `/projects/{project_id}/leakage/scans/{scan_id}` | Reads job state and, on success, verified summary and provenance |
@@ -117,6 +118,17 @@ fingerprints, target, task, and plan identity and uses an expected-current
 identity compare-and-swap. Scan submission derives predictors from the
 selected plan and resolves the registered Parquet file server-side. No file
 path, split assignment, or evidence content is accepted from the browser.
+
+`GET /projects/{project_id}/leakage/training-runs` resolves at most the
+configured recent-job limit. It returns only successful jobs whose package
+manifest checksum matches the durable job result and whose split and pipeline
+artifacts verify against the selected plan, registered dataset/schema, and
+executed script. Successful historical jobs without these records are counted
+as unsupported. A scan request may include the selected `training_job_id`; the
+server resolves it from the existing queue and re-verifies all artifacts in
+the worker. The client cannot provide a package path or partition labels. If
+omitted, the scan runs in pre-training mode and split-bound and execution
+checks remain unsupported.
 
 Scan detail, findings, coverage, and provenance routes verify the completed
 job's manifest digest and each artifact checksum. Failed/running jobs return

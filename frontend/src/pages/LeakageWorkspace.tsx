@@ -65,6 +65,7 @@ export function LeakageWorkspacePage() {
   const { projectId = "" } = useParams();
   const queryClient = useQueryClient();
   const [selectedPlanId, setSelectedPlanId] = useState("");
+  const [selectedTrainingJobId, setSelectedTrainingJobId] = useState("");
   const [selectedScanId, setSelectedScanId] = useState("");
   const [selectedFindingId, setSelectedFindingId] = useState("");
   const [decisionType, setDecisionType] = useState<LeakageDecision["decision"]>("exclude_features");
@@ -78,6 +79,12 @@ export function LeakageWorkspacePage() {
   const projectQuery = useQuery({ queryKey: ["project", projectId], queryFn: ({ signal }) => api.project(projectId, signal) });
   const plansQuery = useQuery({ queryKey: ["project-plans", projectId], queryFn: ({ signal }) => api.projectPlans(projectId, signal), enabled: projectQuery.isSuccess });
   const currentPlanQuery = useQuery({ queryKey: ["current-project-plan", projectId], queryFn: ({ signal }) => api.currentProjectPlan(projectId, signal), enabled: projectQuery.isSuccess });
+  const selectedPlanIdentity = currentPlanQuery.data?.selected ? currentPlanQuery.data.plan_identity : undefined;
+  const trainingRunsQuery = useQuery({
+    queryKey: ["leakage-training-runs", projectId, selectedPlanIdentity],
+    queryFn: ({ signal }) => api.leakageTrainingRuns(projectId, signal),
+    enabled: Boolean(currentPlanQuery.data?.selected),
+  });
   const scanListQuery = useQuery({
     queryKey: ["leakage-scans", projectId],
     queryFn: ({ signal }) => api.leakageScans(projectId, signal),
@@ -109,6 +116,7 @@ export function LeakageWorkspacePage() {
     enabled: projectQuery.isSuccess,
   });
   const currentPlan = currentPlanQuery.data;
+  const trainingRuns = trainingRunsQuery.data?.items ?? [];
   const planOptions = useMemo(() => plansQuery.data?.items ?? [], [plansQuery.data]);
   const selectedFinding = useMemo(
     () => (findingsQuery.data?.items ?? []).find((finding) => finding.finding_id === selectedFindingId) ?? findingsQuery.data?.items[0],
@@ -182,7 +190,7 @@ export function LeakageWorkspacePage() {
     },
   });
   const scanMutation = useMutation({
-    mutationFn: () => api.submitLeakageScan(projectId, scanIdempotencyKey),
+    mutationFn: () => api.submitLeakageScan(projectId, scanIdempotencyKey, selectedTrainingJobId || undefined),
     onSuccess: async (job) => {
       setSelectedScanId(job.id);
       setScanIdempotencyKey(crypto.randomUUID());
@@ -197,6 +205,9 @@ export function LeakageWorkspacePage() {
       setSelectedPlanId(currentPlan?.selected ? currentPlan.plan_id : firstPlanOption.plan_id);
     }
   }, [planOptions, selectedPlanId, currentPlan]);
+  useEffect(() => {
+    setSelectedTrainingJobId("");
+  }, [selectedPlanIdentity]);
   useEffect(() => {
     const firstFinding = findingsQuery.data?.items[0];
     if (!selectedFindingId && firstFinding) {
@@ -230,6 +241,10 @@ export function LeakageWorkspacePage() {
     && preview.finding_id === selectedFinding.finding_id
     && preview.selected_columns.join("\u0000") === selectedColumns.join("\u0000"),
   );
+  const executionEvidence = coverageQuery.data?.execution_evidence;
+  const executionRecord = typeof executionEvidence === "object" && executionEvidence !== null && !Array.isArray(executionEvidence)
+    ? executionEvidence as Record<string, unknown>
+    : null;
 
   return <main className="leak-workspace" data-testid="leakage-workspace">
     <div className="leak-breadcrumb"><Link to={`/projects/${projectId}`}><ArrowLeft size={14} />{project.name}</Link><span>/</span><span>Leakage &amp; shortcuts</span></div>
@@ -238,7 +253,7 @@ export function LeakageWorkspacePage() {
         <span className="leak-icon"><ShieldAlert size={21} /></span>
         <div><span className="project-eyebrow">DETECTION WORKSPACE</span><h1>Leakage &amp; shortcuts</h1><p>Review evidence against the registered dataset and selected plan.</p></div>
       </div>
-      <Button disabled={!currentPlan?.selected || scanMutation.isPending} onClick={() => scanMutation.mutate()}><Play size={15} />{scanMutation.isPending ? "Submitting…" : "Run leakage scan"}</Button>
+      <Button disabled={!currentPlan?.selected || selectedPlanId !== currentPlan.plan_id || scanMutation.isPending} onClick={() => scanMutation.mutate()}><Play size={15} />{scanMutation.isPending ? "Submitting…" : "Run leakage scan"}</Button>
     </header>
     <section className="leak-context" aria-label="Current scan context">
       <div><Database size={15} /><span><small>Dataset</small><strong>{project.dataset_name}</strong><code title={project.dataset_hash}>{project.dataset_hash.slice(0, 14)}…</code></span></div>
@@ -259,6 +274,17 @@ export function LeakageWorkspacePage() {
       }}>{selectPlanMutation.isPending ? "Selecting…" : "Select plan"}</Button>
       {currentPlan?.selected && <span className="leak-plan-identity"><code title={currentPlan.plan_identity}>{currentPlan.plan_identity.slice(0, 16)}…</code><span className={`leak-approval leak-${currentPlan.approval_status}`}>{currentPlan.approval_status}</span></span>}
     </div>
+    {currentPlan?.selected && <div className="leak-provenance-source">
+      <div><label htmlFor="leak-training-run">Training execution evidence <span>optional</span></label><p>Choose a verified run from this exact plan to check partition contamination and recorded preprocessing fit boundaries. Leave it empty for a pre-training scan.</p></div>
+      <select id="leak-training-run" value={selectedTrainingJobId} onChange={(event) => setSelectedTrainingJobId(event.target.value)} disabled={trainingRunsQuery.isPending}>
+        <option value="">Pre-training scan · no authenticated run</option>
+        {trainingRuns.map((run) => <option key={run.training_job_id} value={run.training_job_id}>{formatDate(run.created_at)} · {run.generator_backend} · {run.training_job_id.slice(0, 12)}…</option>)}
+      </select>
+      <Button variant="secondary" disabled={trainingRunsQuery.isFetching} onClick={() => void trainingRunsQuery.refetch()}>{trainingRunsQuery.isFetching ? "Checking…" : "Refresh runs"}</Button>
+      {trainingRunsQuery.error && <ErrorNotice message={trainingRunsQuery.error.message} onRetry={() => void trainingRunsQuery.refetch()} />}
+      {(trainingRunsQuery.data?.unsupported_successful_runs ?? 0) > 0 && <p className="leak-limitation"><CircleAlert size={15} />{trainingRunsQuery.data?.unsupported_successful_runs} successful historical run(s) do not contain verifiable split and pipeline artifacts.</p>}
+      {trainingRunsQuery.data?.results_limited && <p className="leak-limitation"><CircleAlert size={15} />Run lookup reached its cap of {trainingRunsQuery.data.candidate_limit} jobs; older training executions were not checked.</p>}
+    </div>}
     {selectPlanMutation.error && <ErrorNotice message={selectPlanMutation.error.message} onRetry={() => void plansQuery.refetch()} />}
     {!currentPlan?.selected && <div className="leak-notice"><CircleAlert size={17} /><span><strong>Select a plan revision before scanning.</strong> Historical or ambiguous plans are never selected automatically.</span></div>}
     {planOptions.length === 0 && <div className="leak-notice"><CircleAlert size={17} /><span><strong>No compatible plan is registered for this project.</strong> Choose a target and generate a plan from the registered dataset first. <Link className="text-link" to={`/datasets/${project.dataset_hash}?project=${encodeURIComponent(project.id)}&target=${encodeURIComponent(project.target ?? "")}`}>Open dataset review</Link></span></div>}
@@ -310,7 +336,8 @@ export function LeakageWorkspacePage() {
         {coverageQuery.data && <section className="leak-panel">
           <header className="leak-panel-heading"><div><span className="project-eyebrow">ANALYSIS SCOPE</span><h2>Detector coverage</h2></div></header>
           <div className="leak-coverage-list">{coverageQuery.data.coverage.map((item) => <div key={item.detector} className="leak-coverage-row"><div><strong>{humanize(item.detector)}</strong><small>{item.detector} · v{item.detector_version}</small>{item.reason && <p>{item.reason}</p>}</div><CoverageStatus status={item.status} /></div>)}</div>
-          {!coverageQuery.data.split_identity && <p className="leak-limitation">Cross-partition contamination cannot be established: no authenticated persisted split assignment was supplied to this scan.</p>}
+          {executionRecord?.status === "verified_execution" ? <div className="leak-execution-provenance"><strong>Verified training execution</strong><span>Run <code>{String(executionRecord.training_job_id)}</code> · split <code>{String(executionRecord.split_identity)}</code></span><span>{String(executionRecord.generator_backend)} · {display(executionRecord.pipeline_event_count)} verified pipeline events</span></div> : <p className="leak-limitation"><CircleAlert size={15} />{typeof executionRecord?.reason === "string" ? executionRecord.reason : "No authenticated training execution was selected; partition contamination and pipeline execution checks remain unsupported."}</p>}
+          {coverageQuery.data.split_identity && <p className="leak-provenance-note">Cross-partition checks used the verified assignment artifact bound to this split identity.</p>}
         </section>}
       </div>
     </div>

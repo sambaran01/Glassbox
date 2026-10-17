@@ -22,7 +22,7 @@ from glassbox.leakage.identity import (
     verify_candidates,
 )
 from glassbox.leakage.models import LeakageFinding, ScanLimits
-from glassbox.leakage.pipeline import audit_pipeline
+from glassbox.leakage.pipeline import VerifiedPipelineEvidence, audit_pipeline
 from glassbox.leakage.scan_models import (
     CheckStatus,
     DetectorCoverage,
@@ -265,7 +265,7 @@ def scan_leakage(
     split: PartitionAssignment | None = None,
     excluded_predictors: tuple[str, ...] = (),
     limits: ScanLimits | None = None,
-    pipeline_evidence: PipelineEvidence | None = None,
+    pipeline_evidence: PipelineEvidence | VerifiedPipelineEvidence | None = None,
 ) -> LeakageScanResult:
     """Analyze registered Parquet data without changing data, splits, or plans."""
     chosen = limits or ScanLimits()

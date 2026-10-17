@@ -102,12 +102,22 @@ matched 17,379/17,379 rows and preserved the approved plan. A separate
 disposable PostgreSQL instance passed restart persistence and expired-lease
 recovery checks. Wide synthetic 20-column scans ran at 100K, 1M and 2M rows;
 the 100K split labels were synthetic, while 1M/2M lacked splits. These results
-do not establish full 2M split-bound detector coverage. H3 remains partial:
-integrated exact historical split membership and authenticated executed
-pipeline facts are unavailable, so those checks remain unsupported. Local H4
-acceptance is recorded in `docs/leakage-engine.md`; hosted CI remains pending.
-Model Failure Lab stages remain pending, and M6 remains In progress until
-hosted PostgreSQL and browser acceptance runs.
+do not establish full 2M split-bound detector coverage. H3-D scanner
+integration is now exercised end to end on a synthetic dataset: a real
+generated training job emitted verified split/event artifacts, and a durable
+leakage job detected conflicting-label feature duplicates across partitions
+and passed the train-only pipeline audit in SQLite and PostgreSQL. A
+current-source Compose Playwright run also passed the real Bike Sharing
+correction workflow and responsive checks at 375/768/1280/1536px. That browser
+scan was pre-training, so its split/pipeline checks correctly remained
+unsupported. The full Python suite passed 692 tests, with 25 skipped and 2
+warnings. The 100K/1M/2M provenance helper benchmark measures artifact capture
+and verification primitives only; a paired training-overhead comparison,
+deliberately leaky generated execution, and full 2M split-bound detector run
+remain unverified. Historical runs without original evidence remain
+unsupported. Hosted CI remains pending. Model Failure Lab stages remain
+pending, and M6 remains In progress until hosted PostgreSQL and browser
+acceptance runs.
 
 H3-A documented the actual in-memory and out-of-core order and introduced
 strict, versioned contracts for compact assignments and runtime events. H3-B
@@ -116,8 +126,16 @@ supported out-of-core runs, with coordinator identity comparison and a durable
 training-job/package checksum reference. H3-C now records actual split,
 preprocessing fit, transform, model fit, and validation events; coordinator and
 worker checks bind them to the executed script, job, plan, and dataset.
-Historical packages are unchanged. The scanner does not consume either form of
-provenance yet, so integrated checks remain unsupported until H3-D.
+Historical packages are unchanged. The H3-D implementation allows leakage
+scans to opt into verified new-run evidence for the exact selected plan and
+dataset. The worker re-verifies package, split, and pipeline-event evidence,
+then supplies mmap-backed assignments and a distinct verified event adapter
+to the existing detectors. Scans without selected evidence continue to report
+those checks unsupported. Synthetic training-to-scan, real Bike Sharing
+browser, and provenance artifact microbenchmark evidence are recorded in
+`docs/leakage-engine.md`. H3 remains in progress: injected leaky-runtime and
+paired total-training-overhead acceptance remain pending. Do not mark H3
+complete until those gates pass.
 
 ### M7 Cloud and operations
 

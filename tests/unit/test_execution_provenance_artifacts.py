@@ -8,7 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from glassbox.provenance.artifacts import verify_execution_provenance
+from glassbox.provenance.artifacts import (
+    verify_execution_event_file,
+    verify_execution_provenance,
+)
 from glassbox.provenance.models import (
     ExecutionProvenanceManifest,
     SplitArtifactReference,
@@ -25,7 +28,14 @@ _SCHEMA = "b" * 64
 _PLAN = "c" * 64
 
 
-def _package(root: Path, *, job_id: str = "training-job-1") -> str:
+def _package(
+    root: Path,
+    *,
+    job_id: str = "training-job-1",
+    dataset_fingerprint: str = _DATASET,
+    schema_fingerprint: str = _SCHEMA,
+    plan_identity: str = _PLAN,
+) -> str:
     metadata = root / "metadata"
     source = root / "source"
     metadata.mkdir(parents=True)
@@ -34,7 +44,12 @@ def _package(root: Path, *, job_id: str = "training-job-1") -> str:
     script.write_bytes(b"actual generated training script\n")
     script_hash = sha256_file(script)
     (metadata / "dataset.json").write_text(
-        json.dumps({"dataset_hash": _DATASET, "schema_hash": _SCHEMA}),
+        json.dumps(
+            {
+                "dataset_hash": dataset_fingerprint,
+                "schema_hash": schema_fingerprint,
+            }
+        ),
         encoding="utf-8",
     )
     split_path = metadata / "split-assignments.bin"
@@ -44,11 +59,11 @@ def _package(root: Path, *, job_id: str = "training-job-1") -> str:
         path="metadata/split-assignments.bin",
         sha256=sha256_file(split_path),
         size_bytes=split_path.stat().st_size,
-        dataset_fingerprint=_DATASET,
-        schema_fingerprint=_SCHEMA,
+        dataset_fingerprint=dataset_fingerprint,
+        schema_fingerprint=schema_fingerprint,
         training_run_id=job_id,
         training_job_id=job_id,
-        plan_identity=_PLAN,
+        plan_identity=plan_identity,
         canonical_ir_identity=None,
         split_identity="d" * 64,
         split_strategy="random",
@@ -64,8 +79,8 @@ def _package(root: Path, *, job_id: str = "training-job-1") -> str:
         events_path,
         training_run_id=job_id,
         training_job_id=job_id,
-        dataset_fingerprint=_DATASET,
-        plan_identity=_PLAN,
+        dataset_fingerprint=dataset_fingerprint,
+        plan_identity=plan_identity,
         canonical_ir_identity=None,
         generated_script_sha256=script_hash,
         executed_script_sha256=script_hash,
@@ -99,9 +114,9 @@ def _package(root: Path, *, job_id: str = "training-job-1") -> str:
     manifest = ExecutionProvenanceManifest(
         training_run_id=job_id,
         training_job_id=job_id,
-        dataset_fingerprint=_DATASET,
-        schema_fingerprint=_SCHEMA,
-        plan_identity=_PLAN,
+        dataset_fingerprint=dataset_fingerprint,
+        schema_fingerprint=schema_fingerprint,
+        plan_identity=plan_identity,
         generated_script_sha256=script_hash,
         executed_script_sha256=script_hash,
         generator_backend="legacy-v1",
@@ -162,6 +177,28 @@ def test_tampered_pipeline_event_artifact_is_rejected(tmp_path: Path) -> None:
             expected_schema_fingerprint=_SCHEMA,
             expected_plan_identity=_PLAN,
         )
+
+
+def test_pipeline_event_record_size_is_bounded(tmp_path: Path) -> None:
+    package = tmp_path / "package"
+    package.mkdir()
+    _package(package)
+    events_path = package / "metadata" / "pipeline-events.jsonl"
+    lines = events_path.read_bytes().splitlines(keepends=True)
+    first_record = lines[0].rstrip(b"\r\n")
+    lines[0] = first_record + b" " * (64 * 1024 + 1 - len(first_record)) + b"\n"
+    events_path.write_bytes(b"".join(lines))
+    manifest = ExecutionProvenanceManifest.model_validate_json(
+        (package / "metadata" / "execution-provenance.json").read_bytes()
+    ).model_copy(
+        update={
+            "events_sha256": sha256_file(events_path),
+            "events_size_bytes": events_path.stat().st_size,
+        }
+    )
+
+    with pytest.raises(ValueError, match="per-record size limit"):
+        verify_execution_event_file(events_path, manifest)
 
 
 def test_execution_manifest_rejects_dataset_or_plan_mismatch(tmp_path: Path) -> None:

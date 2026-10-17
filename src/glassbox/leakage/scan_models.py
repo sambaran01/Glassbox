@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, SkipValidation, model_validator
 
 from glassbox.leakage.models import LeakageFinding, ScanLimits
 
@@ -35,16 +36,22 @@ class DetectorCoverage(BaseModel):
 class PartitionAssignment(BaseModel):
     """Original row ordinals and persisted identity supplied by the caller."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
 
     split_identity: str = Field(min_length=1)
-    labels: tuple[str, ...]
+    # Verified large split artifacts use an mmap-backed Sequence. Skip Pydantic's
+    # tuple coercion so scanner callers do not materialize millions of labels.
+    labels: SkipValidation[Sequence[str]]
     strategy: str | None = None
     timestamp_column: str | None = None
     entity_column: str | None = None
 
     @model_validator(mode="after")
     def valid_labels(self) -> PartitionAssignment:
+        if isinstance(self.labels, (str, bytes)) or not isinstance(
+            self.labels, Sequence
+        ):
+            raise ValueError("partition labels must be a sequence of split roles")
         if any(
             value not in {"train", "validation", "test", "omitted"}
             for value in self.labels

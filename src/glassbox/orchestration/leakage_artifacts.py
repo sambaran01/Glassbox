@@ -102,6 +102,7 @@ def publish_scan_artifact(
     scan: LeakageScanResult,
     request_identity: str,
     plan_identity: str | None,
+    execution_provenance: dict[str, object] | None = None,
 ) -> Path:
     destination = scan_artifact_path(home, job_id)
     if destination.exists():
@@ -135,6 +136,12 @@ def publish_scan_artifact(
                 item.detector: item.detector_version for item in scan.coverage
             },
             "limits": scan.limits.model_dump(mode="json"),
+            "execution_evidence": execution_provenance
+            or {
+                "status": "unsupported",
+                "training_job_id": None,
+                "reason": "no training execution was selected for this scan",
+            },
         }
         (stage / "scan.json").write_bytes(canonical_bytes(scan.model_dump(mode="json")))
         (stage / "provenance.json").write_bytes(canonical_bytes(provenance))

@@ -156,6 +156,25 @@ export interface LeakageCoverage {
   measurements: Record<string, number>;
 }
 
+export interface LeakageTrainingRun {
+  training_job_id: string;
+  created_at: string;
+  plan_identity: string;
+  dataset_fingerprint: string;
+  split_identity: string;
+  generator_backend: "legacy-v1" | "plan-aware-v2";
+  pipeline_event_count: number;
+}
+
+export interface LeakageTrainingRunsResult {
+  plan_id: string;
+  plan_identity: string;
+  items: LeakageTrainingRun[];
+  unsupported_successful_runs: number;
+  results_limited: boolean;
+  candidate_limit: number;
+}
+
 export interface LeakageScanSummary {
   job: JobRecord;
   dataset_fingerprint?: string;
@@ -483,11 +502,12 @@ export const api = {
   currentProjectPlan: (id: string, signal?: AbortSignal) => request<ProjectCurrentPlan>("/api/v1/projects/" + encodeURIComponent(id) + "/plans/current", { signal }),
   selectProjectPlan: (id: string, input: { plan_id: string; plan_identity: string; expected_current_identity: string | null }) => request<ProjectRecord>("/api/v1/projects/" + encodeURIComponent(id) + "/plans/select", jsonBody(input)),
   leakageScans: (id: string, signal?: AbortSignal) => request<{ items: JobRecord[]; total: number }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans?limit=100", { signal }),
-  submitLeakageScan: (id: string, idempotencyKey: string) => request<JobRecord>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans", { ...jsonBody({}), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } }),
+  submitLeakageScan: (id: string, idempotencyKey: string, trainingJobId?: string) => request<JobRecord>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans", { ...jsonBody({ ...(trainingJobId ? { training_job_id: trainingJobId } : {}) }), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } }),
   leakageScan: (id: string, scanId: string, signal?: AbortSignal) => request<LeakageScanSummary>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId), { signal }),
   leakageFindings: (id: string, scanId: string, signal?: AbortSignal) => request<{ items: LeakageFinding[]; total: number }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/findings?limit=100", { signal }),
   leakageFinding: (id: string, scanId: string, findingId: string, signal?: AbortSignal) => request<LeakageFinding>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/findings/" + encodeURIComponent(findingId), { signal }),
-  leakageCoverage: (id: string, scanId: string, signal?: AbortSignal) => request<{ coverage: LeakageCoverage[]; coverage_complete: boolean; split_identity: string | null; pipeline_provenance: JsonValue | null }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/coverage", { signal }),
+  leakageTrainingRuns: (id: string, signal?: AbortSignal) => request<LeakageTrainingRunsResult>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/training-runs", { signal }),
+  leakageCoverage: (id: string, scanId: string, signal?: AbortSignal) => request<{ coverage: LeakageCoverage[]; coverage_complete: boolean; split_identity: string | null; execution_evidence: JsonValue | null; pipeline_provenance: JsonValue | null }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/coverage", { signal }),
   previewLeakageRevision: (id: string, scanId: string, input: { finding_id: string; decision: "exclude_features"; selected_columns: string[]; reason?: string }) => request<LeakagePlanPreview>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/plan-preview", jsonBody(input)),
   leakageDecisions: (id: string, signal?: AbortSignal) => request<{ items: LeakageDecision[] }>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/decisions?limit=1000", { signal }),
   recordLeakageDecision: (id: string, scanId: string, input: { finding_id: string; decision: LeakageDecision["decision"]; selected_columns?: string[]; reason?: string }, idempotencyKey: string) => request<LeakageDecision>("/api/v1/projects/" + encodeURIComponent(id) + "/leakage/scans/" + encodeURIComponent(scanId) + "/decisions", { ...jsonBody(input), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } }),
