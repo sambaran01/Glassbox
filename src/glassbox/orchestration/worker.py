@@ -440,7 +440,7 @@ class WorkerRuntime:
             from glassbox.plans.schema import load_plan, validate_approved_plan
 
             plan = load_plan(plan_path)
-            validate_approved_plan(plan)
+            approved_plan_identity = validate_approved_plan(plan)
             if plan.approval.status != "approved":
                 raise ValueError("training jobs require an approved plan")
             first = next(iter(plan.configurations.values()))
@@ -459,6 +459,9 @@ class WorkerRuntime:
                 "--quiet",
             ]
             metadata["package_path"] = str(package_path)
+            metadata["plan_identity"] = approved_plan_identity
+            metadata["dataset_fingerprint"] = plan.dataset.fingerprint
+            metadata["schema_fingerprint"] = plan.dataset.schema_fingerprint
         elif isinstance(payload, VerificationPayload):
             package_path = self._existing_directory(
                 payload.package_path, "package_path"
@@ -677,10 +680,20 @@ class WorkerRuntime:
             ).hexdigest()
         elif job.kind == "training":
             from glassbox.artifacts.package import verify_manifest
+            from glassbox.provenance.artifacts import verify_execution_provenance
 
             raw_package = metadata.get("package_path")
             if not isinstance(raw_package, str):
                 raise ValueError("training package path is missing")
+            expected_plan_identity = metadata.get("plan_identity")
+            expected_dataset_fingerprint = metadata.get("dataset_fingerprint")
+            expected_schema_fingerprint = metadata.get("schema_fingerprint")
+            if (
+                not isinstance(expected_plan_identity, str)
+                or not isinstance(expected_dataset_fingerprint, str)
+                or not isinstance(expected_schema_fingerprint, str)
+            ):
+                raise ValueError("training provenance identities are missing")
             package_path = self._existing_directory(raw_package, "package_path")
             failures = verify_manifest(package_path)
             if failures:
@@ -689,10 +702,19 @@ class WorkerRuntime:
                     + ", ".join(failures)
                 )
             manifest_path = package_path / "manifest.json"
-            result["training_job_id"] = job.id
-            result["package_manifest_sha256"] = hashlib.sha256(
+            package_manifest_sha256 = hashlib.sha256(
                 manifest_path.read_bytes()
             ).hexdigest()
+            verify_execution_provenance(
+                package_path,
+                trusted_training_job_id=job.id,
+                trusted_package_manifest_sha256=package_manifest_sha256,
+                expected_dataset_fingerprint=expected_dataset_fingerprint,
+                expected_schema_fingerprint=expected_schema_fingerprint,
+                expected_plan_identity=expected_plan_identity,
+            )
+            result["training_job_id"] = job.id
+            result["package_manifest_sha256"] = package_manifest_sha256
         return result
 
     def _record_failure(self, job: Job, reason: str, message: str) -> dict[str, object]:

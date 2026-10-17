@@ -39,6 +39,7 @@ from provenance_runtime import (
     assignment_codes,
     compute_partition_identity,
     filtering_identity,
+    ExecutionEventWriter,
     sha256_file,
     write_runtime_manifest,
     write_split_assignments,
@@ -175,6 +176,22 @@ def main() -> int:
         and executed_script_sha256 != args.expected_script_sha256
     ):
         raise ValueError("generated training script hash differs from runner binding")
+    training_run_id = (
+        args.training_run_id
+        or args.training_job_id
+        or args.experiment_id
+        or "standalone-generated-run"
+    )
+    event_writer = ExecutionEventWriter(
+        args.out.resolve() / "pipeline-events.jsonl",
+        training_run_id=training_run_id,
+        training_job_id=args.training_job_id,
+        dataset_fingerprint=str(config["dataset_hash"]),
+        plan_identity=args.plan_identity,
+        canonical_ir_identity=args.canonical_ir_identity,
+        generated_script_sha256=args.expected_script_sha256 or executed_script_sha256,
+        executed_script_sha256=executed_script_sha256,
+    )
 {% if out_of_core_enabled %}
     if config.get("training_mode") == "OUT_OF_CORE":
         required = (
@@ -208,7 +225,15 @@ def main() -> int:
             or executed_script_sha256,
             executed_script_sha256=executed_script_sha256,
             canonical_ir_identity=args.canonical_ir_identity,
+            event_callback=event_writer.record,
             diagnostic_context=args.diagnostic_context,
+        )
+        event_writer.record(
+            "evaluation_completed",
+            "out_of_core_validation_evaluation",
+            input_partition="validation",
+            output_partition="validation",
+            rows=int(run_info.get("partition_rows", {}).get("validation", 0)),
         )
         _progress(
             "complete",
@@ -272,6 +297,12 @@ def main() -> int:
         train_indices,
         valid_indices,
         test_indices,
+    )
+    event_writer.record(
+        "split_established",
+        "glassbox.split_indices/1",
+        output_partition="train,validation,test",
+        rows=len(all_labels),
     )
     feature_config = None
     feature_config_identity = None
@@ -411,10 +442,26 @@ def main() -> int:
     elif feature_config is not None or cleaning_config is not None:
         if cleaning_config is not None:
             cleaning_started = time.perf_counter()
+            event_writer.record(
+                "preprocessing_fit_started",
+                "glassbox.cleaning_pipeline",
+                operation_version="1",
+                input_partition="train",
+                fit_partition="train",
+                rows=len(X_train),
+            )
             cleaning_pipeline = CleaningPipeline(
                 cleaning_config,
                 max_working_bytes=int(config["budget"]["memory_gb"] * 1024**3 * 0.70),
             ).fit(X_train)
+            event_writer.record(
+                "preprocessing_fit_completed",
+                "glassbox.cleaning_pipeline",
+                operation_version="1",
+                input_partition="train",
+                fit_partition="train",
+                rows=len(X_train),
+            )
             cleaning_fit_seconds = time.perf_counter() - cleaning_started
             cleaning_started = time.perf_counter()
             cleaned_train = cleaning_pipeline.transform(X_train)
@@ -466,17 +513,49 @@ def main() -> int:
             build_preprocessor_from_dict(legacy_spec) if legacy_columns else None
         )
         if legacy_transformer is not None:
+            event_writer.record(
+                "preprocessing_fit_started",
+                "glassbox.column_transformer",
+                operation_version="1",
+                input_partition="train",
+                fit_partition="train",
+                rows=len(cleaned_train),
+            )
             fit_preprocessor_in_groups(
                 legacy_transformer,
                 cleaned_train.loc[:, legacy_columns],
                 y_train,
                 stage_callback=lambda stage: _progress(stage),
             )
+            event_writer.record(
+                "preprocessing_fit_completed",
+                "glassbox.column_transformer",
+                operation_version="1",
+                input_partition="train",
+                fit_partition="train",
+                rows=len(cleaned_train),
+            )
+        event_writer.record(
+            "preprocessing_fit_started",
+            "glassbox.feature_pipeline",
+            operation_version="1",
+            input_partition="train",
+            fit_partition="train",
+            rows=len(cleaned_train),
+        )
         feature_pipeline = FeaturePipeline(
             transform_spec,
             resource_budget=ResourceBudget(**config["budget"]),
             input_dtypes={name: str(cleaned_train[name].dtype) for name in feature_sources},
         ).fit(cleaned_train.loc[:, feature_sources])
+        event_writer.record(
+            "preprocessing_fit_completed",
+            "glassbox.feature_pipeline",
+            operation_version="1",
+            input_partition="train",
+            fit_partition="train",
+            rows=len(cleaned_train),
+        )
         legacy_output_names = (
             []
             if legacy_transformer is None
@@ -507,11 +586,27 @@ def main() -> int:
         transformer = feature_adapter
     else:
         transformer = build_preprocessor_from_dict(preprocessing)
+        event_writer.record(
+            "preprocessing_fit_started",
+            "glassbox.column_transformer",
+            operation_version="1",
+            input_partition="train",
+            fit_partition="train",
+            rows=len(X_train),
+        )
         fit_preprocessor_in_groups(
             transformer,
             X_train,
             y_train,
             stage_callback=lambda stage: _progress(stage),
+        )
+        event_writer.record(
+            "preprocessing_fit_completed",
+            "glassbox.column_transformer",
+            operation_version="1",
+            input_partition="train",
+            fit_partition="train",
+            rows=len(X_train),
         )
     fit_preprocessor_seconds = time.perf_counter() - timer
     _progress("fit_preprocessor", seconds=fit_preprocessor_seconds)
@@ -554,6 +649,14 @@ def main() -> int:
         valid_matrix = None
     model_input_features = int(train_matrix.shape[1])
     transform_seconds = time.perf_counter() - timer
+    if not is_dummy:
+        event_writer.record(
+            "feature_transform_applied",
+            "generated_preprocessing_pipeline",
+            input_partition="train",
+            output_partition="train",
+            rows=len(X_train),
+        )
     if not is_dummy:
         object_sizes["raw_train_frame_bytes"] = int(
             X_train.memory_usage(deep=True).sum()
@@ -675,6 +778,13 @@ def main() -> int:
     with warnings.catch_warnings(record=True) as captured:
         warnings.simplefilter("always")
         early = model_spec.get("early_stopping", {})
+        event_writer.record(
+            "model_fit_started",
+            f"model:{model_spec['name']}",
+            input_partition="train",
+            fit_partition="train",
+            rows=len(y_train),
+        )
         if model_spec["name"] == "lightgbm" and early.get("enabled"):
             from lightgbm import early_stopping
 
@@ -689,6 +799,13 @@ def main() -> int:
         else:
             estimator.fit(train_matrix, y_train)
         warning_messages = [str(item.message) for item in captured]
+    event_writer.record(
+        "model_fit_completed",
+        f"model:{model_spec['name']}",
+        input_partition="train",
+        fit_partition="train",
+        rows=len(y_train),
+    )
     fit_model_seconds = time.perf_counter() - timer
     if not is_dummy and preprocessing["model_family"] == "linear":
         del train_matrix
@@ -747,6 +864,14 @@ def main() -> int:
 
         gc.collect()
         pa.default_memory_pool().release_unused()
+    if not is_dummy:
+        event_writer.record(
+            "feature_transform_applied",
+            "generated_preprocessing_pipeline",
+            input_partition="validation",
+            output_partition="validation",
+            rows=len(y_valid),
+        )
     metrics = compute_metrics(
         problem["task"],
         y_valid,
@@ -754,6 +879,13 @@ def main() -> int:
         y_score,
         positive_class_code(problem),
         threshold,
+    )
+    event_writer.record(
+        "evaluation_completed",
+        "validation_evaluation",
+        input_partition="validation",
+        output_partition="validation",
+        rows=len(y_valid),
     )
     search_config = config.get("search", {})
     bootstrap_repetitions = int(search_config.get("bootstrap_repetitions", 0))

@@ -6,6 +6,7 @@ import json
 import time
 from pathlib import Path
 from types import SimpleNamespace
+from collections.abc import Callable
 from typing import Any
 
 import joblib
@@ -270,6 +271,7 @@ def execute_training(
     generated_script_sha256: str | None = None,
     executed_script_sha256: str | None = None,
     canonical_ir_identity: str | None = None,
+    event_callback: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """Fit the generated estimator using only the approved shard partitions."""
     config = _runtime_config(payload)
@@ -316,12 +318,23 @@ def execute_training(
         validation.manifest.schema_fingerprint != config.schema_hash
     ):
         raise ValueError("shard source schema differs from the approved dataset schema")
+    if event_callback is not None:
+        event_callback(
+            "split_established",
+            "verified_out_of_core_shards/1",
+            output_partition="train,validation",
+            rows=train.row_count + validation.row_count,
+        )
     started = time.perf_counter()
     if config.lightgbm_sequence is not None:
         from glassbox.modeling.lightgbm_sequence import train_lightgbm_sequence
 
         result = train_lightgbm_sequence(
-            train, validation, experiment=config, plan_identity=plan_identity
+            train,
+            validation,
+            experiment=config,
+            plan_identity=plan_identity,
+            event_callback=event_callback,
         )
         output.mkdir(parents=True, exist_ok=True)
         (output / "model").mkdir(parents=True, exist_ok=True)
@@ -452,6 +465,7 @@ def execute_training(
             experiment=config,
             plan_identity=plan_identity,
             cache_parent=output.parent,
+            event_callback=event_callback,
         )
         output.mkdir(parents=True, exist_ok=True)
         model_dir = output / "model"
@@ -584,6 +598,7 @@ def execute_training(
         validation,
         experiment=config,
         plan_identity=plan_identity,
+        event_callback=event_callback,
     )
     output.mkdir(parents=True, exist_ok=True)
     (output / "model").mkdir(parents=True, exist_ok=True)

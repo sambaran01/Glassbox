@@ -200,7 +200,18 @@ def test_partial_fit_runs_deterministically_over_repeated_batches(task: str) -> 
     train = MemoryBatchSource(train_frame, "train-identity")
     valid = MemoryBatchSource(valid_frame, "valid-identity")
     config = _experiment(task)
-    first = train_incremental(train, valid, experiment=config, plan_identity="c" * 64)
+    events: list[tuple[str, str, dict[str, object]]] = []
+
+    def record_event(event_type: str, operation_id: str, **fields: object) -> None:
+        events.append((event_type, operation_id, fields))
+
+    first = train_incremental(
+        train,
+        valid,
+        experiment=config,
+        plan_identity="c" * 64,
+        event_callback=record_event,
+    )
     second = train_incremental(train, valid, experiment=config, plan_identity="c" * 64)
     assert first["updates"] == 48
     assert first["epochs"] == 3
@@ -212,6 +223,25 @@ def test_partial_fit_runs_deterministically_over_repeated_batches(task: str) -> 
     assert first["state"].state_identity == second["state"].state_identity
     assert first["state"].training_partition_identity == "train-identity"
     assert first["state"].plan_identity == "c" * 64
+    assert [event[0] for event in events].count("preprocessing_fit_started") == 1
+    assert [event[0] for event in events].count("preprocessing_fit_completed") == 1
+    assert [event[0] for event in events].count("model_fit_started") == 1
+    assert [event[0] for event in events].count("model_fit_completed") == 1
+    assert all(
+        event[2].get("fit_partition") == "train"
+        for event in events
+        if event[0]
+        in {
+            "preprocessing_fit_started",
+            "preprocessing_fit_completed",
+            "model_fit_started",
+            "model_fit_completed",
+        }
+    )
+    assert {event[2].get("output_partition") for event in events} >= {
+        "train",
+        "validation",
+    }
 
     reference = (
         SGDClassifier(

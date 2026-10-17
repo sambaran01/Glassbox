@@ -74,6 +74,8 @@ from glassbox.profiling import (
     profile_dataset,
 )
 from glassbox.profiling.ledgering import write_classification_ledger
+from glassbox.provenance.artifacts import verify_execution_event_file
+from glassbox.provenance.models import ExecutionProvenanceManifest
 from glassbox.provenance.runtime import (
     assignment_codes,
     compute_partition_identity,
@@ -2744,6 +2746,45 @@ def run_experiment(
             winner_output / "split-provenance.json",
             validated_split_reference.model_dump(mode="json"),
         )
+        event_path = winner_output / "pipeline-events.jsonl"
+        if not event_path.is_file():
+            raise DataError("generated winner omitted pipeline execution events")
+        event_count = 0
+        with event_path.open("rb") as event_stream:
+            for _ in event_stream:
+                event_count += 1
+                if event_count > 100_000:
+                    raise DataError("pipeline execution event count exceeds safety cap")
+        if event_count == 0:
+            raise DataError("generated winner emitted no pipeline execution events")
+        training_script_identity = provenance_sha256_file(winner_source / "training.py")
+        event_document = {
+            "schema_version": 1,
+            "training_run_id": training_run_identity,
+            "training_job_id": training_job_identity,
+            "dataset_fingerprint": dataset_hash,
+            "schema_fingerprint": schema_identity,
+            "plan_identity": plan_identity,
+            "canonical_ir_identity": canonical_ir_identity,
+            "generated_script_sha256": training_script_identity,
+            "executed_script_sha256": training_script_identity,
+            "generator_backend": str(
+                (generator_provenance or {}).get("backend", "legacy-v1")
+            ),
+            "split": validated_split_reference.model_dump(mode="json"),
+            "events_path": "metadata/pipeline-events.jsonl",
+            "events_sha256": provenance_sha256_file(event_path),
+            "events_size_bytes": event_path.stat().st_size,
+            "event_count": event_count,
+            "trust_level": "runtime_claim",
+        }
+        execution_manifest = ExecutionProvenanceManifest.model_validate(event_document)
+        verify_execution_event_file(event_path, execution_manifest)
+        execution_manifest_path = winner_output / "execution-provenance.json"
+        write_runtime_manifest(
+            execution_manifest_path,
+            execution_manifest.model_dump(mode="json"),
+        )
         if test_metrics.get("bootstrap_ci"):
             ledger.record(
                 stage="evaluation",
@@ -2853,6 +2894,7 @@ def run_experiment(
             "run-info.json": json.loads(
                 (winner_output / "run_info.json").read_text(encoding="utf-8")
             ),
+            "execution-provenance.json": execution_manifest.model_dump(mode="json"),
             "features.json": json.loads(
                 (winner_output / "features.json").read_text(encoding="utf-8")
             ),
@@ -3003,6 +3045,10 @@ def run_experiment(
                         (
                             "metadata/split-provenance.json",
                             "split-provenance.json",
+                        ),
+                        (
+                            "metadata/pipeline-events.jsonl",
+                            "pipeline-events.jsonl",
                         ),
                     )
                     if (winner_output / output_name).is_file()

@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import time
+from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
 import numpy as np
@@ -456,6 +457,7 @@ def train_incremental(
     *,
     experiment: ExperimentConfig,
     plan_identity: str | None = None,
+    event_callback: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """Fit and validate an approved binary/regression SGD config in bounded passes."""
     model_name = experiment.model.name
@@ -532,6 +534,15 @@ def train_incremental(
     if any(name not in validation_names for name in train_columns):
         raise ValueError("validation shards do not match the approved feature schema")
     fit_started = time.perf_counter()
+    if event_callback is not None:
+        event_callback(
+            "preprocessing_fit_started",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     state = preprocessor.fit(
         train_source,
         target=experiment.problem.target,
@@ -540,6 +551,15 @@ def train_incremental(
         scale=experiment.preprocessing.scale_numeric,
         plan_identity=plan_identity,
     )
+    if event_callback is not None:
+        event_callback(
+            "preprocessing_fit_completed",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     fit_preprocessing_seconds = time.perf_counter() - fit_started
     class_labels: set[int] = set()
     target_validation_started = time.perf_counter()
@@ -580,6 +600,14 @@ def train_incremental(
             shuffle=False,
         )
     fit_model_started = time.perf_counter()
+    if event_callback is not None:
+        event_callback(
+            "model_fit_started",
+            f"model:{model_name}",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     update_count = 0
     for epoch in range(settings.epochs):
         seen_rows = 0
@@ -612,6 +640,23 @@ def train_incremental(
                 f"{train_source.row_count}"
             )
     fit_model_seconds = time.perf_counter() - fit_model_started
+    if event_callback is not None:
+        event_callback(
+            "feature_transform_applied",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="train",
+            output_partition="train",
+            rows=train_source.row_count,
+        )
+    if event_callback is not None:
+        event_callback(
+            "model_fit_completed",
+            f"model:{model_name}",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     y_parts: list[np.ndarray[Any, Any]] = []
     score_parts: list[np.ndarray[Any, Any]] = []
     sample_targets: list[np.ndarray[Any, Any]] = []
@@ -667,6 +712,15 @@ def train_incremental(
         raise ValueError("validation partition is empty")
     if validation_rows != validation_source.row_count:
         raise ValueError("validation row count changed during batched evaluation")
+    if event_callback is not None:
+        event_callback(
+            "feature_transform_applied",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="validation",
+            output_partition="validation",
+            rows=validation_rows,
+        )
     threshold = None
     if task == "binary_classification":
         y_valid = np.concatenate(y_parts)

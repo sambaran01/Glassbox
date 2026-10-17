@@ -42,6 +42,13 @@ Leakage jobs may treat the evidence as verified execution only after checking
 those external job references, package contents, file checksums, identities,
 and event sequence.
 
+H3-B implements compact split capture for generated in-memory and supported
+out-of-core training. H3-C emits fit-boundary events for cleaning, the grouped
+in-memory preprocessor, feature operations, the incremental preprocessor, and
+model fitting. The coordinator validates event bindings and stores the event
+manifest; the worker verifies it against the approved plan and dataset before
+completing the durable job. Scanner consumption remains a separate checkpoint.
+
 ## Trust boundary
 
 A checksum proves integrity relative to a trusted reference. It does not prove
@@ -64,7 +71,7 @@ seed or retrofitted into historical packages.
   should remain memory-mapped in scanners.
 - Runs that do not pass through the controlled runner cannot claim verified
   execution provenance.
-- Unsupported training routes and historical artifacts retain explicit
-  unsupported coverage.
-- Later implementation checkpoints must instrument and verify each eligible
-  mode before marking its evidence complete.
+- Historical artifacts remain unchanged and unsupported where provenance was
+  not captured at execution time.
+- Leakage jobs must still bind these verified artifacts to contamination and
+  pipeline audit checks before integrated coverage can be marked complete.

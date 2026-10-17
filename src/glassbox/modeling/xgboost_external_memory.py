@@ -307,6 +307,7 @@ def train_xgboost_external_memory(
     experiment: Any,
     plan_identity: str | None,
     cache_parent: Path,
+    event_callback: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """Fit XGBoost's external-memory quantile matrix from verified train shards."""
     settings = experiment.xgboost_external_memory
@@ -420,6 +421,15 @@ def train_xgboost_external_memory(
         )
     preprocessor = IncrementalPreprocessor(experiment.preprocessing)
     fit_started = time.perf_counter()
+    if event_callback is not None:
+        event_callback(
+            "preprocessing_fit_started",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     state = preprocessor.fit(
         train_source,
         target=experiment.problem.target,
@@ -428,6 +438,15 @@ def train_xgboost_external_memory(
         scale=experiment.preprocessing.scale_numeric,
         plan_identity=plan_identity,
     )
+    if event_callback is not None:
+        event_callback(
+            "preprocessing_fit_completed",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     fit_preprocessing = time.perf_counter() - fit_started
     train_target_count, train_classes = _label_summary(
         train_source,
@@ -477,6 +496,15 @@ def train_xgboost_external_memory(
         dtrain = xgb.ExtMemQuantileDMatrix(
             iterator, max_bin=int(params["max_bin"]), nthread=experiment.budget.threads
         )
+        if event_callback is not None:
+            event_callback(
+                "feature_transform_applied",
+                "glassbox.xgboost_external_memory_preprocessor",
+                operation_version="glassbox.xgboost_external_memory/1",
+                input_partition="train",
+                output_partition="train",
+                rows=train_source.row_count,
+            )
         matrix_seconds = time.perf_counter() - matrix_started
         cache_peak_bytes = _cache_size(cache_root)
         cache_limit_bytes = settings.max_cache_mb * 2**20
@@ -491,8 +519,24 @@ def train_xgboost_external_memory(
         ):
             raise ValueError("XGBoost external-memory matrix schema/count mismatch")
         fit_started = time.perf_counter()
+        if event_callback is not None:
+            event_callback(
+                "model_fit_started",
+                "model:xgboost",
+                input_partition="train",
+                fit_partition="train",
+                rows=train_source.row_count,
+            )
         booster = xgb.train(params, dtrain, num_boost_round=rounds, verbose_eval=False)
         fit_model = time.perf_counter() - fit_started
+        if event_callback is not None:
+            event_callback(
+                "model_fit_completed",
+                "model:xgboost",
+                input_partition="train",
+                fit_partition="train",
+                rows=train_source.row_count,
+            )
         cache_peak_bytes = max(cache_peak_bytes, _cache_size(cache_root))
         if cache_peak_bytes > cache_limit_bytes:
             raise OSError(
@@ -515,6 +559,15 @@ def train_xgboost_external_memory(
         predictions = np.concatenate(prediction_parts)
         if len(predictions) != validation_source.row_count:
             raise ValueError("XGBoost validation prediction count mismatch")
+        if event_callback is not None:
+            event_callback(
+                "feature_transform_applied",
+                "glassbox.xgboost_external_memory_preprocessor",
+                operation_version="glassbox.xgboost_external_memory/1",
+                input_partition="validation",
+                output_partition="validation",
+                rows=validation_source.row_count,
+            )
         prediction_seconds = time.perf_counter() - predict_started
         positive_index = (
             experiment.problem.classes.index(

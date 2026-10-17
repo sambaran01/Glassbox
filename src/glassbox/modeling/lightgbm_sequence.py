@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import time
+from collections.abc import Callable
 from typing import Any
 
 import lightgbm as lgb
@@ -237,6 +238,7 @@ def train_lightgbm_sequence(
     *,
     experiment: Any,
     plan_identity: str | None,
+    event_callback: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """Construct native LightGBM datasets from bounded Sequence-backed reads."""
     settings = experiment.lightgbm_sequence
@@ -375,6 +377,15 @@ def train_lightgbm_sequence(
         )
     preprocessor = IncrementalPreprocessor(experiment.preprocessing)
     started = time.perf_counter()
+    if event_callback is not None:
+        event_callback(
+            "preprocessing_fit_started",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     state = preprocessor.fit(
         train_source,
         target=target,
@@ -383,6 +394,15 @@ def train_lightgbm_sequence(
         scale=experiment.preprocessing.scale_numeric,
         plan_identity=plan_identity,
     )
+    if event_callback is not None:
+        event_callback(
+            "preprocessing_fit_completed",
+            "glassbox.incremental_preprocessor",
+            operation_version="glassbox.incremental/1",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     fit_preprocessing = time.perf_counter() - started
     raw_features = list(experiment.preprocessing.included_columns)
 
@@ -422,7 +442,24 @@ def train_lightgbm_sequence(
     )
     valid_set.construct()
     dataset_construction = time.perf_counter() - construction_started
+    if event_callback is not None:
+        event_callback(
+            "feature_transform_applied",
+            "glassbox.lightgbm_sequence_preprocessor",
+            operation_version="glassbox.lightgbm_sequence/1",
+            input_partition="train",
+            output_partition="train",
+            rows=train_source.row_count,
+        )
     fit_started = time.perf_counter()
+    if event_callback is not None:
+        event_callback(
+            "model_fit_started",
+            "model:lightgbm",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     evaluation_history: dict[str, dict[str, list[float]]] = {}
     booster = lgb.train(
         params,
@@ -433,6 +470,14 @@ def train_lightgbm_sequence(
         callbacks=[lgb.record_evaluation(evaluation_history)],
     )
     fit_model = time.perf_counter() - fit_started
+    if event_callback is not None:
+        event_callback(
+            "model_fit_completed",
+            "model:lightgbm",
+            input_partition="train",
+            fit_partition="train",
+            rows=train_source.row_count,
+        )
     predict_started = time.perf_counter()
     prediction_parts = [
         np.asarray(
@@ -447,6 +492,15 @@ def train_lightgbm_sequence(
     if not np.all(np.isfinite(predictions)):
         raise ValueError("LightGBM produced non-finite validation predictions")
     predict_seconds = time.perf_counter() - predict_started
+    if event_callback is not None:
+        event_callback(
+            "feature_transform_applied",
+            "glassbox.lightgbm_sequence_preprocessor",
+            operation_version="glassbox.lightgbm_sequence/1",
+            input_partition="validation",
+            output_partition="validation",
+            rows=validation_source.row_count,
+        )
     if task == "binary_classification":
         from sklearn.metrics import (  # type: ignore[import-untyped]
             accuracy_score,

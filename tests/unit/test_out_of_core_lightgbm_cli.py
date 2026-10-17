@@ -26,6 +26,8 @@ from glassbox.modeling.incremental import IncrementalPreprocessor, _target_value
 from glassbox.modeling.lightgbm_sequence import lightgbm_sequence_memory_estimate
 from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.plans import load_plan
+from glassbox.provenance.artifacts import verify_execution_event_file
+from glassbox.provenance.models import ExecutionProvenanceManifest
 
 
 @pytest.mark.parametrize("task", ["binary_classification", "regression"])
@@ -140,6 +142,23 @@ def test_approved_lightgbm_sequence_plan_runs_generated_training_and_prediction(
     assert len(manifests) == 1
     package = manifests[0].parent
     assert verify_manifest(package) == []
+    execution_manifest = ExecutionProvenanceManifest.model_validate_json(
+        (package / "metadata" / "execution-provenance.json").read_bytes()
+    )
+    events = verify_execution_event_file(
+        package / "metadata" / "pipeline-events.jsonl", execution_manifest
+    )
+    assert execution_manifest.generator_backend == "legacy-v1"
+    assert any(
+        event.event_type == "preprocessing_fit_completed"
+        and event.fit_partition == "train"
+        for event in events
+    )
+    assert any(
+        event.event_type == "model_fit_completed"
+        and event.operation_id == "model:lightgbm"
+        for event in events
+    )
     assert (
         package / "source" / "glassbox" / "modeling" / "lightgbm_sequence.py"
     ).is_file()

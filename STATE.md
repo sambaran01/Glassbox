@@ -128,8 +128,14 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   packages. The existing worker now records a verified package-manifest SHA-256
   and job identity in successful training results as an external trust anchor.
   Plan-aware in-memory, temporal/group split, and SGD out-of-core artifact and
-  replay tests pass. Pipeline events and scanner consumption are still pending,
-  so integrated contamination and pipeline checks remain unsupported.
+  replay tests pass. H3-C now emits run-bound split, preprocessing fit,
+  transformation, model fit, and validation events from the generated runtime
+  and out-of-core fitting functions. The coordinator validates sequence and
+  provenance bindings before packaging; the worker rejects packages that do
+  not match the approved plan, registered dataset, and durable job. In-memory
+  and SGD out-of-core replay tests pass, along with artifact tamper tests.
+  Scanner consumption remains pending, so integrated contamination and
+  pipeline checks remain unsupported until H3-D.
 
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,

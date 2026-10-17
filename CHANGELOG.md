@@ -8,8 +8,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package
-  checksum verification. Actual training instrumentation and scanner
-  integration remain pending; historical runs are not retrofitted.
+  checksum verification. Historical runs are not retrofitted.
 - Added H3-B actual split capture for generated in-memory and supported
   out-of-core runs. Split artifacts use one byte per registered Parquet row,
   retain target-filtered and omitted rows, bind to the dataset/plan/split
@@ -19,6 +18,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   Successful worker training results now retain the verified package-manifest
   digest and training job ID as the external provenance reference. Historical
   packages remain unchanged; scanner integration is still pending.
+- Added H3-C execution-time pipeline event capture for generated in-memory
+  and supported out-of-core training. Events record actual split, preprocessing
+  fit boundaries, transformations, model fitting, and validation evaluation,
+  with run/job, dataset, plan, canonical IR, and exact script bindings. The
+  coordinator validates event schemas and bindings before packaging; the
+  worker verifies provenance against the approved plan and dataset before
+  completing the durable job. Artifact verification, generated in-memory, and
+  SGD out-of-core replay tests pass. Leakage scanner consumption remains
+  pending in H3-D.
 - Added the PostgreSQL metadata adapter using the same SQLAlchemy store
   operations as SQLite. Service deployments can keep projects, datasets,
   current plan selections, approvals, leakage decisions, Decision Ledger

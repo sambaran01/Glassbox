@@ -113,9 +113,11 @@ H3-A documented the actual in-memory and out-of-core order and introduced
 strict, versioned contracts for compact assignments and runtime events. H3-B
 now captures and packages actual assignments for generated in-memory and
 supported out-of-core runs, with coordinator identity comparison and a durable
-training-job/package checksum reference. Historical packages are unchanged.
-The scanner does not consume those assignments yet; pipeline event capture and
-H3-D integration remain pending, so integrated checks are still unsupported.
+training-job/package checksum reference. H3-C now records actual split,
+preprocessing fit, transform, model fit, and validation events; coordinator and
+worker checks bind them to the executed script, job, plan, and dataset.
+Historical packages are unchanged. The scanner does not consume either form of
+provenance yet, so integrated checks remain unsupported until H3-D.
 
 ### M7 Cloud and operations
 

@@ -64,6 +64,36 @@ row-sized list of strings.
 
 This checkpoint covers the generated in-memory/sampled path and supported
 out-of-core training modes. Existing historical packages were not modified.
-Leakage jobs do not yet load these records, and pipeline event capture is still
-pending; integrated contamination and pipeline audit coverage must therefore
-remain unsupported until H3-C/D.
+Leakage jobs do not yet load these records, so integrated contamination and
+pipeline audit coverage remain unsupported until H3-D.
+
+## Pipeline event capture
+
+The generated `training.py` creates a sequence-numbered JSONL event stream
+after checking the exact executing script hash against the controlled runner's
+binding. In-memory events are emitted at the split, cleaning fit, feature
+pipeline or grouped preprocessor fit, train/validation transform, model fit,
+and validation evaluation call sites. Out-of-core callbacks are emitted
+inside the incremental preprocessing and model training functions, where the
+actual `fit(train_source)` and estimator fit occur. Validation evaluation is
+recorded after the generated out-of-core call returns. A started fit without a
+matching completion remains incomplete evidence.
+
+Before packaging, the coordinator validates every event's schema, sequence,
+run/job, dataset, plan, canonical IR, and generated/executed script bindings.
+It writes `metadata/execution-provenance.json` with the event-file checksum,
+size and count. The existing package manifest covers that manifest, the event
+stream and split assignments. The worker verifies the full package and the
+provenance bindings against the approved plan and dataset before marking the
+durable training job successful; the job result then retains the package
+manifest checksum as the external reference.
+
+These events report operation-group fit boundaries. The in-memory
+`ColumnTransformer` is recorded as a group around Glassbox's bounded group-fit
+routine; feature engineering and cleaning are separate operation groups. The
+out-of-core preprocessor and model are separate events. This is runtime
+evidence tied to the controlled source and durable job, not an independent
+hardware attestation. Checksums establish that the bytes match the trusted job
+reference; they do not establish truth without that controlled execution
+boundary. L3-D still needs to connect verified events and assignments to the
+leakage job's pipeline and contamination detectors.

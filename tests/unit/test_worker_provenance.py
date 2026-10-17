@@ -62,14 +62,29 @@ def _package(directory: Path) -> str:
 
 
 def test_training_result_binds_job_to_verified_package_manifest(
-    tmp_path: Path,
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     package_path = _package(tmp_path)
     job = _training_job("training-job-1")
+    verified: dict[str, object] = {}
+
+    def record_verification(package_root: Path, **bindings: object) -> tuple[()]:
+        verified.update(bindings)
+        return ()
+
+    monkeypatch.setattr(
+        "glassbox.provenance.artifacts.verify_execution_provenance",
+        record_verification,
+    )
     result = _worker(tmp_path / "home")._structured_result(
         job,
         RunnerResult(0, 1.25, 80.0, "", "", ()),
-        {"package_path": package_path},
+        {
+            "package_path": package_path,
+            "plan_identity": "a" * 64,
+            "dataset_fingerprint": "b" * 64,
+            "schema_fingerprint": "c" * 64,
+        },
     )
 
     expected = hashlib.sha256(
@@ -77,6 +92,8 @@ def test_training_result_binds_job_to_verified_package_manifest(
     ).hexdigest()
     assert result["training_job_id"] == job.id
     assert result["package_manifest_sha256"] == expected
+    assert verified["trusted_training_job_id"] == job.id
+    assert verified["trusted_package_manifest_sha256"] == expected
 
 
 def test_training_result_rejects_tampered_package(tmp_path: Path) -> None:
@@ -87,5 +104,10 @@ def test_training_result_rejects_tampered_package(tmp_path: Path) -> None:
         _worker(tmp_path / "home")._structured_result(
             _training_job("training-job-2"),
             RunnerResult(0, 1.25, 80.0, "", "", ()),
-            {"package_path": str(package_path)},
+            {
+                "package_path": str(package_path),
+                "plan_identity": "a" * 64,
+                "dataset_fingerprint": "b" * 64,
+                "schema_fingerprint": "c" * 64,
+            },
         )

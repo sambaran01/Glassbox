@@ -16,7 +16,11 @@ from typer.testing import CliRunner
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.orchestration import runner as runner_module
-from glassbox.provenance.models import SplitArtifactReference
+from glassbox.provenance.artifacts import verify_execution_event_file
+from glassbox.provenance.models import (
+    ExecutionProvenanceManifest,
+    SplitArtifactReference,
+)
 from glassbox.provenance.runtime import verify_split_assignment_file
 
 
@@ -113,6 +117,29 @@ def test_approved_cli_run_executes_and_packages_the_ir_generated_script(
     assert split_reference.partition_counts == verify_split_assignment_file(
         package / "metadata" / "split-assignments.bin", expected_rows=360
     )
+    execution_manifest = ExecutionProvenanceManifest.model_validate_json(
+        (package / "metadata" / "execution-provenance.json").read_bytes()
+    )
+    events = verify_execution_event_file(
+        package / "metadata" / "pipeline-events.jsonl", execution_manifest
+    )
+    assert execution_manifest.generator_backend == "plan-aware-v2"
+    assert execution_manifest.plan_identity == split_reference.plan_identity
+    assert (
+        execution_manifest.generated_script_sha256
+        == hashlib.sha256((package / "source" / "training.py").read_bytes()).hexdigest()
+    )
+    assert execution_manifest.executed_script_sha256 == (
+        execution_manifest.generated_script_sha256
+    )
+    assert any(event.event_type == "split_established" for event in events)
+    assert any(
+        event.event_type == "preprocessing_fit_completed"
+        and event.fit_partition == "train"
+        for event in events
+    )
+    assert any(event.event_type == "model_fit_completed" for event in events)
+    assert any(event.event_type == "evaluation_completed" for event in events)
     assert sum(split_reference.partition_counts.values()) == 360
     packaged_script = (package / "source" / "training.py").read_bytes()
     assert generator["backend"] == "plan-aware-v2"

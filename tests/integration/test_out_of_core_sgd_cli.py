@@ -14,7 +14,11 @@ from typer.testing import CliRunner
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.plans import load_plan
-from glassbox.provenance.models import SplitArtifactReference
+from glassbox.provenance.artifacts import verify_execution_event_file
+from glassbox.provenance.models import (
+    ExecutionProvenanceManifest,
+    SplitArtifactReference,
+)
 from glassbox.provenance.runtime import verify_split_assignment_file
 
 
@@ -111,6 +115,20 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
     assert split_reference.partition_counts == verify_split_assignment_file(
         package / "metadata" / "split-assignments.bin", expected_rows=rows
     )
+    execution_manifest = ExecutionProvenanceManifest.model_validate_json(
+        (package / "metadata" / "execution-provenance.json").read_bytes()
+    )
+    events = verify_execution_event_file(
+        package / "metadata" / "pipeline-events.jsonl", execution_manifest
+    )
+    assert execution_manifest.generator_backend == "legacy-v1"
+    assert any(event.event_type == "split_established" for event in events)
+    assert any(
+        event.event_type == "preprocessing_fit_completed"
+        and event.fit_partition == "train"
+        for event in events
+    )
+    assert any(event.event_type == "model_fit_completed" for event in events)
     assert sum(split_reference.partition_counts.values()) == rows
     package_config = json.loads(
         (package / "config" / "config.json").read_text(encoding="utf-8")

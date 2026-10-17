@@ -136,13 +136,22 @@ def verify_execution_provenance(
     split_path = root / "metadata" / "split-assignments.bin"
     _verify_split_reference(split_path, manifest.split)
     event_path = root / "metadata" / "pipeline-events.jsonl"
+    events = verify_execution_event_file(event_path, manifest)
+    return manifest, events
+
+
+def verify_execution_event_file(
+    path: Path, manifest: ExecutionProvenanceManifest
+) -> tuple[ExecutionEvent, ...]:
+    """Verify event bytes, count, sequence, and all provenance bindings."""
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("pipeline event artifact is unavailable")
     if (
-        event_path.stat().st_size != manifest.events_size_bytes
-        or sha256_file(event_path) != manifest.events_sha256
+        path.stat().st_size != manifest.events_size_bytes
+        or sha256_file(path) != manifest.events_sha256
     ):
         raise ValueError("pipeline event artifact checksum mismatch")
-    events = _read_events(event_path, manifest)
-    return manifest, events
+    return _read_events(path, manifest)
 
 
 def _verify_split_reference(path: Path, reference: SplitArtifactReference) -> None:
