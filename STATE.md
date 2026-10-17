@@ -12,27 +12,34 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
-- Leakage & Shortcut Detection Stage L3-B (2026-10-17): completed a backend
-  decision path from successful, checksum-verified L3-A artifacts to four
-  distinct user review actions. Exclusion creates a new pending plan file and
-  structured diff while preserving the approved base bytes; decision index,
-  project revision head, and append-only Decision Ledger event share a SQLite
-  transaction. The real Bike Sharing hour source was registered in an isolated
-  project and scanned through the durable worker: `cnt = casual + registered`
-  matched 17,379/17,379 eligible rows. Selecting both for exclusion retained
-  `hr`; the existing plan-approve CLI approved the revision, and canonical IR
-  compilation passed. No model was trained. PostgreSQL queue/migration tests
-  passed locally, including one decision workflow with PostgreSQL jobs and
-  SQLite metadata. L3-C adds explicit project plan selection using the
-  existing `ProjectPlanHead`, project-scoped scan/evidence/decision/revision/
-  approval APIs, and an integrated Leakage & Shortcuts workspace. Generated
-  plans remain unselected until an explicit compare-and-swap selection. The
-  L3-C focused SQLite API workflow and PostgreSQL durable-job correction
-  workflow passed; browser and real Bike Sharing HTTP acceptance remain L3-D.
-  L3 is not complete. The focused leakage/plan/IR/worker/PostgreSQL gate passed 120 tests
-  with one scikit-learn warning; Ruff, format, strict mypy, and diff checks
-  passed. An unrestricted full-suite run was interrupted after several minutes
-  in slow early integration tests and has no completion result.
+- Leakage & Shortcut Detection Stages L3-B/C and L3-D local checkpoint (2026-10-17): L3-B decision
+  actions, append-only Ledger integration, immutable pending revisions, and
+  approval compatibility are complete. L3-C adds explicit compare-and-swap
+  project-plan selection, project-scoped APIs, and the integrated workspace.
+  Local L3-D browser acceptance passed the real Bike Sharing workflow through
+  upload/ingestion, the PostgreSQL durable job queue and separate worker,
+  verified artifact, browser
+  review, exclusion, pending revision, approval, Ledger history, and refresh.
+  The verified `cnt = casual + registered` finding matched 17,379/17,379 rows;
+  two unsupported checks remained visibly incomplete because no authenticated
+  split or executed-pipeline evidence was available. The original plan file
+  SHA-256 matched before and after (`b5bc020e...bbd070`); no training ran.
+  PostgreSQL durable-job/workspace integration passed (10 tests). Playwright
+  passed against the Compose app and captured 375/768/1280/1536 screenshots.
+  Frontend tests passed (48), with typecheck, lint, and build passing. The
+  narrow synthetic 100K/1M/2M scan measurements and real worker measurements
+  are documented in `docs/leakage-engine.md`. L3-D is not complete: project and
+  decision metadata are still SQLite-backed; PostgreSQL decision transactions,
+  concurrency and recovery, authenticated split/pipeline evidence, wide or
+  split-bound benchmarks remain unverified. The full Python suite completed
+  with 659 passed, 15 skipped, and 7 failed in 1,252.81 seconds. Four failures
+  were LightGBM out-of-core plans rejected by the existing memory admission
+  guard (available RAM was below the 1.275 GB requirement). Three failures
+  reproduced individually in unrelated generated-script replay/config-hash
+  checks (`Approved config does not match source` / `DATA_ERROR`). No resource
+  threshold or generated training behavior was changed.
+  M6 remains in progress pending hosted acceptance; Model Failure Lab stages
+  remain pending.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project
@@ -41,9 +48,8 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   checksum manifest files. Publication is retry-safe and verification rejects
   tampering. Focused SQLite queue/subprocess tests passed. No authenticated
   persisted row assignments or executed-pipeline facts have been bound; those
-  checks stay unsupported. L3-B decisions/revisions and L3-C API/workspace are
-  implemented; L3-D real Bike Sharing/browser acceptance remains pending. L3
-  is not complete.
+  checks stay unsupported unless authenticated records are supplied. L3-B/C/D
+  acceptance is documented above; hosted CI remains pending.
 
 - Leakage & Shortcut Detection Stage L3-C (2026-10-17): made the existing
   `ProjectPlanHead` the explicit current-plan pointer without adding a second
@@ -55,8 +61,8 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   explicit predictor choices, plan diff, approval state, and review history.
   SQLite API-to-worker correction/approval tests and an isolated PostgreSQL
   queue version passed. Frontend component, typecheck, lint, and build passed.
-  The full L3-C regression gate is being finalized; browser/real Bike
-  acceptance, responsive screenshots, and performance measurements are L3-D.
+  L3-D Playwright, responsive screenshots, and resource measurements passed;
+  see `docs/leakage-engine.md` for the exact evidence and limitations.
 
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,

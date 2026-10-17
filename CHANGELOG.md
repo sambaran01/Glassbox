@@ -5,6 +5,24 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added local L3-D real service acceptance evidence after implementing L3-C. The
+  real `hour.csv` was uploaded and ingested through the API, analyzed by a
+  PostgreSQL-queued durable worker, and reviewed in Playwright against the
+  running Compose application. The verified `cnt = casual + registered`
+  finding matched all 17,379 eligible rows. The browser created and approved a
+  pending correction after the user selected both predictors, preserved the
+  approved base plan byte-for-byte, and reloaded the persisted Ledger history.
+  Artifact checksums matched, and responsive screenshots were captured at 375,
+  768, 1280, and 1536 pixels. Project/decision metadata remains in SQLite;
+  queue and worker execution use PostgreSQL. Full PostgreSQL metadata,
+  persistence, and recovery acceptance remains open. Split and executed-
+  pipeline checks remain unsupported without authenticated evidence; wide or
+  split-bound large-data benchmarks remain open. The full Python suite
+  completed with 659 passed, 15 skipped, and 7 failures: four unchanged
+  LightGBM memory-admission rejections and three existing generated-script
+  replay/config checks (reproduced individually; unchanged by this stage).
+  Focused leakage API/job/decision tests
+  passed (23 passed, 2 skipped).
 - Added Stage L3-C's project-scoped Leakage & Shortcuts workspace and APIs.
   Projects explicitly select a dataset/target/task-validated plan revision with
   optimistic concurrency; scans bind that identity and recheck it in the
@@ -14,8 +32,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   create immutable pending revisions, and queue approval through the existing
   plan approval job. SQLite API-to-worker and PostgreSQL queue correction
   tests, React component test, TypeScript check, lint, and production build
-  passed. L3-D Bike Sharing browser acceptance and visual/performance checks
-  remain pending.
+  passed. L3-D additionally measured the real worker and narrow 100K/1M/2M
+  synthetic scans; see `docs/leakage-engine.md`.
 - Added Stage L3-B backend review decisions for verified leakage findings.
   Dismissal, acknowledgement, and expected-relationship actions append to the
   existing Decision Ledger. Explicit feature exclusion creates a new pending,
@@ -30,8 +48,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   successful jobs publish atomic, job-scoped evidence with SHA-256 verification
   and retry-safe identity checks. Split and executed-pipeline checks remain
   unsupported without authenticated records. Review actions and plan revisions
-  were added in L3-B; project API/workspace are L3-C and end-to-end acceptance
-  remains L3-D.
+  were added in L3-B; project API/workspace and real browser acceptance passed
+  in L3-C/L3-D.
 - Added Stage L2's read-only Parquet leakage scanner. It discovers bounded
   arithmetic target relationships, verifies candidates over the full eligible
   dataset, audits exact cross-partition duplicates with canonical byte checks,

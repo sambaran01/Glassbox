@@ -36,3 +36,17 @@ revision is not trainable before that job succeeds, inherits no approval from
 its source, and is never automatically trained. PostgreSQL durable jobs and
 current SQLite project/decision metadata use the existing service boundaries;
 no second approval registry was added.
+
+## L3-D Bike Sharing acceptance
+
+The browser acceptance selected an approved plan for the registered 17,379-row
+Bike Sharing dataset, proposed a revision after the user explicitly selected
+`casual` and `registered`, and approved it through the existing PostgreSQL
+`plan_approval` worker. The correction retained `hr`; the revised plan identity
+is `cf6e6ec46108a85133aa7cb42c411f591df080dbca9b19332492d36d2a777c38`. The
+approved source plan identity remains
+`a380c047220c6763a8bc3853dc05346a2d884217351f4277c830af6aa9649295`, and the
+acceptance test compared its plan document before and after byte-for-byte.
+The deployment file SHA-256 was independently checked around a fresh browser
+run and stayed `b5bc020e79e089aa252349b07fb6fe854bebb02c3e543f7a0ac5f9c114bbd070`.
+Approval did not queue training.

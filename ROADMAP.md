@@ -86,15 +86,20 @@ have not been pushed. This is local acceptance, not hosted acceptance.
 
 The Leakage & Shortcut Detection Engine is tracked as staged work within the
 service layer. L1 evidence contracts, L2 detectors, L3-A durable scan jobs and
-artifacts, and L3-B verified decisions and immutable pending revisions are
-implemented. L3-C now adds explicit project plan selection, project-scoped
-FastAPI routes, and the integrated project workspace; focused SQLite and
-PostgreSQL queue workflows, frontend tests, typecheck, lint, and build have
-passed. L3-D remains open for the real Bike Sharing path through PostgreSQL and
-Playwright, screenshots at the required widths, deployed-stack fault/tamper
-checks, and realistic workload measurements. Split assignments and
-authenticated executed-pipeline facts remain unsupported until persisted
-provenance exists. Do not mark the Leakage Engine complete before L3-D passes.
+artifacts, L3-B verified decisions and immutable pending revisions, L3-C the
+project workspace/API, and L3-D local end-to-end acceptance have passed their
+documented checkpoints. Real Bike Sharing HTTP/Playwright acceptance used the
+PostgreSQL job queue and separate worker; the verified arithmetic relationship
+matched 17,379/17,379 rows, the approved correction preserved the source plan
+file hash, and screenshots were captured at 375/768/1280/1536 pixels. Focused
+PostgreSQL durable-job/workspace tests passed. The L3-D benchmark rerun recorded
+100K/1M/2M narrow synthetic scanner behavior; it does not establish wide,
+split-bound 2M-row full detector coverage. Cross-partition and pipeline checks
+remain unsupported when persisted split assignments and authenticated
+execution facts are absent. Project and decision metadata still use SQLite;
+PostgreSQL metadata transactions, correction concurrency, restart/recovery,
+and the full L3-D gate remain open. Model Failure Lab stages and hosted CI
+remain pending; M6 remains in progress pending hosted acceptance.
 
 ### M7 Cloud and operations
 

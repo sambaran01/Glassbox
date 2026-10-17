@@ -131,6 +131,17 @@ the existing `plan_approval` job and does not start training. No new
 authentication layer is introduced; keep the service behind the existing
 trusted-local boundary.
 
+### L3-D real service acceptance
+
+The verified Bike Sharing workflow used the upload, ingestion, plan-generation,
+plan-approval, project-plan selection, leakage scan, finding, preview, decision,
+and correction-approval routes above. The scan executed on PostgreSQL-backed
+durable jobs and the separate worker; project and decision metadata continue to
+use the existing SQLite metadata store. The browser test reloaded the project
+after approval and read the same persisted finding, decision, and approved
+revision. The verified arithmetic evidence was `cnt = casual + registered`
+with 17,379/17,379 matches. No model training endpoint was called.
+
 Dataset upload accepts `.csv` and `.parquet`, checks content against the
 extension, caps file size (100 MiB by default), writes a generated filename to
 `GLASSBOX_HOME/uploads`, computes SHA-256, and atomically publishes the file.

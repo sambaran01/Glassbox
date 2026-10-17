@@ -24,6 +24,28 @@ function display(value: unknown): string {
   return JSON.stringify(value);
 }
 
+function summarizePlanChange(change: Record<string, unknown>): string {
+  const before = change.before;
+  const after = change.after;
+  if (!Array.isArray(before) || !Array.isArray(after)) {
+    return `Before: ${display(before)} · After: ${display(after)}`;
+  }
+  const names = (values: unknown[]) => values.map((value) => {
+    if (typeof value === "string") return value;
+    if (typeof value === "object" && value !== null && "name" in value && typeof value.name === "string") return value.name;
+    return JSON.stringify(value);
+  });
+  const beforeNames = names(before);
+  const afterNames = names(after);
+  const removed = beforeNames.filter((name) => !afterNames.includes(name));
+  const added = afterNames.filter((name) => !beforeNames.includes(name));
+  const changes = [
+    ...(removed.length ? [`Removed: ${removed.join(", ")}`] : []),
+    ...(added.length ? [`Added: ${added.join(", ")}`] : []),
+  ];
+  return changes.length ? changes.join(" · ") : "List values changed";
+}
+
 function FindingCard({ finding, selected, onSelect }: { finding: LeakageFinding; selected: boolean; onSelect: () => void }) {
   return <button type="button" className={`leak-finding${selected ? " is-selected" : ""}`} onClick={onSelect} aria-pressed={selected}>
     <span className="leak-finding-top"><span className={`leak-pill leak-${finding.status}`}>{humanize(finding.status)}</span><span className={`leak-severity leak-severity-${finding.severity}`}>{humanize(finding.severity)}</span></span>
@@ -314,7 +336,8 @@ export function LeakageWorkspacePage() {
           <span className="project-eyebrow">PROPOSED PLAN DIFF</span>
           {!previewMatches || !preview ? <div className="leak-diff-empty"><Fingerprint size={19} /><p>Choose explicit columns and preview the validated revision. No plan is changed until you confirm.</p></div> : <>
             <div className="leak-diff-identities"><span><small>Base plan</small><code>{preview.base_plan_identity}</code></span><ArrowRight size={15} /><span><small>Proposed plan</small><code>{preview.proposed_plan_identity}</code></span></div>
-            <ul className="leak-change-list">{preview.changes.map((change, index) => <li key={index}><code>{String(change.path ?? "plan")}</code><span>{humanize(String(change.operation ?? "change"))}</span><strong>{display(change.values ?? change.value)}</strong></li>)}</ul>
+            <div className="leak-change-summary"><strong>Selected exclusions</strong><span>{preview.selected_columns.map((column) => <code key={column}>{column}</code>)}</span></div>
+            <ul className="leak-change-list">{preview.changes.map((change, index) => <li key={index}><code>{String(change.path ?? "plan")}</code><span>{humanize(String(change.operation ?? "change"))}</span><strong>{summarizePlanChange(change)}</strong></li>)}</ul>
             <p className="leak-approval-note"><FileCheck2 size={15} />This proposed revision remains pending until the existing approval workflow accepts it.</p>
             <Button disabled={decisionMutation.isPending} onClick={() => decisionMutation.mutate()}>{decisionMutation.isPending ? "Saving revision…" : "Confirm exclusion decision"}</Button>
           </>}

@@ -113,6 +113,10 @@
 .leak-diff-identities > span { display: grid; min-width: 0; gap: 4px; }
 .leak-diff-identities small { color: hsl(var(--muted-foreground)); font-size: 9px; }
 .leak-diff-identities code { font-size: 9px; }
+.leak-change-summary { display: grid; gap: 6px; padding: 9px; border-left: 2px solid hsl(var(--primary)); background: hsl(var(--muted) / .55); font-size: 11px; }
+.leak-change-summary > strong { color: hsl(var(--muted-foreground)); font-size: 9px; letter-spacing: .04em; text-transform: uppercase; }
+.leak-change-summary > span { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.leak-change-summary code { max-width: 100%; overflow-wrap: anywhere; font-family: var(--font-mono); }
 .leak-change-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
 .leak-change-list li { display: grid; grid-template-columns: minmax(100px, .8fr) auto minmax(0, 1.3fr); align-items: baseline; gap: 8px; padding: 8px; border: 1px solid hsl(var(--border)); border-radius: 5px; font-size: 10px; }
 .leak-change-list code { overflow-wrap: anywhere; font-family: var(--font-mono); }

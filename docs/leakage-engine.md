@@ -130,10 +130,12 @@ deployment assumptions remain in force.
 
 L3-C verification covers the API-to-worker correction path on SQLite and a
 PostgreSQL-backed queue, plus the React component, typecheck, and build. L3-D
-still needs real Bike Sharing through PostgreSQL and Playwright, viewport
-screenshots, deployed-stack tamper/recovery acceptance, and end-to-end
-performance measurements. Persisted split assignments and authenticated
-executed-pipeline facts remain unavailable and are not claimed.
+completed the real Bike Sharing flow through the Compose API, PostgreSQL job
+queue, worker, persisted artifact, and Playwright browser. The app currently
+keeps project/decision metadata in its existing SQLite store while durable jobs
+use PostgreSQL; no second metadata store was introduced. Persisted split
+assignments and authenticated executed-pipeline facts remain unavailable, so
+those checks are explicitly unsupported in this result.
 
 ```python
 from pathlib import Path
@@ -224,3 +226,74 @@ calls in the benchmark harness and excludes temporary data generation.
 These measure a narrow numeric fixture, without a supplied split. Duplicate
 and pipeline coverage were unsupported in that run; this is not a claim that
 all detectors finish on arbitrary 2M-row, wide, or high-cardinality datasets.
+
+### L3-D repeat benchmark (2026-10-17)
+
+Repeated the narrow synthetic Parquet measurements on the L3-C implementation.
+The harness samples its own process RSS every 50 ms and records additional
+temporary files created under the benchmark's temporary directory, excluding
+the generated source Parquet. Dataset generation is outside the scan timer.
+
+| Rows | Scan seconds | Sampled peak RSS | Source Parquet bytes | Extra temporary disk peak | Candidate pairs | Confirmed findings |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100,000 | 0.228 | 203,390,976 B | 1,199,084 | 0 B | 1 | 1 |
+| 1,000,000 | 1.333 | 205,258,752 B | 12,005,245 | 0 B | 1 | 1 |
+| 2,000,000 | 2.526 | 203,386,880 B | 24,012,834 | 0 B | 1 | 1 |
+
+This is still a three-column numeric fixture with one candidate pair and no
+persisted split. Cross-partition contamination and pipeline auditing reported
+unsupported; the result does not establish full detector coverage on wide,
+high-cardinality, or split-bound 2M-row data. The real 17,379-row, 17-column
+Bike Sharing scan completed in the durable worker in 4.035 s with sampled peak
+RSS 265.324 MB. Its artifact directory contained a 295-byte manifest,
+941-byte provenance file, and 4,087-byte scan file. Those worker measurements
+are separate from the narrow synthetic benchmark.
+
+### PostgreSQL queue and browser acceptance (2026-10-17)
+
+The actual `hour.csv` source (1,156,736 bytes; upload SHA-256
+`e03de4ee4ef4dc376ac6e04bf829673c6269e8eba5c60fa121640fa2f829504f`) was
+uploaded through `POST /api/v1/datasets/upload` and ingested by the durable
+worker. Registered identity: dataset fingerprint
+`fa73e160d459e116c56b77ec41446ce6cbc34323a84ee3407fc29ea3d1fff56b`, schema
+fingerprint `0d76ecfbc5e1e0ba7a8eb00ef713ba9c688f4f8d3708335afde3e7d6615557fd`,
+17,379 rows, 17 columns, 153,556-byte stored Parquet. The plan was explicitly
+selected in the workspace before scanning.
+
+The verified scan job `2b736965c27a4ada84c8478bf291b565` emitted finding
+`c8df936c7946d01c9d105e876e213e93c328824aa05ae91b5b83bd1c51663695`:
+`cnt = casual + registered`, 17,379 eligible, 17,379 matching, zero
+mismatching, maximum deviation 0.0. Artifact manifest, `scan.json`, and
+`provenance.json` checksums and sizes were independently recomputed and
+matched. Manifest SHA-256 was
+`c70b7416995b5cb2026919d5641e8dc9b880354a53aa7c8371e974128b668e2b`.
+The scan reported 2 passed checks and 2 unsupported checks, so the UI correctly
+showed incomplete coverage. The cross-partition check lacked an authenticated
+persisted split; pipeline auditing lacked authenticated executed-pipeline
+facts. `dteday` remained a domain-review temporal finding.
+
+Through the browser, the reviewer selected `casual` and `registered`, previewed
+the plan diff, submitted the exclusion, and approved the new revision through
+the existing `plan_approval` job. The Decision Ledger decision was
+`3c0a1c7c838accf3bf50df084300cb0630eb311e49ad9d7d19eed13cb2e89a77`; the
+approved revision identity was
+`cf6e6ec46108a85133aa7cb42c411f591df080dbca9b19332492d36d2a777c38`. The
+original approved plan remained byte-for-byte equivalent: SHA-256 before and
+after the browser workflow was
+`b5bc020e79e089aa252349b07fb6fe854bebb02c3e543f7a0ac5f9c114bbd070`, and its
+identity stayed `a380c047220c6763a8bc3853dc05346a2d884217351f4277c830af6aa9649295`.
+No training job was started and no model metric is claimed.
+
+The Playwright acceptance passed against the running Compose API, web app,
+PostgreSQL 16 job queue, and separate worker. Project, plan-head, and decision
+metadata are still stored through `SQLiteMetadataStore`; the ten PostgreSQL
+workspace tests exercise the PostgreSQL queue while using SQLite metadata.
+PostgreSQL-backed decision transactions, metadata recovery, and concurrent
+correction requests have not been verified and remain required for full L3-D.
+Screenshots at 375, 768, 1280, and
+1536 pixels are in `frontend/test-results/leakage-l3d/`. All four had document
+width equal to the viewport width. PostgreSQL durable-job/workspace integration
+tests passed (10); frontend tests passed (48), with typecheck, lint, and
+production build passing. The full Python-suite result is tracked in `STATE.md`.
+The narrow synthetic scan does not cover wide or split-bound datasets; full
+large-data coverage remains open.

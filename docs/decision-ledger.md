@@ -62,6 +62,19 @@ decision appends another Ledger event. Approval uses the existing plan
 approval event and the immutable proposed plan's approval identity. The
 project workspace links each decision back to its finding and scan evidence.
 
+### L3-D PostgreSQL/browser acceptance
+
+The live `hour.csv` workflow recorded the confirmed mathematical finding
+`cnt = casual + registered` from scan
+`2b736965c27a4ada84c8478bf291b565`, with artifact-manifest SHA-256
+`c70b7416995b5cb2026919d5641e8dc9b880354a53aa7c8371e974128b668e2b`. The
+reviewer explicitly selected `casual` and `registered`; Decision ID
+`3c0a1c7c838accf3bf50df084300cb0630eb311e49ad9d7d19eed13cb2e89a77` references
+that scan and finding and the resulting pending revision. The normal approval
+job later recorded the revision's approved state without rewriting this
+decision event. Mathematical status remains separate from prediction-time
+availability, which the reviewer must assess.
+
 ## Usage
 
 ```python

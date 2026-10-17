@@ -54,14 +54,21 @@ def main() -> None:
             writer.close()
         process = psutil.Process()
         peak = process.memory_info().rss
+        peak_temporary_disk = 0
         stop = threading.Event()
 
-        def sample_memory() -> None:
-            nonlocal peak
+        def sample_resources() -> None:
+            nonlocal peak, peak_temporary_disk
             while not stop.wait(0.05):
                 peak = max(peak, process.memory_info().rss)
+                temporary_disk = sum(
+                    item.stat().st_size
+                    for item in path.parent.rglob("*")
+                    if item.is_file() and item != path
+                )
+                peak_temporary_disk = max(peak_temporary_disk, temporary_disk)
 
-        sampler = threading.Thread(target=sample_memory, daemon=True)
+        sampler = threading.Thread(target=sample_resources, daemon=True)
         sampler.start()
         started = time.perf_counter()
         try:
@@ -81,6 +88,7 @@ def main() -> None:
                     "rows": arguments.rows,
                     "runtime_seconds": round(time.perf_counter() - started, 3),
                     "peak_rss_bytes": peak,
+                    "peak_temporary_disk_bytes": peak_temporary_disk,
                     "parquet_bytes": path.stat().st_size,
                     "candidate_pairs": result.measurements["candidate_pairs"],
                     "confirmed_findings": sum(
