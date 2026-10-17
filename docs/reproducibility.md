@@ -83,6 +83,26 @@ safe: deserialization can execute code. See
 
 Datasets are identified by hashes, never filenames. A changed dataset becomes a new `dataset_version`; `glassbox profile-diff v1 v2` shows what changed.
 
+## Leakage scan provenance boundary
+
+Experiment diagnostics record split strategy, seed, identity digest and
+partition counts. The generated training program computes exact row membership,
+but ordinary packages do not retain the original-row assignment vector.
+Out-of-core shard manifests store selected-index digests, not the membership
+mapping itself. Seeds and counts are insufficient to authenticate a past split
+when source ordering, target filtering, dependencies or split fallback can
+change.
+
+Packages hash `run_info.json`, diagnostics and generated source in
+`manifest.json`. That checksum establishes integrity relative to the manifest,
+not publisher authenticity. Experiment metadata does not yet pin the package
+manifest digest or bind an authenticated runtime event stream to a project and
+scan. Approved settings therefore do not prove the transformations that ran.
+Integrated leakage scans keep historical partition contamination and pipeline
+execution checks unsupported until exact assignments and an independent
+run-to-artifact provenance anchor are available. Glassbox does not regenerate
+a split during a leakage scan.
+
 ## M5 final acceptance status
 
 The frozen fixture and Ubuntu acceptance workflow are documented in the

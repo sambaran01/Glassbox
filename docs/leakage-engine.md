@@ -6,8 +6,11 @@ fingerprints, and returns a versioned `LeakageScanResult`. It does not write a
 plan, Ledger entry, package, or dataset file. L3-A adds durable job execution
 and immutable scan artifacts. L3-B adds verified review decisions and
 immutable proposed revisions. L3-C exposes those services through
-project-scoped API routes and the React workspace; L3-D acceptance is still
-required before this user-facing workflow can be called complete.
+project-scoped API routes and the React workspace. Local L3-D browser and
+service acceptance has passed, including a current-code PostgreSQL-metadata
+workflow. Historical split and executed-pipeline evidence remain unsupported,
+wide split-bound 2M-row coverage is not established, and hosted acceptance is
+pending; see the hardening results below.
 
 ## L3-A durable execution and artifact boundary
 
@@ -63,9 +66,12 @@ feature operation becomes invalid, plan validation rejects the revision.
 Non-dummy candidates must retain at least one predictor. No model or split
 setting is silently changed.
 
-The SQLite metadata transaction atomically advances the project leakage-plan
-head and inserts the versioned decision and its existing Ledger entry. A
-staged plan file is renamed into place before commit; rollback removes a file
+The selected metadata adapter atomically advances the project leakage-plan
+head and inserts the versioned decision and its existing Ledger entry. Local
+workflows default to SQLite; service deployments can use PostgreSQL through
+`GLASSBOX_JOB_BACKEND=postgresql` and `GLASSBOX_DATABASE_URL`, sharing the
+existing job database. A staged plan file is renamed into place before commit;
+rollback removes a file
 created by that attempt. A hard crash may leave an unreferenced complete plan
 file; an identical retry adopts it only if its entire validated content
 matches. A repeated project/idempotency key with identical request returns
@@ -121,21 +127,82 @@ event and creates a new pending revision. Dismissal, acknowledgement, and
 expected-relationship decisions append history without changing a plan. The
 approval action queues the existing `plan_approval` job; it never trains.
 
-This checkpoint uses the already-migrated SQLite `ProjectPlanHead`; no second
-plan registry or database migration was introduced. In the current service
-topology metadata and leakage decisions remain SQLite-backed while durable
-jobs can use PostgreSQL. Browser requests contain no dataset path, plan file
-path, or finding evidence trusted by the server. Existing trusted-local
-deployment assumptions remain in force.
+This checkpoint uses the existing `ProjectPlanHead`; no second plan registry
+was introduced. H2 made the PostgreSQL metadata backend use the same metadata
+store implementation and migrations as SQLite. Browser requests contain no
+dataset path, plan file path, or finding evidence trusted by the server.
+Existing trusted-local deployment assumptions remain in force. Importing
+existing SQLite metadata into PostgreSQL is explicit and dry-run by default;
+see [Storage and Metadata](storage-and-metadata.md).
 
-L3-C verification covers the API-to-worker correction path on SQLite and a
-PostgreSQL-backed queue, plus the React component, typecheck, and build. L3-D
-completed the real Bike Sharing flow through the Compose API, PostgreSQL job
-queue, worker, persisted artifact, and Playwright browser. The app currently
-keeps project/decision metadata in its existing SQLite store while durable jobs
-use PostgreSQL; no second metadata store was introduced. Persisted split
-assignments and authenticated executed-pipeline facts remain unavailable, so
-those checks are explicitly unsupported in this result.
+L3-C verification covers the API-to-worker correction path, PostgreSQL
+metadata, React component tests, typecheck, lint and production build. H1
+reproduced the seven initial Python-suite failures by category. The three
+generated-script failures shared a runtime configuration identity defect:
+package construction reserialized the winner configuration and restored
+non-normalized null sections that source generation had omitted. The package
+now uses the exact normalized `config.json` emitted for the executed source;
+regression tests compare generated/executed/packaged/replayed source hashes,
+runtime configuration, approved-plan and canonical IR identities. The four
+LightGBM out-of-core failures were safe admission rejections (estimated
+1.275 GB required, less than host-available memory), not training regressions.
+The production guard remains unchanged; resource-dependent lifecycle tests
+preflight measured host headroom and deterministic rejection coverage remains.
+The four LightGBM parameter cases were invoked individually after the fix:
+`test_approved_lightgbm_sequence_plan_runs_generated_training_and_prediction`
+for binary classification and regression, and
+`test_approved_ooc_search_runs_generated_trials_and_replays` for LightGBM
+binary classification and regression. They were skipped by their explicit
+prerequisite because this host exposed about 1.392 GB while the test requires
+about 1.812 GB including its additional runner reserve. No native LightGBM
+training result is claimed. The focused generated-script regression
+`tests/unit/test_plan_aware_run.py::test_approved_cli_run_executes_and_packages_the_ir_generated_script`
+passed and checks the generated/executed/package hashes and configurations,
+approved-plan identity and canonical plan evidence. The initial three
+generated-config failure node IDs were not retained in the original aggregate
+pytest output; their shared root cause was isolated by this focused reproducer.
+
+The latest full Python suite, run with the PostgreSQL integration URL enabled,
+completed with **682 passed, 8 skipped, 2 warnings in 1,302.37 seconds**.
+The benchmark temp-file race fix made after that run was covered by a focused
+regression test and by a repeat of the benchmark matrix. Ruff, format, strict
+mypy and `git diff --check` were also run on the final source changes. Pytest's
+reported skip count is preserved without inferring unrecorded skip reasons.
+
+H3 did not find authenticated exact historical row assignments or an
+independent run-to-artifact provenance anchor. Cross-partition checks therefore
+remain unsupported for integrated historical scans. Pipeline checks likewise
+remain unsupported: approved settings and self-reported runtime metadata do
+not prove execution. Standalone caller-supplied pipeline facts with no reported
+violation now yield incomplete, not passed, coverage unless authenticated.
+
+### H3 provenance audit
+
+Current experiment packages include the approved split strategy and seed,
+dataset and schema fingerprints, split/partition identity digests, row counts,
+and generated-run diagnostics. The generated program computes exact partition
+indices during execution, but the normal package stores only the resulting
+identity digest and counts, not the original-row membership vector. Out-of-core
+shard manifests additionally record a digest of selected row indices and a
+fixed source-row order; they still do not retain the assignment itself. A seed
+and row counts cannot authenticate a historical partition after row filtering,
+ordering, dependency, or fallback changes. The leakage job therefore does not
+reconstruct a historical split and keeps cross-partition contamination
+unsupported unless a caller supplies independently verified assignments.
+
+Runtime packages include checksummed `run_info.json`, diagnostics and generated
+source. Their package manifest detects content changes relative to itself but
+is not a publisher signature. The experiment metadata record does not currently
+pin the package-manifest digest or authenticated runtime events to a project
+scan request. Approved plan configuration and self-reported runtime facts are
+not treated as proof of executed fit boundaries. Integrated pipeline audit
+remains unsupported; caller-supplied violations remain suspected evidence.
+Persisting exact split membership and a trusted run-to-artifact anchor are
+future provenance work, not established by a split seed or plan setting.
+When standalone callers supply `PipelineEvidence`, violations remain suspected
+and a no-violation result has `incomplete` coverage until the record is
+independently authenticated. Integrated jobs still supply no such evidence and
+report pipeline auditing as unsupported.
 
 ```python
 from pathlib import Path
@@ -157,8 +224,10 @@ Pass `PartitionAssignment(split_identity=..., labels=...)` only for a split
 already persisted by the caller. The labels must follow original Parquet row
 order. Optional `strategy="temporal"` plus `timestamp_column` enables a full
 chronology check; `entity_column` enables exact cross-partition entity overlap.
-`PipelineEvidence` accepts facts from an executed legacy-v1 or plan-aware-v2
-run, but the caller must authenticate that record. No split is regenerated.
+`PipelineEvidence` accepts caller-supplied facts from an executed legacy-v1 or
+plan-aware-v2 run. The scanner cannot authenticate those facts by itself; an
+integrated scan must keep pipeline coverage unsupported until it can validate
+the runtime record against a trusted run identity. No split is regenerated.
 `excluded_predictors` removes only explicitly named predictors from active
 analysis; it never changes the approved plan.
 
@@ -172,7 +241,7 @@ analysis; it never changes the approved plan.
 | Identifier shortcut | Near-unique values plus sequential order, identifier-style name, or string type | Requires domain review. Uniqueness alone does not establish leakage. |
 | Temporal availability | Timestamp type or name heuristic | Requires domain review; names do not establish the prediction moment. |
 | Temporal split | Full scan of parsed date/timestamp ranges for a supplied temporal split | Reports observed chronological overlap, without claiming all temporal leakage mechanisms were examined. |
-| Pipeline audit | Explicit caller-supplied executed-pipeline facts | Flags target inclusion, non-train fitting, holdout feature selection, or pre-split oversampling as suspected until L3 authenticates the record. |
+| Pipeline audit | Caller-supplied execution facts; integrated jobs currently have no trusted runtime-record binding | A violation from an unverified record is only suspected; no verified clean result is claimed without authenticated execution provenance. |
 
 Each detector has a status: passed, findings, skipped, unsupported, incomplete,
 or failed. `result.clean` is false whenever any detector did not pass. The
@@ -284,16 +353,67 @@ after the browser workflow was
 identity stayed `a380c047220c6763a8bc3853dc05346a2d884217351f4277c830af6aa9649295`.
 No training job was started and no model metric is claimed.
 
-The Playwright acceptance passed against the running Compose API, web app,
-PostgreSQL 16 job queue, and separate worker. Project, plan-head, and decision
-metadata are still stored through `SQLiteMetadataStore`; the ten PostgreSQL
-workspace tests exercise the PostgreSQL queue while using SQLite metadata.
-PostgreSQL-backed decision transactions, metadata recovery, and concurrent
-correction requests have not been verified and remain required for full L3-D.
-Screenshots at 375, 768, 1280, and
-1536 pixels are in `frontend/test-results/leakage-l3d/`. All four had document
-width equal to the viewport width. PostgreSQL durable-job/workspace integration
-tests passed (10); frontend tests passed (48), with typecheck, lint, and
-production build passing. The full Python-suite result is tracked in `STATE.md`.
-The narrow synthetic scan does not cover wide or split-bound datasets; full
-large-data coverage remains open.
+Earlier L3-D browser acceptance ran against the Compose API, web app,
+PostgreSQL job queue and separate worker, while its metadata still used SQLite.
+The follow-up current-code browser acceptance ran the React production build
+and FastAPI/worker against a fresh isolated schema in the Compose PostgreSQL
+server. A lightweight static proxy served the current frontend build; the
+Compose web/API images themselves were not restarted or replaced. It uploaded
+and scanned the registered real `hour.csv`, verified the artifact, created a
+correction, approved it, refreshed the workspace, and re-read PostgreSQL
+Ledger/project state. Its scan job was `611075977fb24661adc0213e89a6899e`,
+finding `c8df936c7946d01c9d105e876e213e93c328824aa05ae91b5b83bd1c51663695`,
+decision `f48314c622a8ca3925956ff95d93f3cb4390ea7d6d4fbc2f3d370a26829a56bc`,
+and proposed revision `f48314c622a8ca3925956ff95d93f3cb`. The target identity
+matched 17,379/17,379 eligible rows with 0 mismatches and maximum deviation
+0.0. Two checks remained unsupported (historical split contamination and
+authenticated pipeline audit); coverage was shown incomplete in the UI.
+
+Independent artifact verification matched manifest SHA-256
+`0f3a5c00bce8d0091f3bae2fee29fe29aaa92adf4c469f13d7f9687c99f06d56`,
+`scan.json` SHA-256
+`c6d32c863e0b19b667c9c46a9c9a613a1735abec8f562206866beb33be8c9ac2`, and
+`provenance.json` SHA-256
+`de162990fe1bd4db2362ad1affa56a0275583e516d729221ac7380bb1366b899`.
+The original approved Compose plan file still hashes to
+`b5bc020e79e089aa252349b07fb6fe854bebb02c3e543f7a0ac5f9c114bbd070`.
+No training ran and no model metric is claimed.
+
+Playwright tested viewport widths 375, 768, 1280 and 1536; document width
+matched viewport width at each size, and browser error collection was empty.
+Screenshots are saved at
+`.audit_tmp/l3d_h2_pg_01/screenshots-pg-final/leakage-{375,768,1280,1536}.png`.
+Frontend tests passed (48), with typecheck, lint and production build passing;
+the build emitted its advisory that the main JS chunk is 520 KB (over the
+500 KB guidance threshold). The full Python run included PostgreSQL
+integration tests.
+
+An isolated disposable PostgreSQL 16 server was restarted without touching the
+existing Compose container or volumes. Project/dataset metadata and one Ledger
+event persisted; a running job and lease persisted, then an expired lease was
+recovered and retried to `SUCCEEDED` on attempt 2. The existing Compose
+PostgreSQL service remained healthy. This verifies local restart behavior for
+the exercised metadata/queue path, not every worker-kill, approval-race or
+power-loss scenario.
+
+### Wide mixed-schema benchmark (2026-10-17)
+
+The new `benchmarks/leakage_realistic.py` harness generated a deterministic
+20-column mixed Parquet fixture (14 numeric columns plus categorical,
+high-cardinality, timestamp and target fields). A fixed 2 GiB coordinator
+admission budget was used; scanner defaults were not increased. Dataset
+generation is excluded from scan runtime. RSS and temporary disk are sampled
+while the run is active. The 100K split labels are synthetic benchmark
+assignments, not authenticated training provenance.
+
+| Rows / split evidence | Dataset fingerprint | Input bytes | Result bytes | Candidate pairs | Admission / runtime | Sampled peak RSS | Sampled temporary disk | Coverage notes |
+|---|---|---:|---:|---:|---|---:|---:|---|
+| 100K / synthetic partition labels | `897035b38afd78bba75976086b26735278420e810a2b11688c0228991794f417` | 2,292,992 | 7,681 | 91 | passed / 12.011 s | 256,913,408 B | 176,898,968 B | Arithmetic and duplicate checks scanned 100K; synthetic entity overlap found; temporal split passed; pipeline unsupported |
+| 1M / no split | `6a310e78c241f2de24c1c1860c5879c38b8f9298aae55249d0b4c9accb9f104a` | 22,907,931 | 7,181 | 91 | passed / 2.292 s | 268,349,440 B | 918 B | Arithmetic scanned 1M; duplicate and pipeline unsupported |
+| 2M / no split | `d7177ff326b800c69e010dd4e592ed7e0136f60cda7771be58716c3c6a9ff584` | 45,802,851 | 7,184 | 91 | passed / 4.017 s | 258,863,104 B | 919 B | Arithmetic scanned 2M; duplicate and pipeline unsupported |
+
+These are synthetic wide-schema measurements, not 2M-row full detector
+coverage: split-bound contamination ran only on the 100K case, and the 1M/2M
+cases had no persisted split. The benchmark temp-file sampler tolerates spill
+files being removed between directory enumeration and `stat`; this fixed a
+measurement-harness race and does not change scanner behavior.

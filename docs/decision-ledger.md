@@ -80,6 +80,14 @@ job later recorded the revision's approved state without rewriting this
 decision event. Mathematical status remains separate from prediction-time
 availability, which the reviewer must assess.
 
+The post-H2 browser revalidation exercised the same workflow with project and
+decision metadata in PostgreSQL as well as the PostgreSQL job queue. Its
+decision and Ledger entry remained after page refresh. The run used a fresh
+isolated schema; no persistent user records were migrated or rewritten. The
+original Compose plan file remained unchanged. The exact new scan, finding,
+decision and artifact identities are recorded in the
+[leakage engine acceptance record](leakage-engine.md).
+
 ## Usage
 
 ```python

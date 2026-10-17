@@ -18,9 +18,10 @@ Require a successful plan-bound leakage scan for every review action. Resolve
 the finding from the artifact using the completed job's manifest checksum and
 its project, dataset, target, task, detector, and request identities. Store the
 four review choices as versioned decision rows that reference append-only
-Decision Ledger entries. Use the existing SQLite metadata transaction for the
-decision, Ledger entry, and project revision head. The PostgreSQL job queue
-remains behind `JobQueue`; it is not a second metadata store.
+Decision Ledger entries. Use the selected metadata store transaction for the
+decision, Ledger entry, and project revision head. SQLite is used for local
+workflows; PostgreSQL service deployments use the same metadata implementation
+after ADR-0015. The queue remains behind `JobQueue`.
 
 An exclusion writes a new pending plan to a unique 32-hex revision file in the
 existing plans directory. The plan's executable identity becomes the project

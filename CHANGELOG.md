@@ -18,24 +18,45 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   executed, packaged, and replayed configurations and source hashes. Production
   memory admission was left intact; resource-dependent integration tests
   report unmet measured host prerequisites explicitly.
-- Added local L3-D real service acceptance evidence after implementing L3-C. The
-  real `hour.csv` was uploaded and ingested through the API, analyzed by a
-  PostgreSQL-queued durable worker, and reviewed in Playwright against the
-  running Compose application. The verified `cnt = casual + registered`
-  finding matched all 17,379 eligible rows. The browser created and approved a
-  pending correction after the user selected both predictors, preserved the
-  approved base plan byte-for-byte, and reloaded the persisted Ledger history.
-  Artifact checksums matched, and responsive screenshots were captured at 375,
-  768, 1280, and 1536 pixels. Project/decision metadata remains in SQLite;
-  queue and worker execution use PostgreSQL. Full PostgreSQL metadata,
-  persistence, and recovery acceptance remains open. Split and executed-
-  pipeline checks remain unsupported without authenticated evidence; wide or
-  split-bound large-data benchmarks remain open. The full Python suite
-  completed with 659 passed, 15 skipped, and 7 failures: four unchanged
-  LightGBM memory-admission rejections and three existing generated-script
-  replay/config checks (reproduced individually; unchanged by this stage).
-  Focused leakage API/job/decision tests
-  passed (23 passed, 2 skipped).
+- Hardened the leakage pipeline audit so a caller-supplied record with no
+  reported violation remains `incomplete` until independently authenticated;
+  an unverified record can no longer yield passed/clean coverage. Added a
+  measured headroom prerequisite to the worker CLI EDA integration lifecycle
+  test after a full-suite run correctly rejected it at 0.48 GiB available
+  versus the 0.50 GiB admission floor. Runtime admission is unchanged.
+- Reproduced and resolved the seven H1 Python-suite failures. Three generated
+  script/package replay failures came from package construction reserializing
+  the winner config and restoring null sections omitted during generation;
+  packaging now retains the exact normalized runtime `config.json`, and tests
+  check executed, packaged, replayed source/config plus plan/IR identities. Four
+  LightGBM out-of-core cases were correctly rejected by the unchanged memory
+  admission guard (about 1.275 GB required, more than available); dependent
+  lifecycle tests now have explicit measured host prerequisites alongside
+  deterministic admission-rejection tests.
+- Re-ran the full Python suite with PostgreSQL integration enabled:
+  **682 passed, 8 skipped, 2 warnings in 1,302.37 seconds**. Added an H3
+  safeguard so unverified pipeline facts cannot claim passed coverage without
+  a reported violation. Exact historical row assignments and independently
+  anchored execution facts remain unavailable; integrated split and pipeline
+  checks remain unsupported.
+- Revalidated the real Bike Sharing workflow with current PostgreSQL metadata,
+  the durable PostgreSQL job queue, worker, current FastAPI code and current
+  React production build. A fresh isolated PostgreSQL schema was used; a static
+  proxy served the frontend, and the running Compose web/API images were not
+  replaced. The finding again verified `cnt = casual + registered` on all
+  17,379 eligible rows, then the reviewer created and approved a revision and
+  confirmed Ledger persistence after refresh. Artifact checksums were
+  independently verified; the historical approved plan SHA-256 remained
+  `b5bc020e79e089aa252349b07fb6fe854bebb02c3e543f7a0ac5f9c114bbd070`.
+  Screenshots cover 375, 768, 1280 and 1536 pixels. An isolated disposable
+  PostgreSQL 16 restart check confirmed metadata/Ledger persistence and job
+  lease recovery; the existing Compose database and volumes were untouched.
+- Added a wide 20-column mixed synthetic benchmark: 100K split-bound (synthetic
+  labels), 1M and 2M rows. The scanner checked arithmetic fully; split-bound
+  duplicate analysis ran only on 100K, and duplicate coverage was unsupported
+  on the no-split 1M/2M cases. See `docs/leakage-engine.md` for runtime, RSS,
+  temporary-disk and artifact measurements. This does not establish full
+  detector support for realistic split-bound 2M data.
 - Added Stage L3-C's project-scoped Leakage & Shortcuts workspace and APIs.
   Projects explicitly select a dataset/target/task-validated plan revision with
   optimistic concurrency; scans bind that identity and recheck it in the

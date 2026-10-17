@@ -33,9 +33,10 @@ stale conflict and requires a fresh scan or explicit plan selection.
 The L3-C correction approval endpoint creates the same `plan_approval` job
 used by generated plans and invokes the existing `plan-approve` command. The
 revision is not trainable before that job succeeds, inherits no approval from
-its source, and is never automatically trained. PostgreSQL durable jobs and
-current SQLite project/decision metadata use the existing service boundaries;
-no second approval registry was added.
+its source, and is never automatically trained. Local workflows use SQLite;
+service deployments may use the shared PostgreSQL metadata backend and durable
+job queue. Both use the existing plan approval boundary; no second approval
+registry was added.
 
 ## L3-D Bike Sharing acceptance
 
@@ -50,3 +51,9 @@ acceptance test compared its plan document before and after byte-for-byte.
 The deployment file SHA-256 was independently checked around a fresh browser
 run and stayed `b5bc020e79e089aa252349b07fb6fe854bebb02c3e543f7a0ac5f9c114bbd070`.
 Approval did not queue training.
+
+Post-H2 acceptance repeated the workflow using PostgreSQL for project,
+decision, Ledger and job metadata in a fresh isolated schema. The historical
+approved plan stayed unchanged. The API, artifact and browser evidence, plus
+the screenshot paths and exact hashes, are recorded in the
+[leakage engine guide](leakage-engine.md).

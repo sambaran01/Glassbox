@@ -87,24 +87,27 @@ have not been pushed. This is local acceptance, not hosted acceptance.
 The Leakage & Shortcut Detection Engine is tracked as staged work within the
 service layer. L1 evidence contracts, L2 detectors, L3-A durable scan jobs and
 artifacts, L3-B verified decisions and immutable pending revisions, L3-C the
-project workspace/API, and L3-D local end-to-end acceptance have passed their
-documented checkpoints. Real Bike Sharing HTTP/Playwright acceptance used the
-PostgreSQL job queue and separate worker; the verified arithmetic relationship
-matched 17,379/17,379 rows, the approved correction preserved the source plan
-file hash, and screenshots were captured at 375/768/1280/1536 pixels. Focused
-PostgreSQL durable-job/workspace tests passed. The L3-D benchmark rerun recorded
-100K/1M/2M narrow synthetic scanner behavior; it does not establish wide,
-split-bound 2M-row full detector coverage. Cross-partition and pipeline checks
-remain unsupported when persisted split assignments and authenticated
-execution facts are absent. H1 repaired generated runtime/package config
-identity and strengthened byte/hash replay checks. H2 added the shared
-PostgreSQL metadata adapter and an explicit dry-run-first SQLite import.
-PostgreSQL metadata tests use isolated schemas, not the user's persistent
-data. The H2 full-suite run had one transient resource-admission failure in a
-coordinator subprocess; that test passed individually on rerun, and the guard
-was not weakened. H3 authenticated split/pipeline evidence and H4 final
-browser/benchmark acceptance remain open. Model Failure Lab stages and hosted
-CI remain pending; M6 remains in progress pending hosted acceptance.
+project workspace/API, and local L3-D browser acceptance have passed their
+documented checkpoints. H1 repaired generated runtime/package configuration
+identity and added exact byte/hash replay assertions. The three generated
+script failures in the initial suite were resolved by preserving the normalized
+runtime configuration used at execution. Four LightGBM OOC cases remained
+resource-admission rejections; the production guard was not weakened. A full
+Python run with PostgreSQL integration enabled then passed (682 passed, 8
+skipped, 2 warnings). H2 added the shared PostgreSQL metadata adapter and an
+explicit dry-run-first SQLite import. A current-code Bike Sharing browser run
+used a fresh isolated schema on the Compose PostgreSQL server and passed the
+scan, artifact verification, correction, approval and refresh workflow. It
+matched 17,379/17,379 rows and preserved the approved plan. A separate
+disposable PostgreSQL instance passed restart persistence and expired-lease
+recovery checks. Wide synthetic 20-column scans ran at 100K, 1M and 2M rows;
+the 100K split labels were synthetic, while 1M/2M lacked splits. These results
+do not establish full 2M split-bound detector coverage. H3 remains partial:
+integrated exact historical split membership and authenticated executed
+pipeline facts are unavailable, so those checks remain unsupported. Local H4
+acceptance is recorded in `docs/leakage-engine.md`; hosted CI remains pending.
+Model Failure Lab stages remain pending, and M6 remains In progress until
+hosted PostgreSQL and browser acceptance runs.
 
 ### M7 Cloud and operations
 

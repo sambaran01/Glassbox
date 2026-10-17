@@ -8,7 +8,9 @@ test.skip(!seedProjectId, "Set GLASSBOX_PROJECT_ID to a registered Bike Sharing 
 
 test("Bike Sharing leakage evidence flows through the real workspace and approval", async ({ page, request }, testInfo) => {
   test.setTimeout(300_000);
-  const screenshots = resolve("test-results", "leakage-l3d");
+  const screenshots = resolve(
+    process.env.GLASSBOX_SCREENSHOT_DIR ?? "test-results/leakage-l3d",
+  );
   mkdirSync(screenshots, { recursive: true });
   const seedResponse = await request.get(`/api/v1/projects/${seedProjectId}`);
   expect(seedResponse.ok()).toBeTruthy();

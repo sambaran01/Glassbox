@@ -49,12 +49,37 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   SQLite-to-PostgreSQL row migration is explicit, dry-run by default,
   transactional, identity-checked, conflict-detecting, and preserves the
   source file. Isolated PostgreSQL integration passed (13 tests); SQLite
-  metadata/API regressions passed (37 passed, 2 skipped). The H2 full-suite
-  run reported 665 passed, 22 skipped, 1 failure: a cross-process lock retry
-  subprocess transiently failed the existing 0.50 GiB admission check at
-  0.47 GiB; the isolated test passed on rerun. No production admission rule
-  was changed. H3 authenticated split and execution provenance audits remain
-  open; no unsupported evidence is promoted to verified.
+  metadata/API regressions passed (37 passed, 2 skipped). A measured 0.75 GiB
+  preflight now keeps the resource-dependent worker CLI lifecycle test from
+  starting below its host headroom requirement; deterministic
+  resource-rejection coverage remains, and production admission is unchanged.
+  The four LightGBM OOC parameter cases were individually collected as skips:
+  available memory was about 1.392 GB against their 1.812 GB prerequisite, so
+  no native LightGBM training was attempted.
+  A full Python rerun with PostgreSQL integration enabled passed: 682 passed,
+  8 skipped, 2 warnings in 1,302.37 seconds. H3 confirmed that exact historical
+  row assignments and an independently anchored run-to-artifact digest are
+  absent; integrated split and execution checks remain unsupported.
+  Caller-supplied pipeline records can no longer produce passed coverage when
+  no violation is reported.
+
+- Leakage L3-D H4 hardening (2026-10-17): re-ran the real Bike Sharing
+  correction through current FastAPI/worker/React code with both project
+  metadata and durable jobs in an isolated PostgreSQL schema. The scanner
+  confirmed `cnt = casual + registered` on 17,379/17,379 eligible rows, the
+  artifact checksums were independently verified, and the correction was
+  approved with Ledger state persisting after refresh. The historical approved
+  plan SHA-256 remained `b5bc020e...bbd070`. The run used the live Compose
+  PostgreSQL server but a fresh test schema and a static proxy for the current
+  frontend build; Compose web/API images were not replaced. A disposable
+  PostgreSQL 16 instance was restarted separately: project/dataset metadata,
+  Ledger, and a claimed job persisted; expired-lease recovery retried and
+  completed the job. Wide 20-column synthetic benchmarks ran at 100K
+  split-bound (synthetic labels), 1M, and 2M rows; detailed measurements and
+  incomplete coverage are documented in `docs/leakage-engine.md`. H3 remains
+  partial: integrated exact split membership and authenticated pipeline
+  execution evidence are not available. Hosted CI is pending; M6 remains in
+  progress.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project
