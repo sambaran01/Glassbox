@@ -311,6 +311,14 @@ Separation of concerns, dependency inversion, explicit configuration, no global 
 through `orchestration.runner`; generated Python is the only production training
 path. `cli` remains a thin adapter over those APIs.
 
+The current generator and the staged plan-aware code-generation design are
+audited in [training code generation](code-generation.md). The current shared
+training template is still the execution path; its exact persisted bytes are
+executed and then packaged. A canonical, data-only IR can now be compiled from
+one approved plan candidate, but it has not replaced that generator. The
+[package format note](package-format.md) records current manifest-v1 contents
+and the additive compatibility boundary for future notebook artifacts.
+
 The optional approval path exports those same canonical experiment
 configurations to a strict versioned YAML plan. Its deterministic identity binds
 the registered dataset/schema fingerprints and all executable candidate

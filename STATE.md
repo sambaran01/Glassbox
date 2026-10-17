@@ -12,6 +12,20 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Plan-aware training generation (2026-10-17): audited the existing generator
+  before changes. `training.py.j2` is a shared runtime program; a measured test
+  fixture produced 1,237 lines for Dummy, Logistic, Random Forest, and
+  LightGBM. The generator selects imports/class names, but does not consume
+  trainer constructor/fit fragments; task/model/mode behavior still has
+  shared runtime branches. The monitored run writes and executes the generated
+  file, and package assembly reads those persisted source bytes. Added the
+  canonical approved-plan IR boundary, deterministic JSON identity, binding
+  validation, separate review-evidence identity, and focused tests. Added architecture/package notes
+  and ADR-0012. **This is the verified audit + IR stage only:** the specialized
+  script backend, differential matrix, notebook generation/package inclusion,
+  and frontend code/notebook tabs remain pending. No new experiment artifact or
+  historical package was changed. M6 status is unchanged.
+
 - Bike Sharing correctness and workspace review (2026-10-17): audited the live
   17,379-row Bike Sharing project and its persisted plans/jobs rather than
   assuming the screenshot's labels referred to one run. The current project

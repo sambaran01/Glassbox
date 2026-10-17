@@ -141,6 +141,8 @@ Start at [docs/index.md](docs/index.md). Key documents:
 |---|---|
 | [docs/vision.md](docs/vision.md) | Core idea and scope |
 | [docs/architecture.md](docs/architecture.md) | Layers, modules, dependency rules |
+| [docs/code-generation.md](docs/code-generation.md) | Current generated-script audit and plan-aware IR migration status |
+| [docs/package-format.md](docs/package-format.md) | Package manifest and compatibility format |
 | [docs/frontend-and-compose.md](docs/frontend-and-compose.md) | Browser UI and single-host local deployment |
 | [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements |
 | [ROADMAP.md](ROADMAP.md) | Milestones and exit criteria |

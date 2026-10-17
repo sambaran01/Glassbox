@@ -5,6 +5,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added `glassbox-training-ir/1`, a deterministic data-only IR compiled from
+  one hash-approved plan configuration. It binds dataset and schema identity,
+  approved exclusions, preprocessing, model, split, evaluation, resource
+  requirements, runtime dependencies, and expected package outputs. Nested
+  config is revalidated before canonical serialization; recorded plan decisions
+  and overrides have a separate evidence digest. The legacy generator
+  remains active pending the differential acceptance matrix; this change does
+  not yet generate specialized `training.py`, notebooks, or new package files.
+- Added a training-code generation audit, current package-format note, and
+  ADR-0012 documenting staged migration and historical package compatibility.
 - Plan generation now provides an in-place **Run EDA for selected target**
   action when the current EDA report does not match the selected target. The
   plan remains locked until target-aware EDA completes and its leakage evidence

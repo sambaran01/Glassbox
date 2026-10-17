@@ -11,6 +11,8 @@
 | Cleaning and feature engineering | [feature-engineering.md](feature-engineering.md) |
 | Training engine | [training-engine.md](training-engine.md) |
 | Artifacts | [artifacts.md](artifacts.md) |
+| Training code generation | [code-generation.md](code-generation.md) |
+| Package format | [package-format.md](package-format.md) |
 | Reproducibility | [reproducibility.md](reproducibility.md) |
 | Storage and metadata | [storage-and-metadata.md](storage-and-metadata.md) |
 | Jobs | [jobs.md](jobs.md) |
