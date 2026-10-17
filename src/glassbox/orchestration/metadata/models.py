@@ -4,6 +4,7 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -133,6 +134,69 @@ class Project(Base):
         DateTime(timezone=True), nullable=False
     )
     updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
+class ProjectPlanHead(Base):
+    """Optimistic revision head for leakage corrections in one project."""
+
+    __tablename__ = "project_plan_heads"
+
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT"), primary_key=True
+    )
+    source_plan_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    plan_identity: Mapped[str] = mapped_column(String(64), nullable=False)
+    revision_id: Mapped[str | None] = mapped_column(String(64))
+
+
+class LeakageDecisionRecord(Base):
+    """Decision metadata; the existing ledger row holds the audit evidence."""
+
+    __tablename__ = "leakage_decisions"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "idempotency_key", name="uq_leakage_decision_key"
+        ),
+        Index("ix_leakage_decision_scan", "scan_id", "finding_id"),
+        CheckConstraint("schema_version = 1", name="ck_leakage_decision_version"),
+        CheckConstraint(
+            "decision_type IN "
+            "('exclude_features', 'dismiss', 'acknowledge', 'expected')",
+            name="ck_leakage_decision_type",
+        ),
+        CheckConstraint(
+            "(decision_type = 'exclude_features' AND "
+            "proposed_plan_identity IS NOT NULL "
+            "AND proposed_plan_path IS NOT NULL) OR "
+            "(decision_type <> 'exclude_features' AND proposed_plan_identity IS NULL "
+            "AND proposed_plan_path IS NULL)",
+            name="ck_leakage_decision_revision",
+        ),
+    )
+
+    id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT"), nullable=False
+    )
+    idempotency_key: Mapped[str] = mapped_column(String(160), nullable=False)
+    request_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    scan_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    finding_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    decision_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    dataset_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    artifact_manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    base_plan_identity: Mapped[str] = mapped_column(String(64), nullable=False)
+    proposed_plan_identity: Mapped[str | None] = mapped_column(String(64))
+    proposed_plan_path: Mapped[str | None] = mapped_column(Text)
+    plan_diff_json: Mapped[str | None] = mapped_column(Text)
+    selected_columns_json: Mapped[str] = mapped_column(Text, nullable=False)
+    reason: Mapped[str | None] = mapped_column(Text)
+    ledger_run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), nullable=False)
+    ledger_sequence: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False
     )
 

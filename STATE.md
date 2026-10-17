@@ -12,6 +12,25 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Leakage & Shortcut Detection Stage L3-B (2026-10-17): completed a backend
+  decision path from successful, checksum-verified L3-A artifacts to four
+  distinct user review actions. Exclusion creates a new pending plan file and
+  structured diff while preserving the approved base bytes; decision index,
+  project revision head, and append-only Decision Ledger event share a SQLite
+  transaction. The real Bike Sharing hour source was registered in an isolated
+  project and scanned through the durable worker: `cnt = casual + registered`
+  matched 17,379/17,379 eligible rows. Selecting both for exclusion retained
+  `hr`; the existing plan-approve CLI approved the revision, and canonical IR
+  compilation passed. No model was trained. PostgreSQL queue/migration tests
+  passed locally, including one decision workflow with PostgreSQL jobs and
+  SQLite metadata. L3-C API/workspace and L3-D browser acceptance remain
+  pending. Current metadata does not associate independently generated plans
+  with a project head until a plan-bound review establishes it. L3 is not
+  complete. The focused leakage/plan/IR/worker/PostgreSQL gate passed 120 tests
+  with one scikit-learn warning; Ruff, format, strict mypy, and diff checks
+  passed. An unrestricted full-suite run was interrupted after several minutes
+  in slow early integration tests and has no completion result.
+
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project
   dataset. A watched subprocess rechecks dataset and optional plan identities,

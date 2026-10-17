@@ -771,6 +771,105 @@ def approve_plan(plan: PlanDocument, *, actor: str = "local_user") -> PlanDocume
     return approved
 
 
+def propose_feature_exclusions(
+    plan: PlanDocument, columns: tuple[str, ...], *, reason: str
+) -> PlanDocument:
+    """Create a pending, fully validated copy with only selected predictors removed."""
+    if not columns or len(columns) != len(set(columns)) or not reason.strip():
+        raise ValueError("exclusions must be unique, nonempty, and explained")
+    selected = set(columns)
+    targets = {config.problem.target for config in plan.configurations.values()}
+    if selected & targets:
+        raise ValueError("target cannot be excluded")
+    active = {
+        name
+        for config in plan.configurations.values()
+        for name in config.preprocessing.included_columns
+    }
+    if selected - active:
+        raise ValueError(
+            f"columns are not active predictors: {sorted(selected - active)}"
+        )
+    lists = (
+        "included_columns",
+        "numeric_columns",
+        "numeric_quantile_columns",
+        "numeric_standard_columns",
+        "boolean_columns",
+        "categorical_low_columns",
+        "categorical_high_columns",
+        "datetime_columns",
+        "gbdt_categorical_columns",
+        "missing_indicator_columns",
+    )
+    configurations: dict[str, ExperimentConfig] = {}
+    for name, config in plan.configurations.items():
+        raw = config.model_dump(mode="json")
+        preprocessing = raw["preprocessing"]
+        removed = selected & set(preprocessing["included_columns"])
+        for field in lists:
+            preprocessing[field] = [
+                value for value in preprocessing[field] if value not in selected
+            ]
+        preprocessing["datetime_formats"] = {
+            key: value
+            for key, value in preprocessing["datetime_formats"].items()
+            if key not in selected
+        }
+        preprocessing["excluded_columns"].extend(
+            {"name": column, "reason": reason} for column in sorted(removed)
+        )
+        if name != "dummy" and not preprocessing["included_columns"]:
+            raise ValueError(f"{name}: exclusion would leave no active predictors")
+        configurations[name] = ExperimentConfig.model_validate(raw)
+    previous = {item.field: item for item in plan.overrides}
+    overrides: list[PlanOverride] = []
+    for name, config in configurations.items():
+        before = plan.suggested_configurations[name].model_dump(mode="json")
+        after = config.model_dump(mode="json")
+        for field, (old, new) in _leaf_differences(
+            before, after, f"configurations.{name}"
+        ).items():
+            existing = previous.get(field)
+            overrides.append(
+                existing
+                if existing is not None
+                and existing.previous_value == old
+                and existing.new_value == new
+                else PlanOverride(
+                    field=field,
+                    previous_value=old,
+                    new_value=new,
+                    reason=reason,
+                )
+            )
+    proposed = PlanDocument.model_validate(
+        plan.model_copy(
+            update={
+                "configurations": configurations,
+                "overrides": overrides,
+                "approval": PlanApproval(),
+            }
+        ).model_dump(mode="json")
+    ).validate_consistency()
+    validate_executable_compatibility(proposed)
+    return proposed
+
+
+def executable_plan_diff(
+    base: PlanDocument, proposed: PlanDocument
+) -> list[dict[str, Any]]:
+    """Describe actual executable changes in stable path order."""
+    return [
+        {"path": path, "operation": "replace", "before": before, "after": after}
+        for path, (before, after) in sorted(
+            _leaf_differences(
+                executable_payload(base), executable_payload(proposed), "plan"
+            ).items()
+        )
+    ]
+
+
 def validate_approved_plan(plan: PlanDocument) -> str:
     """Reject pending, stale, or malformed approval and return plan identity."""
     identity = plan_identity(plan)

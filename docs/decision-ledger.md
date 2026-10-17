@@ -7,6 +7,17 @@ renderers. SQLite persistence is implemented in
 `glassbox.orchestration.metadata`; orchestration bridges ingestion reports to
 the ledger. Ingest does not import orchestration.
 
+L3-B leakage reviews use this same `ledger_entries` table. A verified scan job
+ID is the review `run_id`; each user decision appends a new `leakage_review`
+entry for the stable finding ID. Evidence includes the scan manifest digest,
+detector/version, evidence status, observed measurements, selected predictors,
+reason, and base/proposed plan identities. The versioned decision index stores
+the Ledger `(run_id, seq)` reference and idempotency key in the same SQLite
+transaction. A later dismissal, acknowledgement, expectation, or exclusion
+adds another entry; no earlier review is overwritten. The existing plan
+approval command records its own Ledger event and links it from the approved
+plan. Follow the decision's proposed plan path to see that later approval.
+
 ## Entry schema
 
 ```text

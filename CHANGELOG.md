@@ -5,6 +5,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added Stage L3-B backend review decisions for verified leakage findings.
+  Dismissal, acknowledgement, and expected-relationship actions append to the
+  existing Decision Ledger. Explicit feature exclusion creates a new pending,
+  validated plan and structured executable diff, indexed transactionally with
+  its Ledger event and project revision head. Existing approval and canonical
+  IR gates remain in force. A real Bike Sharing backend acceptance verified
+  the 17,379-row arithmetic identity and approved an isolated corrected plan;
+  no model was retrained. API/UI and browser acceptance remain L3-C/L3-D.
 - Added Stage L3-A durable leakage jobs on the existing worker and queue.
   Registered dataset and optional plan identities are checked before scanning;
   successful jobs publish atomic, job-scoped evidence with SHA-256 verification

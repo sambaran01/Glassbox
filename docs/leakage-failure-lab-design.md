@@ -68,8 +68,9 @@ requires detector unit and fault tests plus Bike Sharing full-row evidence.
 L3-A now uses the existing queue and worker subprocess for registered-dataset
 scans and publishes checksum-verified, job-scoped artifacts. No authenticated
 row assignment or executed-pipeline facts are supplied yet, so those checks
-remain unsupported. L3-B decisions and immutable plan revisions, L3-C API/UI,
-and L3-D PostgreSQL/browser acceptance remain open. F1/F2 require
+remain unsupported. L3-B adds verified, append-only review decisions and
+pending plan revisions with a project revision head; see ADR-0014 and the
+scanner guide. L3-C API/UI and L3-D browser acceptance remain open. F1/F2 require
 classification and regression fixtures, parity against recorded metrics,
 calibration and slice tests, artifact verification, and index pagination.
 F3 requires responsive browser tests at 375, 768, 1280, and 1536 px. Stage V

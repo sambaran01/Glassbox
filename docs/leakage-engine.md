@@ -35,8 +35,60 @@ found in the existing persisted metadata. This wrapper passes neither to L2:
 cross-partition contamination and pipeline checks report unsupported, even if
 a plan contains a split seed or preprocessing configuration. It does not
 reconstruct partitions, infer execution compliance, or alter a plan. The L3-B
-decision and plan workflow, L3-C endpoints and workspace, and L3-D real
-PostgreSQL/browser acceptance are pending.
+decision and plan workflow is described below. L3-C endpoints and workspace,
+and L3-D browser acceptance remain pending.
+
+## L3-B verified decisions and corrective plans
+
+`record_leakage_decision` in `glassbox.orchestration.leakage_decisions` takes a
+typed `LeakageDecisionRequest`, the existing `JobQueue`, metadata store, and
+Glassbox home. A request names a completed scan job, finding ID, exact plan ID
+and executable identity, project, decision, optional reason and selected
+columns, and a project-scoped idempotency key. The service reads the finding
+only from a checksum-verified L3-A artifact. It requires the scan's completed
+job result manifest digest, the plan binding, registered dataset/target/task,
+matching detector coverage, and the exact active predictor set. A fabricated
+finding or changed plan is rejected. A scan may have unsupported or incomplete
+checks while an individually verified finding is reviewable; review does not
+change the scan's coverage or claim that the dataset is clean.
+
+The four decisions are `exclude_features`, `dismiss`, `acknowledge`, and
+`expected`. The latter three append user Ledger entries and leave the plan
+untouched. Exclusion requires an explicit subset of the finding's active
+predictors, creates a validated pending plan copy, and records every actual
+executable field change in a structured diff. If a dependent cleaning or
+feature operation becomes invalid, plan validation rejects the revision.
+Non-dummy candidates must retain at least one predictor. No model or split
+setting is silently changed.
+
+The SQLite metadata transaction atomically advances the project leakage-plan
+head and inserts the versioned decision and its existing Ledger entry. A
+staged plan file is renamed into place before commit; rollback removes a file
+created by that attempt. A hard crash may leave an unreferenced complete plan
+file; an identical retry adopts it only if its entire validated content
+matches. A repeated project/idempotency key with identical request returns
+the original decision; changed payload is rejected. Different concurrent
+exclusions against one head cannot both succeed. Plan revisions are never
+auto-approved or trained. The existing `plan-approve` command writes the
+approval Ledger event and hash binding; canonical IR compilation still rejects
+the pending revision.
+
+The first bound review establishes a project plan head. Plans generated
+separately outside that chain have no project association in current metadata;
+L3-C must register/select them explicitly before presenting a correction as
+the current project plan. The backend decision API has no HTTP route yet.
+
+Local backend acceptance registered the real `hour.csv` as a temporary Parquet
+version in an isolated project, ran the L3-A worker, and verified the same
+logical dataset fingerprint
+`fa73e160d459e116c56b77ec41446ce6cbc34323a84ee3407fc29ea3d1fff56b`.
+The arithmetic finding ID was
+`c8df936c7946d01c9d105e876e213e93c328824aa05ae91b5b83bd1c51663695`:
+17,379 eligible and matching rows. The test excluded `casual` and
+`registered`, retained `hr`, proved the original approved plan bytes unchanged,
+then approved the new plan with the existing CLI and compiled canonical IR.
+No training or corrected model metrics were produced. This was an isolated
+backend acceptance, not the existing project's historical plan or the L3-C UI.
 
 ```python
 from pathlib import Path
