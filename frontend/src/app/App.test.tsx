@@ -183,20 +183,33 @@ describe("Glassbox browser workflow", () => {
         { id: "model-package", label: "Portable model package", filename: "glassbox-model-package.zip", content_type: "application/zip", size_bytes: 512, identity_sha256: "a".repeat(64), download_url: "/api/v1/jobs/training/artifacts/model-package" },
         { id: "training-script", label: "Generated training.py", filename: "training.py", content_type: "text/x-python", size_bytes: 32, identity_sha256: "c".repeat(64), download_url: "/api/v1/jobs/training/artifacts/training-script" },
         { id: "configuration", label: "Configuration", filename: "config.json", content_type: "application/json", size_bytes: 64, identity_sha256: "b".repeat(64), download_url: "/api/v1/jobs/training/artifacts/configuration" },
+        { id: "preprocessing", label: "Preprocessing metadata", filename: "features.json", content_type: "application/json", size_bytes: 48, identity_sha256: "e".repeat(64), download_url: "/api/v1/jobs/training/artifacts/preprocessing" },
       ],
       pickle_export: { available: false, message: "Pickle export is not enabled." },
     });
-    apiMock.artifactJson.mockResolvedValue({ problem: { primary_metric: "roc_auc", task: "binary_classification" }, model: { name: "logistic" } });
+    apiMock.artifactJson.mockImplementation(async (_jobId, artifactId) => {
+      if (artifactId === "configuration") return { problem: { primary_metric: "roc_auc", metric_direction: "maximize", task: "binary_classification" }, model: { name: "logistic" } };
+      if (artifactId === "preprocessing") return { input: ["feature"], output: ["feature"] };
+      if (artifactId === "diagnostics") return { feature_importance: { status: "unavailable", reason: "No native importance is recorded for this estimator." } };
+      return { ledger: [] };
+    });
     apiMock.result.mockImplementation(async (kind): Promise<ResultRecord> => kind === "eda"
-      ? { job_id: edaJob.id, artifact: { dataset_profile: { rows: 120, columns: 3 }, target: "target", classifications: { feature: { role: "NUMERICAL" }, target: { role: "CATEGORICAL" } }, results: [{ analyzer: "quality", columns: { feature: { null_count: 2, null_pct: 0.01 } } }], ledger: [{ run_id: "eda-run", seq: 1, stage: "profiling", subject: "target", decision: "Selected target", reasons: ["Target was provided by the user."], evidence: { rows: 120 }, confidence: 1, alternatives: [] }] } }
+      ? { job_id: edaJob.id, artifact: { dataset_profile: { rows: 120, columns: 3 }, target: "target", classifications: { feature: { role: "NUMERICAL" }, target: { role: "CATEGORICAL" } }, results: [{ analyzer: "quality", columns: { feature: { null_count: 2, null_pct: 0.01 } } }, { analyzer: "numerical", columns: { feature: { histogram: { counts: [4, 8, 3] }, histogram_range_quantiles: [0, 1, 2] } } }], ledger: [{ run_id: "eda-run", seq: 1, stage: "profiling", subject: "target", decision: "Selected target", reasons: ["Target was provided by the user."], evidence: { rows: 120 }, confidence: 1, alternatives: [] }] } }
       : { job_id: trainingJob.id, artifact: { model: "logistic", validation_metrics: { roc_auc: 0.875 } } });
 
     window.history.replaceState({}, "", `/projects/${sampleProject.id}`);
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Acceptance workspace" })).toBeInTheDocument();
     expect((await screen.findAllByText("Selected target")).length).toBeGreaterThan(0);
-    expect(await screen.findByText("0.8750")).toBeInTheDocument();
+    expect((await screen.findAllByText("0.8750")).length).toBe(2);
     expect(screen.getByText("Decision Ledger")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Best model" })).toBeInTheDocument();
+    expect(screen.getByText(/Selected by recorded Roc Auc/)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Missing values" })).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Persisted histogram for feature" })).toBeInTheDocument();
+    expect(screen.getByText("Run completed · no separate report")).toBeInTheDocument();
+    expect(screen.getByText("Executed input/output schema")).toBeInTheDocument();
+    expect(screen.getByText("Executed feature schema")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Download package" })).toHaveAttribute("href", expect.stringContaining("model-package"));
     await user.click(screen.getByRole("button", { name: "View source" }));
     expect(await screen.findByText("# generated Glassbox script")).toBeInTheDocument();

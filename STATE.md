@@ -12,6 +12,21 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Screenshot-aligned project workstation (2026-10-17): refined the existing
+  dataset-backed project route to follow the supplied ML workspace reference:
+  compact brand/navigation, project breadcrumb and metadata, a seven-stage
+  pipeline, dataset overview beside the Decision Ledger, tabbed persisted EDA,
+  model comparison, ranked model, recorded findings, execution snapshot, and
+  exact training/package artifacts. Histograms, frequencies, correlations,
+  missing-value summaries, findings, run scores, and feature importance are
+  rendered only when present in Glassbox records; an unprocessed workspace
+  shows explicit empty states. Added regression assertions for the analysis
+  tabs and recorded ranking. Frontend typecheck, lint, unit tests, and build
+  passed. Rebuilt the local Compose web service without removing volumes and
+  inspected the project route in Chromium; this registered dataset has no
+  linked EDA report, so its actual screen correctly remains in the pre-EDA
+  state. M6 remains In progress.
+
 - Precision ML workspace implementation (2026-10-17): added migration-managed
   dataset-anchored Projects and thin API endpoints, then wired a responsive
   React project workspace, model registry, reports, settings, documentation,

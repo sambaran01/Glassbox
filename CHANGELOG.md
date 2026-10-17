@@ -5,6 +5,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Screenshot-aligned project workstation: the existing project route now
+  presents the dataset identity and seven-stage workflow above a dense analysis
+  layout with persisted EDA tabs, Decision Ledger, model comparison, ranked
+  model, recorded findings, execution snapshot, and training/package access.
+  Visual summaries are sourced from persisted analyzer and experiment outputs;
+  missing records remain explicit empty states. No API or training behavior
+  changed.
 - Dataset-anchored Projects workspaces: a metadata migration and project API
   bind each workspace to an immutable registered dataset version and
   schema-validate its optional target. The React workspace composes existing

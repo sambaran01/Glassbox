@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Database, FileCode2, FolderKanban, Package, Play, Save } from "lucide-react";
+import { ArrowUpRight, Award, Box, Database, FileCode2, FolderKanban, Package, Play, Save } from "lucide-react";
 import { toast } from "sonner";
 import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { JobProgress } from "../components/JobProgress";
@@ -9,7 +9,7 @@ import { MagicBentoCard } from "../components/effects/MagicBentoCard";
 import { useJob } from "../hooks/useJob";
 import { api, type ExperimentRun, type JobRecord } from "../lib/api";
 import { formatDate, humanize } from "../lib/format";
-import { Button, DataTable, EmptyState, ErrorNotice, Input, Loading, StatusBadge } from "../components/ui";
+import { Button, DataTable, EmptyState, ErrorNotice, Input, Loading, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui";
 
 const ACTIVE = new Set<JobRecord["status"]>(["QUEUED", "RUNNING"]);
 
@@ -166,6 +166,7 @@ export function ProjectWorkspacePage() {
   const configurationQuery = useQuery({ queryKey: ["artifact-json", successfulTraining?.id, "configuration"], queryFn: ({ signal }) => api.artifactJson(successfulTraining!.id, "configuration", signal), enabled: Boolean(successfulTraining && artifactIds.has("configuration")) });
   const preprocessingQuery = useQuery({ queryKey: ["artifact-json", successfulTraining?.id, "preprocessing"], queryFn: ({ signal }) => api.artifactJson(successfulTraining!.id, "preprocessing", signal), enabled: Boolean(successfulTraining && artifactIds.has("preprocessing")) });
   const ledgerQuery = useQuery({ queryKey: ["artifact-json", successfulTraining?.id, "decision-ledger"], queryFn: ({ signal }) => api.artifactJson(successfulTraining!.id, "decision-ledger", signal), enabled: Boolean(successfulTraining && artifactIds.has("decision-ledger")) });
+  const diagnosticsQuery = useQuery({ queryKey: ["artifact-json", successfulTraining?.id, "diagnostics"], queryFn: ({ signal }) => api.artifactJson(successfulTraining!.id, "diagnostics", signal), enabled: Boolean(successfulTraining && artifactIds.has("diagnostics")) });
   const scriptQuery = useQuery({ queryKey: ["artifact-text", successfulTraining?.id, "training-script"], queryFn: ({ signal }) => api.artifactText(successfulTraining!.id, "training-script", signal), enabled: scriptOpen && Boolean(successfulTraining && artifactIds.has("training-script")), staleTime: 60_000 });
   const verificationResult = useQuery({ queryKey: ["result", "verification", verificationJob?.id], queryFn: ({ signal }) => api.result("verification", verificationJob!.id, signal), enabled: verificationJob?.status === "SUCCEEDED" });
   const predictionResult = useQuery({ queryKey: ["result", "prediction", predictionJob?.id], queryFn: ({ signal }) => api.result("prediction", predictionJob!.id, signal), enabled: predictionJob?.status === "SUCCEEDED" });
@@ -186,13 +187,18 @@ export function ProjectWorkspacePage() {
   const successfulRuns = runRows.filter((run) => run.status.toLowerCase() === "succeeded");
   const metricsLedger = Array.isArray(edaArtifact?.ledger) ? edaArtifact.ledger : ledgerQuery.data;
   const dataStats = summarizeEda(edaArtifact);
-  const pipeline = makePipeline(Boolean(dataset), latestEda, currentTraining, verificationJob, artifactsQuery.data?.artifacts.some((item) => item.id === "model-package" && item.available !== false) ?? false);
+  const executedFeatureSchema = objectValue(preprocessingQuery.data);
+  const hasExecutedFeatureSchema = Array.isArray(executedFeatureSchema?.input) && Array.isArray(executedFeatureSchema.output);
+  const packageAvailable = artifactsQuery.data?.artifacts.some((item) => item.id === "model-package" && item.available !== false) ?? false;
+  const pipeline = makePipeline(Boolean(dataset), latestEda, hasExecutedFeatureSchema, currentTraining, trainingResult.data, verificationJob, packageAvailable);
   const modelJob = successfulTraining ?? trainingJob;
+  const direction = typeof problem?.metric_direction === "string" ? problem.metric_direction : null;
+  const bestRun = primaryMetric && direction ? findBestRun(successfulRuns, primaryMetric, direction) : null;
 
   return <div className="project-workspace" data-testid="project-workspace">
     <div className="project-workspace-heading">
       <div className="project-title-row">
-        <span className="project-cube" aria-hidden="true"><FolderKanban size={20} /></span>
+        <span className="project-cube" aria-hidden="true"><Box size={25} strokeWidth={1.5} /></span>
         <div><span className="project-eyebrow">PROJECT WORKSPACE</span><h1>{project.name}</h1><p>{project.dataset_name} · {humanize(String(problem?.task ?? relatedExperiments[0]?.task ?? "task not configured"))}</p></div>
       </div>
       <div className="project-heading-actions">
@@ -228,7 +234,7 @@ export function ProjectWorkspacePage() {
         {latestEda && <div className="workspace-job-state"><StatusBadge status={latestEda.status} /><span>{latestEda.progress?.stage ? humanize(latestEda.progress.stage) : "Durable job snapshot"}</span>{latestEda.status !== "SUCCEEDED" && <Link className="text-link" to={`/jobs/${latestEda.id}`}>View execution</Link>}</div>}
         {edaResult.isPending && latestSuccessfulEda && <Loading label="Loading persisted EDA report…" />}
         {edaResult.error && <ErrorNotice message={edaResult.error.message} onRetry={() => void edaResult.refetch()} />}
-        {edaArtifact ? <EdaReport value={edaArtifact} showLedger={false} /> : !latestEda ? <EmptyState title="EDA has not run" description="Run an analysis from the dataset view. Target-aware EDA records target, correlation, and leakage evidence." action={<Link className="button button-secondary" to={datasetUrl}>Review dataset</Link>} /> : latestEda.status === "FAILED" ? <p className="workspace-note">The latest EDA job failed. Open its job record to inspect the stable error category.</p> : latestEda.status !== "SUCCEEDED" ? <p className="workspace-note">EDA is {latestEda.status.toLowerCase()}. This panel will load its persisted report after the worker completes.</p> : <EmptyState title="EDA completed without a structured report" description="The job is successful, but no EDA report is available from its result endpoint." />}
+        {edaArtifact ? <EdaDashboard artifact={edaArtifact} /> : !latestEda ? <EmptyState title="EDA has not run" description="Run an analysis from the dataset view. Target-aware EDA records target, correlation, and leakage evidence." action={<Link className="button button-secondary" to={datasetUrl}>Review dataset</Link>} /> : latestEda.status === "FAILED" ? <p className="workspace-note">The latest EDA job failed. Open its job record to inspect the stable error category.</p> : latestEda.status !== "SUCCEEDED" ? <p className="workspace-note">EDA is {latestEda.status.toLowerCase()}. This panel will load its persisted report after the worker completes.</p> : <EmptyState title="EDA completed without a structured report" description="The job is successful, but no EDA report is available from its result endpoint." />}
       </WorkspaceCard>
 
       <WorkspaceCard title="Model comparison" eyebrow="RECORDED EXPERIMENT RUNS" className="project-model-card" action={relatedExperiments[0] && <Link className="project-card-link" to={`/experiments/${relatedExperiments[0].id}?tab=diagnostics`}>Diagnostics <ArrowUpRight size={13} /></Link>}>
@@ -237,13 +243,28 @@ export function ProjectWorkspacePage() {
         {relatedExperiments.length > 0 && <div className="experiment-links">{relatedExperiments.slice(0, 4).map((experiment) => <Link key={experiment.id} to={`/experiments/${experiment.id}`}><span className="mono">{experiment.id}</span><StatusBadge status={experiment.status} /></Link>)}</div>}
       </WorkspaceCard>
 
+      <WorkspaceCard title="Best model" eyebrow={bestRun ? "RECORDED VALIDATION RESULT" : "APPROVED MODEL"} className="project-best-model-card">
+        {bestRun ? <>
+          <div className="best-model-title"><span><Award size={19} /></span><div><strong>{humanize(bestRun.run.model)}</strong><small>Selected by recorded {humanize(primaryMetric ?? "metric")}</small></div></div>
+          <div className="best-model-score"><span>{humanize(primaryMetric ?? "primary metric")}</span><strong>{bestRun.score.toPrecision(4)}</strong></div>
+          {typeof selectedModel === "string" && <p className="workspace-note">Approved configuration: {humanize(selectedModel)}. Validation ranking is shown separately from approval.</p>}
+        </> : selectedModel ? <div className="best-model-empty"><div className="best-model-title"><span><Award size={19} /></span><div><strong>{humanize(String(selectedModel))}</strong><small>Approved model configuration</small></div></div><p className="workspace-note">No finite validation score with a recorded metric direction is available to rank this model.</p></div> : <EmptyState title="No ranked model available" description="A model can be ranked after a successful run records its selected validation metric and direction." />}
+        {diagnosticsQuery.isPending && successfulTraining && <p className="workspace-note">Loading recorded feature importance…</p>}
+        {diagnosticsQuery.error && <ErrorNotice message={diagnosticsQuery.error.message} onRetry={() => void diagnosticsQuery.refetch()} />}
+        {diagnosticsQuery.data !== undefined && diagnosticsQuery.data !== null && <FeatureImportanceSummary value={diagnosticsQuery.data} />}
+      </WorkspaceCard>
+
+      <WorkspaceCard title="Recorded findings" eyebrow="QUALITY & LEAKAGE EVIDENCE" className="project-findings-card">
+        {edaArtifact ? <FindingSummary artifact={edaArtifact} /> : <EmptyState title="No findings recorded" description="Data quality and leakage findings appear here after Glassbox persists an EDA report." />}
+      </WorkspaceCard>
+
       <WorkspaceCard title="Execution console" eyebrow="DURABLE WORKER SNAPSHOT" className="project-console-card" action={currentTraining && <Link className="project-card-link" to={`/jobs/${currentTraining.id}`}>Job details <ArrowUpRight size={13} /></Link>}>
         {currentTraining ? <JobProgress job={currentTraining} live={activeJobState.streamConnected} /> : latestPlan ? <div className="workspace-job-state"><StatusBadge status={latestPlan.status} /><span>Plan generation {latestPlan.status.toLowerCase()}</span><Link className="text-link" to={`/plans/${latestPlan.id}`}>Review plan →</Link></div> : <EmptyState title="No execution recorded" description="Glassbox stores the latest worker progress snapshot; it does not reconstruct historical console output." />}
         {trainingResult.isPending && successfulTraining && <Loading label="Loading persisted training result…" />}
         {trainingResult.error && <ErrorNotice message={trainingResult.error.message} onRetry={() => void trainingResult.refetch()} />}
         {trainingResult.data && <details className="project-result-details"><summary>Recorded training result</summary><JsonTreeSafe value={trainingResult.data.artifact} /></details>}
         {latestPlan?.status === "SUCCEEDED" && <div className="project-plan-state"><div><span>Generated plan</span><strong>{planQuery.data?.approval_status ?? "Loading approval state"}</strong></div>{planQuery.data && <code title={planQuery.data.plan_identity}>{planQuery.data.plan_identity}</code>}<Link className="project-inline-action" to={`/plans/${latestPlan.id}`}>Inspect frozen plan and approval state <ArrowUpRight size={14} /></Link></div>}
-        {preprocessingQuery.data !== undefined && <details className="project-result-details"><summary>Executed preprocessing record</summary><JsonTreeSafe value={preprocessingQuery.data} /></details>}
+        {preprocessingQuery.data !== undefined && <details className="project-result-details"><summary>Executed feature schema</summary><JsonTreeSafe value={preprocessingQuery.data} /></details>}
       </WorkspaceCard>
 
       <WorkspaceCard title="Generated training.py" eyebrow="EXACT EXECUTED ARTIFACT" className="project-script-card" action={modelJob && artifactIds.has("training-script") && <a className="project-card-link" href={api.artifactUrl(modelJob.id, "training-script")} download="training.py">Download <ArrowUpRight size={13} /></a>}>
@@ -361,20 +382,135 @@ function summarizeEda(artifact: Record<string, unknown> | null): { numeric: numb
   return { numeric, categorical, missing };
 }
 
+function columnsFor(artifact: Record<string, unknown>, analyzerName: string): Record<string, unknown> {
+  const results = Array.isArray(artifact.results) ? artifact.results : [];
+  const analyzer = results.map(objectValue).find((item) => item?.analyzer === analyzerName);
+  return objectValue(analyzer?.columns) ?? {};
+}
+
+function numberValue(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) ? value : null;
+}
+
+function EdaDashboard({ artifact }: { artifact: Record<string, unknown> }) {
+  const numeric = columnsFor(artifact, "numerical");
+  const categorical = columnsFor(artifact, "categorical");
+  const quality = columnsFor(artifact, "quality");
+  const correlations = objectValue(columnsFor(artifact, "correlation").associations);
+  const associationItems = Array.isArray(correlations?.items) ? correlations.items.map(objectValue).filter((item): item is Record<string, unknown> => item !== null) : [];
+  const targetColumns = columnsFor(artifact, "target");
+  const targetName = typeof artifact.target === "string" ? artifact.target : Object.keys(targetColumns)[0];
+  const targetValues = objectValue(targetColumns[targetName ?? ""]);
+
+  return <div className="eda-dashboard" data-testid="project-eda-dashboard">
+    <Tabs defaultValue="distributions" aria-label="Persisted EDA insights">
+      <TabsList className="insight-tabs">
+        <TabsTrigger value="distributions">Distributions</TabsTrigger>
+        <TabsTrigger value="correlations">Correlations</TabsTrigger>
+        <TabsTrigger value="missing">Missing values</TabsTrigger>
+        <TabsTrigger value="target">Target analysis</TabsTrigger>
+      </TabsList>
+      <TabsContent value="distributions">
+        <div className="insight-chart-grid">
+          {Object.entries(numeric).filter(([, raw]) => Array.isArray(objectValue(objectValue(raw)?.histogram)?.counts)).slice(0, 2).map(([name, raw]) => <HistogramCard key={name} name={name} value={objectValue(raw) ?? {}} />)}
+          {Object.entries(categorical).filter(([, raw]) => Array.isArray(objectValue(raw)?.top_values)).slice(0, 1).map(([name, raw]) => <CategoryCard key={name} name={name} value={objectValue(raw) ?? {}} />)}
+          {Object.keys(numeric).length === 0 && Object.keys(categorical).length === 0 && <EmptyState title="No distributions recorded" description="The persisted EDA report has no numeric histogram or categorical frequency summary." />}
+        </div>
+      </TabsContent>
+      <TabsContent value="correlations">
+        {associationItems.length ? <DataTable headers={["Column A", "Measure", "Column B", "Association", "Rows"]} rows={associationItems.slice(0, 12)} renderRow={(item) => <tr key={`${String(item.left)}-${String(item.measure)}-${String(item.right)}-${String(item.value)}`}><td title={String(item.left ?? "")}>{String(item.left ?? "Not recorded")}</td><td>{humanize(String(item.measure ?? "association"))}</td><td title={String(item.right ?? "")}>{String(item.right ?? "Not recorded")}</td><td className="mono">{numberValue(item.value)?.toPrecision(3) ?? "Not recorded"}</td><td>{numberValue(item.pairwise_rows)?.toLocaleString() ?? "Not recorded"}</td></tr>} empty={<EmptyState title="No associations recorded" description="The correlation analyzer did not produce pairwise associations for this report." />} /> : <EmptyState title="No associations recorded" description="The persisted correlation analyzer did not return pairwise associations." />}
+      </TabsContent>
+      <TabsContent value="missing">
+        <MissingValueSummary columns={quality} />
+      </TabsContent>
+      <TabsContent value="target">
+        {targetValues ? <div className="target-summary"><div className="target-summary-heading"><span>Target column</span><strong>{targetName ?? "Not recorded"}</strong></div><JsonTreeSafe value={targetValues} /></div> : <EmptyState title="Target analysis unavailable" description="No target-specific summary was persisted for this EDA run." />}
+      </TabsContent>
+    </Tabs>
+    <details className="eda-full-report"><summary>Inspect full persisted EDA evidence</summary><EdaReport value={artifact} showLedger={false} /></details>
+  </div>;
+}
+
+function HistogramCard({ name, value }: { name: string; value: Record<string, unknown> }) {
+  const histogram = objectValue(value.histogram);
+  const counts = Array.isArray(histogram?.counts) ? histogram.counts.map(numberValue).filter((item): item is number => item !== null) : [];
+  const maximum = Math.max(1, ...counts);
+  const range = Array.isArray(value.histogram_range_quantiles) ? value.histogram_range_quantiles.filter((item) => typeof item === "number" && Number.isFinite(item)) : [];
+  if (counts.length === 0) return <div className="insight-chart"><h3>{name}</h3><p className="workspace-note">No histogram bins were persisted.</p></div>;
+  return <div className="insight-chart"><h3 title={name}>{name}</h3><div className="insight-histogram" role="img" aria-label={`Persisted histogram for ${name}`}>{counts.slice(0, 40).map((count, index) => <span key={index} title={`Bin ${index + 1}: ${count.toLocaleString()} rows`} style={{ height: `${Math.max(3, count / maximum * 100)}%` }} />)}</div><div className="insight-chart-range"><span>{range[0] === undefined ? "Range unavailable" : String(range[0])}</span><small>{counts.length} recorded bins</small><span>{range.at(-1) === undefined ? "" : String(range.at(-1))}</span></div></div>;
+}
+
+function CategoryCard({ name, value }: { name: string; value: Record<string, unknown> }) {
+  const values = Array.isArray(value.top_values) ? value.top_values.map(objectValue).filter((item): item is Record<string, unknown> => item !== null).slice(0, 5) : [];
+  const maximum = Math.max(1, ...values.map((item) => numberValue(item.count) ?? 0));
+  if (values.length === 0) return <div className="insight-chart"><h3>{name}</h3><p className="workspace-note">No categorical values were persisted.</p></div>;
+  return <div className="insight-chart"><h3 title={name}>{name}</h3><div className="insight-category-list">{values.map((item, index) => { const count = numberValue(item.count) ?? 0; const label = item.value == null ? "Missing" : String(item.value); return <div key={`${label}-${index}`}><span title={label}>{label}</span><i aria-hidden="true"><b style={{ width: `${count / maximum * 100}%` }} /></i><strong>{count.toLocaleString()}</strong></div>; })}</div><small className="insight-method">Top recorded values · {numberValue(value.distinct_count)?.toLocaleString() ?? "Distinct count unavailable"} distinct</small></div>;
+}
+
+function MissingValueSummary({ columns }: { columns: Record<string, unknown> }) {
+  const records = Object.entries(columns).filter(([name]) => name !== "__dataset__").map(([name, raw]) => {
+    const value = objectValue(raw) ?? {};
+    return { name, count: numberValue(value.null_count), pct: numberValue(value.null_pct), dtype: String(value.dtype ?? "Not recorded") };
+  }).filter((item) => item.count !== null || item.pct !== null).sort((first, second) => (second.count ?? -1) - (first.count ?? -1));
+  if (!records.length || records.every((item) => (item.count ?? 0) === 0 && (item.pct ?? 0) === 0)) return <EmptyState title="No missing values recorded" description="The quality analyzer found no missing values, or did not persist a per-column missing-value summary." />;
+  return <DataTable headers={["Column", "Missing rows", "Missing share", "Detected type"]} rows={records.slice(0, 14)} renderRow={(item) => <tr key={item.name}><td>{item.name}</td><td className="mono">{item.count?.toLocaleString() ?? "Not recorded"}</td><td className="mono">{item.pct === null ? "Not recorded" : `${(item.pct * 100).toFixed(2)}%`}</td><td>{item.dtype}</td></tr>} empty={<EmptyState title="No missing-value records" description="No quality summaries were persisted." />} />;
+}
+
+function FindingSummary({ artifact }: { artifact: Record<string, unknown> }) {
+  const results = Array.isArray(artifact.results) ? artifact.results : [];
+  const findings: Record<string, unknown>[] = [];
+  for (const raw of results) {
+    const analyzer = objectValue(raw);
+    if (!Array.isArray(analyzer?.findings)) continue;
+    for (const [index, rawFinding] of analyzer.findings.entries()) {
+      const finding = objectValue(rawFinding);
+      if (finding) findings.push({ ...finding, analyzer: analyzer?.analyzer ?? "analysis", key: `${String(analyzer?.analyzer ?? "analysis")}-${index}` });
+    }
+  }
+  return findings.length ? <div className="recorded-findings-list">{findings.slice(0, 5).map((finding) => <article key={String(finding.key)}><span className={`eda-severity eda-severity-${String(finding.severity ?? "info").toLowerCase()}`}>{humanize(String(finding.severity ?? "finding"))}</span><div><strong>{String(finding.message ?? "No finding message recorded")}</strong><small>{humanize(String(finding.analyzer))}{Array.isArray(finding.columns) && finding.columns.length ? ` · ${finding.columns.filter((name): name is string => typeof name === "string").join(", ")}` : ""}</small>{typeof finding.recommendation === "string" && <p>{finding.recommendation}</p>}</div></article>)}</div> : <EmptyState title="No findings recorded" description="The persisted EDA report contains no quality or leakage findings." />;
+}
+
+function FeatureImportanceSummary({ value }: { value: unknown }) {
+  const report = objectValue(value);
+  const importance = objectValue(report?.feature_importance);
+  const entries = Array.isArray(importance?.entries) ? importance.entries.map(objectValue).filter((item): item is Record<string, unknown> => item !== null).slice(0, 5) : [];
+  if (importance?.status !== "available" || entries.length === 0) return <p className="workspace-note">{typeof importance?.reason === "string" ? importance.reason : "Native feature importance was not recorded for this estimator."}</p>;
+  const maximum = Math.max(0, ...entries.map((item) => numberValue(item.value) ?? 0));
+  return <div className="best-model-importance"><span>Native feature importance</span>{entries.map((item, index) => { const score = numberValue(item.value) ?? 0; return <div key={`${String(item.feature)}-${index}`}><code title={String(item.feature)}>{String(item.feature)}</code><i aria-hidden="true"><b style={{ width: `${maximum > 0 ? score / maximum * 100 : 0}%` }} /></i><strong>{score.toPrecision(3)}</strong></div>; })}<small>Estimator-reported values · transformed feature space</small></div>;
+}
+
+function findBestRun(runs: ExperimentRun[], metric: string, direction: string): { run: ExperimentRun; score: number } | null {
+  if (direction !== "maximize" && direction !== "minimize") return null;
+  const candidates = runs.flatMap((run) => {
+    const metrics = objectValue(parseJson(run.metrics_json));
+    const validation = objectValue(metrics?.validation_metrics);
+    const score = numberValue(validation?.[metric]);
+    return run.status.toLowerCase() === "succeeded" && score !== null ? [{ run, score }] : [];
+  });
+  candidates.sort((first, second) => direction === "maximize" ? second.score - first.score : first.score - second.score);
+  return candidates[0] ?? null;
+}
+
 type PipelineItem = { name: string; detail: string; status: "completed" | "running" | "waiting" | "failed" | "pending"; to?: string };
 function makePipeline(
   hasDataset: boolean,
   eda: JobRecord | undefined,
+  hasExecutedFeatureSchema: boolean,
   training: JobRecord | undefined,
+  trainingResult: { artifact?: unknown } | undefined,
   verification: JobRecord | undefined,
   packageAvailable: boolean,
 ): PipelineItem[] {
+  const resultArtifact = objectValue(trainingResult?.artifact);
+  const metrics = objectValue(resultArtifact?.validation_metrics) ?? objectValue(resultArtifact?.metrics);
+  const evaluationRecorded = Boolean(metrics && Object.values(metrics).some((value) => numberValue(value) !== null));
   return [
-    { name: "Data profile", detail: hasDataset ? "Ingestion schema registered" : "Not available", status: hasDataset ? "completed" : "pending" },
+    { name: "Data profiling", detail: hasDataset ? "Schema registered" : "Not available", status: hasDataset ? "completed" : "pending" },
     jobStage("EDA", eda),
-    { name: "Cleaning & features", detail: packageAvailable ? "Recorded in executed package" : "Not separately recorded", status: packageAvailable ? "completed" : "pending" },
+    { name: "Cleaning", detail: training?.status === "SUCCEEDED" ? "Run completed · no separate report" : "Not recorded", status: training?.status === "SUCCEEDED" ? "completed" : "pending" },
+    { name: "Feature engineering", detail: hasExecutedFeatureSchema ? "Executed input/output schema" : "Not recorded", status: hasExecutedFeatureSchema ? "completed" : "pending" },
     jobStage("Model training", training),
-    jobStage("Evaluation", training?.status === "SUCCEEDED" ? training : verification),
+    { ...jobStage("Evaluation", training?.status === "SUCCEEDED" ? training : verification), detail: evaluationRecorded ? "Metrics recorded" : training?.status === "SUCCEEDED" ? "Metrics unavailable" : training?.status === "FAILED" ? "Training failed" : "Not started" },
     { name: "Export", detail: packageAvailable ? "Portable package available" : "No package", status: packageAvailable ? "completed" : "pending" },
   ];
 }

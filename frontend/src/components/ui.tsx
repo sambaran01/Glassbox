@@ -5,8 +5,8 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, LayoutDashboard, Database, FlaskConical, ListTodo, WandSparkles, FolderKanban, Boxes, FileText, Search, Settings2, BookOpen } from "lucide-react";
-import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, Database, FlaskConical, ListTodo, WandSparkles, Boxes, FileText, Search, Settings2, BookOpen, Box, FolderPlus, ChevronRight } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
 import { api, type DatasetRecord, type ExperimentRecord, type JobRecord, type JobStatus } from "../lib/api";
 import { formatDate, humanize } from "../lib/format";
 import { cn } from "../lib/cn";
@@ -198,16 +198,17 @@ export function Tooltip({ children, content }: { children: ReactNode; content: s
 }
 
 export function Breadcrumb({ items }: { items: { label: string; to?: string }[] }) {
-  return <nav aria-label="Breadcrumb" className="breadcrumb-nav"><ol className="flex items-center gap-2 text-sm text-muted-foreground">{items.map((item, index) => <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-2">{index > 0 && <span aria-hidden="true" className="text-border">/</span>}{item.to ? <Link className="truncate transition-colors hover:text-foreground" to={item.to}>{item.label}</Link> : <span aria-current="page" className="truncate text-foreground">{item.label}</span>}</li>)}</ol></nav>;
+  return <nav aria-label="Breadcrumb" className="breadcrumb-nav"><ol className="flex items-center gap-1.5 text-sm text-muted-foreground">{items.map((item, index) => <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-1.5">{index > 0 && <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-muted-foreground/60" />}{item.to ? <Link className="truncate transition-colors hover:text-foreground" to={item.to}>{item.label}</Link> : <span aria-current="page" className="truncate text-foreground">{item.label}</span>}</li>)}</ol></nav>;
 }
 
 const navigation = [
-  { to: "/", label: "Overview", icon: LayoutDashboard, end: true },
-  { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/datasets", label: "Datasets", icon: Database },
   { to: "/experiments", label: "Experiments", icon: FlaskConical },
   { to: "/models", label: "Model Registry", icon: Boxes },
   { to: "/reports", label: "Reports", icon: FileText },
+];
+
+const operationsNavigation = [
   { to: "/jobs", label: "Jobs", icon: ListTodo },
   { to: "/predictions", label: "Predictions", icon: WandSparkles },
 ];
@@ -236,15 +237,28 @@ function ThemeToggle({ dark, onToggle }: { dark: boolean; onToggle: () => void }
 
 export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   const location = useLocation();
+  const projectMatch = useMatch("/projects/:projectId");
+  const projectQuery = useQuery({
+    queryKey: ["project", projectMatch?.params.projectId],
+    queryFn: ({ signal }) => api.project(projectMatch!.params.projectId!, signal),
+    enabled: Boolean(projectMatch?.params.projectId),
+  });
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
   const segments = location.pathname.split("/").filter(Boolean);
-  const crumbs: { label: string; to?: string }[] = [{ label: "Workspace", to: "/" }];
-  for (let index = 0; index < segments.length; index += 1) {
-    const segment = segments[index]!;
-    const previous = index > 0 ? segments[index - 1] : "";
-    const label = pageLabels[segment] ?? (previous === "datasets" || previous === "experiments" || previous === "jobs" || previous === "plans" || previous === "projects" ? `${segment.slice(0, 10)}…` : segment);
-    crumbs.push(index === segments.length - 1 ? { label } : { label, to: `/${segments.slice(0, index + 1).join("/")}` });
+  const crumbs: { label: string; to?: string }[] = projectMatch
+    ? [
+        { label: "Projects", to: "/projects" },
+        { label: projectQuery.data?.name ?? "Project workspace" },
+      ]
+    : [{ label: "Workspace", to: "/" }];
+  if (!projectMatch) {
+    for (let index = 0; index < segments.length; index += 1) {
+      const segment = segments[index]!;
+      const previous = index > 0 ? segments[index - 1] : "";
+      const label = pageLabels[segment] ?? (previous === "datasets" || previous === "experiments" || previous === "jobs" || previous === "plans" || previous === "projects" ? `${segment.slice(0, 10)}…` : segment);
+      crumbs.push(index === segments.length - 1 ? { label } : { label, to: `/${segments.slice(0, index + 1).join("/")}` });
+    }
   }
   const closeMobile = () => setMobileOpen(false);
 
@@ -253,13 +267,25 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
       {mobileOpen && <button className="mobile-overlay" aria-label="Close navigation" onClick={closeMobile} />}
       <aside className={`sidebar${mobileOpen ? " sidebar-mobile-open" : ""}`} aria-label="Workspace navigation">
         <Link className="brand" to="/" aria-label="Glassbox home" onClick={closeMobile}>
-          <span className="brand-mark" aria-hidden="true">G</span>
-          <span className="brand-copy"><strong>glassbox</strong><small>ML workstation</small></span>
+          <span className="brand-mark" aria-hidden="true"><Box size={29} strokeWidth={1.65} /></span>
+          <span className="brand-copy"><strong>GLASSBOX</strong><small>See the Data. Understand the Decisions.</small></span>
+        </Link>
+        <Link className={`sidebar-quick-action${location.pathname.startsWith("/projects") ? " active" : ""}`} to="/projects" title={collapsed ? "New Project" : undefined} onClick={closeMobile}>
+          <FolderPlus size={16} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">New Project</span>
         </Link>
         <div className="nav-caption">WORKSPACE</div>
         <nav aria-label="Main navigation" className="main-nav">
-          {navigation.map(({ to, label, icon: Icon, end }) => (
-            <NavLink key={to} end={end} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
+          {navigation.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
+              <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+              <span className="nav-label">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="nav-caption nav-caption-operations">EXECUTION</div>
+        <nav aria-label="Execution navigation" className="main-nav main-nav-operations">
+          {operationsNavigation.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
               <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
               <span className="nav-label">{label}</span>
             </NavLink>
@@ -268,6 +294,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
         <div className="sidebar-bottom">
           <NavLink to="/settings" title={collapsed ? "Settings" : undefined} onClick={closeMobile}><Settings2 size={16} aria-hidden="true" /><span className="nav-label">Settings</span></NavLink>
           <NavLink to="/documentation" title={collapsed ? "Documentation" : undefined} onClick={closeMobile}><BookOpen size={16} aria-hidden="true" /><span className="nav-label">Documentation</span></NavLink>
+          <div className="sidebar-tagline"><strong>Transparent ML</strong><span>for real data.</span></div>
           <div className="local-note"><span className="online-dot" />Local service</div>
           <span className="version-label">M6 · service preview</span>
         </div>
