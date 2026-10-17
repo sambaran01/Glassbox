@@ -5,6 +5,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added Stage L1 contracts and design for Leakage & Shortcuts and Model
+  Failure Lab. Versioned findings distinguish impact severity from evidence
+  status and forbid confirmed claims from sampled or metadata-only checks.
+  Diagnostic provenance distinguishes exact partition coverage from bounded
+  samples. No new detection or failure analysis is active yet.
 - Added `glassbox-training-ir/1`, a deterministic data-only IR compiled from
   one hash-approved plan configuration. It binds dataset and schema identity,
   approved exclusions, preprocessing, model, split, evaluation, resource

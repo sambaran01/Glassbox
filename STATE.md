@@ -12,6 +12,16 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Leakage & Model Failure Lab Stage L1 (2026-10-17): audited existing EDA
+  leakage screening, predictor overlap audit, immutable plan approval,
+  generated diagnostics, queue, API, and workspace. Added additive versioned
+  contracts for leakage findings, scan limits, failure analysis limits, and
+  partition-scoped diagnostic provenance; see ADR-0013 and the staged design.
+  Focused tests (6), Ruff, and strict mypy passed. This stage adds no detector,
+  job, API, prediction index, or UI and makes no new scale claim. Next stages:
+  L2 core detectors, L3 workflow, F1/F2 diagnostics, F3 UI, V acceptance.
+  M6 remains In progress.
+
 - Plan-aware training generation Stage C (2026-10-17): connected the approved
   IR to plan-aware-v2 generation for Dummy, Logistic, Random Forest,
   HistGradientBoosting, and LightGBM in-memory/sampled single-model runs.
