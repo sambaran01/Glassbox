@@ -67,8 +67,9 @@ def audit_pipeline(
     return findings, DetectorCoverage(
         detector="pipeline_audit",
         detector_version="1",
-        status=CheckStatus.FINDINGS if findings else CheckStatus.PASSED,
+        status=CheckStatus.FINDINGS if findings else CheckStatus.INCOMPLETE,
         rows_examined=0,
         columns_examined=len(evidence.predictor_columns),
-        measurements={"executed_record_checks": 4},
+        reason="caller-supplied execution facts were not independently authenticated",
+        measurements={"executed_record_checks": 4, "authenticated": 0},
     )

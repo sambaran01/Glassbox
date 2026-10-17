@@ -211,6 +211,30 @@ def test_strong_predictor_is_not_confirmed_leakage(tmp_path: Path) -> None:
     assert not [item for item in report.findings if item.status == "confirmed"]
 
 
+def test_unverified_pipeline_record_cannot_report_passed_coverage(
+    tmp_path: Path,
+) -> None:
+    path = tmp_path / "pipeline-record.parquet"
+    values = np.arange(40, dtype=np.int64)
+    pq.write_table(pa.table({"x": values, "y": values * 2}), path)
+    report = _run(
+        path,
+        pipeline_evidence=PipelineEvidence(
+            backend="plan-aware-v2",
+            execution_identity="caller-asserted-run",
+            predictor_columns=("x",),
+            fitted_partition="train",
+            feature_selection_partition="train",
+        ),
+    )
+    coverage = next(
+        item for item in report.coverage if item.detector == "pipeline_audit"
+    )
+    assert coverage.status == CheckStatus.INCOMPLETE
+    assert coverage.measurements["authenticated"] == 0
+    assert not report.clean
+
+
 def test_large_integers_do_not_create_false_identity(tmp_path: Path) -> None:
     path = tmp_path / "large.parquet"
     base = 2**53 + 100
