@@ -12,6 +12,17 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
 
 ## Current status
 
+- Plan generation flow (2026-10-17): the reported disabled button was gated
+  because the existing Bike Sharing EDA report had no target analysis, while
+  the selected target must match a successful EDA report containing both
+  target and leakage analysis. Added an in-place **Run EDA for selected target**
+  action with queue/failure state and job tracking. On the real PostgreSQL,
+  worker, and browser stack, target-aware EDA for `cnt` completed on 17,379 Bike
+  Sharing rows; after explicitly excluding flagged columns and acknowledging
+  the review, plan generation returned a successful durable job and opened its
+  review page. Frontend typecheck, lint, tests, and Compose production build
+  passed. M6 remains In progress.
+
 - Dataset target selector (2026-10-17): replaced free-text target entry on the
   dataset detail workflow with a dropdown populated from the registered
   processed schema and logical types. The dataset detail API returns the

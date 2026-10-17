@@ -330,10 +330,13 @@ describe("Glassbox browser workflow", () => {
       "category · varchar",
       "target · integer",
     ]);
-    const generatePlan = screen.getByRole("button", { name: "Generate plan" });
-    expect(generatePlan).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Generate plan" })).not.toBeInTheDocument();
     await user.selectOptions(targetSelect, "target");
-    await user.click(screen.getByRole("button", { name: "Run target-aware EDA" }));
+    const runEdaForPlan = screen.getByRole("button", {
+      name: "Run EDA for selected target",
+    });
+    expect(runEdaForPlan).toBeEnabled();
+    await user.click(runEdaForPlan);
     await waitFor(() =>
       expect(apiMock.submitJob).toHaveBeenCalledWith(
         "eda",
@@ -344,6 +347,7 @@ describe("Glassbox browser workflow", () => {
       ),
     );
     expect(await screen.findByText("EDA report")).toBeInTheDocument();
+    const generatePlan = screen.getByRole("button", { name: "Generate plan" });
     expect(generatePlan).toBeDisabled();
 
     await user.click(screen.getByRole("checkbox", { name: /Exclude feature/ }));

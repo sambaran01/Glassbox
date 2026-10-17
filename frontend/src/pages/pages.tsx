@@ -301,6 +301,15 @@ export function DatasetDetailPage() {
     );
   }
   const record = dataset.data;
+  const queueEda = (targetColumn: string) => {
+    setExcludedColumns([]);
+    setAdditionalExclusions("");
+    setLeakageReviewed(false);
+    eda.mutate({
+      datasetPrefix: record.dataset_hash.slice(0, 12),
+      target: targetColumn,
+    });
+  };
   return (
     <>
       <PageHeading
@@ -357,15 +366,7 @@ export function DatasetDetailPage() {
                     eda.isPending ||
                     Boolean(edaJob.data && ACTIVE.has(edaJob.data.status))
                   }
-                  onClick={() => {
-                    setExcludedColumns([]);
-                    setAdditionalExclusions("");
-                    setLeakageReviewed(false);
-                    eda.mutate({
-                      datasetPrefix: record.dataset_hash.slice(0, 12),
-                      target: target.trim(),
-                    });
-                  }}
+                  onClick={() => queueEda(target.trim())}
                 >
                   {eda.isPending
                     ? "Queueing…"
@@ -443,10 +444,50 @@ export function DatasetDetailPage() {
                   ? "The registered schema is too large to inspect here. You can still run numerical and quality EDA without selecting a target."
                   : "Processed column names are unavailable. You can still run numerical and quality EDA without selecting a target."}
             </p>
-            {target.trim() && !targetAwareEda && (
+            {!target.trim() && (
               <p className="small-note" role="status">
-                Run EDA for this target before generating a plan.
+                Select a target column to continue. Glassbox will analyze it
+                before allowing plan generation.
               </p>
+            )}
+            {target.trim() && !targetAwareEda && (
+              <div className="plan-prerequisite">
+                <p className="small-note" role="status">
+                  Run target-aware EDA for <code>{target.trim()}</code> first.
+                  The plan stays locked until you can review its leakage findings.
+                </p>
+                <div className="inline-actions">
+                  <Button
+                    type="button"
+                    disabled={
+                      eda.isPending ||
+                      Boolean(edaJob.data && ACTIVE.has(edaJob.data.status))
+                    }
+                    onClick={() => queueEda(target.trim())}
+                  >
+                    {eda.isPending
+                      ? "Queueing EDA…"
+                      : edaJob.data && ACTIVE.has(edaJob.data.status)
+                        ? "EDA in progress"
+                        : "Run EDA for selected target"}
+                  </Button>
+                  {edaJobId && edaJob.data && ACTIVE.has(edaJob.data.status) && (
+                    <Link className="text-link" to={`/jobs/${edaJobId}`}>
+                      Track EDA job →
+                    </Link>
+                  )}
+                </div>
+                {eda.error && (
+                  <div role="alert" className="form-error">
+                    Could not queue EDA: {errorText(eda.error)}
+                  </div>
+                )}
+                {edaJob.data?.status === "FAILED" && (
+                  <div role="alert" className="form-error">
+                    Target-aware EDA failed: {edaJob.data.failure_reason ?? "The worker reported a failure."}
+                  </div>
+                )}
+              </div>
             )}
             {targetAwareEda && leakageFindings.length > 0 && (
               <div className="warning-note" role="group" aria-label="Leakage review">
@@ -513,9 +554,11 @@ export function DatasetDetailPage() {
                 )}
               </>
             )}
-            <Button disabled={plan.isPending || !planReady}>
-              {plan.isPending ? "Generating…" : "Generate plan"}
-            </Button>
+            {targetAwareEda && (
+              <Button disabled={plan.isPending || !planReady}>
+                {plan.isPending ? "Generating…" : "Generate plan"}
+              </Button>
+            )}
             {plan.error && (
               <div role="alert" className="form-error">
                 {errorText(plan.error)}

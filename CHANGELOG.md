@@ -5,6 +5,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Plan generation now provides an in-place **Run EDA for selected target**
+  action when the current EDA report does not match the selected target. The
+  plan remains locked until target-aware EDA completes and its leakage evidence
+  is reviewed; EDA submission failures and worker failures are shown beside the
+  action.
 - Dataset target selection now uses a dropdown populated from the registered
   processed schema, including every available column name and logical type.
   Dataset detail reads the bounded schema metadata safely; unavailable schema
