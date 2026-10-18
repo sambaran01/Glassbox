@@ -19,7 +19,7 @@ from glassbox.orchestration.worker import WorkerRuntime
 def _worker(home: Path) -> WorkerRuntime:
     return WorkerRuntime(
         cast(JobQueue, object()),
-        Settings(home=home, _env_file=None),
+        Settings(home=home),
     )
 
 
@@ -106,6 +106,53 @@ def test_training_result_rejects_tampered_package(tmp_path: Path) -> None:
             RunnerResult(0, 1.25, 80.0, "", "", ()),
             {
                 "package_path": str(package_path),
+                "plan_identity": "a" * 64,
+                "dataset_fingerprint": "b" * 64,
+                "schema_fingerprint": "c" * 64,
+            },
+        )
+
+
+def test_new_training_job_rejects_integrity_valid_package_without_provenance(
+    tmp_path: Path,
+) -> None:
+    package = tmp_path / "legacy-package"
+    source = package / "source"
+    metadata = package / "metadata"
+    source.mkdir(parents=True)
+    metadata.mkdir()
+    training_source = source / "training.py"
+    training_source.write_bytes(b"historical generated training source\n")
+    dataset_document = {
+        "dataset_hash": "b" * 64,
+        "schema_hash": "c" * 64,
+    }
+    dataset_path = metadata / "dataset.json"
+    dataset_path.write_text(json.dumps(dataset_document), encoding="utf-8")
+    package_manifest = {
+        "manifest_schema_version": 1,
+        "files": {
+            "source/training.py": {
+                "sha256": hashlib.sha256(training_source.read_bytes()).hexdigest(),
+                "size_bytes": training_source.stat().st_size,
+            },
+            "metadata/dataset.json": {
+                "sha256": hashlib.sha256(dataset_path.read_bytes()).hexdigest(),
+                "size_bytes": dataset_path.stat().st_size,
+            },
+        },
+    }
+    (package / "manifest.json").write_text(
+        json.dumps(package_manifest), encoding="utf-8"
+    )
+    job = _training_job("training-job-legacy")
+
+    with pytest.raises(ValueError, match="provenance JSON artifact is unavailable"):
+        _worker(tmp_path / "home")._structured_result(
+            job,
+            RunnerResult(0, 1.25, 80.0, "", "", ()),
+            {
+                "package_path": str(package),
                 "plan_identity": "a" * 64,
                 "dataset_fingerprint": "b" * 64,
                 "schema_fingerprint": "c" * 64,

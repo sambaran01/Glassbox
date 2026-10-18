@@ -42,8 +42,12 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   delta and 8.04% generated-script time delta; observed variability is recorded
   and limits a general performance claim. Benchmark reports are in
   `docs/audits/`. Out-of-core and durable packaging overhead remain unmeasured.
-  H3-E3 corruption/recovery tests and H3-E4 final regression/browser
-  verification remain pending.
+  H3-E3 added split-write interruption/retry, partial event-write rejection,
+  tamper, missing/duplicate/out-of-order event, identity mismatch, and legacy
+  package compatibility checks. Thirty-four focused provenance/runner tests
+  passed; isolated PostgreSQL worker crash-recovery and cancellation tests
+  passed (2 tests). H3-E4 full regression and browser verification remain
+  pending.
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package

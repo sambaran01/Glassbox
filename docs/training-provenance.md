@@ -216,7 +216,8 @@ The earlier 0.38 GiB attempt was a resource-gated skip. This later acceptance
 ran only when Glassbox's unchanged preflight passed; no memory guard was
 changed. H3-E1 is complete. H3-E2 paired training overhead, H3-E3 additional
 failure/recovery acceptance, and H3-E4 full regression/browser verification
-remain pending. No training-overhead claim is supported by the E1 acceptance.
+are tracked in the checkpoint sections below. No training-overhead claim is
+supported by the E1 acceptance.
 
 ### H3-E2 paired generated-training measurement
 
@@ -269,3 +270,29 @@ coordinator-created shards and their verified identities; no shard inputs
 were fabricated. The paired 1M run used an in-memory generated plan under the
 2 GiB configured budget. Machine-readable results are in
 [`docs/audits/provenance-overhead-h3e.json`](audits/provenance-overhead-h3e.json).
+
+### H3-E3 failure and recovery checks
+
+Fault-injection tests cover split-write interruption before atomic replacement,
+interrupted event append, checksum-tampered assignment and event artifacts,
+missing events, duplicate and out-of-order event sequences, and event bindings
+with changed run, dataset, plan, or executed-script identities. The split
+writer left the prior artifact byte-identical when replacement was
+interrupted; a retry replaced its temporary file and passed assignment
+verification. A partial event line was rejected even when its size and digest
+were reflected in the supplied reference; a fresh output attempt produced a
+valid event. Tampered provenance was rejected, and incomplete historical
+evidence remained unsupported. A legacy package without provenance still
+passed the existing package integrity verifier, while a new training-job
+result refused to treat it as a verified run.
+
+The focused provenance/runner group passed 34 tests. Existing PostgreSQL worker
+lifecycle tests also passed for forced worker-process crash recovery and
+running-job cancellation. Crash recovery ended the unsafe job as failed with
+no result; cancellation ended the job as cancelled with no result. Those two
+tests exercise the generic worker lifecycle using isolated UUID schemas; the
+artifact fault-injection tests independently cover provenance corruption and
+partial writes. No historical artifact or shared database volume was changed.
+
+H3-E3 is complete. H3-E4 full Python regression, current browser workflow, and
+final acceptance remain pending. Hosted CI is not claimed.

@@ -142,9 +142,10 @@ skipped by the unchanged 0.50 GiB admission floor. H3-E2 also measured paired
 generated-script training on small classification, small regression, 10K
 classification, and 1M-row classification workloads (three repetitions each)
 with prediction and metric equivalence. Durable worker/package and out-of-core
-overhead remain unmeasured. Additional failure/recovery acceptance and final
-regression/browser verification remain. Do not mark H3 complete until those
-gates pass.
+overhead remain unmeasured. H3-E3 passed fault-injected provenance integrity
+and retry coverage, plus isolated PostgreSQL worker crash-recovery and
+cancellation tests. Final regression/browser verification remains. Do not
+mark H3 complete until those gates pass.
 
 ### M7 Cloud and operations
 
