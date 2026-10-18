@@ -23,6 +23,7 @@ from glassbox.artifacts.pickle_export import (
     export_package_pickle,
     verify_pickle_export,
 )
+from glassbox.core.staging import publish_file_no_replace
 from glassbox.modeling.labels import decode_class_labels
 
 
@@ -208,18 +209,18 @@ def test_failed_sidecar_publication_preserves_unowned_file(
     sidecar = Path(str(destination) + ".manifest.json")
     import glassbox.artifacts.pickle_export as pickle_export
 
-    actual_link = pickle_export.os.link
+    actual_publish = publish_file_no_replace
     calls = 0
 
-    def race_link(source: str | Path, target: str | Path) -> None:
+    def race_publish(source: str | Path, target: str | Path) -> None:
         nonlocal calls
         calls += 1
         if calls == 2:
             Path(target).write_bytes(b"owned by another publisher")
             raise FileExistsError(str(target))
-        actual_link(source, target)
+        actual_publish(source, target)
 
-    monkeypatch.setattr(pickle_export.os, "link", race_link)
+    monkeypatch.setattr(pickle_export, "publish_file_no_replace", race_publish)
     with pytest.raises(FileExistsError):
         export_package_pickle(package, destination)
     assert not destination.exists()

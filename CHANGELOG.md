@@ -52,8 +52,21 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   but interruption prevented a complete count or test-name summary. The
   restricted Windows asyncio attempt was separately stopped at socket-pair
   setup. Nine PostgreSQL job integration tests passed in isolated UUID schemas.
-  The current Bike Sharing browser rerun and full Python suite remain pending
-  until a machine can maintain adequate headroom; no admission guard changed.
+  The real Compose Bike Sharing job completed with 17,379/17,379 matches and
+  the browser flow persisted its exclusion decision and approved revision. A
+  read-only Playwright continuation verified the refreshed Ledger/evidence and
+  four responsive widths without overflow; the original Playwright command
+  was interrupted and produced no pass summary. A subsequent formal Playwright
+  rerun passed 1/1 against the PostgreSQL-backed Compose app and captured four
+  screenshots. Two full Python-suite runs
+  subsequently completed. The first reported 710 passed, 23 skipped, and one
+  Windows publication failure; file publication was made platform-aware. The
+  second reported 703 passed, 24 skipped, and 10 resource-sensitive failures
+  as host availability fell below 0.50–0.60 GiB. All ten cases passed in a
+  focused rerun after host recovery. Four native LightGBM lifecycle tests
+  remain pending their 1.81 GB admission prerequisite. No guard was weakened.
+  After the publication changes, 13 PostgreSQL job/workspace/metadata tests
+  passed in isolated UUID schemas.
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package

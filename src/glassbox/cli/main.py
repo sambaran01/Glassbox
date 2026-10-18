@@ -25,6 +25,7 @@ from glassbox.core.errors import (
     ResourceEstimateError,
 )
 from glassbox.core.settings import Settings
+from glassbox.core.staging import publish_file_no_replace, rename_staged_directory
 from glassbox.engine.batches import verify_shard_collection
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.identifiers import quote_identifier
@@ -4191,8 +4192,7 @@ def discover_feature_recommendations(
                     stream.write(rendered)
                     stream.flush()
                     os.fsync(stream.fileno())
-                # Hard-link publication is atomic and refuses to replace a file.
-                os.link(temporary_name, destination)
+                publish_file_no_replace(temporary_name, destination)
             finally:
                 try:
                     os.unlink(temporary_name)
@@ -4232,7 +4232,10 @@ def transform_feature_partitions(
     import pyarrow.parquet as pq
     from scipy import sparse  # type: ignore[import-untyped]
 
-    from glassbox.core.staging import create_staging_directory, remove_staging_metadata
+    from glassbox.core.staging import (
+        create_staging_directory,
+        remove_staging_metadata,
+    )
     from glassbox.features import FeaturePipeline, TransformSpec
 
     settings = Settings()
@@ -4315,7 +4318,7 @@ def transform_feature_partitions(
             + "\n",
             encoding="utf-8",
         )
-        os.rename(stage, destination)
+        rename_staged_directory(stage, destination)
         remove_staging_metadata(stage)
     except Exception:
         import shutil
@@ -4933,7 +4936,7 @@ def select_transformed_features(
                     stream.write(rendered)
                     stream.flush()
                     os.fsync(stream.fileno())
-                os.link(temporary, destination)
+                publish_file_no_replace(temporary, destination)
             finally:
                 try:
                     os.unlink(temporary)

@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import shutil
 import tempfile
 from pathlib import Path
 from typing import Any
 
+from glassbox.core.staging import rename_staged_directory
 from glassbox.leakage.models import canonical_bytes
 from glassbox.leakage.scan_models import LeakageScanResult
 
@@ -158,7 +158,7 @@ def publish_scan_artifact(
         }
         (stage / "manifest.json").write_bytes(canonical_bytes(manifest))
         try:
-            os.rename(stage, destination)
+            rename_staged_directory(stage, destination)
         except FileExistsError:
             _, published = verify_scan_artifact(
                 home,

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import platform
 import re
 import shutil
@@ -15,7 +14,11 @@ from typing import Any
 
 from glassbox.artifacts.generator import _template
 from glassbox.core.errors import DataError
-from glassbox.core.staging import create_staging_directory, remove_staging_metadata
+from glassbox.core.staging import (
+    create_staging_directory,
+    remove_staging_metadata,
+    rename_staged_directory,
+)
 
 _BASE_REQUIREMENTS = {
     "numpy": "numpy",
@@ -349,7 +352,7 @@ def build_package(
                 "Package manifest verification failed before publication: "
                 + ", ".join(manifest_failures)
             )
-        os.rename(root, destination)
+        rename_staged_directory(root, destination)
         remove_staging_metadata(root)
         return destination
     except BaseException:

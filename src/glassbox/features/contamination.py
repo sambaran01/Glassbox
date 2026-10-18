@@ -24,6 +24,8 @@ import pandas as pd
 import psutil
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from glassbox.core.staging import publish_file_no_replace
+
 _HASH_ALGORITHM = "sha256"
 _MAX_PARTITIONS = 3
 _MAX_COLUMNS = 500
@@ -298,9 +300,7 @@ def write_contamination_audit(
             stream.write(content)
             stream.flush()
             os.fsync(stream.fileno())
-        # Hard-link publication is atomic and refuses to replace an existing
-        # destination on supported local filesystems.
-        os.link(temporary, destination)
+        publish_file_no_replace(temporary, destination)
     except FileExistsError as exc:
         raise FileExistsError(
             f"contamination audit already exists: {destination}"

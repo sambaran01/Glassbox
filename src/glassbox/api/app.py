@@ -32,6 +32,7 @@ from glassbox.api.artifacts import (
 )
 from glassbox.api.config import ServiceConfig
 from glassbox.core.settings import Settings
+from glassbox.core.staging import publish_file_no_replace
 from glassbox.ingest.formats import detect_format
 from glassbox.leakage.models import ScanLimits
 from glassbox.orchestration.jobs import Job, JobQueue, JobStatus
@@ -2771,8 +2772,8 @@ def create_app(
                         "upload_conflict", "Upload identifier already exists."
                     ),
                 )
-            os.link(temporary, published)
-            temporary.unlink()
+            publish_file_no_replace(temporary, published)
+            temporary.unlink(missing_ok=True)
             payload = validate_job_payload(
                 "ingest",
                 {

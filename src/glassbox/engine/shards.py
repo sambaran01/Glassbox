@@ -14,7 +14,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from glassbox.core.budget import ResourceBudget
-from glassbox.core.staging import create_staging_directory, remove_staging_metadata
+from glassbox.core.staging import (
+    create_staging_directory,
+    remove_staging_metadata,
+    rename_staged_directory,
+)
 from glassbox.engine.batches import (
     ShardEntry,
     ShardManifest,
@@ -276,7 +280,7 @@ def write_parquet_shards(
         )
         # Same-volume rename; unlike replace, rename refuses to overwrite a
         # destination created by another process after our initial check.
-        stage.rename(destination)
+        rename_staged_directory(stage, destination)
         remove_staging_metadata(stage)
         return verified
     except Exception:

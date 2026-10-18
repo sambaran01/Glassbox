@@ -5,7 +5,6 @@ from __future__ import annotations
 import hashlib
 import importlib
 import json
-import os
 import shutil
 import sys
 import time
@@ -21,7 +20,11 @@ import pyarrow.parquet as pq
 from scipy import sparse  # type: ignore[import-untyped]
 
 from glassbox.artifacts.package import verify_manifest
-from glassbox.core.staging import create_staging_directory, remove_staging_metadata
+from glassbox.core.staging import (
+    create_staging_directory,
+    remove_staging_metadata,
+    rename_staged_directory,
+)
 
 MAX_EXPORT_ROWS = 2_000_000
 MAX_MANIFEST_BYTES = 16 * 1024 * 1024
@@ -302,7 +305,7 @@ def export_package_features(
         if len(content.encode("utf-8")) > MAX_MANIFEST_BYTES:
             raise ValueError("export manifest exceeds configured size cap")
         manifest.write_text(content, encoding="utf-8")
-        os.rename(stage, destination)
+        rename_staged_directory(stage, destination)
         remove_staging_metadata(stage)
         return payload
     except Exception:

@@ -12,9 +12,13 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 
+import glassbox.core.staging as staging_module
 import glassbox.orchestration.coordinator as coordinator_module
 from glassbox.core.budget import ResourceBudget
-from glassbox.core.staging import create_staging_directory
+from glassbox.core.staging import (
+    create_staging_directory,
+    rename_staged_directory,
+)
 from glassbox.engine.shards import write_parquet_shards
 from glassbox.engine.types import DatasetRef
 from glassbox.ingest.hashing import dataset_hash
@@ -46,6 +50,48 @@ def _python(code: str, home: Path) -> subprocess.Popen[str]:
         stderr=subprocess.PIPE,
         text=True,
     )
+
+
+def test_staged_directory_publication_retries_transient_permission_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "stage"
+    source.mkdir()
+    (source / "artifact.txt").write_text("verified", encoding="utf-8")
+    destination = tmp_path / "artifact"
+    actual_rename = staging_module.os.rename
+    calls = 0
+
+    def fail_once(source_path: str | Path, destination_path: str | Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise PermissionError("transient host file lock")
+        actual_rename(source_path, destination_path)
+
+    monkeypatch.setattr(staging_module.os, "rename", fail_once)
+    rename_staged_directory(source, destination, attempts=3)
+
+    assert calls == 2
+    assert not source.exists()
+    assert (destination / "artifact.txt").read_text(encoding="utf-8") == "verified"
+
+
+def test_staged_directory_publication_never_replaces_destination(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "stage"
+    source.mkdir()
+    (source / "artifact.txt").write_text("new", encoding="utf-8")
+    destination = tmp_path / "artifact"
+    destination.mkdir()
+    (destination / "artifact.txt").write_text("existing", encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        rename_staged_directory(source, destination)
+
+    assert (destination / "artifact.txt").read_text(encoding="utf-8") == "existing"
+    assert (source / "artifact.txt").read_text(encoding="utf-8") == "new"
 
 
 def test_os_lock_serializes_processes_and_releases_on_termination(

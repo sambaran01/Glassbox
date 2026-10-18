@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import tempfile
 from collections.abc import Mapping
 from pathlib import Path
@@ -12,6 +11,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from glassbox.core.staging import publish_file_no_replace
 from glassbox.eda.models import AnalysisBundle
 from glassbox.features.discovery import verify_artifact_identity
 from glassbox.features.execution import (
@@ -789,7 +789,7 @@ def publish_pending_plan(plan: PlanDocument, destination: str | Path) -> Path:
 
         save_plan(plan, staged)
         try:
-            os.link(staged, output)
+            publish_file_no_replace(staged, output)
         except FileExistsError as exc:
             raise ValueError(f"plan output already exists: {output}") from exc
     return output

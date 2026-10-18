@@ -21,6 +21,7 @@ import pandas as pd
 from glassbox import __version__
 from glassbox.artifacts.feature_export import _load_packaged_model
 from glassbox.artifacts.package import verify_manifest
+from glassbox.core.staging import publish_file_no_replace
 from glassbox.modeling.labels import decode_class_labels, positive_class_code
 
 EXPORT_SCHEMA_VERSION = 1
@@ -392,13 +393,13 @@ def export_package_pickle(
             os.replace(pickle_tmp, destination)
             pickle_tmp = None
         else:
-            os.link(pickle_tmp, destination)
+            publish_file_no_replace(pickle_tmp, destination)
         published_pickle = True
         if overwrite:
             os.replace(sidecar_tmp, sidecar)
             sidecar_tmp = None
         else:
-            os.link(sidecar_tmp, sidecar)
+            publish_file_no_replace(sidecar_tmp, sidecar)
         published_sidecar = True
         return destination, sidecar
     except BaseException:

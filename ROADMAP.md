@@ -149,8 +149,21 @@ mark H3 complete until those gates pass. On 2026-10-18 the full Python suite
 reached 29% before host available memory fell to 0.39 GiB; multiple failure
 markers appeared, but interruption prevented a final count or test-name
 summary. Nine PostgreSQL job integration tests passed in isolated schemas.
-The full suite and browser revalidation remain pending on a host with adequate
-headroom; memory admission was not bypassed.
+The real Compose Bike Sharing job found the expected 17,379-row identity; its
+exclusion decision and approved revision persisted. A read-only Playwright
+continuation verified refreshed evidence/Ledger state and responsive widths,
+though the original Playwright command did not report completion. A subsequent
+formal PostgreSQL-backed Playwright run passed 1/1 and captured screenshots at
+375, 768, 1280, and 1536 px. Thirteen PostgreSQL job/workspace/metadata tests
+also passed in isolated schemas. Two full Python-suite attempts then
+completed. The first had 710 passes, 23 skips, and
+one Windows publication failure, which led to platform-aware atomic
+publication. The second had 703 passes, 24 skips, and 10 resource-sensitive
+failures: nine operations hit 0.50–0.60 GiB admission floors and one sampled
+process-tree benchmark assertion failed under low memory. All ten affected
+cases passed in a focused rerun after host recovery. Four native LightGBM
+lifecycle cases still require 1.81 GB. H3-E4 remains incomplete; admission
+was not bypassed.
 
 ### M7 Cloud and operations
 

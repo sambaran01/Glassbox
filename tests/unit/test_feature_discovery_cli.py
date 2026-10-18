@@ -11,14 +11,36 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
+import pytest
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
 from glassbox.cli.main import app
 from glassbox.core.budget import ResourceBudget
+from glassbox.core.staging import publish_file_no_replace
 from glassbox.features.execution import FeatureEngineeringConfig
 from glassbox.orchestration.runner import run_subprocess
 from glassbox.plans import load_plan, plan_identity
+
+
+def test_recommendation_publication_is_atomic_and_never_replaces(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "recommendations.tmp"
+    destination = tmp_path / "recommendations.json"
+    source.write_text('{"value":"new"}\n', encoding="utf-8")
+
+    publish_file_no_replace(source, destination)
+
+    assert destination.read_text(encoding="utf-8") == '{"value":"new"}\n'
+    source.unlink(missing_ok=True)
+
+    source.write_text('{"value":"replacement"}\n', encoding="utf-8")
+    with pytest.raises(FileExistsError):
+        publish_file_no_replace(source, destination)
+
+    assert destination.read_text(encoding="utf-8") == '{"value":"new"}\n'
+    assert source.read_text(encoding="utf-8") == '{"value":"replacement"}\n'
 
 
 def test_eda_export_then_feature_discovery_cli(tmp_path: Path) -> None:

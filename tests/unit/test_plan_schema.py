@@ -932,10 +932,12 @@ def test_recommendation_import_conflict_and_atomic_publish_failure(
             reviews=reviews,
         )
 
-    def fail_link(_source: Path, _target: Path) -> None:
+    def fail_publish(_source: Path, _target: Path) -> None:
         raise OSError("injected atomic publication failure")
 
-    monkeypatch.setattr("glassbox.plans.recommendations.os.link", fail_link)
+    monkeypatch.setattr(
+        "glassbox.plans.recommendations.publish_file_no_replace", fail_publish
+    )
     destination = tmp_path / "failed-draft.yaml"
     with pytest.raises(OSError, match="injected"):
         publish_pending_plan(plan, destination)

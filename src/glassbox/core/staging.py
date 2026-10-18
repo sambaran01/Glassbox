@@ -6,8 +6,51 @@ import contextlib
 import json
 import os
 import tempfile
+import time
 import uuid
 from pathlib import Path
+
+
+def publish_file_no_replace(source: str | Path, destination: str | Path) -> None:
+    """Atomically publish a completed file without replacing an existing file.
+
+    POSIX uses a hard link, which fails if the destination exists. Windows uses
+    same-volume rename, which likewise refuses to replace an existing path and
+    remains available on hosts where hard-link creation is restricted.
+    Callers retain responsibility for cleaning up the source path; a rename
+    consumes it on Windows, while POSIX hard-link publication leaves it in place.
+    """
+    source_path = Path(source)
+    destination_path = Path(destination)
+    if os.name == "nt":
+        os.rename(source_path, destination_path)
+    else:
+        os.link(source_path, destination_path)
+
+
+def rename_staged_directory(
+    source: str | Path,
+    destination: str | Path,
+    *,
+    attempts: int = 5,
+) -> None:
+    """Atomically publish a staged directory, retrying transient Windows locks."""
+    source_path = Path(source)
+    destination_path = Path(destination)
+    if attempts < 1:
+        raise ValueError("attempts must be positive")
+    for attempt in range(attempts):
+        try:
+            os.rename(source_path, destination_path)
+            return
+        except PermissionError:
+            if (
+                attempt == attempts - 1
+                or destination_path.exists()
+                or not source_path.exists()
+            ):
+                raise
+            time.sleep(0.02 * (2**attempt))
 
 
 def _atomic_json(path: Path, payload: dict[str, object]) -> None:

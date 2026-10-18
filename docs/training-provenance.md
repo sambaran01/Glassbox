@@ -326,7 +326,71 @@ source/test/benchmark directories (299 Python files formatted), and strict
 mypy passed for the affected pipeline, provenance, benchmark, and test
 modules. A root-wide Ruff invocation also traversed generated, untracked test
 packages and reported their generated-source formatting; those files were
-excluded from the source-scoped check. The current browser acceptance was not
-run because the available-memory headroom was insufficient for Chromium plus
-the scan worker while preserving the scan admission floor. Hosted CI remains
-unverified, and H3-E4 is incomplete.
+excluded from the source-scoped check.
+
+The real Compose Bike Sharing workflow was also attempted through Playwright.
+It created project `dfca75c769894ed4ae21e9de30c89a51` and durable scan
+`93bc9ea297b042928d11b7d21b7f6318` for dataset fingerprint
+`fa73e160d459e116c56b77ec41446ce6cbc34323a84ee3407fc29ea3d1fff56b`. The job
+completed and the retrieved artifact-backed finding confirmed
+`cnt = casual + registered` across 17,379/17,379 eligible rows, with zero
+mismatches and maximum deviation 0.0. The finding's artifact manifest SHA-256
+was `3542097e6724c8bfa3ac8f24fbfd91b5b24c55d0393474a39c4db325a937a27f`.
+The browser workflow persisted exclusion decision
+`fd2354368124c0bf9608dbc8d48215e33a9b7d7773b87fabc8ca9d5bf4d17587` for
+`casual` and `registered`; its proposed plan identity
+`cf6e6ec46108a85133aa7cb42c411f591df080dbca9b19332492d36d2a777c38` was
+approved with approval identity
+`336cac90b933debcff30ed1c9ce07512d701ac571d939f9d8fc68724b263ef4c`. The
+base plan identity `a380c047220c6763a8bc3853dc05346a2d884217351f4277c830af6aa9649295`
+remained listed as approved. The scan correctly showed split and execution
+provenance checks as unsupported.
+
+Host availability briefly fell to 0.32 GiB while the Playwright scan worker
+was active, so the browser test runner was stopped; the already-submitted job
+completed successfully. A separate read-only Playwright continuation verified
+the persisted evidence and Decision Ledger after page refresh and checked
+375, 768, 1280, and 1536 px layouts with no horizontal overflow. Screenshots
+are in `frontend/test-results/h3e-e4-resume-20261018/`. The original end-to-end
+test command did not return a pass summary, so this is recorded as successful
+job/API and browser-state evidence, not a completed formal Playwright test.
+The full Python suite completed twice in this checkpoint. The first attempt
+reported 710 passed, 23 skipped, and one plan-lifecycle feature-export failure:
+Windows denied the staged-directory rename with `WinError 5`. Isolated Windows
+reproduction also showed that hard-link publication can be denied by the host
+policy. The shared file publisher now uses atomic same-volume rename on Windows
+and hard-link publication on POSIX. Staged-directory publication retries
+transient permission failures up to five times without replacing an existing
+destination. Related focused API, plan, pickle, contamination, package, and
+feature-export regressions passed.
+
+After that fix, the full suite reported 703 passed, 24 skipped, and 10 failed
+in 25m18s. Nine failures were resource-admission outcomes while host available
+memory was 0.41–0.54 GiB, below the tests' 0.50–0.60 GiB or 604 MB requirements. The
+remaining benchmark assertion compared a sampled process-tree peak of 109.44
+MiB against individual peaks totaling 122.66 MiB and expected a 40 MiB excess;
+it passed in a focused rerun with recovered headroom. All ten affected cases
+passed in that focused rerun. Admission remained enabled.
+
+The native LightGBM sequence tests were retried through their normal
+prerequisite checks. Both classification and regression were skipped when the
+test-time host snapshots were 457,949,184 and 451,616,768 bytes, below the
+1,811,964,096-byte requirement. Four native LightGBM lifecycle cases remain
+unexecuted.
+
+After the publication changes, PostgreSQL job, leakage-workspace, and metadata
+integration files passed 13/13 tests in 60.09 seconds against isolated UUID
+schemas. The formal Playwright Bike Sharing workflow also passed 1/1 in 36.0
+seconds against the running PostgreSQL-backed Compose app. It created project
+`ed15ed5e59b2457c9a8d7eaa2eb5acb0` and scan
+`9bfb12ffe87943498ff992821cfc879e`; the verified finding
+`c8df936c7946d01c9d105e876e213e93c328824aa05ae91b5b83bd1c51663695` again
+confirmed `cnt = casual + registered` with 17,379 matches and zero
+mismatches. Decision `20d2e843e44d32848f43ba12a2e66bb450737123d7b12bffa3c2050b1df0dbf0`
+produced an approved revision, and the test verified the original plan stayed
+unchanged. The test reported incomplete coverage as expected. Viewport document
+width equaled viewport width at 375, 768, 1280, and 1536 px; screenshots are in
+`frontend/test-results/h3e-e4-final-20261018/`.
+
+Hosted CI remains unverified. H3-E4 is incomplete because a clean full-suite
+result and the native LightGBM lifecycle runs are still pending.

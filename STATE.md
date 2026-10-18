@@ -110,11 +110,20 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   H3-E3 passed fault-injected split/event publication, artifact corruption,
   ordering/binding, legacy-package, and retry checks (34 focused tests), plus
   isolated PostgreSQL worker crash-recovery and cancellation tests (2 passed).
-  H3-E4 remains incomplete. The 2026-10-18 full-suite attempt reached 29% and
-  was stopped when host available memory reached 0.39 GiB; the quiet output
-  showed multiple failures but did not produce a summary. Nine isolated-schema
-  PostgreSQL jobs tests passed separately. Current browser acceptance and the
-  complete suite remain pending until sufficient memory headroom is available.
+  H3-E4 remains incomplete. The real Compose Bike Sharing job verified
+  17,379/17,379 arithmetic matches; its exclusion decision and approved
+  revision persisted. A read-only browser continuation verified refreshed
+  Ledger/evidence at 375, 768, 1280, and 1536 px with no horizontal overflow;
+  the original Playwright command did not return a pass summary. A subsequent
+  formal PostgreSQL-backed Playwright rerun passed 1/1 and captured four
+  viewport screenshots. Thirteen PostgreSQL job/workspace/metadata tests also
+  passed in isolated schemas after publication changes. Two full
+  Python-suite runs completed: first 710 passed, 23 skipped, one Windows
+  publication failure; after the portability fix, 703 passed, 24 skipped, and
+  10 resource-sensitive failures. All ten affected tests passed in a focused
+  rerun with recovered memory. Four native LightGBM lifecycle tests remain
+  unexecuted because their 1.81 GB admission prerequisite was not met. No
+  resource guard was changed.
   Hosted CI is pending; M6 remains in progress. See
   `docs/training-provenance.md`.
 
