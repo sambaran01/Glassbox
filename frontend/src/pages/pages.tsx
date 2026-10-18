@@ -941,7 +941,7 @@ function datasetDisplayName(dataset: DatasetRecord): string {
 }
 
 export function NotFoundPage() {
-  return <PageHeading eyebrow="NOT FOUND" title="This page isn't here" description="The link may be stale, or the requested resource may have been removed." actions={<Link className="button button-primary" to="/">Return to overview</Link>} />;
+  return <PageHeading eyebrow="NOT FOUND" title="This page isn't here" description="The link may be stale, or the requested resource may have been removed." actions={<Link className="button button-primary" to="/workspace">Return to overview</Link>} />;
 }
 
 export function RecentDatasetTable({ datasets }: { datasets: DatasetRecord[] }) {

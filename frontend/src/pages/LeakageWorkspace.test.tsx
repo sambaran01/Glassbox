@@ -105,7 +105,9 @@ describe("LeakageWorkspacePage", () => {
     expect(screen.getByText("Bike Sharing")).toBeInTheDocument();
     expect(screen.getByText(/cnt · regression/i)).toBeInTheDocument();
     expect(screen.getByText("No scan performed")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Run leakage scan" }));
+    const runScanButton = screen.getByRole("button", { name: "Run leakage scan" });
+    await waitFor(() => expect(runScanButton).toBeEnabled());
+    fireEvent.click(runScanButton);
     await waitFor(() => expect(submit).toHaveBeenCalledWith(projectId, expect.any(String), undefined));
   });
 
@@ -152,8 +154,12 @@ describe("LeakageWorkspacePage", () => {
     renderWorkspace();
 
     const runSelector = await screen.findByLabelText(/Training execution evidence/);
+    await waitFor(() => expect(runSelector).toBeEnabled());
     fireEvent.change(runSelector, { target: { value: trainingJobId } });
-    fireEvent.click(screen.getByRole("button", { name: "Run leakage scan" }));
+    expect(runSelector).toHaveValue(trainingJobId);
+    const runScanButton = screen.getByRole("button", { name: "Run leakage scan" });
+    await waitFor(() => expect(runScanButton).toBeEnabled());
+    fireEvent.click(runScanButton);
     await waitFor(() =>
       expect(submit).toHaveBeenCalledWith(projectId, expect.any(String), trainingJobId),
     );

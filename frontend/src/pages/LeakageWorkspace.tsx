@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Database, FileCheck2, Fingerprint, Play, ShieldAlert } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Database, FileCheck2, Fingerprint, Play, ShieldAlert } from "../components/icons";
 import { toast } from "sonner";
 import { Button, EmptyState, ErrorNotice, Input, Loading, StatusBadge } from "../components/ui";
 import { useJob } from "../hooks/useJob";

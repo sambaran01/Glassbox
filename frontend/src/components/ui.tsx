@@ -5,7 +5,8 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, Database, FlaskConical, ListTodo, WandSparkles, Boxes, FileText, Search, Settings2, BookOpen, Box, FolderPlus, ChevronRight } from "lucide-react";
+import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, Database, FlaskConical, ListTodo, WandSparkles, Boxes, FileText, Search, Settings2, BookOpen, FolderPlus, ChevronRight } from "./icons";
+import { Logo } from "./Logo";
 import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
 import { api, type DatasetRecord, type ExperimentRecord, type JobRecord, type JobStatus } from "../lib/api";
 import { formatDate, humanize } from "../lib/format";
@@ -251,7 +252,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
         { label: "Projects", to: "/projects" },
         { label: projectQuery.data?.name ?? "Project workspace" },
       ]
-    : [{ label: "Workspace", to: "/" }];
+    : [{ label: "Workspace", to: "/workspace" }];
   if (!projectMatch) {
     for (let index = 0; index < segments.length; index += 1) {
       const segment = segments[index]!;
@@ -266,8 +267,8 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
     <div className={`app-frame${collapsed ? " sidebar-collapsed" : ""}`}>
       {mobileOpen && <button className="mobile-overlay" aria-label="Close navigation" onClick={closeMobile} />}
       <aside className={`sidebar${mobileOpen ? " sidebar-mobile-open" : ""}`} aria-label="Workspace navigation">
-        <Link className="brand" to="/" aria-label="Glassbox home" onClick={closeMobile}>
-          <span className="brand-mark" aria-hidden="true"><Box size={29} strokeWidth={1.65} /></span>
+        <Link className="brand" to="/workspace" aria-label="Glassbox workspace overview" onClick={closeMobile}>
+          <Logo wordmark={false} />
           <span className="brand-copy"><strong>GLASSBOX</strong><small>See the Data. Understand the Decisions.</small></span>
         </Link>
         <Link className={`sidebar-quick-action${location.pathname.startsWith("/projects") ? " active" : ""}`} to="/projects" title={collapsed ? "New Project" : undefined} onClick={closeMobile}>
@@ -297,6 +298,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
           <div className="sidebar-tagline"><strong>Transparent ML</strong><span>for real data.</span></div>
           <div className="local-note"><span className="online-dot" />Local service</div>
           <span className="version-label">M6 · service preview</span>
+          <span className="icon-attribution">Uicons by <a href="https://www.flaticon.com/uicons">Flaticon</a> · <Link to="/welcome">About Glassbox</Link></span>
         </div>
       </aside>
       <div className="workspace">

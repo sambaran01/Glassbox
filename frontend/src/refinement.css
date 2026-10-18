@@ -24,8 +24,8 @@
   --ink: #1c202b;
   --line: #dfe2e8;
   --panel: #fff;
-  --blue: #245edb;
-  --blue-soft: #edf3ff;
+  --blue: #2486db;
+  --blue-soft: #edf7ff;
   --green: #24744a;
   --green-dark: #185a38;
   --green-soft: #eaf6ed;
@@ -87,7 +87,7 @@ a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .sidebar-collapsed .sidebar { width: 64px; }
 .sidebar-collapsed .workspace { margin-left: 64px; }
 .brand { min-height: 42px; gap: 10px; padding: 2px 8px 13px; }
-.brand-mark { width: 29px; height: 29px; border-radius: 7px; color: white; background: #245edb; font: 600 14px/1 "Geist Variable", sans-serif; }
+.brand-mark { width: 29px; height: 29px; border-radius: 7px; color: white; background: #2486db; font: 600 14px/1 "Geist Variable", sans-serif; }
 .brand-copy strong { font-size: 15px; font-weight: 600; letter-spacing: -.03em; }
 .brand-copy small { font-size: 12px; }
 .nav-caption { margin: 20px 9px 8px; font-size: 11px; letter-spacing: .08em; }
@@ -129,7 +129,7 @@ a, button, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 .job-mini-main strong, .dataset-row-main strong, .identity-cell strong { font-size: 14px; }
 .job-mini-main small, .dataset-row-main small, .identity-cell small { font-size: 12px; }
 .status-badge { padding: 5px 9px; border-radius: 5px; font-family: inherit; font-size: 12px; letter-spacing: .02em; }
-.status-running { color: #175fc8; border-color: #c8d9fb; background: #edf3ff; }
+.status-running { color: #175fc8; border-color: #c8e3fb; background: #edf7ff; }
 .status-queued { color: #805713; border-color: #ead8b1; background: #fff8e9; }
 .status-succeeded { color: #216941; border-color: #cce7d3; background: #edf8f0; }
 .status-failed, .status-timed-out { color: #9d302a; border-color: #f0cecb; background: #fff1f0; }
@@ -333,8 +333,8 @@ tbody tr:hover { background: hsl(var(--muted) / .55); }
 
 .dark .sidebar, .dark .topbar, .dark .panel, .dark .card, .dark .stat-card, .dark .welcome-strip, .dark .eda-column-detail, .dark .eda-ledger-record { color: hsl(var(--foreground)); border-color: hsl(var(--border)); background: hsl(var(--card)); }
 .dark .main-content, .dark .workspace, .dark .app-frame { background: hsl(var(--background)); }
-.dark .brand-mark { color: white; background: #3d77ed; }
-.dark .status-running { color: #a9c5ff; border-color: #31466a; background: #1c293f; }
+.dark .brand-mark { color: white; background: #3d9bed; }
+.dark .status-running { color: #a9d7ff; border-color: #31466a; background: #1c293f; }
 .dark .status-queued { color: #f1d48e; border-color: #57472a; background: #332b1b; }
 .dark .status-succeeded { color: #a1dfb4; border-color: #294b34; background: #1a2d20; }
 .dark .status-failed, .dark .status-timed-out { color: #f1aaa5; border-color: #593331; background: #392321; }

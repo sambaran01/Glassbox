@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Award, Box, Database, FileCode2, FolderKanban, Package, Play, Save, ShieldAlert } from "lucide-react";
+import { ArrowUpRight, Award, Box, Database, FileCode2, FolderKanban, Package, Play, Save, ShieldAlert } from "../components/icons";
 import { toast } from "sonner";
 import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { JobProgress } from "../components/JobProgress";
