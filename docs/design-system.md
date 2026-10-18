@@ -38,8 +38,8 @@ the entire icon font when selected SVGs suffice.
 1. Audit: this document; record the reference and licensed asset choices.
 2. Brand: frontend/public/brand, frontend/src/brand.css, components/Logo.tsx,
    components/icons.tsx, font imports, index.html and package lock.
-3. Landing: pages/LandingPage.tsx and landing.css; lazy public /welcome route,
-   preserving the existing / overview and all workspace URLs.
+3. Landing: pages/LandingPage.tsx and landing.css; lazy public / and /welcome
+   routes, with the existing overview at /workspace and all other URLs retained.
 4. Consistency: existing shared UI and workspace token consumers; no API changes.
 5. Verify: frontend unit/lint/type/build, landing browser checks at
    375/768/1024/1280/1536/1920, real project and leakage browser regressions;
@@ -51,3 +51,5 @@ the entire icon font when selected SVGs suffice.
 - Heading license: https://fontsource.org/fonts/funnel-display/about
 - Icons and attribution: https://www.flaticon.com/uicons/get-started/
 - Logo: user-supplied `C:/Users/Lenovo/Desktop/Glass Cube Analytics Icon.png`.
+- Asset sizes, license notices, icon map, original-image prompts and screenshots:
+  see [brand assets](brand-assets.md).

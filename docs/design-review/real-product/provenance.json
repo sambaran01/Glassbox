@@ -1,0 +1,7 @@
+{
+  "captured": "2026-10-18T05:03:37.173Z",
+  "overviewProject": "5b3bf1ca667e4eab9278caa7b6db6a87",
+  "leakageProject": "55baeca1d18f4b7eb72c5d132a578604",
+  "experiment": "EXP-2026-00066",
+  "source": "Real local PostgreSQL-backed Glassbox service; no mocked responses"
+}

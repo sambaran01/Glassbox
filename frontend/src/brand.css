@@ -1,0 +1,70 @@
+/* Shared semantic design tokens: marketing and every workspace route. */
+:root {
+  --brand-navy: #070d18;
+  --brand-secondary: #0c1727;
+  --brand-elevated: #122238;
+  --brand-white: #edf5ff;
+  --brand-muted: #91a5be;
+  --brand-cyan: #52d6ed;
+  --brand-blue: #397bfa;
+  --brand-line: #273b53;
+  --font-heading: "Funnel Display Variable", "Geist Variable", sans-serif;
+  --font-sans: "Geist Variable", "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", Consolas, monospace;
+  --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
+  --space-6: 1.5rem; --space-8: 2rem; --space-12: 3rem; --space-16: 4rem;
+  --text-small: .8125rem; --text-body: .9375rem;
+  --text-display: clamp(3.3rem, 7.4vw, 7.3rem);
+  --text-section: clamp(2.4rem, 4.8vw, 4.8rem);
+  --radius: .375rem; --radius-control: .375rem;
+  --motion-fast: 160ms; --motion-reveal: 650ms;
+  --shadow-brand: 0 24px 80px rgb(0 0 0 / .28);
+  --primary: 214 75% 37%; --primary-foreground: 0 0% 100%;
+  --workspace-accent: #1763aa;
+  --background: 215 25% 98%; --foreground: 219 42% 11%;
+  --card: 0 0% 100%; --card-foreground: 219 42% 11%;
+  --popover: 0 0% 100%; --popover-foreground: 219 42% 11%;
+  --secondary: 213 26% 94%; --secondary-foreground: 219 36% 16%;
+  --muted: 213 24% 95%; --muted-foreground: 215 16% 42%;
+  --accent: 207 51% 94%; --accent-foreground: 210 72% 31%;
+  --border: 213 22% 87%; --input: 213 20% 81%; --ring: 210 75% 38%;
+  --workspace-surface: #fff; --workspace-raised: #f6f9fc;
+  --workspace-line: #dce5ee; --workspace-blue: #397bfa;
+  --workspace-mint: #177a82; --workspace-amber: #a56b16;
+}
+.dark, .landing {
+  --background: 219 55% 6%; --foreground: 213 100% 96%;
+  --card: 215 53% 10%; --card-foreground: 213 100% 96%;
+  --popover: 215 51% 14%; --popover-foreground: 213 100% 96%;
+  --primary: 189 81% 63%; --primary-foreground: 219 55% 6%;
+  --secondary: 215 51% 14%; --secondary-foreground: 213 100% 96%;
+  --muted: 215 43% 14%; --muted-foreground: 213 26% 66%;
+  --accent: 210 48% 19%; --accent-foreground: 189 81% 73%;
+  --border: 213 36% 24%; --input: 213 30% 32%; --ring: 189 81% 63%;
+  --workspace-surface: var(--brand-secondary); --workspace-raised: var(--brand-elevated);
+  --workspace-line: var(--brand-line); --workspace-accent: var(--brand-cyan);
+  --workspace-blue: #79adff;
+  color-scheme: dark;
+}
+.glassbox-logo { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; color: inherit; }
+.glassbox-logo img { width: 42px; height: 40px; object-fit: contain; }
+.glassbox-logo > span { font: 650 16px/1 var(--font-sans); letter-spacing: .13em; }
+.glassbox-logo > span[hidden] { display: none; }
+.brand .glassbox-logo img { width: 34px; height: 34px; }
+.brand { gap: 8px; }
+.page-heading h1, .project-heading h1 { font-family: var(--font-heading); }
+.project-heading-actions .button-primary { color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); }
+.dark .main-nav a.active { color: hsl(var(--accent-foreground)); background: hsl(var(--accent)); }
+.dark .button-secondary { color: hsl(var(--foreground)); background: hsl(var(--secondary)); border-color: hsl(var(--border)); }
+.dark .insight-histogram span, .dark .best-model-importance i b { background: var(--brand-blue); }
+.dark .project-heading-actions .button-primary { color: var(--brand-navy); background: var(--brand-cyan); }
+.sidebar-quick-action { border-color: hsl(var(--border)); background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
+.sidebar-quick-action:hover, .sidebar-quick-action.active { background: hsl(var(--secondary)); border-color: hsl(var(--primary) / .6); }
+.sidebar .icon-attribution { font-size: 10px; color: hsl(var(--muted-foreground)); }
+.sidebar-collapsed .icon-attribution { display: none; }
+.icon-attribution a { text-decoration: underline; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto !important; }
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
