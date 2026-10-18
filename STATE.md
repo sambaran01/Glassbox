@@ -110,8 +110,13 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   H3-E3 passed fault-injected split/event publication, artifact corruption,
   ordering/binding, legacy-package, and retry checks (34 focused tests), plus
   isolated PostgreSQL worker crash-recovery and cancellation tests (2 passed).
-  H3-E4 full regression and browser revalidation remain pending. Hosted CI is pending; M6 remains
-  in progress. See `docs/training-provenance.md`.
+  H3-E4 remains incomplete. The 2026-10-18 full-suite attempt reached 29% and
+  was stopped when host available memory reached 0.39 GiB; the quiet output
+  showed multiple failures but did not produce a summary. Nine isolated-schema
+  PostgreSQL jobs tests passed separately. Current browser acceptance and the
+  complete suite remain pending until sufficient memory headroom is available.
+  Hosted CI is pending; M6 remains in progress. See
+  `docs/training-provenance.md`.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project

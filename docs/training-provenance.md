@@ -296,3 +296,37 @@ partial writes. No historical artifact or shared database volume was changed.
 
 H3-E3 is complete. H3-E4 full Python regression, current browser workflow, and
 final acceptance remain pending. Hosted CI is not claimed.
+
+### H3-E4 verification attempt (2026-10-18)
+
+The full Python suite was attempted on Windows with Python 3.12.10. The
+restricted run first blocked in Windows asyncio while creating its local
+socket pair; it was stopped before test execution and was not counted. The
+elevated run then progressed through 29% of the suite, but host available
+memory fell from 0.89 GiB at start to 0.39 GiB. The run was interrupted at
+that point. Its quiet output contained multiple failure markers, but because
+pytest did not reach its summary, the complete count and failing test names
+were not captured. This is an incomplete run, not a passing regression gate.
+
+The host reports 7.73 GiB total RAM. After the run stopped, available memory
+recovered to 0.66 GiB. The still-running Compose services used about 74 MiB
+(PostgreSQL), 252 MiB (worker), 14 MiB (web), and 278 MiB (API); they were not
+stopped. The process inventory available in the sandbox exposed only the
+test shell, so no unrelated process could be safely identified for stopping.
+The four LightGBM out-of-core cases still need the previously
+measured 1.275 GiB estimated-memory prerequisite, which was not available.
+No admission limit was changed. The full suite and browser scan workflow are
+pending a host with enough headroom to remain above the 0.50 GiB scan floor
+through execution and satisfy the out-of-core estimate where those cases run.
+
+The live PostgreSQL jobs integration file passed separately: 9 passed in
+45.92 seconds. Its tests used isolated UUID schemas and did not change the
+shared schema or Docker volume. Ruff and format checks passed for tracked
+source/test/benchmark directories (299 Python files formatted), and strict
+mypy passed for the affected pipeline, provenance, benchmark, and test
+modules. A root-wide Ruff invocation also traversed generated, untracked test
+packages and reported their generated-source formatting; those files were
+excluded from the source-scoped check. The current browser acceptance was not
+run because the available-memory headroom was insufficient for Chromium plus
+the scan worker while preserving the scan admission floor. Hosted CI remains
+unverified, and H3-E4 is incomplete.

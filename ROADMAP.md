@@ -145,7 +145,12 @@ with prediction and metric equivalence. Durable worker/package and out-of-core
 overhead remain unmeasured. H3-E3 passed fault-injected provenance integrity
 and retry coverage, plus isolated PostgreSQL worker crash-recovery and
 cancellation tests. Final regression/browser verification remains. Do not
-mark H3 complete until those gates pass.
+mark H3 complete until those gates pass. On 2026-10-18 the full Python suite
+reached 29% before host available memory fell to 0.39 GiB; multiple failure
+markers appeared, but interruption prevented a final count or test-name
+summary. Nine PostgreSQL job integration tests passed in isolated schemas.
+The full suite and browser revalidation remain pending on a host with adequate
+headroom; memory admission was not bypassed.
 
 ### M7 Cloud and operations
 

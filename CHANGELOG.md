@@ -47,7 +47,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   package compatibility checks. Thirty-four focused provenance/runner tests
   passed; isolated PostgreSQL worker crash-recovery and cancellation tests
   passed (2 tests). H3-E4 full regression and browser verification remain
-  pending.
+  pending. The 2026-10-18 full-suite attempt progressed to 29% before host
+  availability fell from 0.89 GiB to 0.39 GiB; quiet output showed failures,
+  but interruption prevented a complete count or test-name summary. The
+  restricted Windows asyncio attempt was separately stopped at socket-pair
+  setup. Nine PostgreSQL job integration tests passed in isolated UUID schemas.
+  The current Bike Sharing browser rerun and full Python suite remain pending
+  until a machine can maintain adequate headroom; no admission guard changed.
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package
