@@ -102,9 +102,13 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   PostgreSQL schema. The clean audit passed; the leaky scan confirmed the
   train-plus-validation preprocessing fit from verified execution events and
   package checksums. The earlier 0.38 GiB attempt was skipped by the unchanged
-  0.50 GiB admission floor. H3-E2 paired training-overhead measurement,
-  H3-E3 additional corruption/recovery acceptance, and H3-E4 full regression
-  and browser revalidation remain pending. Hosted CI is pending; M6 remains
+  0.50 GiB admission floor. H3-E2 paired generated-training measurements also
+  passed on small classification, small regression, 10K classification, and
+  1M-row classification workloads (three pairs each). Predictions and metrics
+  were equivalent. The 1M median process-wall delta was +10.10%, with observed
+  run-to-run variation; this is a local result, not a universal guarantee.
+  H3-E3 corruption/recovery acceptance and H3-E4 full regression and browser
+  revalidation remain pending. Hosted CI is pending; M6 remains
   in progress. See `docs/training-provenance.md`.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
@@ -180,11 +184,12 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   browser scan, so its split and pipeline checks remained unsupported. The
   full Python suite passed 692 with 25 skips and 2 warnings. A reproducible
   provenance-primitive benchmark now covers 100K/1M/2M assignment artifact
-  operations, but it does not measure total training overhead. H3 remains
-  incomplete pending paired training-overhead measurement, additional
-  corruption/recovery acceptance, full 2M split-bound scanner coverage, final
-  regression/browser verification, and hosted CI; historical packages remain
-  unchanged and unsupported without original evidence.
+  operations. Paired generated-training capture-on/off measurements are
+  recorded in `docs/audits/` and described in `docs/training-provenance.md`.
+  H3 remains incomplete pending additional corruption/recovery acceptance,
+  full 2M split-bound scanner coverage, final regression/browser verification,
+  and hosted CI; historical packages remain unchanged and unsupported without
+  original evidence.
 
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,

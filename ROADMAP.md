@@ -138,9 +138,13 @@ generated training-to-scan acceptance against SQLite and an isolated
 PostgreSQL schema. The clean pipeline audit passed; the leaky scan confirmed
 the actual train-plus-validation preprocessing fit from verified execution
 events and artifact checksums. A prior attempt at 0.38 GiB available was
-skipped by the unchanged 0.50 GiB admission floor. Paired training-overhead,
-additional failure/recovery acceptance, and final regression/browser
-verification remain. Do not mark H3 complete until those gates pass.
+skipped by the unchanged 0.50 GiB admission floor. H3-E2 also measured paired
+generated-script training on small classification, small regression, 10K
+classification, and 1M-row classification workloads (three repetitions each)
+with prediction and metric equivalence. Durable worker/package and out-of-core
+overhead remain unmeasured. Additional failure/recovery acceptance and final
+regression/browser verification remain. Do not mark H3 complete until those
+gates pass.
 
 ### M7 Cloud and operations
 

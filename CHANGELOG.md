@@ -34,8 +34,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   schema. Clean pipeline coverage passed; the leaky scan produced a confirmed
   `fit_outside_training_partition` finding from the verified runtime event.
   The prior 0.38 GiB attempt was skipped by the unchanged 0.50 GiB admission
-  floor. H3-E1 is complete; paired training-overhead, further corruption and
-  recovery cases, and final regression/browser verification remain pending.
+  floor. H3-E1 is complete. Added a paired generated-training provenance
+  benchmark for small classification, small regression, 10K classification,
+  and 1M-row classification (three enabled/disabled pairs each). All pairs
+  passed the existing admission guard and produced exact validation-prediction
+  and metric equivalence. The 1M-row run measured 10.10% median process-wall
+  delta and 8.04% generated-script time delta; observed variability is recorded
+  and limits a general performance claim. Benchmark reports are in
+  `docs/audits/`. Out-of-core and durable packaging overhead remain unmeasured.
+  H3-E3 corruption/recovery tests and H3-E4 final regression/browser
+  verification remain pending.
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package

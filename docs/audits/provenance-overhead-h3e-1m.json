@@ -1,0 +1,81 @@
+{
+  "benchmark": "generated-training-provenance-overhead-v1",
+  "benchmark_only_capture_disable": true,
+  "provenance_trust": "disabled outputs are not verified artifacts",
+  "measurement_method": "process-tree wall/RSS/CPU; output-directory disk sampling every 25ms",
+  "admission": "existing Glassbox estimated-headroom guard before every measured run",
+  "repetitions": 3,
+  "resource_budget_memory_gb": 2.0,
+  "selected_workloads": [
+    "million_row_classification"
+  ],
+  "workloads": [
+    {
+      "workload": "million_row_classification",
+      "rows": 1000000,
+      "features": 4,
+      "task": "classification",
+      "model": "logistic",
+      "training_mode": "in_memory",
+      "dataset_fingerprint": "848ba38a6c6016d56f80697ebd0a8d7a7d3a4235f764f94c71117137cbce4348",
+      "plan_identity": "c568c1b78c446811a91ae7b59d8521cc57118fea6cf1b7847d70a4655d82fbba",
+      "training_script_sha256": "d98c635f0c6674346f982c2f3809a4d82bcf45e416755af853c1a2b3df1da76f",
+      "canonical_ir_identity": "8304f71da2839b47bcb7391cac0db64e6e0a064e9b5274d913f6bc760b748292",
+      "config_json_sha256": "2664c20fda01a50f09a0b2817535644c73be74f7960562797c830ea37ffb5d5d",
+      "training_rows_used": 600000,
+      "partition_rows": {
+        "train": 600000,
+        "validation": 200000,
+        "test": 200000,
+        "omitted": 0
+      },
+      "estimated_peak_bytes": 430119867,
+      "resource_admission": "passed before every run",
+      "provenance_enabled": {
+        "repetitions": 3,
+        "process_tree_wall_seconds_median": 7.366365100000621,
+        "process_tree_wall_seconds_min": 7.303740400000606,
+        "process_tree_wall_seconds_max": 7.534012199999779,
+        "process_tree_wall_seconds_stdev": 0.11906056236434083,
+        "in_script_total_seconds_median": 3.518789800000377,
+        "in_script_total_seconds_stdev": 0.05169379301302274,
+        "process_tree_peak_rss_mb_median": 366.0859375,
+        "process_tree_peak_rss_mb_max": 370.3203125,
+        "process_tree_cpu_seconds_median": 6.46875,
+        "host_available_before_bytes_median": 1380786176,
+        "host_minimum_available_bytes": 1036587008,
+        "host_available_after_bytes_median": 1373532160,
+        "temporary_disk_peak_bytes_median": 2184109,
+        "output_artifact_bytes_median": 2184109,
+        "provenance_artifact_bytes_median": 1007323
+      },
+      "provenance_disabled": {
+        "repetitions": 3,
+        "process_tree_wall_seconds_median": 7.137851200000114,
+        "process_tree_wall_seconds_min": 6.97812630000044,
+        "process_tree_wall_seconds_max": 7.324613199999476,
+        "process_tree_wall_seconds_stdev": 0.1734191743505743,
+        "in_script_total_seconds_median": 3.3260245999999825,
+        "in_script_total_seconds_stdev": 0.03859549944820059,
+        "process_tree_peak_rss_mb_median": 372.0859375,
+        "process_tree_peak_rss_mb_max": 373.59765625,
+        "process_tree_cpu_seconds_median": 5.9375,
+        "host_available_before_bytes_median": 1371906048,
+        "host_minimum_available_bytes": 1048805376,
+        "host_available_after_bytes_median": 1366966272,
+        "temporary_disk_peak_bytes_median": 1176790,
+        "output_artifact_bytes_median": 1176790,
+        "provenance_artifact_bytes_median": 0
+      },
+      "runtime_overhead_percent": 3.201438270392969,
+      "in_script_runtime_overhead_percent": 5.795663688127729,
+      "prediction_equivalence": "exact Parquet table equality",
+      "metrics_max_absolute_delta": 0.0,
+      "split_identity_equivalent": true,
+      "feature_schema_equivalent": true,
+      "repetition_order": "alternated enabled/disabled per repetition"
+    }
+  ],
+  "out_of_core": "not measured: coordinator-produced shard inputs are required for the generated OOC path",
+  "one_million_rows": "measured"
+}

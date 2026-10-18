@@ -217,3 +217,55 @@ ran only when Glassbox's unchanged preflight passed; no memory guard was
 changed. H3-E1 is complete. H3-E2 paired training overhead, H3-E3 additional
 failure/recovery acceptance, and H3-E4 full regression/browser verification
 remain pending. No training-overhead claim is supported by the E1 acceptance.
+
+### H3-E2 paired generated-training measurement
+
+`benchmarks.provenance_training_overhead` runs the exact same approved
+generated `training.py` in a fresh output directory for each pair. The
+benchmark-only control injects a `sitecustomize` hook in the child process
+that suppresses split-assignment, runtime-event, and split-manifest writes.
+The control's outputs are deliberately not valid provenance and are never
+packaged or trusted. Dataset, target, task, seed, model, plan, canonical IR,
+runtime config, script bytes, and process budget are identical within each
+pair. Workload order alternates. The existing estimated-headroom admission
+function runs before every measured subprocess; it is not disabled.
+
+Each condition was repeated three times. Wall overhead uses the requested
+formula over median process-tree wall times. `Script time` is the generated
+runtime's own elapsed `run_info.seconds.total`. Exact Parquet equality was
+required for all validation predictions, along with identical split identity,
+partition counts, training-row count, features, runtime config hash, and
+metrics (maximum metric delta 0.0).
+
+| Workload | Source rows (fit rows) | Wall median enabled / disabled | Wall delta | Script-time delta | Peak RSS median enabled / disabled | Output-dir disk peak enabled / disabled | Provenance bytes (enabled) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Small classification | 120 (72) | 4.075 / 4.132 s | -1.40% | +3.13% | 176.5 / 175.4 MiB | 25.6 / 18.5 KiB | 7,333 B |
+| Small regression | 120 (72) | 4.141 / 4.139 s | +0.06% | +8.07% | 173.6 / 173.5 MiB | 42.1 / 35.0 KiB | 7,293 B |
+| Medium classification | 10,000 (6,000) | 4.129 / 4.253 s | -2.92% | +12.64% | 182.6 / 181.4 MiB | 55.1 / 38.3 KiB | 17,187 B |
+| 1M-row classification | 1,000,000 (600,000) | 7.806 / 7.090 s | +10.10% | +8.04% | 377.5 / 371.6 MiB | 2.08 / 1.12 MiB | 1,007,323 B |
+
+The small-workload process wall results are dominated by interpreter and
+library startup; their wall deltas are within observed run-to-run variation.
+The generated runtime's in-script medians show a positive cost in these runs,
+but three repetitions on one Windows host are not a portable performance
+guarantee. The 1M result is also variable: its enabled wall-time standard
+deviation was 1.16 s versus 0.57 s disabled. Treat these as local measured
+comparisons, not a stable universal overhead percentage. Host availability
+fell to a sampled minimum of 0.55 GiB during the final 1M matrix; the
+unchanged estimated-headroom check passed before each run, but it does not
+reserve memory against concurrent host activity.
+
+A separately launched three-pair 1M-row batch on the same dataset fingerprint
+but a distinct approved plan and generated-script identity measured +3.20%
+median process-wall delta and +5.80% in-script delta. It is preserved in
+[`docs/audits/provenance-overhead-h3e-1m.json`](audits/provenance-overhead-h3e-1m.json)
+and is not pooled with the matrix above.
+
+These measurements cover the generated runtime's split-assignment creation,
+event writes, and split-manifest writes. They do not measure durable worker
+startup, package construction, checksum verification, or artifact publication.
+Out-of-core training was not measured because its generated entrypoint needs
+coordinator-created shards and their verified identities; no shard inputs
+were fabricated. The paired 1M run used an in-memory generated plan under the
+2 GiB configured budget. Machine-readable results are in
+[`docs/audits/provenance-overhead-h3e.json`](audits/provenance-overhead-h3e.json).
