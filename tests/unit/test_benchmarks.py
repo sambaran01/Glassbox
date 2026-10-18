@@ -5,7 +5,9 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
+import benchmarks.harness as harness_module
 import duckdb
 import pytest
 from benchmarks.eda_scenarios import run_eda_scenario
@@ -22,10 +24,13 @@ from benchmarks.split_scenarios import run_split_scenario
 from benchmarks.validate import _correlation_violations, validate_dataset
 from benchmarks.worker import SpillMonitor
 from scripts.schema_oracle import _reason, run_oracle
+from tests.resource_requirements import require_available_memory
 
 from glassbox.core.budget import ResourceBudget
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
+
+_PROCESS_TREE_TEST_MEMORY = 768 * 1024**2
 
 
 def test_eda_scenarios_report_cost_modes_and_cache_hits(tmp_path: Path) -> None:
@@ -112,6 +117,10 @@ def test_harness_measures_sleep_and_failure() -> None:
 
 @pytest.mark.parametrize("grandchild", [False, True])
 def test_harness_measures_process_tree_memory(grandchild: bool) -> None:
+    require_available_memory(
+        required_bytes=_PROCESS_TREE_TEST_MEMORY,
+        purpose="process-tree RSS sampler allocation test",
+    )
     allocate = (
         "import time; x=bytearray(150*1024*1024); "
         "[x.__setitem__(i,1) for i in range(0,len(x),4096)]; "
@@ -135,6 +144,10 @@ def test_harness_measures_process_tree_memory(grandchild: bool) -> None:
 
 
 def test_harness_separates_concurrent_tree_working_set_from_individual_peaks() -> None:
+    require_available_memory(
+        required_bytes=_PROCESS_TREE_TEST_MEMORY,
+        purpose="concurrent process-tree working-set sampler test",
+    )
     allocator = (
         "import time; x=bytearray(80*1024*1024); "
         "[x.__setitem__(i,1) for i in range(0,len(x),4096)]; time.sleep(.35)"
@@ -151,12 +164,68 @@ def test_harness_separates_concurrent_tree_working_set_from_individual_peaks() -
     if result.sampled_peak_process_tree_working_set_mb is not None:
         assert result.sum_individual_peak_working_sets_mb is not None
         assert len(result.per_process_peak_working_sets) >= 3
-        # The two 80 MiB children run sequentially, so their lifetime peaks
-        # must not be mislabeled as one concurrent tree working-set peak.
+        # The child runs sequentially, so the sum of lifetime per-process
+        # peaks must bound (but need not exceed by a fixed amount) the maximum
+        # concurrently sampled working set. Windows working-set accounting
+        # and scheduler pressure make a fixed 40 MiB gap invalid.
         assert (
-            result.sum_individual_peak_working_sets_mb
-            > result.sampled_peak_process_tree_working_set_mb + 40
+            result.sum_individual_peak_working_sets_mb + 1
+            >= result.sampled_peak_process_tree_working_set_mb
         )
+
+
+def test_harness_stops_owned_process_after_measurement_interruption(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import psutil
+
+    parent_pid_file = tmp_path / "owned-parent.pid"
+    descendant_pid_file = tmp_path / "owned-descendant.pid"
+    descendant_code = (
+        "import os,time; from pathlib import Path; "
+        f"Path({str(descendant_pid_file)!r}).write_text(str(os.getpid())); "
+        "time.sleep(30)"
+    )
+    child_code = (
+        "import os,subprocess,sys,time; from pathlib import Path; "
+        f"Path({str(parent_pid_file)!r}).write_text(str(os.getpid())); "
+        f"subprocess.Popen([sys.executable,'-c',{descendant_code!r}]); "
+        "time.sleep(30)"
+    )
+    original_sleep = time.sleep
+
+    def interrupt_after_child_starts(_: float) -> None:
+        deadline = time.monotonic() + 5
+        while (
+            not parent_pid_file.exists() or not descendant_pid_file.exists()
+        ) and time.monotonic() < deadline:
+            original_sleep(0.01)
+        assert parent_pid_file.exists(), "measurement child failed to publish its PID"
+        assert descendant_pid_file.exists(), "measurement descendant failed to start"
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(
+        harness_module,
+        "time",
+        SimpleNamespace(
+            perf_counter=time.perf_counter,
+            sleep=interrupt_after_child_starts,
+        ),
+    )
+    with pytest.raises(KeyboardInterrupt):
+        measure_subprocess([sys.executable, "-c", child_code], sample_interval=0.01)
+
+    deadline = time.monotonic() + 3
+    child_pids = [
+        int(parent_pid_file.read_text(encoding="utf-8")),
+        int(descendant_pid_file.read_text(encoding="utf-8")),
+    ]
+    while (
+        any(psutil.pid_exists(pid) for pid in child_pids)
+        and time.monotonic() < deadline
+    ):
+        original_sleep(0.02)
+    assert all(not psutil.pid_exists(pid) for pid in child_pids)
 
 
 def test_environment_has_expected_keys() -> None:

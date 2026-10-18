@@ -12,7 +12,10 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.resource_requirements import require_lightgbm_sequence_test_memory
+from tests.resource_requirements import (
+    require_generated_training_test_memory,
+    require_lightgbm_sequence_test_memory,
+)
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -40,6 +43,13 @@ def test_approved_ooc_search_runs_generated_trials_and_replays(
         pytest.importorskip("lightgbm")
         require_lightgbm_sequence_test_memory(
             train_rows=288, validation_rows=96, feature_count=1
+        )
+    else:
+        # These workflows create a registered dataset, plan, generated
+        # subprocesses, model package, and replay. Keep a separate test-runner
+        # reserve above the planner's production estimate.
+        require_generated_training_test_memory(
+            purpose=f"{model_name} out-of-core search lifecycle"
         )
     if model_name == "xgboost":
         pytest.importorskip("xgboost")
@@ -110,6 +120,12 @@ def test_approved_ooc_search_runs_generated_trials_and_replays(
     assert config.search.strategy == "successive_halving"
     assert config.search.max_candidates == 2
     assert config.search.out_of_core_parameter_space is not None
+    decision = config.training_mode_decision
+    assert decision is not None
+    require_generated_training_test_memory(
+        purpose=f"{model_name} generated search execution",
+        estimated_peak_bytes=decision.estimated_out_of_core_peak_bytes,
+    )
     validated = runner.invoke(app, ["plan-validate", str(plan_path)], env=env)
     assert validated.exit_code == 0, validated.output + str(validated.exception)
     approved = runner.invoke(app, ["plan-approve", str(plan_path)], env=env)

@@ -67,6 +67,36 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   remain pending their 1.81 GB admission prerequisite. No guard was weakened.
   After the publication changes, 13 PostgreSQL job/workspace/metadata tests
   passed in isolated UUID schemas.
+
+### Fixed
+- Added measured, test-only memory preflights for the generated OOC, training
+  mode, worker, shard, and leakage provenance workflows that previously began
+  below the production admission floor. `GLASSBOX_REQUIRE_RESOURCE_TESTS=1`
+  makes missing prerequisites fail in CI instead of silently skipping.
+  Runtime failures remain failures, and production admission is unchanged.
+- Corrected the process-tree benchmark test to assert the lifetime-peak versus
+  concurrent-sample metric invariant instead of an unsupported fixed 40 MiB
+  gap. The benchmark harness now terminates only its owned process tree when
+  interrupted. Plan option conflicts are validated before resource admission
+  so an invalid CLI request is not masked by host pressure.
+- Added an Ubuntu 24.04 full Python suite job backed by PostgreSQL 16, with
+  strict resource gates and JUnit artifact retention. Hosted execution remains
+  unverified; local H3-E4 is still blocked by fluctuating available memory.
+  Added a Windows Server 2022 publication/runner-cleanup test job alongside
+  the POSIX and full-suite jobs.
+- Fresh H3-E4 reliability checks passed: 9 combined resource/publication/CLI/
+  cleanup tests, 18 coordinator and registered-shard tests, a separate
+  parent/child process cleanup regression, and 53 frontend unit tests. Ruff,
+  format, strict mypy, CI workflow YAML parsing, and `git diff --check` passed.
+  The latest available-memory sample was 1,611,300,864 bytes, below the
+  1,811,952,000-byte LightGBM floor; PostgreSQL was unavailable. The full
+  Python suite, frontend typecheck/lint/build, and Playwright were not rerun.
+  A broad unit attempt stalled before the API health test's first request in
+  Windows Proactor socket-pair setup; its faulthandler trace ended in stdlib
+  `socket.accept` and the test invocation was stopped. H3-E4 remains blocked;
+  these focused results are not a substitute for a green full-suite result.
+  One LightGBM case was preflight-skipped at 1.55 GiB; three were not
+  attempted. Frontend typecheck and lint also passed.
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package

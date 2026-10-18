@@ -13,10 +13,13 @@ from typing import Any
 
 import numpy as np
 import pandas as pd
-import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from tests.resource_requirements import (
+    require_generated_training_test_memory,
+    require_model_execution_test_memory,
+)
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -50,6 +53,9 @@ def xgb_backend() -> tuple[Any, Any]:
 def test_approved_xgboost_external_memory_generated_lifecycle(
     tmp_path: Path, task: str, xgb_backend: tuple[Any, Any]
 ) -> None:
+    require_generated_training_test_memory(
+        purpose="XGBoost generated out-of-core lifecycle"
+    )
     xgb, backend = xgb_backend
     ShardDataIter = backend.ShardDataIter
     _validation_metrics = backend._validation_metrics
@@ -143,14 +149,10 @@ def test_approved_xgboost_external_memory_generated_lifecycle(
         classification=task == "binary_classification",
         memory_gb=config.budget.memory_gb,
     )["estimated_peak_bytes"]
-    required_with_test_reserve = estimate + 512 * 1024**2
-    available = int(psutil.virtual_memory().available)
-    if available < required_with_test_reserve:
-        pytest.skip(
-            "host-memory precondition unavailable for XGBoost lifecycle: "
-            f"need {required_with_test_reserve / 1024**3:.2f} GiB available "
-            f"including fixed test reserve; observed {available / 1024**3:.2f} GiB"
-        )
+    require_model_execution_test_memory(
+        estimated_peak_bytes=estimate,
+        purpose="XGBoost generated execution",
+    )
     executed = runner.invoke(app, ["run", "--plan", str(plan_path), "--yes"], env=env)
     assert executed.exit_code == 0, executed.output + str(executed.exception)
 

@@ -6,8 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 
-import psutil
-import pytest
+from tests.resource_requirements import require_glassbox_cli_test_memory
 from typer.testing import CliRunner
 
 from glassbox.cli.main import app
@@ -23,14 +22,10 @@ def _write_payload(tmp_path: Path, name: str, payload: dict[str, object]) -> Pat
 
 
 def test_worker_cli_ingestion_and_eda_workflows(tmp_path: Path) -> None:
-    available_bytes = int(psutil.virtual_memory().available)
-    minimum_headroom = 768 * 1024**2
-    if available_bytes < minimum_headroom:
-        pytest.skip(
-            "worker EDA lifecycle requires at least 0.75 GiB host headroom; "
-            f"currently available {available_bytes / 1024**3:.2f} GiB. "
-            "Resource-admission rejection is covered deterministically elsewhere."
-        )
+    require_glassbox_cli_test_memory(
+        purpose="worker EDA lifecycle",
+        test_process_reserve_bytes=256 * 1024**2,
+    )
     home = tmp_path / "home"
     source = tmp_path / "tiny.csv"
     source.write_text(

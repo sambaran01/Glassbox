@@ -394,3 +394,71 @@ width equaled viewport width at 375, 768, 1280, and 1536 px; screenshots are in
 
 Hosted CI remains unverified. H3-E4 is incomplete because a clean full-suite
 result and the native LightGBM lifecycle runs are still pending.
+
+### H3-E4 test-reliability follow-up (2026-10-18)
+
+The prior full-suite JUnit report was inspected rather than treating all ten
+failures as benign. Nine tests entered CLI workflows with 0.41–0.54 GiB
+available, below the 0.50 GiB coordinator admission floor or the explicit
+604,049,152-byte SGD plan estimate. The failures were test-precondition gaps:
+small worker, generated OOC, training-mode, and shard lifecycle tests started
+without a test-runner reserve. The error output did not show an OOM or model
+corruption; Glassbox rejected the work before the operation began. A later
+targeted retry passed after memory recovered, but does not replace a green
+full-suite run.
+
+Tests now share `tests.resource_requirements` preflights. In default local mode,
+shortage before work yields an explicit skip with required and measured byte
+counts. `GLASSBOX_REQUIRE_RESOURCE_TESTS=1` turns that same precondition into a
+failure in CI. Errors after a test begins are never caught by this helper and
+remain failures. Generated OOC workflows include a baseline for the coordinator
+floor, training planner headroom, and 512 MiB test reserve, then check an
+approved model estimate when available. LightGBM uses its per-fixture estimate
+plus production planning headroom and the test reserve. Production admission
+is unchanged.
+
+The remaining benchmark assertion failure was a test assumption, not a
+production resource fault: it required a fixed 40 MiB distance between the sum
+of process lifetime working-set peaks and the maximum concurrently sampled
+process tree. Under a 292 MiB starting / 199 MiB minimum host-availability
+snapshot, observed values were 122.66 MiB and 109.44 MiB. The test now asserts
+the metric invariant (lifetime per-process peak sum bounds the concurrent
+sample, within a 1 MiB counter tolerance) rather than a fixed gap. Test
+preflight tests cover normal skip behavior and strict CI failure behavior.
+
+The benchmark subprocess harness now terminates and reaps only the root and
+descendants it owns when measurement is interrupted. Glassbox's training
+runner already performed this cleanup. The inspected Windows process inventory
+contained only the current shell and no leftover child from these tests; Docker
+Desktop's named pipe was inaccessible, so Compose process/service status could
+not be inspected in this follow-up. No process, PostgreSQL service, volume, or
+repository scratch directory was stopped or deleted.
+
+`ci.yml` now has an explicit Ubuntu 24.04 full-suite job with a PostgreSQL 16
+service and strict resource preconditions, a strict POSIX/OOC job, and a
+Windows Server 2022 atomic-publication job. This is prepared configuration
+only; hosted CI has not run. Local available-memory samples started at 0.50
+GiB, briefly held at 2.02–2.05 GiB, then fell to 1.63 GiB after focused tests.
+A later sample was 1,611,300,864 bytes (about 1.50 GiB), below the native
+LightGBM prerequisite of 1,811,952,000–1,811,964,096 bytes. One LightGBM
+binary-classification lifecycle case was checked once and skipped before model
+execution at 1.55 GiB available; the remaining three native variants were not
+attempted. The full suite was not started after the reliability changes. No
+PostgreSQL URL was configured
+and Docker Desktop's named pipe was inaccessible. Focused reliability
+regressions passed (9 tests in the final combined run); the coordinator and
+batch-source group passed 18, and the enhanced interrupted parent/child cleanup
+test passed separately. Frontend unit tests ran freshly and passed (53);
+frontend typecheck/lint/build, Playwright, and PostgreSQL were not rerun in
+this follow-up. A broad `tests/unit` attempt did not complete; an isolated
+`test_health_readiness_and_job_lifecycle` reproduction stalled before its
+first API request while Python 3.12's Windows Proactor loop was creating its
+internal socket pair in `socket.py`'s fallback `accept`. The faulthandler stack
+was outside Glassbox code. The invocation was stopped; it is an incomplete
+environment-limited test, not a pass or an assertion failure. The full Python
+suite was not run. Earlier H3-E4/PostgreSQL/browser evidence remains historical,
+not fresh. Ruff check/format, strict mypy on the three affected Python modules,
+workflow YAML parsing, frontend typecheck/lint, and `git diff --check` passed.
+See [Testing](testing.md) for commands and the job matrix. H3-E4 remains
+incomplete pending a strict, zero-failure full suite with PostgreSQL and the
+resource-heavy variants on a qualified runner.

@@ -597,6 +597,11 @@ def _coordinate_cli(
             except Exception as exc:
                 safe_echo(f"Invalid resource budget: {exc}", err=True)
                 raise typer.Exit(code=2) from exc
+            if operation_type == "plan":
+                _validate_plan_mode_conflict(
+                    out_of_core=bool(command_kwargs.get("out_of_core", False)),
+                    training_mode=cast(str | None, command_kwargs.get("training_mode")),
+                )
             if operation_type == "run" and command_kwargs.get("plan_file") is not None:
                 try:
                     approved = load_plan(command_kwargs["plan_file"])
@@ -666,6 +671,16 @@ def _plan_memory_explanation(
     result["allowed_bytes_at_70_percent"] = int(memory_gb * 1024**3 * 0.7)
     result["raw_profile_memory_bytes"] = profile.estimated_memory_bytes
     return result
+
+
+def _validate_plan_mode_conflict(
+    *, out_of_core: bool, training_mode: str | None
+) -> None:
+    """Reject contradictory CLI options before sampling/admitting resources."""
+    if out_of_core and training_mode in {"auto", "in_memory"}:
+        raise typer.BadParameter(
+            "--out-of-core conflicts with --training-mode auto or in_memory"
+        )
 
 
 def _validate_registered_plan(
@@ -2266,10 +2281,10 @@ def plan(
         and model_name is None
     ):
         raise typer.BadParameter("preset model selection could not be resolved")
-    if out_of_core and training_mode in {"auto", "in_memory"}:
-        raise typer.BadParameter(
-            "--out-of-core conflicts with --training-mode auto or in_memory"
-        )
+    _validate_plan_mode_conflict(
+        out_of_core=out_of_core,
+        training_mode=training_mode,
+    )
     if out_of_core and model_name not in {"lightgbm", "xgboost"}:
         raise typer.BadParameter(
             "--out-of-core requires --model lightgbm or --model xgboost"

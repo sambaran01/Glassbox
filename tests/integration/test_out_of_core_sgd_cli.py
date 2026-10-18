@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
+from tests.resource_requirements import require_generated_training_test_memory
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -25,6 +26,9 @@ from glassbox.provenance.runtime import verify_split_assignment_file
 def test_approved_sgd_plan_runs_generated_out_of_core_training(
     tmp_path: Path,
 ) -> None:
+    require_generated_training_test_memory(
+        purpose="SGD out-of-core generated training lifecycle"
+    )
     rng = np.random.default_rng(512)
     rows = 600
     signal = rng.normal(size=rows)
@@ -84,6 +88,10 @@ def test_approved_sgd_plan_runs_generated_out_of_core_training(
     )
     decision = draft.configurations["sgd_classifier"].training_mode_decision
     assert decision is not None
+    require_generated_training_test_memory(
+        purpose="SGD out-of-core generated execution",
+        estimated_peak_bytes=decision.estimated_out_of_core_peak_bytes,
+    )
     assert decision.requested_mode == "auto"
     assert decision.resolved_mode == "OUT_OF_CORE"
     assert decision.selected_model == "sgd_classifier"

@@ -13,6 +13,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from tests.resource_requirements import require_generated_training_test_memory
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -29,6 +30,9 @@ def test_auto_mode_freezes_in_memory_choice_and_generated_execution(
     family: str,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    require_generated_training_test_memory(
+        purpose=f"{model} automatic-mode generated training lifecycle"
+    )
     rng = np.random.default_rng(531)
     rows = 420
     signal = rng.normal(size=rows)
@@ -87,6 +91,10 @@ def test_auto_mode_freezes_in_memory_choice_and_generated_execution(
     assert set(draft.configurations) == {"dummy", model}
     decision = draft.configurations[model].training_mode_decision
     assert decision is not None
+    require_generated_training_test_memory(
+        purpose=f"{model} generated model execution",
+        estimated_peak_bytes=decision.estimated_in_memory_peak_bytes,
+    )
     assert decision.requested_mode == "auto"
     assert decision.resolved_mode == "IN_MEMORY"
     assert decision.estimated_in_memory_peak_bytes is not None

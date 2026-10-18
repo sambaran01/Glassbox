@@ -8,11 +8,11 @@ import os
 import shutil
 from pathlib import Path
 
-import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from tests.integration import test_postgres_jobs
+from tests.resource_requirements import require_generated_training_test_memory
 from tests.unit.test_leakage_workspace_api import (
     _register_generated_plan_job,
     _request,
@@ -39,14 +39,9 @@ postgres_url = test_postgres_jobs.postgres_url
 
 
 def _require_training_admission_headroom() -> None:
-    required = 512 * 1024**2
-    available = int(psutil.virtual_memory().available)
-    if available < required:
-        pytest.skip(
-            "generated training provenance acceptance requires the existing "
-            f"Glassbox admission headroom of 0.50 GiB; currently available "
-            f"{available / 1024**3:.2f} GiB"
-        )
+    require_generated_training_test_memory(
+        purpose="generated training-to-leakage provenance acceptance"
+    )
 
 
 def _run_authenticated_training_and_scan(

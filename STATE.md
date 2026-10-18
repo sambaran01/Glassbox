@@ -123,7 +123,34 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   10 resource-sensitive failures. All ten affected tests passed in a focused
   rerun with recovered memory. Four native LightGBM lifecycle tests remain
   unexecuted because their 1.81 GB admission prerequisite was not met. No
-  resource guard was changed.
+   resource guard was changed. The follow-up inspected the JUnit failure list:
+   nine tests entered generated CLI/worker workflows below their admission or
+   model-estimate requirement; scoped preflight helpers now measure the
+   requirement before work and support strict CI mode. Post-start failures are
+   never converted to skips. The benchmark's fixed 40 MiB assertion was
+   replaced with a metric-consistent lifetime-peak/concurrent-sample invariant.
+   The generic benchmark subprocess harness now cleans up only its owned
+   process tree on interruption, with a child cleanup regression test. Invalid
+   plan mode conflicts are rejected before resource admission. CI now defines
+   a strict full Python suite with PostgreSQL 16 and a strict Linux OOC job.
+   Available-memory samples started at 0.50 GiB, briefly held at 2.02–2.05
+   GiB, then fell to 1.63 GiB; the latest was 1,611,300,864 bytes, below the
+   1,811,952,000-byte LightGBM minimum. The post-change full suite was not
+   started. No PostgreSQL URL was configured and Docker's named pipe was
+   inaccessible. Focused reliability regressions passed (9 in the final
+   combined run, 18 in the coordinator/batch-source group, and the enhanced
+   process-tree cleanup test separately); frontend tests passed (53). Ruff,
+   format, strict mypy, workflow YAML parsing, frontend typecheck/lint, and
+   `git diff --check` passed. One LightGBM case was checked once and
+   preflight-skipped at 1.55 GiB; three were not attempted. Frontend build,
+   PostgreSQL, Playwright, and full-suite verification remain unverified. A
+   broad unit run and isolated API test
+   stalled before the first request in Windows Proactor socket-pair setup; the
+   faulthandler trace was in stdlib `socket.accept`, and the owned test process
+   was stopped. CI adds strict full-suite/PostgreSQL,
+   OOC, and Windows atomic-publication jobs; hosted execution is pending.
+   H3-E4 remains incomplete; see `docs/testing.md` and
+   `docs/training-provenance.md`.
   Hosted CI is pending; M6 remains in progress. See
   `docs/training-provenance.md`.
 

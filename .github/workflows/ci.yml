@@ -7,7 +7,9 @@ on:
 jobs:
   linux-ooc:
     name: Linux POSIX and out-of-core integration
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      GLASSBOX_REQUIRE_RESOURCE_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -38,9 +40,73 @@ jobs:
           name: linux-ooc-pytest-results
           path: linux-ooc-results.xml
           if-no-files-found: ignore
+  full-python-postgres:
+    name: Full Python suite with PostgreSQL
+    runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: glassbox
+          POSTGRES_PASSWORD: glassbox-test-only
+          POSTGRES_DB: glassbox_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U glassbox -d glassbox_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      GLASSBOX_TEST_POSTGRES_URL: postgresql+psycopg://glassbox:glassbox-test-only@localhost:5432/glassbox_test
+      GLASSBOX_REQUIRE_RESOURCE_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install -r requirements-extras.txt
+      - run: python -m pip install -e ".[service]"
+      - name: Run the complete suite with resource prerequisites enforced
+        run: python -m pytest -q --junitxml=full-python-results.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: full-python-postgres-results
+          path: full-python-results.xml
+          if-no-files-found: ignore
+  windows-publication:
+    name: Windows atomic artifact publication
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install -e .
+      - name: Verify atomic publication and runner cleanup on Windows
+        run: >-
+          python -m pytest -q
+          tests/unit/test_coordinator.py
+          tests/unit/test_feature_discovery_cli.py
+          tests/unit/test_pickle_export.py
+          tests/unit/test_artifacts_runner.py
+          --junitxml=windows-publication-results.xml
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: windows-publication-results
+          path: windows-publication-results.xml
+          if-no-files-found: ignore
   checks:
     name: Checks (Python 3.12)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

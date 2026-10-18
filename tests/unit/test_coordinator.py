@@ -17,6 +17,7 @@ import glassbox.orchestration.coordinator as coordinator_module
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.staging import (
     create_staging_directory,
+    publish_file_no_replace,
     rename_staged_directory,
 )
 from glassbox.engine.shards import write_parquet_shards
@@ -92,6 +93,65 @@ def test_staged_directory_publication_never_replaces_destination(
 
     assert (destination / "artifact.txt").read_text(encoding="utf-8") == "existing"
     assert (source / "artifact.txt").read_text(encoding="utf-8") == "new"
+
+
+def test_file_publication_survives_transient_permission_error_and_retry(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "stage.bin"
+    source.write_bytes(b"complete artifact")
+    destination = tmp_path / "published.bin"
+    actual_rename = staging_module.os.rename
+    calls = 0
+
+    def deny_once(source_path: str | Path, destination_path: str | Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise PermissionError("injected transient file lock")
+        actual_rename(source_path, destination_path)
+
+    if os.name == "nt":
+        monkeypatch.setattr(staging_module.os, "rename", deny_once)
+        with pytest.raises(PermissionError, match="injected"):
+            publish_file_no_replace(source, destination)
+        assert source.read_bytes() == b"complete artifact"
+        assert not destination.exists()
+        monkeypatch.setattr(staging_module.os, "rename", actual_rename)
+    publish_file_no_replace(source, destination)
+    assert destination.read_bytes() == b"complete artifact"
+
+
+def test_concurrent_file_publishers_never_replace_the_winner(tmp_path: Path) -> None:
+    destination = tmp_path / "published.bin"
+    gate = tmp_path / "release-publishers"
+    processes: list[subprocess.Popen[str]] = []
+    for index in range(2):
+        source = tmp_path / f"source-{index}.bin"
+        source.write_bytes(f"artifact-{index}".encode())
+        code = (
+            "import time; from pathlib import Path; "
+            "from glassbox.core.staging import publish_file_no_replace; "
+            f"source=Path({str(source)!r}); "
+            f"destination=Path({str(destination)!r}); "
+            f"gate=Path({str(gate)!r}); "
+            "exec('while not gate.exists():\\n time.sleep(0.001)'); "
+            "\ntry:\n publish_file_no_replace(source,destination); "
+            "print('PUBLISHED')\nexcept FileExistsError: print('EXISTS')"
+        )
+        processes.append(_python(code, tmp_path / f"home-{index}"))
+
+    gate.write_text("go", encoding="utf-8")
+    try:
+        outputs = [process.communicate(timeout=15)[0].strip() for process in processes]
+    finally:
+        for process in processes:
+            if process.poll() is None:
+                process.terminate()
+                process.wait(timeout=5)
+
+    assert sorted(outputs) == ["EXISTS", "PUBLISHED"]
+    assert destination.read_bytes() in {b"artifact-0", b"artifact-1"}
 
 
 def test_os_lock_serializes_processes_and_releases_on_termination(

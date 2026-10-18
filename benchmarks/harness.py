@@ -68,6 +68,59 @@ def _read_tail(stream: Any) -> str:
     return content.decode("utf-8", errors="replace")
 
 
+def _cleanup_owned_process_tree(
+    child: subprocess.Popen[bytes], tracked: dict[tuple[int, float], psutil.Process]
+) -> None:
+    """Stop only processes created beneath this measurement's child process."""
+    owned_by_key = dict(tracked)
+    if child.poll() is None:
+        try:
+            root = psutil.Process(child.pid)
+            key = (root.pid, root.create_time())
+            owned_by_key.setdefault(key, root)
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+
+    frontier = list(owned_by_key.values())
+    while frontier:
+        process = frontier.pop()
+        try:
+            descendants = process.children(recursive=False)
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            continue
+        for descendant in descendants:
+            try:
+                key = (descendant.pid, descendant.create_time())
+            except (psutil.NoSuchProcess, psutil.AccessDenied):
+                continue
+            if key not in owned_by_key:
+                owned_by_key[key] = descendant
+                frontier.append(descendant)
+
+    owned = list(owned_by_key.values())
+    for process in reversed(owned):
+        try:
+            if _safe_alive(process):
+                process.terminate()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    _, alive = psutil.wait_procs(owned, timeout=2)
+    for process in reversed(alive):
+        try:
+            process.kill()
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess):
+            pass
+    if alive:
+        psutil.wait_procs(alive, timeout=2)
+    if child.poll() is None:
+        child.kill()
+    try:
+        child.wait(timeout=3)
+    except subprocess.TimeoutExpired:
+        child.kill()
+        child.wait()
+
+
 def measure_subprocess(
     cmd: Sequence[str],
     cwd: str | Path | None = None,
@@ -107,67 +160,71 @@ def measure_subprocess(
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             root = None
 
-        while True:
-            frontier = [root] if root is not None else []
-            frontier.extend(tracked.values())
-            visited: set[tuple[int, float]] = set()
-            active_rss: list[int] = []
-            active_working_set: list[int] = []
-            complete_working_set_sample = True
-            while frontier:
-                process = frontier.pop()
-                if not _safe_alive(process):
-                    continue
-                try:
-                    key = (process.pid, process.create_time())
-                    if key in visited:
+        try:
+            while True:
+                frontier = [root] if root is not None else []
+                frontier.extend(tracked.values())
+                visited: set[tuple[int, float]] = set()
+                active_rss: list[int] = []
+                active_working_set: list[int] = []
+                complete_working_set_sample = True
+                while frontier:
+                    process = frontier.pop()
+                    if not _safe_alive(process):
                         continue
-                    visited.add(key)
-                    tracked[key] = process
-                    frontier.extend(process.children(recursive=False))
-                    memory = process.memory_info()
-                    active_rss.append(memory.rss)
-                    working_set = getattr(memory, "wset", None)
-                    if isinstance(working_set, int):
-                        active_working_set.append(working_set)
-                    else:
-                        complete_working_set_sample = False
-                    peak_working_set = getattr(memory, "peak_wset", None)
-                    if isinstance(peak_working_set, int):
-                        peak_working_set_by_process[key] = max(
-                            peak_working_set_by_process.get(key, 0),
-                            peak_working_set,
+                    try:
+                        key = (process.pid, process.create_time())
+                        if key in visited:
+                            continue
+                        visited.add(key)
+                        tracked[key] = process
+                        frontier.extend(process.children(recursive=False))
+                        memory = process.memory_info()
+                        active_rss.append(memory.rss)
+                        working_set = getattr(memory, "wset", None)
+                        if isinstance(working_set, int):
+                            active_working_set.append(working_set)
+                        else:
+                            complete_working_set_sample = False
+                        peak_working_set = getattr(memory, "peak_wset", None)
+                        if isinstance(peak_working_set, int):
+                            peak_working_set_by_process[key] = max(
+                                peak_working_set_by_process.get(key, 0),
+                                peak_working_set,
+                            )
+                        cpu = process.cpu_times()
+                        cpu_by_process[key] = max(
+                            cpu_by_process.get(key, 0.0), cpu.user + cpu.system
                         )
-                    cpu = process.cpu_times()
-                    cpu_by_process[key] = max(
-                        cpu_by_process.get(key, 0.0), cpu.user + cpu.system
-                    )
-                except (
-                    psutil.NoSuchProcess,
-                    psutil.AccessDenied,
-                    psutil.ZombieProcess,
-                ):
-                    continue
+                    except (
+                        psutil.NoSuchProcess,
+                        psutil.AccessDenied,
+                        psutil.ZombieProcess,
+                    ):
+                        continue
 
-            current_rss = sum(active_rss)
-            peak_rss_bytes = max(peak_rss_bytes, current_rss)
-            if active_rss:
-                last_tree_rss_bytes = current_rss
-            if active_working_set and complete_working_set_sample:
-                current_working_set = sum(active_working_set)
-                peak_concurrent_working_set_bytes = max(
-                    peak_concurrent_working_set_bytes, current_working_set
+                current_rss = sum(active_rss)
+                peak_rss_bytes = max(peak_rss_bytes, current_rss)
+                if active_rss:
+                    last_tree_rss_bytes = current_rss
+                if active_working_set and complete_working_set_sample:
+                    current_working_set = sum(active_working_set)
+                    peak_concurrent_working_set_bytes = max(
+                        peak_concurrent_working_set_bytes, current_working_set
+                    )
+                    last_tree_working_set_bytes = current_working_set
+                minimum_host_available = min(
+                    minimum_host_available,
+                    int(psutil.virtual_memory().available),
                 )
-                last_tree_working_set_bytes = current_working_set
-            minimum_host_available = min(
-                minimum_host_available,
-                int(psutil.virtual_memory().available),
-            )
-            root_running = child.poll() is None
-            tree_running = any(_safe_alive(process) for process in tracked.values())
-            if not root_running and not tree_running:
-                break
-            time.sleep(sample_interval)
+                root_running = child.poll() is None
+                tree_running = any(_safe_alive(process) for process in tracked.values())
+                if not root_running and not tree_running:
+                    break
+                time.sleep(sample_interval)
+        except BaseException:
+            _cleanup_owned_process_tree(child, tracked)
+            raise
 
         exit_code = child.wait()
         wall_seconds = time.perf_counter() - started

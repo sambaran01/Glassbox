@@ -12,11 +12,13 @@ from pathlib import Path
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.resource_requirements import require_lightgbm_sequence_test_memory
+from tests.resource_requirements import (
+    require_lightgbm_sequence_test_memory,
+    require_model_execution_test_memory,
+)
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -120,14 +122,10 @@ def test_approved_lightgbm_sequence_plan_runs_generated_training_and_prediction(
             settings=config.lightgbm_sequence,
         ).values()
     )
-    required_with_test_reserve = estimate + 512 * 1024**2
-    available = int(psutil.virtual_memory().available)
-    if available < required_with_test_reserve:
-        pytest.skip(
-            "host-memory precondition unavailable for LightGBM lifecycle: "
-            f"need {required_with_test_reserve / 1024**3:.2f} GiB available "
-            f"including fixed test reserve; observed {available / 1024**3:.2f} GiB"
-        )
+    require_model_execution_test_memory(
+        estimated_peak_bytes=estimate,
+        purpose="LightGBM generated execution",
+    )
 
     validated = runner.invoke(app, ["plan-validate", str(plan_path)], env=env)
     assert validated.exit_code == 0, validated.output + str(validated.exception)

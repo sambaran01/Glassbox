@@ -165,6 +165,30 @@ cases passed in a focused rerun after host recovery. Four native LightGBM
 lifecycle cases still require 1.81 GB. H3-E4 remains incomplete; admission
 was not bypassed.
 
+H3-E4 test reliability follow-up inspected the complete prior JUnit report.
+Nine failures were test workflows started below measured production/model
+admission requirements (0.41–0.54 GiB available); the remaining failure was
+an unsupported fixed-gap assertion comparing lifetime per-process working-set
+peaks to a concurrent process-tree sample. Resource-heavy tests now preflight
+measured requirements before work, with strict CI mode to fail rather than
+skip on provisioned runners. Runtime failures remain failures. The process-tree
+benchmark harness cleans up its owned child processes when interrupted, and
+contradictory plan CLI options validate before admission. CI includes a strict
+Ubuntu 24.04 full suite with PostgreSQL 16, a strict OOC job, and a Windows
+publication job. Local memory samples ranged from 0.50 GiB to 2.05 GiB; a
+later sample was 1,611,300,864 bytes, below the 1,811,952,000–1,811,964,096
+byte LightGBM prerequisite. Focused resource/publication/process-cleanup tests
+passed; frontend unit tests passed (53). The full suite was not started after
+the reliability changes. Docker Desktop was inaccessible, and no PostgreSQL
+test URL was configured. Frontend typecheck/lint/build, Playwright, fresh
+PostgreSQL integration, and hosted CI remain unverified. The broad Windows unit
+attempt stalled before the first API request during Proactor socket-pair setup;
+the faulthandler trace was in stdlib `socket.accept`, so this was recorded as
+incomplete environment-limited execution, not a pass. H3-E4 is still blocked
+pending a zero-failure full-suite run with PostgreSQL and all four LightGBM
+cases on a qualified, stable host. One LightGBM case was checked once and
+preflight-skipped at 1.55 GiB; the remaining three were not run.
+
 ### M7 Cloud and operations
 
 Scope: S3 and SQS adapters, ECS/Fargate, RDS, Terraform, CloudWatch, release pipeline.

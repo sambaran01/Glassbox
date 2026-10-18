@@ -11,6 +11,7 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
+from tests.resource_requirements import require_glassbox_cli_test_memory
 from typer.testing import CliRunner
 
 from glassbox.cli.main import app
@@ -269,6 +270,9 @@ def test_failed_write_and_repeated_publication_preserve_existing_output(
 
 
 def test_cli_shard_and_verify_registered_dataset(tmp_path: Path) -> None:
+    require_glassbox_cli_test_memory(
+        purpose="registered dataset shard-and-verify CLI workflow"
+    )
     source = tmp_path / "source.csv"
     pd.DataFrame({"x": range(20), "label": [index % 2 for index in range(20)]}).to_csv(
         source, index=False
