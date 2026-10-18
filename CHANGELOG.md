@@ -5,6 +5,13 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added the public Glassbox landing page, using original cinematic glass artwork,
+  the supplied glass-cube logo and real workspace captures. Funnel Display,
+  Geist and JetBrains Mono now define a shared navy/cyan brand system, and a
+  credited Flaticon Uicons registry replaces the previous mixed icon imports.
+  The landing page lives at `/` and `/welcome`; the workspace overview remains
+  available at `/workspace`. Responsive screenshots and local browser checks
+  are recorded in `docs/design-review/`.
 - Added H3-D leakage-scan provenance integration. The project API can resolve
   successful training jobs for the explicitly selected plan, verify the durable
   package-manifest reference and bound split/event artifacts, and expose only
