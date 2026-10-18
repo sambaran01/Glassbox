@@ -18,7 +18,12 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   JetBrains Mono and a credited Flaticon Uicons registry share the blue/cyan
   system across the marketing page and application. Real UI screenshots include
   provenance. Responsive captures cover 375, 768, 1280 and 1536 pixels; hosted
-  M6 acceptance remains pending.
+  M6 acceptance remains pending. Frontend verification passed (53 tests,
+  typecheck, lint, and build); the landing-page Playwright test passed at six
+  widths through 1920px. The real synthetic CSV browser flow reached plan
+  approval, but its training worker returned `TRAINER_ERROR`, so the final
+  result screen could not be verified. This visual task made no training or API
+  changes.
 
 - Leakage & Shortcut Detection Stages L3-B/C and L3-D local checkpoint (2026-10-17): L3-B decision
   actions, append-only Ledger integration, immutable pending revisions, and
