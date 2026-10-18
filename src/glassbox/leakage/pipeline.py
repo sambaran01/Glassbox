@@ -168,14 +168,22 @@ def _audit_verified_events(
                 "fit partition changed between operation start and completion"
             )
             return
-        if partition == "train":
+        partitions = tuple(part.strip() for part in partition.split(","))
+        known_partitions = {"train", "validation", "test"}
+        if (
+            not partitions
+            or len(set(partitions)) != len(partitions)
+            or any(part not in known_partitions for part in partitions)
+        ):
+            reasons.append("fit partition uses an unrecognized partition label")
             return
-        if partition in {"validation", "test"}:
-            # A completed fit on a known held-out partition is evidence of a
-            # boundary violation. Unknown labels are never promoted to proof.
-            violations.append((event.operation_id, partition, event.sequence))
+        if set(partitions) == {"train"}:
             return
-        reasons.append("fit partition uses an unrecognized partition label")
+        # Any recorded fit including a held-out partition violates the boundary.
+        # Composite values (for example train,validation) preserve what the
+        # runtime actually fitted on rather than collapsing that fact to one
+        # partition. Unknown labels are never promoted to proof.
+        violations.append((event.operation_id, partition, event.sequence))
 
     for event in events:
         if event.event_type == "preprocessing_fit_started":

@@ -97,17 +97,15 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   split-bound (synthetic labels), 1M, and 2M rows; detailed measurements and
   incomplete coverage are documented in `docs/leakage-engine.md`. At that H4
   browser run, no training job was selected. H3-D now wires authenticated new
-  execution evidence into scan jobs, but actual training-job-to-scan
-  contamination acceptance, injected leaky-fit acceptance, and current browser
-  regression remain pending. Hosted CI is pending; M6 remains in progress.
-  H3-E added a test-only generated-source hook that fits preprocessing on
-  train plus validation rows and updates the exact script hash before the
-  controlled worker executes it. Its static generated-source/hash test passed.
-  The durable clean/leaky training-to-scan test was skipped on 2026-10-18
-  because the existing Glassbox preflight measured 0.38 GiB available against
-  its 0.50 GiB admission floor. No PostgreSQL URL was configured. H3-E1 is
-  therefore still pending; paired training-overhead benchmarking and later
-  H3-E checkpoints have not started. See `docs/training-provenance.md`.
+  execution evidence into scan jobs. H3-E1 then passed clean and deliberately
+  leaky generated training-to-scan acceptance against SQLite and an isolated
+  PostgreSQL schema. The clean audit passed; the leaky scan confirmed the
+  train-plus-validation preprocessing fit from verified execution events and
+  package checksums. The earlier 0.38 GiB attempt was skipped by the unchanged
+  0.50 GiB admission floor. H3-E2 paired training-overhead measurement,
+  H3-E3 additional corruption/recovery acceptance, and H3-E4 full regression
+  and browser revalidation remain pending. Hosted CI is pending; M6 remains
+  in progress. See `docs/training-provenance.md`.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project
@@ -183,10 +181,10 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   full Python suite passed 692 with 25 skips and 2 warnings. A reproducible
   provenance-primitive benchmark now covers 100K/1M/2M assignment artifact
   operations, but it does not measure total training overhead. H3 remains
-  incomplete pending an actual deliberately leaky generated execution,
-  paired training-overhead measurement, full 2M split-bound scanner coverage,
-  and hosted CI; historical packages remain unchanged and unsupported without
-  original evidence.
+  incomplete pending paired training-overhead measurement, additional
+  corruption/recovery acceptance, full 2M split-bound scanner coverage, final
+  regression/browser verification, and hosted CI; historical packages remain
+  unchanged and unsupported without original evidence.
 
 - Leakage & Shortcut Detection Stage L2 (2026-10-17): added a read-only,
   versioned Parquet scanner with bounded deterministic arithmetic discovery,

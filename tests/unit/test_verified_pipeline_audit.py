@@ -94,6 +94,15 @@ def test_verified_holdout_fit_event_is_confirmed() -> None:
     assert findings[0].evidence["source"] == "verified_runtime_execution_event"
 
 
+def test_verified_fit_including_holdout_and_training_is_confirmed() -> None:
+    findings, coverage = _audit(_evidence(_events(fit_partition="train,validation")))
+
+    assert coverage.status == CheckStatus.FINDINGS
+    assert len(findings) == 1
+    assert findings[0].status == "confirmed"
+    assert findings[0].evidence["fit_partition"] == "train,validation"
+
+
 def test_unpaired_holdout_fit_is_incomplete_not_confirmed() -> None:
     events = tuple(item for item in _events(fit_partition="test") if item.sequence != 2)
 

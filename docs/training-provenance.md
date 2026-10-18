@@ -155,11 +155,11 @@ training run is optional for pre-training scans; unsupported checks must not
 be read as passed.
 
 The event verifier has adversarial tests for tampering, missing or unpaired
-fit events, mismatched run/dataset/plan bindings, and unknown partitions. A
-confirmed held-out fit from verified event evidence is exercised through the
-pipeline audit contract, but an intentionally leaky generated training
-execution has not yet been run end to end. The generated Glassbox paths tested
-here fit preprocessing on training rows.
+fit events, mismatched run/dataset/plan bindings, and unknown partitions. The
+generated clean path fits preprocessing on training rows. H3-E additionally
+executes a test-only generated script variant that fits on the actual training
+and validation frames; its runtime event records both partitions and is
+verified through the durable package and scan artifacts.
 
 The 100K/1M/2M provenance primitive benchmark measures assignment mapping,
 atomic write, verification, checksum, and a bounded event write in isolation.
@@ -182,21 +182,38 @@ CV assignment evidence remain outstanding.
 A test-only generated-source hook now defines the H3-E deliberate-leak case.
 It changes the generated Logistic preprocessing fit call to load the actual
 validation rows and fit the preprocessing pipeline on the concatenated train
-and validation frames. The matching runtime events identify that operation as
-using `train,validation` input and the `validation` fit partition. The hook is
+and validation frames. The matching runtime events identify both its input and
+fit partitions as `train,validation`. The hook is
 only injected into the dedicated integration test worker, updates the exact
 generated-source hash before execution, and marks the package's generator
 record with `test_only_instrumentation`. Normal production training has no
-switch for this behavior. A static generated-source test passed, and the
-focused provenance/pipeline group passed 12 tests with 2 integration tests
-skipped.
+switch for this behavior. The clean and deliberate-leak generated training to
+scan acceptance passed against SQLite and against an isolated schema in the
+running PostgreSQL service. Both used the same 120-row fixture, approved plan,
+and dataset fingerprint. Clean scans passed the verified pipeline audit; the
+deliberate-leak scans emitted a confirmed `fit_outside_training_partition`
+finding from the verified `glassbox.column_transformer` event, with no passed
+pipeline status.
 
-The durable clean/leaky train-to-scan integration was not executed on this
-host. Glassbox's existing plan preflight measured 0.38 GiB available against
-its 0.50 GiB admission floor and rejected the attempt. The test now reports
-that prerequisite as a measured skip; the guard was not changed. A PostgreSQL
-URL was not configured for this run. Therefore the deliberately leaky audit
-has not yet been proven through a verified training package and leakage scan.
-The paired provenance-on/off training benchmark and H3-E failure/recovery
-acceptance were not started because the ordered H3-E1 gate is still pending.
-No new training-overhead measurement is supported by this checkpoint.
+The artifact bindings were checked end to end. The SQLite leaky run used
+training job `cf6a5258884749258592c98c20040c65`, script SHA-256
+`e8f41a9bdfa5a0013cd4ed20021e37c6f1f62121c0c6bd9451f996ba195dcc34`, event
+artifact SHA-256
+`89be476933c00247c593732e5031995f0d135d5e4cf0138a12900f65caba6a86`, and scan
+job `526a1a880c084df0a57d999f7fc5ebe5`. The isolated PostgreSQL leaky run used
+training job `7cce06ce0dfb4ad683ddc2ab021b5519`, script SHA-256
+`f95f40a0a03072a367ac9b855e3859ffaf183896ed21d4f639cd38a66e86e808`, event
+artifact SHA-256
+`631e759fd6c141ff2f1d1a77b8f12271716e5947ef1af3239de239cfa6ebf6ea`, and scan
+job `af17058c78464e2c824faec764d680ca`. In both backends, generated, executed,
+and packaged `training.py` hashes matched; the worker-anchored package
+manifest, event checksum, plan identity, dataset fingerprint, and run identity
+were verified before the scan result was accepted. PostgreSQL test schema was
+dropped by the isolated test fixture; the shared database and volumes were
+left intact.
+
+The earlier 0.38 GiB attempt was a resource-gated skip. This later acceptance
+ran only when Glassbox's unchanged preflight passed; no memory guard was
+changed. H3-E1 is complete. H3-E2 paired training overhead, H3-E3 additional
+failure/recovery acceptance, and H3-E4 full regression/browser verification
+remain pending. No training-overhead claim is supported by the E1 acceptance.

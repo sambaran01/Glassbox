@@ -481,14 +481,17 @@ runtime delta or establish full 2M-row scanner coverage. The wide 2M scan
 benchmark remains no-split evidence only.
 
 H3-D scanner integration and local browser acceptance are implemented and
-verified at these scopes. H3 is still not marked complete: an actual
-deliberately leaky generated fit has not been executed end to end, total
-training-runtime overhead has not been measured against a no-provenance
-control, fold-specific CV assignments remain unsupported, and hosted CI is
-unverified. Runtime events are tied to the controlled Glassbox worker and
-exact source/package hashes, but are not independent host attestation and do
-not inspect arbitrary third-party estimator internals. Historical packages
-remain unchanged and unsupported when they lack original evidence.
+verified at these scopes. H3-E1 has since executed clean and deliberately
+leaky generated runs through durable training and leakage-scan jobs in SQLite
+and isolated PostgreSQL. The clean pipeline audit passed; the leaky run
+produced a verified `fit_outside_training_partition` finding for its actual
+`train,validation` fit. Training-overhead measurement, additional
+corruption/recovery acceptance, full regression/browser revalidation,
+fold-specific CV assignments, and hosted CI remain open. Runtime events are
+tied to the controlled Glassbox worker and exact source/package hashes, but
+are not independent host attestation and do not inspect arbitrary third-party
+estimator internals. Historical packages remain unchanged and unsupported
+when they lack original evidence.
 
 The Compose API initially observed an empty PostgreSQL metadata store while
 the preserved shared Glassbox home contained prior SQLite metadata. The

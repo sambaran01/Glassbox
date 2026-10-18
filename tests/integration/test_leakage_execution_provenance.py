@@ -64,10 +64,15 @@ def _run_authenticated_training_and_scan(
         pa.table(
             {
                 # Repeated physical observations have identical features but
-                # both labels occur for each value, forcing the generated
-                # logistic plan to exercise its fitted preprocessing path.
+                # a small deterministic label-noise fraction keeps conflicting
+                # duplicate evidence while leaving a strong learned signal.
                 "feature": [(index // 2) % 10 for index in range(row_count)],
-                "label": ["yes" if index % 2 else "no" for index in range(row_count)],
+                "label": [
+                    "yes"
+                    if ((index // 2) % 10 >= 5) != (index % 40 in {0, 10})
+                    else "no"
+                    for index in range(row_count)
+                ],
             }
         ),
         source,
@@ -300,7 +305,7 @@ def _run_authenticated_training_and_scan(
             and event.operation_id == "glassbox.column_transformer"
         ]
         assert len(heldout_fit) == 1
-        assert heldout_fit[0].fit_partition == "validation"
+        assert heldout_fit[0].fit_partition == "train,validation"
         assert heldout_fit[0].input_partition == "train,validation"
 
         submitted_leaky_scan = _request(
@@ -349,7 +354,9 @@ def _run_authenticated_training_and_scan(
         assert leaky_pipeline_findings[0].evidence["operation_id"] == (
             "glassbox.column_transformer"
         )
-        assert leaky_pipeline_findings[0].evidence["fit_partition"] == "validation"
+        assert leaky_pipeline_findings[0].evidence["fit_partition"] == (
+            "train,validation"
+        )
         assert leaky_pipeline_findings[0].evidence["source"] == (
             "verified_runtime_execution_event"
         )

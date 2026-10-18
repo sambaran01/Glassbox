@@ -2,7 +2,8 @@
 
 The durable worker injects this directory only for the negative acceptance
 case. The hook modifies the generated executable before its source hash is
-bound, so the runtime event describes an actual held-out preprocessing fit.
+bound, so the runtime event describes an actual train-plus-validation
+preprocessing fit.
 No production configuration or ordinary training command enables this hook.
 """
 
@@ -23,7 +24,7 @@ _FIT_CALL = """    fit_preprocessor_in_groups(
         X_train,
         y_train,
 """
-_LEAKY_FIT_CALL = """    _leak_holdout_X, _leak_holdout_y, _ = (
+_PREPARE_LEAKY_INPUT = """    _leak_holdout_X, _leak_holdout_y, _ = (
         load_features_from_parquet(args.data, preprocessing, problem, valid_rows)
     )
     if problem["task"] != "regression":
@@ -34,11 +35,14 @@ _LEAKY_FIT_CALL = """    _leak_holdout_X, _leak_holdout_y, _ = (
     _leak_fit_y = pd.concat(
         [pd.Series(y_train), pd.Series(_leak_holdout_y)], ignore_index=True
     )
-    fit_preprocessor_in_groups(
+"""
+_LEAKY_FIT_CALL = """    fit_preprocessor_in_groups(
         transformer,
         _leak_fit_X,
         _leak_fit_y,
 """
+_FIT_STARTED_MARKER = """    event_writer.record(
+        "preprocessing_fit_started","""
 
 
 def _replace_fit_event(source: str, event_type: str) -> str:
@@ -53,7 +57,7 @@ def _replace_fit_event(source: str, event_type: str) -> str:
         "glassbox.column_transformer",
         operation_version="1",
         input_partition="train,validation",
-        fit_partition="validation",
+        fit_partition="train,validation",
         rows=len(_leak_fit_X),
 '''
     if source.count(old) != 1:
@@ -89,8 +93,19 @@ def _generate_deliberately_leaky(
 ) -> tuple[dict[str, str], str, dict[str, Any]]:
     sources, config_json, record = _original_generate(ir, trainer)
     source = sources["training.py"]
-    if source.count(_FIT_CALL) != 1:
+    fit_call_count = source.count(_FIT_CALL)
+    if fit_call_count == 0:
+        # Baseline candidates such as DummyClassifier have no learned
+        # preprocessing operation to contaminate. Keep those generated files
+        # byte-for-byte unchanged and instrument the fitted candidate only.
+        return sources, config_json, record
+    if fit_call_count != 1:
         raise RuntimeError("deliberate-leak hook did not find exactly one fit call")
+    if source.count(_FIT_STARTED_MARKER) != 1:
+        raise RuntimeError("deliberate-leak hook did not find exactly one fit start")
+    source = source.replace(
+        _FIT_STARTED_MARKER, _PREPARE_LEAKY_INPUT + _FIT_STARTED_MARKER, 1
+    )
     source = source.replace(_FIT_CALL, _LEAKY_FIT_CALL, 1)
     source = _replace_fit_event(source, "preprocessing_fit_started")
     source = _replace_fit_event(source, "preprocessing_fit_completed")
