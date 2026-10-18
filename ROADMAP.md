@@ -133,9 +133,12 @@ then supplies mmap-backed assignments and a distinct verified event adapter
 to the existing detectors. Scans without selected evidence continue to report
 those checks unsupported. Synthetic training-to-scan, real Bike Sharing
 browser, and provenance artifact microbenchmark evidence are recorded in
-`docs/leakage-engine.md`. H3 remains in progress: injected leaky-runtime and
-paired total-training-overhead acceptance remain pending. Do not mark H3
-complete until those gates pass.
+`docs/leakage-engine.md`. H3-E's test-only deliberate-leak generator hook and
+static source/hash test are in place, but the durable clean/leaky acceptance
+was skipped because available memory was 0.38 GiB below Glassbox's 0.50 GiB
+admission floor. No PostgreSQL test URL was configured. Paired
+training-overhead, failure/recovery, and final acceptance work have not
+started. Do not mark H3 complete until those gates pass.
 
 ### M7 Cloud and operations
 

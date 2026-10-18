@@ -176,3 +176,27 @@ The complete Python suite on 2026-10-18 passed 692 tests, skipped 25, and
 reported 2 warnings in 1,248.02 seconds. Four LightGBM out-of-core variants
 remained gated by the host memory prerequisite. Hosted CI and fold-specific
 CV assignment evidence remain outstanding.
+
+## H3-E checkpoint (2026-10-18)
+
+A test-only generated-source hook now defines the H3-E deliberate-leak case.
+It changes the generated Logistic preprocessing fit call to load the actual
+validation rows and fit the preprocessing pipeline on the concatenated train
+and validation frames. The matching runtime events identify that operation as
+using `train,validation` input and the `validation` fit partition. The hook is
+only injected into the dedicated integration test worker, updates the exact
+generated-source hash before execution, and marks the package's generator
+record with `test_only_instrumentation`. Normal production training has no
+switch for this behavior. A static generated-source test passed, and the
+focused provenance/pipeline group passed 12 tests with 2 integration tests
+skipped.
+
+The durable clean/leaky train-to-scan integration was not executed on this
+host. Glassbox's existing plan preflight measured 0.38 GiB available against
+its 0.50 GiB admission floor and rejected the attempt. The test now reports
+that prerequisite as a measured skip; the guard was not changed. A PostgreSQL
+URL was not configured for this run. Therefore the deliberately leaky audit
+has not yet been proven through a verified training package and leakage scan.
+The paired provenance-on/off training benchmark and H3-E failure/recovery
+acceptance were not started because the ordered H3-E1 gate is still pending.
+No new training-overhead measurement is supported by this checkpoint.

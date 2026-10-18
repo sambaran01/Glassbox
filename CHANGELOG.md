@@ -19,6 +19,14 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   100K/1M/2M artifact-primitive harness measures assignment writing and
   verification; full training-overhead comparison and an intentionally leaky
   generated execution remain pending.
+- Added an isolated H3-E deliberate-leak acceptance fixture. Its test-only
+  generator hook fits preprocessing on the actual train and validation rows,
+  records the held-out fit boundary, and binds the instrumented executable's
+  exact hash before the durable worker runs it. Static generated-source/hash
+  validation passed. The clean/leaky durable training-to-scan test was
+  resource-skipped because host availability was 0.38 GiB versus the existing
+  0.50 GiB admission floor; PostgreSQL was not configured. H3-E1 remains
+  pending, and the paired training-overhead benchmark has not started.
 - Added the H3-A versioned training provenance contract and trust model. It
   defines physical registered-Parquet row ordinals, compact one-byte split
   assignments, bound execution events, and external durable-job/package

@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
+import os
 import shutil
 from pathlib import Path
 
+import psutil
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
@@ -35,8 +38,25 @@ from glassbox.storage.local import LocalDatasetStorage
 postgres_url = test_postgres_jobs.postgres_url
 
 
+def _require_training_admission_headroom() -> None:
+    required = 512 * 1024**2
+    available = int(psutil.virtual_memory().available)
+    if available < required:
+        pytest.skip(
+            "generated training provenance acceptance requires the existing "
+            f"Glassbox admission headroom of 0.50 GiB; currently available "
+            f"{available / 1024**3:.2f} GiB"
+        )
+
+
 def _run_authenticated_training_and_scan(
-    *, home: Path, metadata, queue: JobQueue, env: dict[str, str], settings: Settings
+    *,
+    home: Path,
+    metadata,
+    queue: JobQueue,
+    env: dict[str, str],
+    settings: Settings,
+    include_leaky_execution: bool = False,
 ) -> None:
     source = home.parent / "duplicate-rows.parquet"
     row_count = 120
@@ -215,11 +235,157 @@ def _run_authenticated_training_and_scan(
     pipeline = next(item for item in scan.coverage if item.detector == "pipeline_audit")
     assert pipeline.status == "passed"
 
+    if include_leaky_execution:
+        hook_dir = Path(__file__).parents[1] / "fixtures" / "provenance_leaky_test_hook"
+        leaky_training = queue.submit(
+            "training",
+            validate_job_payload(
+                "training", {"schema_version": 1, "plan_path": str(plan_path)}
+            ),
+            idempotency_key="authenticated-provenance-training-deliberately-leaky",
+            max_attempts=1,
+            retry_safe=True,
+        )
+        leaky_execution = _InstrumentedTestWorker(
+            queue,
+            settings,
+            worker_id="provenance-leaky-test-worker",
+            hook_dir=hook_dir,
+        ).once()
+        assert leaky_execution["status"] == JobStatus.SUCCEEDED.value, leaky_execution
+        leaky_training = queue.get(leaky_training.id)
+        assert leaky_training is not None
+        assert leaky_training.status is JobStatus.SUCCEEDED
+        assert leaky_training.result is not None
+        leaky_package = Path(str(leaky_training.result["package_path"]))
+        leaky_manifest, leaky_events = verify_execution_provenance(
+            leaky_package,
+            trusted_training_job_id=leaky_training.id,
+            trusted_package_manifest_sha256=str(
+                leaky_training.result["package_manifest_sha256"]
+            ),
+            expected_dataset_fingerprint=fingerprint,
+            expected_schema_fingerprint=schema_fingerprint,
+            expected_plan_identity=identity,
+        )
+        assert leaky_manifest.training_job_id == leaky_training.id
+        assert leaky_manifest.dataset_fingerprint == fingerprint
+        assert leaky_manifest.plan_identity == identity
+        assert leaky_manifest.generated_script_sha256 == (
+            leaky_manifest.executed_script_sha256
+        )
+        assert (
+            leaky_manifest.generated_script_sha256
+            == hashlib.sha256(
+                (leaky_package / "source" / "training.py").read_bytes()
+            ).hexdigest()
+        )
+        assert (
+            leaky_package / "metadata" / "pipeline-events.jsonl"
+        ).stat().st_size == (leaky_manifest.events_size_bytes)
+        assert (
+            hashlib.sha256(
+                (leaky_package / "metadata" / "pipeline-events.jsonl").read_bytes()
+            ).hexdigest()
+            == leaky_manifest.events_sha256
+        )
+        packaged_config = json.loads(
+            (leaky_package / "config" / "config.json").read_text(encoding="utf-8")
+        )
+        assert "feature" in packaged_config["preprocessing"]["numeric_standard_columns"]
+        heldout_fit = [
+            event
+            for event in leaky_events
+            if event.event_type == "preprocessing_fit_completed"
+            and event.operation_id == "glassbox.column_transformer"
+        ]
+        assert len(heldout_fit) == 1
+        assert heldout_fit[0].fit_partition == "validation"
+        assert heldout_fit[0].input_partition == "train,validation"
+
+        submitted_leaky_scan = _request(
+            workspace,
+            "POST",
+            f"{root}/leakage/scans",
+            headers={
+                "Idempotency-Key": "authenticated-provenance-scan-deliberately-leaky"
+            },
+            json={"training_job_id": leaky_training.id},
+        )
+        assert submitted_leaky_scan.status_code == 202, submitted_leaky_scan.text
+        leaky_scan_job_id = submitted_leaky_scan.json()["id"]
+        leaky_scan_result = WorkerRuntime(
+            queue, settings, worker_id="provenance-leaky-test-worker"
+        ).once()
+        assert leaky_scan_result["status"] == JobStatus.SUCCEEDED.value, (
+            leaky_scan_result
+        )
+        leaky_scan_job = queue.get(leaky_scan_job_id)
+        assert leaky_scan_job is not None
+        assert leaky_scan_job.status is JobStatus.SUCCEEDED
+        assert leaky_scan_job.result is not None
+        leaky_scan, _ = verify_scan_artifact(
+            home,
+            leaky_scan_job.id,
+            expected_project_id=project_id,
+            expected_dataset_fingerprint=fingerprint,
+            expected_manifest_sha256=str(
+                leaky_scan_job.result["artifact_manifest_sha256"]
+            ),
+        )
+        leaky_pipeline_coverage = next(
+            item for item in leaky_scan.coverage if item.detector == "pipeline_audit"
+        )
+        assert leaky_pipeline_coverage.status == "findings"
+        leaky_pipeline_findings = [
+            finding
+            for finding in leaky_scan.findings
+            if finding.detector == "pipeline_audit"
+        ]
+        assert len(leaky_pipeline_findings) == 1
+        assert leaky_pipeline_findings[0].evidence["violation"] == (
+            "fit_outside_training_partition"
+        )
+        assert leaky_pipeline_findings[0].evidence["operation_id"] == (
+            "glassbox.column_transformer"
+        )
+        assert leaky_pipeline_findings[0].evidence["fit_partition"] == "validation"
+        assert leaky_pipeline_findings[0].evidence["source"] == (
+            "verified_runtime_execution_event"
+        )
+        leaky_api_findings = _request(
+            workspace,
+            "GET",
+            f"{root}/leakage/scans/{leaky_scan_job_id}/findings",
+        )
+        assert leaky_api_findings.status_code == 200, leaky_api_findings.text
+        assert leaky_pipeline_findings[0].finding_id in {
+            item["finding_id"] for item in leaky_api_findings.json()["items"]
+        }
+
+
+class _InstrumentedTestWorker(WorkerRuntime):
+    """Inject an isolated startup hook for the deliberately leaky test run."""
+
+    def __init__(self, *args, hook_dir: Path, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.hook_dir = hook_dir
+
+    def _child_environment(self, budget, *, job_id=None):
+        environment = super()._child_environment(budget, job_id=job_id)
+        environment["PYTHONPATH"] = os.pathsep.join(
+            value
+            for value in (str(self.hook_dir), os.environ.get("PYTHONPATH", ""))
+            if value
+        )
+        return environment
+
 
 @pytest.mark.slow
 def test_sqlite_training_provenance_drives_leakage_scanner(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _require_training_admission_headroom()
     monkeypatch.setenv("GLASSBOX_JOB_BACKEND", "sqlite")
     monkeypatch.delenv("GLASSBOX_DATABASE_URL", raising=False)
     home = tmp_path / "glassbox-home"
@@ -247,6 +413,7 @@ def test_sqlite_training_provenance_drives_leakage_scanner(
                 "GLASSBOX_TIME_MINUTES": "5",
             },
             settings=settings,
+            include_leaky_execution=True,
         )
     finally:
         metadata.close()
@@ -257,6 +424,7 @@ def test_sqlite_training_provenance_drives_leakage_scanner(
 def test_postgres_training_provenance_drives_leakage_scanner(
     tmp_path: Path, postgres_url: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    _require_training_admission_headroom()
     monkeypatch.setenv("GLASSBOX_JOB_BACKEND", "postgresql")
     monkeypatch.setenv("GLASSBOX_DATABASE_URL", postgres_url)
     home = tmp_path / "glassbox-home"
@@ -286,6 +454,7 @@ def test_postgres_training_provenance_drives_leakage_scanner(
                 "GLASSBOX_TIME_MINUTES": "5",
             },
             settings=settings,
+            include_leaky_execution=True,
         )
     finally:
         queue.close()

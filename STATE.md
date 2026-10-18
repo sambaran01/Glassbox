@@ -87,6 +87,14 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   execution evidence into scan jobs, but actual training-job-to-scan
   contamination acceptance, injected leaky-fit acceptance, and current browser
   regression remain pending. Hosted CI is pending; M6 remains in progress.
+  H3-E added a test-only generated-source hook that fits preprocessing on
+  train plus validation rows and updates the exact script hash before the
+  controlled worker executes it. Its static generated-source/hash test passed.
+  The durable clean/leaky training-to-scan test was skipped on 2026-10-18
+  because the existing Glassbox preflight measured 0.38 GiB available against
+  its 0.50 GiB admission floor. No PostgreSQL URL was configured. H3-E1 is
+  therefore still pending; paired training-overhead benchmarking and later
+  H3-E checkpoints have not started. See `docs/training-provenance.md`.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project
