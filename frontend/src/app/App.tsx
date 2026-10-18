@@ -13,6 +13,7 @@ const ModelRegistryPage = lazy(() => import("../pages/projects").then((module) =
 const ReportsPage = lazy(() => import("../pages/projects").then((module) => ({ default: module.ReportsPage })));
 const SettingsPage = lazy(() => import("../pages/projects").then((module) => ({ default: module.SettingsPage })));
 const DocumentationPage = lazy(() => import("../pages/projects").then((module) => ({ default: module.DocumentationPage })));
+const LandingPage = lazy(() => import("../pages/LandingPage"));
 
 function LazyRoute({ children }: { children: ReactNode }) {
   return <Suspense fallback={<Loading label="Loading workspace view…" />}>{children}</Suspense>;
@@ -44,8 +45,10 @@ export function App() {
         <BrowserRouter>
           <a className="skip-link" href="#main-content">Skip to content</a>
           <Routes>
+            <Route path="/" element={<LazyRoute><LandingPage /></LazyRoute>} />
+            <Route path="welcome" element={<LazyRoute><LandingPage /></LazyRoute>} />
             <Route element={<AppShell dark={dark} onToggleTheme={() => setDark((value) => !value)} />}>
-              <Route index element={<DashboardPage />} />
+              <Route path="workspace" element={<DashboardPage />} />
               <Route path="projects" element={<LazyRoute><ProjectsPage /></LazyRoute>} />
               <Route path="projects/:projectId" element={<LazyRoute><ProjectWorkspacePage /></LazyRoute>} />
               <Route path="projects/:projectId/leakage" element={<LazyRoute><LeakageWorkspacePage /></LazyRoute>} />

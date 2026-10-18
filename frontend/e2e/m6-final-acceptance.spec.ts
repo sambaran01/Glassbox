@@ -196,7 +196,7 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   const previousExperimentIds = new Set(beforeExperiments.map((experiment) => experiment.id));
   test.info().annotations.push({ type: "acceptance-seed", description: String(seed) });
 
-  await page.goto("/");
+  await page.goto("/workspace");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   const startsDark = (await page.locator("html").getAttribute("class"))?.split(/\s+/).includes("dark") ?? false;
   if (startsDark) await page.getByRole("button", { name: "Switch to light mode" }).click();

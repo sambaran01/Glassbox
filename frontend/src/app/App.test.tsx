@@ -85,7 +85,7 @@ const emptyPlan: PlanEnvelope = {
 const apiMock = vi.mocked(api);
 
 beforeEach(() => {
-  window.history.replaceState({}, "", "/");
+  window.history.replaceState({}, "", "/workspace");
   sessionStorage.clear();
   localStorage.clear();
   vi.spyOn(api, "health");
@@ -159,6 +159,12 @@ afterEach(() => {
 });
 
 describe("Glassbox browser workflow", () => {
+  it("serves the public site at / while keeping the workspace at /workspace", async () => {
+    window.history.replaceState({}, "", "/");
+    render(<App />);
+    expect(await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 })).toHaveTextContent("Machine learning");
+    expect(screen.getByRole("link", { name: "Open Workspace" })).toHaveAttribute("href", "/workspace");
+  });
   it("creates a persisted project from a registered dataset and opens its workspace", async () => {
     const user = userEvent.setup();
     window.history.replaceState({}, "", "/projects");
@@ -667,7 +673,7 @@ describe("Glassbox browser workflow", () => {
     await user.tab();
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole("link", { name: "Glassbox home" })).toHaveFocus();
+    expect(screen.getByRole("link", { name: "Glassbox workspace overview" })).toHaveFocus();
   });
 
   it("toggles and persists the dark theme", async () => {

@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 test("uploads a CSV and completes EDA, plan review, approval, and training", async ({ page }) => {
   test.setTimeout(600_000);
-  await page.goto("/");
+  await page.goto("/workspace");
   await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
   await page.getByRole("link", { name: "Upload dataset" }).first().click();
   const rows = ["feature_a,feature_b,target", ...Array.from({ length: 120 }, (_, index) => `${index},${index % 7},${index % 2}`)];
