@@ -16,6 +16,7 @@ def test_derive_filters_streams_and_records_lineage(
 ) -> None:
     home = tmp_path / "home"
     monkeypatch.setenv("GLASSBOX_HOME", str(home))
+    monkeypatch.setenv("GLASSBOX_THREADS", "1")
     source = tmp_path / "source.parquet"
     pq.write_table(
         pa.table(

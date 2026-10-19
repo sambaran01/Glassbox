@@ -95,7 +95,11 @@ def test_eda_save_evidence_and_report_cli_smoke(tmp_path: Path) -> None:
     dataset = tmp_path / "tiny-report.parquet"
     generate(rows=300, cols=10, out=dataset, chunk_rows=100)
     home = tmp_path / "home"
-    env = {"GLASSBOX_HOME": str(home), "GLASSBOX_MEMORY_GB": "3"}
+    env = {
+        "GLASSBOX_HOME": str(home),
+        "GLASSBOX_MEMORY_GB": "3",
+        "GLASSBOX_THREADS": "1",
+    }
     ingested = CliRunner().invoke(app, ["ingest", str(dataset)], env=env)
     assert ingested.exit_code == 0, ingested.output
     prefix = json.loads(ingested.stdout)["dataset_hash"][:8]

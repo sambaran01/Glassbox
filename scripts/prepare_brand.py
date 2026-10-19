@@ -119,7 +119,8 @@ def main():
         )
     )
     print(
-        f"Prepared {len(paths)} licensed icons and source-preserving logo derivatives in {OUT}"
+        f"Prepared {len(paths)} licensed icons and source-preserving logo derivatives "
+        f"in {OUT}"
     )
 
 

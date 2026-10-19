@@ -13,6 +13,7 @@ from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 
 def test_cli_ingest_list_and_ledger_formats(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setenv("GLASSBOX_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("GLASSBOX_THREADS", "1")
     source = tmp_path / "input.parquet"
     pq.write_table(pa.table({"value": [1, 2, 3]}), source)
     runner = CliRunner()
@@ -44,6 +45,7 @@ def test_cli_ingest_interrupt_exits_130_and_cleans_up(
     import glassbox.cli.main as cli
 
     monkeypatch.setenv("GLASSBOX_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("GLASSBOX_THREADS", "1")
 
     def interrupt(*args, **kwargs):
         raise KeyboardInterrupt

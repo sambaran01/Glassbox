@@ -189,6 +189,15 @@ pending a zero-failure full-suite run with PostgreSQL and all four LightGBM
 cases on a qualified, stable host. One LightGBM case was checked once and
 preflight-skipped at 1.55 GiB; the remaining three were not run.
 
+The first hosted run on `verification/h3-e-final` at commit
+`239f460cf12becdd3e8172748c23b4c50800a51b` is recorded in
+[`docs/testing.md`](docs/testing.md). It exposed test-only four-thread defaults
+on two-core runners, a POSIX `ENOTEMPTY` exception mismatch, a native-select
+Playwright locator error, and two unresolved golden fixture mismatches. A
+local remediation passes 20 focused Python tests and frontend test/typecheck/
+lint/build gates; it has not been pushed or rerun in hosted CI. H3-E remains
+incomplete pending zero-failure hosted results.
+
 ### M7 Cloud and operations
 
 Scope: S3 and SQS adapters, ECS/Fargate, RDS, Terraform, CloudWatch, release pipeline.

@@ -229,7 +229,11 @@ def _request(
 def _approve_with_existing_cli(home: Path, path: str) -> PlanDocument:
     subprocess.run(
         [sys.executable, "-m", "glassbox", "plan-approve", path, "--quiet"],
-        env={**os.environ, "GLASSBOX_HOME": str(home)},
+        env={
+            **os.environ,
+            "GLASSBOX_HOME": str(home),
+            "GLASSBOX_THREADS": "1",
+        },
         check=True,
         capture_output=True,
         text=True,

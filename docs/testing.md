@@ -106,3 +106,38 @@ The test subprocess runner terminates only processes it launched if sampling is
 interrupted. `benchmarks.harness.measure_subprocess` now has the same
 owned-process cleanup guarantee. Pytest-managed `tmp_path` data is isolated per
 test; existing repository scratch directories are not automatically removed.
+
+### Hosted verification attempt for H3-E8
+
+The first Actions runs for `verification/h3-e-final` at commit
+`239f460cf12becdd3e8172748c23b4c50800a51b` were inspected directly:
+
+| Workflow/job | Result at that commit |
+|---|---|
+| [CI #29](https://github.com/sambaran01/Glassbox/actions/runs/39290569408), `checks` | Failed at `ruff check .`: E501 in `scripts/prepare_brand.py:122`; format, mypy, and the fast test command did not run in this job. |
+| CI #29, `linux-ooc` | 61 passed, 1 failed in 125.04 s. The failure was POSIX `os.rename` returning `ENOTEMPTY` where the publication API/test expects `FileExistsError`. The two LightGBM task parameter cases executed without skips in this job. |
+| CI #29, `full-python-postgres` | PostgreSQL 16 initialized and the full suite ran: 723 passed, 1 skipped, 19 failed, 8 warnings in 795.35 s. Sixteen failures used the default four-thread test budget on a runner reporting two logical CPUs; one was the POSIX publication error; two golden tests differed from checked-in fixtures. |
+| CI #29, `windows-publication` | 36 passed, 1 failed. The feature-discovery CLI test used the default four-thread budget on a two-core runner; no Windows atomic-publication assertion failed. |
+| [M6 PostgreSQL workers #6](https://github.com/sambaran01/Glassbox/actions/runs/39290569349) | Passed. PostgreSQL queue acceptance reported 9 passed in 12.77 s. |
+| [M6 browser acceptance #6](https://github.com/sambaran01/Glassbox/actions/runs/39290569216) | Failed at the native `Target column` `<select>` because the Playwright test called `fill("target")`; the corrected test uses `selectOption("target")`. |
+| [M5 clean-machine acceptance #11](https://github.com/sambaran01/Glassbox/actions/runs/39290569240) | Canonical bundle build passed; the T2 replay/plugin job failed with exit 2 during `glassbox verify`. The workflow redirected the verifier summary to a file and did not print the diagnostic. This failure is unresolved and was not changed speculatively. |
+
+The 16 thread-budget failures are test setup defects, not grounds to lower
+production admission. Affected tests now explicitly request one thread. The
+POSIX publication path converts `EEXIST`/`ENOTEMPTY` into the API's documented
+`FileExistsError` without replacing the existing destination. The M6 test now
+selects the native `<select>` option. The Ruff line was wrapped without
+changing its output. The 20 named affected Python tests pass locally; Ruff
+check, Ruff format, core/engine mypy, frontend tests (53), typecheck, lint, and
+production build pass locally.
+
+The two full-suite golden mismatches remain open. The hosted logs show profile
+and EDA fixture differences, while both tests pass on local Windows Python
+3.12.10 with NumPy 2.5.3, PyArrow 25.0.1, and DuckDB 1.5.6. CI used Ubuntu and
+Python 3.12.15. The exact dependency/platform source of the difference has not
+been established, so snapshots and comparison strictness were not changed.
+The current local remediation has not been published or run in Actions; it is
+not a green hosted suite. The Linux and full-suite jobs both used strict
+resource gating. Across those jobs, the two LightGBM task variants ran in each
+job without a resource skip, but the full suite remains failed for unrelated
+tests.

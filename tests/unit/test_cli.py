@@ -27,7 +27,11 @@ def test_profile_command_ingests_and_profiles_file(tmp_path: Path) -> None:
     result = CliRunner().invoke(
         app,
         ["profile", str(dataset), "--target", "churn", "--format", "json"],
-        env={"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"},
+        env={
+            "GLASSBOX_HOME": str(tmp_path / "home"),
+            "GLASSBOX_MEMORY_GB": "3",
+            "GLASSBOX_THREADS": "1",
+        },
     )
     assert result.exit_code == 0, result.stdout + str(result.exception)
     assert '"rows": 300' in result.stdout
@@ -40,7 +44,11 @@ def test_profile_text_reports_target_nulls_and_tiny_null_share(tmp_path: Path) -
     result = CliRunner().invoke(
         app,
         ["profile", str(dataset), "--target", "churn", "--limit", "1"],
-        env={"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"},
+        env={
+            "GLASSBOX_HOME": str(tmp_path / "home"),
+            "GLASSBOX_MEMORY_GB": "3",
+            "GLASSBOX_THREADS": "1",
+        },
     )
     assert result.exit_code == 0, result.stdout + str(result.exception)
     assert "Target churn: null_count=0, null_pct=0.0%" in result.stdout
@@ -50,7 +58,7 @@ def test_profile_text_reports_target_nulls_and_tiny_null_share(tmp_path: Path) -
 def test_plan_command_prints_json_for_both_families(tmp_path: Path) -> None:
     dataset = tmp_path / "tiny.parquet"
     generate(rows=500, cols=12, out=dataset, chunk_rows=100)
-    env = {"GLASSBOX_HOME": str(tmp_path / "home")}
+    env = {"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_THREADS": "1"}
     ingest_result = CliRunner().invoke(app, ["ingest", str(dataset)], env=env)
     assert ingest_result.exit_code == 0, ingest_result.stdout + str(
         ingest_result.exception
@@ -91,7 +99,7 @@ def test_plan_command_prints_json_for_both_families(tmp_path: Path) -> None:
 
 
 def test_run_and_predict_cli_error_paths(tmp_path: Path) -> None:
-    env = {"GLASSBOX_HOME": str(tmp_path / "home")}
+    env = {"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_THREADS": "1"}
     run_result = CliRunner().invoke(
         app, ["run", "invalid", "--target", "y", "--yes"], env=env
     )
@@ -143,7 +151,11 @@ def test_run_cli_executes_generated_dummy(tmp_path: Path) -> None:
 def test_eda_command_emits_complete_json_bundle(tmp_path: Path) -> None:
     dataset = tmp_path / "tiny-eda.parquet"
     generate(rows=500, cols=12, out=dataset, chunk_rows=100)
-    env = {"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"}
+    env = {
+        "GLASSBOX_HOME": str(tmp_path / "home"),
+        "GLASSBOX_MEMORY_GB": "3",
+        "GLASSBOX_THREADS": "1",
+    }
     ingest_result = CliRunner().invoke(app, ["ingest", str(dataset)], env=env)
     assert ingest_result.exit_code == 0, ingest_result.output
     dataset_hash = json.loads(ingest_result.stdout)["dataset_hash"]
@@ -163,7 +175,11 @@ def test_eda_command_emits_complete_json_bundle(tmp_path: Path) -> None:
 def test_eda_can_select_all_advanced_and_individual_analyzers(tmp_path: Path) -> None:
     dataset = tmp_path / "advanced-eda.parquet"
     generate(rows=300, cols=10, out=dataset, chunk_rows=100)
-    env = {"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"}
+    env = {
+        "GLASSBOX_HOME": str(tmp_path / "home"),
+        "GLASSBOX_MEMORY_GB": "3",
+        "GLASSBOX_THREADS": "1",
+    }
     ingested = CliRunner().invoke(app, ["ingest", str(dataset)], env=env)
     assert ingested.exit_code == 0, ingested.output
     prefix = json.loads(ingested.stdout)["dataset_hash"][:8]

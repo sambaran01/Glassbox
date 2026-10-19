@@ -151,6 +151,24 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
    OOC, and Windows atomic-publication jobs; hosted execution is pending.
    H3-E4 remains incomplete; see `docs/testing.md` and
    `docs/training-provenance.md`.
+  The first hosted Actions run on published commit `239f460cf12becdd3e8172748c23b4c50800a51b`
+  (CI run [#29](https://github.com/sambaran01/Glassbox/actions/runs/39290569408))
+  did not pass. Linux OOC reported 61 passed and one POSIX publication failure;
+  its LightGBM task cases ran without resource skips. The PostgreSQL 16 full
+  suite reported 723 passed, 1 skipped, and 19 failed in 795.35 seconds. Sixteen
+  failures were test subprocesses using the four-thread default on two-core
+  runners; one was the same POSIX publication error; two golden-profile tests
+  differed from their checked-in fixtures. Windows publication reported 36
+  passed and one resource-admission failure. The standard checks stopped at a
+  Ruff E501 in `scripts/prepare_brand.py`. The M6 browser run failed because its
+  test used text fill on a native target `<select>`; the M6 PostgreSQL job
+  passed 9 tests. Local fixes now set explicit one-thread budgets in the
+  affected tests, normalize POSIX `ENOTEMPTY` to `FileExistsError`, correct the
+  native-select test action, and format the reported long line. Twenty
+  affected Python tests pass locally; Ruff, format, core/engine mypy, frontend
+  tests (53), typecheck, lint, and build pass. The two hosted golden mismatches
+  remain unresolved; no fixtures were rewritten. Fresh hosted results are
+  required for this local remediation, so H3-E remains incomplete.
   Hosted CI is pending; M6 remains in progress. See
   `docs/training-provenance.md`.
 

@@ -69,6 +69,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   passed in isolated UUID schemas.
 
 ### Fixed
+- Addressed confirmed failures from hosted H3-E8 run #29 at commit
+  `239f460cf12becdd3e8172748c23b4c50800a51b`: constrained affected test-only
+  CLI subprocesses to one thread on two-core runners, normalized POSIX staged
+  directory `ENOTEMPTY` to `FileExistsError`, corrected the M6 Playwright
+  native-select interaction, and wrapped the Ruff-reported brand-preparation
+  line. The 20 affected Python tests pass locally; Ruff, format, core/engine
+  mypy, 53 frontend tests, typecheck, lint, and production build pass. The
+  hosted full suite still has two unresolved golden-fixture mismatches, and
+  this remediation has not yet received fresh hosted verification. H3-E
+  remains incomplete.
 - Added measured, test-only memory preflights for the generated OOC, training
   mode, worker, shard, and leakage provenance workflows that previously began
   below the production admission floor. `GLASSBOX_REQUIRE_RESOURCE_TESTS=1`
