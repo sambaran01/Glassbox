@@ -18,7 +18,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Done |
-| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (local acceptance passed; hosted CI pending) |
+| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted CI run #30 failed) |
 | M7 | Cloud and operations | 18-20 | Not started |
 
 ### M0 Foundations and benchmark harness
@@ -189,14 +189,15 @@ pending a zero-failure full-suite run with PostgreSQL and all four LightGBM
 cases on a qualified, stable host. One LightGBM case was checked once and
 preflight-skipped at 1.55 GiB; the remaining three were not run.
 
-The first hosted run on `verification/h3-e-final` at commit
-`239f460cf12becdd3e8172748c23b4c50800a51b` is recorded in
-[`docs/testing.md`](docs/testing.md). It exposed test-only four-thread defaults
-on two-core runners, a POSIX `ENOTEMPTY` exception mismatch, a native-select
-Playwright locator error, and two unresolved golden fixture mismatches. A
-local remediation passes 20 focused Python tests and frontend test/typecheck/
-lint/build gates; it has not been pushed or rerun in hosted CI. H3-E remains
-incomplete pending zero-failure hosted results.
+The published remediation at `1b56e1d55f5004fa33e7e9b3de0781e713caa0dd` ran as
+CI #30. Linux OOC passed (63 passed, no skips, including all four LightGBM
+lifecycle variants) and Windows publication passed (38 passed). The PostgreSQL
+16 full suite reported 741 passed, 1 skipped, and 2 unresolved golden failures.
+The general checks job failed to collect API tests because FastAPI was missing;
+local commit `93d7c94` adds the `service` extra to that job, but is not pushed or
+hosted-verified. M6 browser #7 timed out waiting for an SSE `Last-Event-ID`
+after API recreation, and M5 acceptance #12 failed during T2 replay with no
+diagnostic printed. H3-E remains incomplete; see [`docs/testing.md`](docs/testing.md).
 
 ### M7 Cloud and operations
 

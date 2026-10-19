@@ -69,6 +69,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   passed in isolated UUID schemas.
 
 ### Fixed
+- H3-E8 hosted verification on published commit
+  `1b56e1d55f5004fa33e7e9b3de0781e713caa0dd` passed Linux OOC (63 tests,
+  including all four LightGBM lifecycle variants, no skips) and Windows
+  artifact publication (38 tests). PostgreSQL 16 full-suite execution reported
+  741 passed, 1 skipped, and 2 unresolved EDA/profile golden failures; the
+  standard checks job could not collect seven API modules because it omitted
+  the FastAPI `service` extra. Local commit `93d7c94` corrects that install
+  command and remains unpublished and unverified. M6 browser run #7 failed on
+  the SSE reconnect-header timeout, while M5 acceptance #12 failed during T2
+  replay without exposing its diagnostic. H3-E remains incomplete; see
+  [`docs/testing.md`](docs/testing.md) for run links and details.
 - Addressed confirmed failures from hosted H3-E8 run #29 at commit
   `239f460cf12becdd3e8172748c23b4c50800a51b`: constrained affected test-only
   CLI subprocesses to one thread on two-core runners, normalized POSIX staged

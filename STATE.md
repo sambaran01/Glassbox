@@ -2,13 +2,13 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-18
-**Current milestone:** M6 Service layer (In progress; local acceptance passed, hosted CI pending)
+**Last updated:** 2026-10-19
+**Current milestone:** M6 Service layer (In progress; local acceptance passed, hosted CI run #30 failed)
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
 
-M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The final hosted Ubuntu acceptance passed in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; both jobs passed, including clean-machine T2, the independent trainer lifecycle, and the corrected analyzer assertion. M5 is Done; see the final acceptance audit. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. The original browser-through-same-core exit criterion passed local Phase 5 acceptance against real Chromium, React, FastAPI, PostgreSQL 16, the separate worker, and existing Glassbox execution. **M6 locally accepted — hosted CI pending.** M6 remains In progress pending hosted PostgreSQL and browser workflows. No M7 work has started.
+M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The final hosted Ubuntu acceptance passed in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; both jobs passed, including clean-machine T2, the independent trainer lifecycle, and the corrected analyzer assertion. M5 is Done; see the final acceptance audit. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. The original browser-through-same-core exit criterion passed local Phase 5 acceptance against real Chromium, React, FastAPI, PostgreSQL 16, the separate worker, and existing Glassbox execution. **M6 local acceptance passed; hosted CI run #30 failed.** M6 remains In Progress pending green hosted PostgreSQL and browser workflows. No M7 work has started.
 
 ## Current status
 
@@ -148,7 +148,7 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
    stalled before the first request in Windows Proactor socket-pair setup; the
    faulthandler trace was in stdlib `socket.accept`, and the owned test process
    was stopped. CI adds strict full-suite/PostgreSQL,
-   OOC, and Windows atomic-publication jobs; hosted execution is pending.
+   OOC, and Windows atomic-publication jobs.
    H3-E4 remains incomplete; see `docs/testing.md` and
    `docs/training-provenance.md`.
   The first hosted Actions run on published commit `239f460cf12becdd3e8172748c23b4c50800a51b`
@@ -169,8 +169,15 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   tests (53), typecheck, lint, and build pass. The two hosted golden mismatches
   remain unresolved; no fixtures were rewritten. Fresh hosted results are
   required for this local remediation, so H3-E remains incomplete.
-  Hosted CI is pending; M6 remains in progress. See
+  Hosted CI run #30 is not green; M6 remains In progress. See
   `docs/training-provenance.md`.
+  Follow-up verification on published commit `1b56e1d` passed Linux OOC
+  (63 passed, no skips; all four LightGBM lifecycle cases ran) and Windows
+  publication (38 passed). PostgreSQL 16 full pytest reported 741 passed,
+  1 skipped, and 2 golden failures. The standard checks job had seven
+  collection errors because FastAPI was not installed; local commit `93d7c94`
+  adds the service extra but is not published. M6 browser #7 timed out waiting
+  for the SSE reconnect header after API recreation. H3-E remains incomplete.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project

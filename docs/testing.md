@@ -136,8 +136,24 @@ and EDA fixture differences, while both tests pass on local Windows Python
 3.12.10 with NumPy 2.5.3, PyArrow 25.0.1, and DuckDB 1.5.6. CI used Ubuntu and
 Python 3.12.15. The exact dependency/platform source of the difference has not
 been established, so snapshots and comparison strictness were not changed.
-The current local remediation has not been published or run in Actions; it is
-not a green hosted suite. The Linux and full-suite jobs both used strict
-resource gating. Across those jobs, the two LightGBM task variants ran in each
-job without a resource skip, but the full suite remains failed for unrelated
-tests.
+
+The remediation commit was published as `1b56e1d55f5004fa33e7e9b3de0781e713caa0dd`.
+Fresh Actions results for that exact commit are:
+
+| Workflow/job | Result |
+|---|---|
+| [CI #30](https://github.com/sambaran01/Glassbox/actions/runs/39299055504), `linux-ooc` | Passed: 63 tests in 156.82 s, with no skips. This includes all four LightGBM OOC lifecycle parameter cases (classification/regression for direct generated training and search/replay). Strict resource gating remained enabled. |
+| CI #30, `windows-publication` | Passed: 38 tests in 24.68 s. |
+| CI #30, `full-python-postgres` | Failed: PostgreSQL 16 initialized; 741 passed, 1 skipped, 2 failed, 8 warnings in 735.57 s. The failures are the two known 20K EDA/profile golden comparisons; snapshots were not changed. |
+| CI #30, `checks` | Failed during test collection: seven API-related modules raised `ModuleNotFoundError: fastapi`; Ruff, format, and strict mypy steps had passed. The job installed the base package although these tests require the `service` extra. Local commit `93d7c94` changes this job to install `.[service]`; that commit has not been published or hosted-verified. |
+| [M6 browser #7](https://github.com/sambaran01/Glassbox/actions/runs/39299055394) | Failed after Compose/PostgreSQL setup and prior acceptance steps succeeded. The Playwright test timed out after 20 s waiting for a `Last-Event-ID` request header after recreating the API container. The reconnect behavior still needs diagnosis; no speculative fix was made. |
+| [M5 acceptance #12](https://github.com/sambaran01/Glassbox/actions/runs/39299055644) | Canonical bundle build passed. T2 replay/plugin acceptance failed with exit 2 shortly after its `ingest` stage; the workflow did not expose the verifier diagnostic. This is unresolved. |
+
+The hosted full suite confirms the two golden failures are still present;
+their platform/dependency root cause remains unknown. The one skipped test is
+reported by pytest; it is not counted as a pass. The Bike Sharing result of
+`cnt = casual + registered` (17,379 eligible, 17,379 matches, zero mismatches)
+is prior acceptance evidence and was not rerun by CI #30. H3-E remains
+incomplete: CI #30 was not green, the checks-job dependency fix is local only,
+and the M6 reconnect failure remains unresolved. No production resource guard
+or artifact verification was weakened.
