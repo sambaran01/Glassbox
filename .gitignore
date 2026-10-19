@@ -37,3 +37,14 @@ frontend/node_modules/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
+
+# Local H3-E verification scratch outputs
+/.h/
+/.i/
+/.k/
+/.m/
+/.o/
+/.q/
+/.s/
+/.u/
+/.pytest-h3e-*/
