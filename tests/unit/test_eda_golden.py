@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from typing import Any
 
+import yaml
 from benchmarks.generate import generate
 
 from glassbox.core.budget import ResourceBudget
@@ -114,3 +115,23 @@ def test_eda_bundle_matches_20k_seed42_golden(tmp_path: Path) -> None:
         golden.write_text(rendered, encoding="utf-8")
     assert golden.is_file(), "EDA golden fixture is missing"
     assert json.loads(golden.read_text(encoding="utf-8")) == result
+
+
+def test_ci_golden_jobs_use_the_fixture_dependency_constraints() -> None:
+    root = Path(__file__).parents[2]
+    constraints = (root / "requirements-ci-constraints.txt").read_text(encoding="utf-8")
+    assert "numpy==2.5.3" in constraints
+    assert "pyarrow==25.0.1" in constraints
+
+    workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
+    for job_name in ("full-python-postgres", "checks"):
+        install_commands = [
+            step["run"]
+            for step in workflow["jobs"][job_name]["steps"]
+            if step.get("run", "").startswith("python -m pip install")
+        ]
+        assert install_commands
+        assert all(
+            "-c requirements-ci-constraints.txt" in command
+            for command in install_commands
+        )

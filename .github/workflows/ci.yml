@@ -66,10 +66,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install -r requirements-dev.txt
-      - run: python -m pip install -r requirements-extras.txt
-      - run: python -m pip install -e ".[service]"
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-ci-constraints.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-extras.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -e ".[service]"
       - name: Run the complete suite with resource prerequisites enforced
         run: python -m pytest -q --junitxml=full-python-results.xml
       - uses: actions/upload-artifact@v4
@@ -87,7 +89,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-ci-constraints.txt
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pip install -e .
       - name: Verify atomic publication and runner cleanup on Windows
@@ -114,9 +118,9 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install -r requirements-dev.txt
-      - run: python -m pip install -e ".[service]"
-      - run: python -m pip install -r requirements-extras.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -e ".[service]"
+      - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-extras.txt
       - run: ruff check .
       - run: ruff format --check .
       - run: mypy src/glassbox/core src/glassbox/engine

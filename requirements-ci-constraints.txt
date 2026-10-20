@@ -1,0 +1,6 @@
+# Keep the generated 20K goldens stable across the Linux CI runner and developer
+# environments. NumPy controls the seeded synthetic values; PyArrow controls
+# Parquet serialization and ingestion. The fixture baseline was produced with
+# these versions, and newer releases changed those test inputs.
+numpy==2.5.3
+pyarrow==25.0.1
