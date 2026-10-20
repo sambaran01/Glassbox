@@ -186,6 +186,34 @@ async function waitForApi(page: Page): Promise<void> {
 
 test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox workflow", async ({ page }) => {
   test.setTimeout(600_000);
+  await page.addInitScript(() => {
+    const nativeAdd = EventSource.prototype.addEventListener;
+    EventSource.prototype.addEventListener = function (
+      type: string,
+      listener: EventListenerOrEventListenerObject,
+      options?: boolean | AddEventListenerOptions,
+    ) {
+      if (type !== "snapshot") {
+        return nativeAdd.call(this, type, listener, options);
+      }
+      const wrapped: EventListener = (event) => {
+        const jobId = new URL(this.url).pathname.match(
+          /^\/api\/v1\/jobs\/([^/]+)\/events$/,
+        )?.[1];
+        const message = event as MessageEvent<string>;
+        if (jobId && message.lastEventId) {
+          const capture = window as Window & {
+            __glassboxSseLastEventIds?: Record<string, string>;
+          };
+          capture.__glassboxSseLastEventIds ??= {};
+          capture.__glassboxSseLastEventIds[jobId] = message.lastEventId;
+        }
+        if (typeof listener === "function") listener.call(this, event);
+        else listener.handleEvent(event);
+      };
+      return nativeAdd.call(this, type, wrapped, options);
+    };
+  });
   const seed = seedForRun();
   const csv = acceptanceCsv(seed);
   const csvBytes = Buffer.from(csv, "utf8");
@@ -364,38 +392,87 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   expect(approvedPlan.plan.approval.approval_identity).toBe(expectedApprovalIdentity);
   expect(approvedPlan.plan.approval.executable_hash).toBe(planIdentity);
 
-  let trainingJobId = "";
-  let sawReconnectHeader = false;
+  let trainingJob: JobSnapshot | undefined;
+  const eventStreamRequests: Array<{
+    url: string;
+    headers: Promise<Record<string, string>>;
+  }> = [];
   page.on("request", (request) => {
-    if (trainingJobId && request.url().includes(`/api/v1/jobs/${trainingJobId}/events`)) {
-      void request.allHeaders().then((headers) => {
-        if (headers["last-event-id"]) sawReconnectHeader = true;
-      });
+    const url = new URL(request.url());
+    if (/^\/api\/v1\/jobs\/[^/]+\/events$/.test(url.pathname)) {
+      eventStreamRequests.push({ url: request.url(), headers: request.allHeaders() });
     }
   });
-  const trainingResponsePromise = page.waitForResponse(
-    (response) => response.url().endsWith(`/api/v1/plans/${planJob.id}/training`) && response.request().method() === "POST",
-  );
-  await page.getByRole("button", { name: "Submit approved training" }).click();
-  const trainingResponse = await trainingResponsePromise;
-  expect(trainingResponse.status()).toBe(202);
-  const trainingJob = (await trainingResponse.json()) as JobSnapshot;
-  trainingJobId = trainingJob.id;
-  await expect(page).toHaveURL(new RegExp(`/jobs/${trainingJob.id}$`));
-  await expect(page.getByText("Live snapshot stream")).toBeVisible({ timeout: 15_000 });
-  await expect.poll(async () => (await apiJson<JobSnapshot>(page, `/jobs/${trainingJob.id}`)).status, {
-    timeout: 30_000,
-    intervals: [200, 500, 1000],
-  }).toBe("RUNNING");
-  await expect(page.getByText("RUNNING", { exact: true }).first()).toBeVisible();
+  compose("pause", "worker");
+  try {
+    const trainingResponsePromise = page.waitForResponse(
+      (response) =>
+        response.url().endsWith(`/api/v1/plans/${planJob.id}/training`) &&
+        response.request().method() === "POST",
+    );
+    await page.getByRole("button", { name: "Submit approved training" }).click();
+    const trainingResponse = await trainingResponsePromise;
+    expect(trainingResponse.status()).toBe(202);
+    const submittedTrainingJob = (await trainingResponse.json()) as JobSnapshot;
+    trainingJob = submittedTrainingJob;
+    await expect(page).toHaveURL(new RegExp(`/jobs/${submittedTrainingJob.id}$`));
+    await expect(page.getByText("Live snapshot stream")).toBeVisible({
+      timeout: 15_000,
+    });
+    await expect
+      .poll(
+        async () =>
+          (await apiJson<JobSnapshot>(page, `/jobs/${submittedTrainingJob.id}`))
+            .status,
+        { timeout: 30_000, intervals: [200, 500, 1000] },
+      )
+      .toBe("QUEUED");
+    await expect(page.getByText("QUEUED", { exact: true }).first()).toBeVisible();
+    await expect
+      .poll(() =>
+        page.evaluate((jobId) => {
+          const capture = window as Window & {
+            __glassboxSseLastEventIds?: Record<string, string>;
+          };
+          return capture.__glassboxSseLastEventIds?.[jobId] ?? "";
+        }, submittedTrainingJob.id),
+      )
+      .toMatch(new RegExp(`^${submittedTrainingJob.id}:`));
 
-  // Recreate only the API while the independently managed worker continues.
-  // Re-creation may change its container IP; the web proxy must resolve the
-  // Compose service name dynamically, and Chromium must reconnect from its
-  // last durable event ID.
-  compose("up", "-d", "--no-deps", "--force-recreate", "api");
-  await waitForApi(page);
-  await expect.poll(() => sawReconnectHeader, { timeout: 20_000, intervals: [250, 500, 1000] }).toBe(true);
+    // Keep this job queued while recreating the API so its durable SSE stream
+    // stays nonterminal. This isolates EventSource reconnect/replay from model
+    // runtime and ensures the browser has received an initial event ID first.
+    compose("up", "-d", "--no-deps", "--force-recreate", "api");
+    await waitForApi(page);
+    await expect
+      .poll(
+        async () => {
+          const matching = eventStreamRequests.filter((request) =>
+            request.url.includes(
+              `/api/v1/jobs/${submittedTrainingJob.id}/events`,
+            ),
+          );
+          const lastEventId = await page.evaluate((jobId) => {
+            const capture = window as Window & {
+              __glassboxSseLastEventIds?: Record<string, string>;
+            };
+            return capture.__glassboxSseLastEventIds?.[jobId] ?? "";
+          }, submittedTrainingJob.id);
+          const headers = await Promise.all(
+            matching.map((request) => request.headers),
+          );
+          return headers.some(
+            (requestHeaders) =>
+              requestHeaders["last-event-id"] === lastEventId,
+          );
+        },
+        { timeout: 20_000, intervals: [250, 500, 1000] },
+      )
+      .toBe(true);
+  } finally {
+    compose("unpause", "worker");
+  }
+  if (!trainingJob) throw new Error("The approved training job was not submitted");
   await waitForSuccess(page, trainingJob.id, "training");
   await expect(page.getByText("SUCCEEDED", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("heading", { name: "Training result" })).toBeVisible({ timeout: 30_000 });

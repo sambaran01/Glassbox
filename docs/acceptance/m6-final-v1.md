@@ -68,6 +68,12 @@ identity, EDA fingerprint, and job/result identifiers.
   browser test timeout is 600 seconds.
 - Restart acceptance recreates only this Compose project's containers and
   preserves its named volumes. It does not remove volumes.
+- For the API-recreation SSE regression, the test pauses only this acceptance
+  project's worker before submitting training. It waits for the queued snapshot
+  and its event ID, recreates the API, verifies the browser's reconnect request
+  carries that same `Last-Event-ID`, and resumes the worker before requiring
+  training success. This isolates durable SSE replay from model runtime while
+  retaining the full generated-training acceptance.
 
 ## Recorded local execution
 
