@@ -69,6 +69,19 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   passed in isolated UUID schemas.
 
 ### Fixed
+- H3-E10 local follow-up: normalized only DuckDB `SKEWNESS()` output to 14
+  decimal places (and bumped the profiler cache version) to absorb measured
+  platform-specific last-bit aggregation differences without replacing golden
+  fixtures with unnormalized platform output. M5 T2 now has an approved,
+  versioned binary-classification score policy (`rtol=4e-6`, `atol=1e-12`),
+  exact classification labels, finite-value rejection, and maximum-difference
+  evidence; package integrity and provenance checks remain strict. The M6
+  browser wait reports terminal worker failures immediately, and the hosted
+  failure path now queries durable training error details. Focused Python tests
+  passed (39 passed, 1 skipped); the local M5 v2 end-to-end replay passed with
+  exact predictions and metrics. Frontend tests (53), lint, typecheck, and
+  build passed. These changes are not yet published
+  or hosted-verified; H3-E remains incomplete.
 - H3-E9 local remediation (not yet published): the full Python and checks jobs
   now constrain NumPy and PyArrow to the versions used by the checked-in EDA
   goldens, leaving the fixtures unchanged. The M6 browser test pauses its

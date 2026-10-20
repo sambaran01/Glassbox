@@ -18,7 +18,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Done |
-| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted CI run #30 failed) |
+| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted PostgreSQL passed; browser worker acceptance pending) |
 | M7 | Cloud and operations | 18-20 | Not started |
 
 ### M0 Foundations and benchmark harness

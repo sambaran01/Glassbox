@@ -8,7 +8,53 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 ## Summary
 
-M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entry-point trainer/analyzer plugins, versioned experiment presets, and optional SHA-256 sidecar-backed pickle exports. The final hosted Ubuntu acceptance passed in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`; both jobs passed, including clean-machine T2, the independent trainer lifecycle, and the corrected analyzer assertion. M5 is Done; see the final acceptance audit. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. The original browser-through-same-core exit criterion passed local Phase 5 acceptance against real Chromium, React, FastAPI, PostgreSQL 16, the separate worker, and existing Glassbox execution. **M6 local acceptance passed; hosted CI run #30 failed.** M6 remains In Progress pending green hosted PostgreSQL and browser workflows. No M7 work has started.
+M5 Parts 1–3 passed their original hosted acceptance in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`. H3-E10's newer M5 T2 score policy is a separately versioned change and awaits hosted verification. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. The original browser-through-same-core exit criterion passed local Phase 5 acceptance against real Chromium, React, FastAPI, PostgreSQL 16, the separate worker, and existing Glassbox execution. Hosted run #32 on `77740be` passed Linux OOC, Windows publication, M5 v1, and M6 PostgreSQL workers, but the full suite/checks still had two golden failures and M6 browser training failed with `TRAINER_ERROR` after SSE reconnection. **H3-E remains incomplete; M6 remains In Progress.** No M7 work has started.
+
+## H3-E10 latest verification (2026-10-20)
+
+The four reviewed commits were published to `verification/h3-e-final`; the branch
+was at `77740be10f4f61e53ec0c26cc42ce4ae23fd402f`. Hosted run
+[#32](https://github.com/sambaran01/Glassbox/actions/runs/39386749555) passed
+Linux OOC (63 passed, no skips, including all four strict LightGBM lifecycle
+variants) and Windows artifact publication. PostgreSQL 16 reported 742 passed,
+2 failed, 1 skipped; both failures were platform-sensitive skewness goldens.
+Ruff, formatting, strict mypy, and FastAPI test collection passed; the checks
+job failed only on its golden test. M5 v1 run
+[#13](https://github.com/sambaran01/Glassbox/actions/runs/39386749569) passed
+with exact metrics and predictions, which does not exercise the newly approved
+v2 contract. The manually dispatched M6 PostgreSQL workflow
+[#7](https://github.com/sambaran01/Glassbox/actions/runs/39388232532) passed.
+M6 browser run [#8](https://github.com/sambaran01/Glassbox/actions/runs/39386749535)
+confirmed the `Last-Event-ID` reconnect after API recreation, then the training
+worker failed with `TRAINER_ERROR`; its underlying error was not retained in
+the artifact. The browser wait now reports terminal job failure immediately,
+and the workflow captures failed training rows from `service_jobs` on failure.
+
+Controlled M5 experiments found identical inputs, schema/order, preprocessing,
+feature matrices, and artifacts; the earliest divergence was fitted
+LogisticRegression coefficients under CPU-specific OpenBLAS vectorization.
+The approved scoped policy is versioned `glassbox.t2.binary-score.v1`: T2
+binary `score` uses `rtol=4e-6`, `atol=1e-12`; class labels remain exact and
+non-finite predictions fail. Artifact hashes, plan/data identity, schema,
+preprocessing, splits, and provenance remain strict. The v2 spec and verifier
+are local changes awaiting fresh hosted acceptance.
+
+The prior Windows SQLite failure text was not preserved, so its exact failure
+cannot be independently reproduced. The user's default `.glassbox` folder has
+an allowlisted NTFS ACL, but it is outside the sandbox's writable roots; a
+workspace-local `GLASSBOX_HOME` lets SQLite proceed. The available evidence
+points to sandbox write confinement, not a changed SQLite database or a
+verified application defect. The existing user database was left untouched.
+
+Local verification after these changes: focused Python tests passed (39 passed,
+1 skipped); frontend Vitest passed (53), lint, typecheck, build, and Playwright
+test discovery passed. Ruff/format, core/engine and changed-verifier mypy, and
+`git diff --check` passed. A new local 6,000-row M5 v2 package passed integrity
+and T2 with all nine metric and 1,200 prediction values exact; the report
+recorded `glassbox.t2.binary-score.v1`. Its first T2 invocation hit a sandbox
+`WinError 5` cleaning the default AppData temp directory; repository-local
+`TEMP`/`TMP`/`TMPDIR` made it pass. No new fixes have been published; H3-E is
+incomplete and F1 has not started.
 
 ## Current status
 
