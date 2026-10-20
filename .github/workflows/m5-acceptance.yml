@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/m5-acceptance.yml"
       - "benchmarks/m5_acceptance_dataset.py"
-      - "benchmarks/specs/m5-acceptance-v1.json"
+      - "benchmarks/specs/m5-acceptance-v2.json"
       - "src/glassbox/**"
       - "examples/third_party_plugins/**"
       - "requirements.txt"
@@ -15,7 +15,7 @@ on:
     paths:
       - ".github/workflows/m5-acceptance.yml"
       - "benchmarks/m5_acceptance_dataset.py"
-      - "benchmarks/specs/m5-acceptance-v1.json"
+      - "benchmarks/specs/m5-acceptance-v2.json"
       - "src/glassbox/**"
       - "examples/third_party_plugins/**"
       - "requirements.txt"
@@ -75,7 +75,7 @@ jobs:
             exit "$training_status"
           fi
           "$RUNNER_TEMP/canonical-venv/bin/glassbox" verify "$bundle/canonical-package" --output "$bundle/integrity-report.json" > "$bundle/integrity-summary.txt"
-          cp benchmarks/specs/m5-acceptance-v1.json "$bundle/"
+          cp benchmarks/specs/m5-acceptance-v2.json "$bundle/"
           cp benchmarks/m5-acceptance-INSTRUCTIONS.md "$bundle/"
           cp requirements.txt "$bundle/"
           cp "$RUNNER_TEMP/wheels"/*.whl "$bundle/"

@@ -1,0 +1,165 @@
+{
+  "schema_version": "glassbox.m5_acceptance.v2",
+  "spec_revision": 2,
+  "dataset": {
+    "rows": 6000,
+    "seed": 512,
+    "format": "csv",
+    "row_identity": {
+      "name": "row_id",
+      "dtype": "int64",
+      "values": "0..rows-1"
+    },
+    "features": [
+      {
+        "name": "signal_a",
+        "dtype": "float64 nullable"
+      },
+      {
+        "name": "signal_b",
+        "dtype": "float64 nullable"
+      },
+      {
+        "name": "signal_c",
+        "dtype": "float64 nullable"
+      },
+      {
+        "name": "member_flag",
+        "dtype": "bool"
+      }
+    ],
+    "missing_rates": {
+      "signal_a": 0.08,
+      "signal_b": 0.12,
+      "signal_c": 0.0
+    },
+    "target": {
+      "name": "target",
+      "dtype": "int64",
+      "classes": [
+        0,
+        1
+      ]
+    },
+    "algorithm": "m5_acceptance_v1: Python random.Random(seed); for each ascending row_id draw x1,x2,x3 from normalvariate(0,1), draw member_flag with random()<0.3, set x1 missing when random()<0.08 and x2 missing when random()<0.12, then draw target from Bernoulli(sigmoid(0.9*x1 - 0.7*x2 + 0.45*x3 + 0.5*member_flag + 0.65*missing_x1 - 0.4*missing_x2)); substitute 0 for missing x1/x2 in the target logit; emit rows in row_id order using .17g float formatting"
+  },
+  "split": {
+    "strategy": "stratified",
+    "train_fraction": 0.6,
+    "validation_fraction": 0.2,
+    "test_fraction": 0.2,
+    "seed": 512,
+    "source": "existing approved Glassbox split implementation",
+    "test_labels_for_selection": false
+  },
+  "trainer": {
+    "family": "logistic",
+    "model": "logistic",
+    "training_mode": "IN_MEMORY",
+    "parameters": {
+      "C": 1.0,
+      "solver": "lbfgs",
+      "max_iter": 2000,
+      "threads": 1,
+      "random_seed": 512
+    },
+    "candidate_comparison": [
+      "dummy",
+      "logistic"
+    ],
+    "selection_metric": "roc_auc",
+    "preprocessing": {
+      "fit_partition": "training only",
+      "numeric_imputation": "training median",
+      "numeric_scaling": "training-fitted standard scaling",
+      "missingness_indicators": [
+        "signal_a",
+        "signal_b"
+      ],
+      "boolean_handling": "Glassbox boolean preprocessing",
+      "input_feature_order": [
+        "signal_a",
+        "signal_b",
+        "signal_c",
+        "member_flag"
+      ],
+      "test_labels_for_selection": false
+    },
+    "seed": 512,
+    "threads": 1
+  },
+  "resources": {
+    "configured_memory_gib": 2,
+    "threads": 1,
+    "wall_time_minutes": 30,
+    "enforcement": "Glassbox planning admission and process watchdog; not an OS-enforced hard cap"
+  },
+  "verification": {
+    "tier": "T2",
+    "generated_execution_source": "source/training.py",
+    "required_comparisons": [
+      "validation metrics",
+      "validation prediction preview",
+      "exact actual and predicted classification labels",
+      "approved model configuration",
+      "preprocessing configuration",
+      "dataset fingerprint",
+      "split identity"
+    ],
+    "tolerance": {
+      "metric_relative": 1e-10,
+      "metric_absolute_floor": 1e-12,
+      "prediction_default_relative": 1e-10,
+      "prediction_default_absolute": 1e-12,
+      "binary_classification_score_relative": 4e-06,
+      "binary_classification_score_absolute": 1e-12
+    },
+    "environment": {
+      "required_exact": [
+        "versions of package distributions listed in canonical environment.json",
+        "approved thread count",
+        "approved seed"
+      ],
+      "platform_and_python": "may differ for T2; report observed differences; T3 has stronger environment equivalence",
+      "bitwise_reproducibility_claim": false
+    },
+    "prediction_equivalence": {
+      "version": "glassbox.t2.binary-score.v1",
+      "binary_classification": {
+        "exact_columns": [
+          "actual",
+          "predicted"
+        ],
+        "tolerant_column": "score",
+        "relative_tolerance": 4e-06,
+        "absolute_tolerance": 1e-12
+      },
+      "other_outputs": "existing tier-specific numeric comparison; labels exact for classification",
+      "nonfinite_values": "reject"
+    }
+  },
+  "plugin": {
+    "distribution": "glassbox-example-plugins",
+    "distribution_version": "0.1.0",
+    "trainer_entry_point": "glassbox.trainers:example_tree",
+    "analyzer_entry_point": "glassbox.analyzers:example_numeric_summary",
+    "plugin_api_version": 1
+  },
+  "failure_conditions": [
+    "dataset row count, identity, or schema differs",
+    "approved plan or package integrity fails",
+    "generated execution does not run",
+    "validation metrics exceed frozen T2 tolerances",
+    "binary classification score exceeds its task-specific bounds or labels differ exactly",
+    "approved model, preprocessing, split, or verification provenance differs",
+    "required trainer plugin identity or version differs",
+    "resource admission rejects execution",
+    "requested T2 is downgraded or not achieved"
+  ],
+  "non_goals": [
+    "No search or nested validation",
+    "No test-label use for selection",
+    "No custom objectives or arbitrary Python search spaces",
+    "No claim of T3 or bitwise cross-platform reproducibility"
+  ]
+}

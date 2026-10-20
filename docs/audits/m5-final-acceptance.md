@@ -306,3 +306,75 @@ Both archives were downloaded and inspected. The canonical bundle contains the a
 | M5 verdict | **Done** against the original exit criterion |
 
 Acceptance covers the tested built-in logistic model and example decision-tree plugin configurations; it does not establish clean-machine reproducibility for every backend. LightGBM/XGBoost and search replay retain their documented evidence limitations. T2 pins the recorded package distributions and does not claim universal bitwise reproducibility. The process-tree watchdog is not an OS-enforced resource cap. Plugin distributions are trusted installed code, and pickle loading remains executable and is excluded from integrity-only verification. Earlier failed runs remain documented above as diagnostic history; the final run is the authoritative hosted acceptance result.
+
+## H3-E10 cross-CPU replay investigation
+
+The canonical M5 workflow later passed exact T2 replay on commit
+`77740be10f4f61e53ec0c26cc42ce4ae23fd402f` in run
+[`39386749569`](https://github.com/sambaran01/Glassbox/actions/runs/39386749569):
+all nine metric comparisons and all 1,200 `actual`, `predicted`, and `score`
+rows matched exactly. This supersedes the earlier hosted failure as the latest
+run result, but controlled experiments still reproduced the numerical boundary
+that caused the older failure.
+
+The earlier run
+[`39299055644`](https://github.com/sambaran01/Glassbox/actions/runs/39299055644)
+had exact dataset identity, dependency versions, approved configuration,
+feature schema/order, preprocessing state, split, class labels, and model
+family. Its float32 score column differed by at most
+`1.1920928955078125e-7` on 222 of 1,200 rows; the maximum relative difference
+was `2.856955114378198e-6`. Controlled experiments forced OpenBLAS `HASWELL`
+and `SANDYBRIDGE` dispatch on the same Windows host. Haswell reproduced the
+canonical fitted coefficients and scores; Sandy Bridge changed fitted
+LogisticRegression coefficients and probabilities at float32 precision while
+class labels and metrics remained exact. Thread count did not explain the
+difference. With fixed coefficients, inference across those CPU dispatch modes
+varied by at most `2.22e-16` in float64 and became identical after the
+artifact's float32 serialization. The earliest measured divergence is model
+fitting under CPU-specific BLAS vectorization/reduction behavior, before
+prediction serialization; no input, dtype, column order, preprocessing, or
+feature-matrix mismatch was found. Package versions alone therefore do not
+guarantee bitwise equality for this fitter across CPU instruction sets.
+
+With explicit user approval, the local implementation adds an output-aware,
+versioned T2 policy: only binary-classification `score` values use
+`rtol=4e-6`, `atol=1e-12`; `actual` and `predicted` labels must compare exactly.
+The bound covers the measured maximum relative drift with about 40% headroom;
+meaningful score changes fail. All non-finite values fail. Metrics retain
+`rtol=1e-10` and `atol=1e-12`; other prediction columns retain the existing
+tier-specific policy. Package/model/source hashes, dataset/plan identity,
+feature schema/order, preprocessing state, splits, labels, shapes, and
+provenance remain strict. The report records the policy version and maximum
+absolute and relative differences. Regression tests cover exact replay,
+accepted float32 drift, rejected score/label changes, schema/shape mismatch,
+non-finite values, unknown task metadata, and model artifact corruption.
+
+The new frozen contract is
+[`m5-acceptance-v2.json`](../../benchmarks/specs/m5-acceptance-v2.json);
+`m5-acceptance-v1.json` remains unchanged. These source changes have not yet
+been published or hosted-verified. The exact run #13 result is evidence for the
+old v1 strict comparison; it does not verify the v2 contract.
+
+### Local v2 and Windows metadata-store investigation
+
+On Windows 11/Python 3.12.10, a fresh 6,000-row canonical package was built
+through `glassbox run --plan` using a new repository-local `GLASSBOX_HOME`.
+Package integrity and T2 passed against the exact registered dataset. The
+report used `glassbox.t2.binary-score.v1`; all nine metric comparisons and all
+1,200 `actual`, `predicted`, and `score` values were exact. This verifies the
+same-environment end-to-end path, not the cross-CPU tolerance behavior or a
+hosted v2 run. The report and package are preserved under the local
+`.h3e10-m5-v2-local-20261020/` scratch directory.
+
+The earlier Windows SQLite failure's original exception text was not preserved
+in the available scratch logs. The code resolves SQLite to
+`<GLASSBOX_HOME>/glassbox.db`; the normal user home directory has a full-control
+NTFS ACL for the signed-in user but lies outside this task's writable sandbox
+roots. A clean repository-local metadata home opened successfully, and the
+database was left untouched. The evidence points to sandbox write confinement,
+but cannot prove that was the exact cause of the earlier SQLite exception. A
+separate first T2 attempt failed when Python tried to clean its default
+AppData temporary directory (`PermissionError: [WinError 5]`); setting
+`TEMP`, `TMP`, and `TMPDIR` to a repository-local scratch path allowed T2 to
+pass. This is confirmed sandbox behavior for temporary-file cleanup, not an
+SQLite failure.

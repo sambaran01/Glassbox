@@ -8,19 +8,49 @@ from benchmarks.m5_acceptance_dataset import generate
 
 
 def test_m5_acceptance_spec_freezes_small_t2_contract() -> None:
-    spec_path = Path(__file__).parents[2] / "benchmarks/specs/m5-acceptance-v1.json"
+    root = Path(__file__).parents[2]
+    spec_path = root / "benchmarks/specs/m5-acceptance-v2.json"
     spec = json.loads(spec_path.read_text(encoding="utf-8"))
-    assert spec["schema_version"] == "glassbox.m5_acceptance.v1"
+    assert spec["schema_version"] == "glassbox.m5_acceptance.v2"
+    assert spec["spec_revision"] == 2
     assert spec["dataset"]["rows"] == 6000
     assert spec["dataset"]["seed"] == 512
     assert spec["verification"]["tier"] == "T2"
     assert spec["verification"]["tolerance"] == {
         "metric_relative": 1e-10,
         "metric_absolute_floor": 1e-12,
-        "prediction_relative": 1e-10,
-        "prediction_absolute": 1e-12,
+        "prediction_default_relative": 1e-10,
+        "prediction_default_absolute": 1e-12,
+        "binary_classification_score_relative": 4e-6,
+        "binary_classification_score_absolute": 1e-12,
+    }
+    assert spec["verification"]["prediction_equivalence"] == {
+        "version": "glassbox.t2.binary-score.v1",
+        "binary_classification": {
+            "exact_columns": ["actual", "predicted"],
+            "tolerant_column": "score",
+            "relative_tolerance": 4e-6,
+            "absolute_tolerance": 1e-12,
+        },
+        "other_outputs": (
+            "existing tier-specific numeric comparison; labels exact for classification"
+        ),
+        "nonfinite_values": "reject",
     }
     assert spec["split"]["test_labels_for_selection"] is False
+
+    legacy = json.loads(
+        (root / "benchmarks/specs/m5-acceptance-v1.json").read_text(encoding="utf-8")
+    )
+    assert legacy["schema_version"] == "glassbox.m5_acceptance.v1"
+    assert legacy["spec_revision"] == 1
+
+    workflow = yaml.safe_load(
+        (root / ".github/workflows/m5-acceptance.yml").read_text(encoding="utf-8")
+    )
+    triggers = workflow.get("on", workflow.get(True))
+    assert triggers is not None
+    assert "benchmarks/specs/m5-acceptance-v2.json" in triggers["push"]["paths"]
 
 
 def test_m5_acceptance_dataset_is_exact_and_deterministic(tmp_path: Path) -> None:
