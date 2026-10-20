@@ -76,3 +76,9 @@ def test_m5_acceptance_jobs_bind_single_thread_resource_budget() -> None:
     )
     assert "integrity-summary.txt" in plugin_script
     assert 'd["columns"] == 4' in plugin_script
+    assert "verify_with_diagnostics()" in plugin_script
+    assert 'cat "$summary"' in plugin_script
+    assert 'cat "$report"' in plugin_script
+    assert 'return "$status"' in plugin_script
+    assert '"$workspace/t2-report.json"' in plugin_script
+    assert '"$workspace/plugin-t2.json"' in plugin_script
