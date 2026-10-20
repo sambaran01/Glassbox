@@ -80,6 +80,12 @@ jobs:
       - name: Run independent browser acceptance
         working-directory: frontend
         run: npm run test:e2e -- --grep "M6 v1 browser acceptance"
+      - name: Report failed training job details on failure
+        if: failure()
+        run: |
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U glassbox -d glassbox \
+            -c "SELECT id, status, failure_reason, error_message FROM service_jobs WHERE kind = 'training' AND status = 'FAILED' ORDER BY updated_at DESC LIMIT 5;" \
+            || true
       - name: Save Compose logs on failure
         if: failure()
         run: docker compose --profile web logs --no-color > "$RUNNER_TEMP/m6-compose.log" || true

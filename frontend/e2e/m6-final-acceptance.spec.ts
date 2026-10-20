@@ -124,20 +124,38 @@ async function apiJson<T>(page: Page, path: string): Promise<T> {
 }
 
 async function waitForSuccess(page: Page, id: string, kind: string): Promise<JobSnapshot> {
-  const observed = new Set<string>();
   let last: JobSnapshot | undefined;
-  await expect
-    .poll(
-      async () => {
-        last = await apiJson<JobSnapshot>(page, `/jobs/${id}`);
-        observed.add(last.status);
-        return last.status;
-      },
-      { timeout: JOB_TIMEOUTS[kind] ?? 180_000, intervals: [200, 500, 1000, 2000] },
-    )
-    .toBe("SUCCEEDED");
-  expect(last?.failure_reason).toBeNull();
-  return { ...last!, progress: last!.progress };
+  let lastReadError: string | undefined;
+  const timeout = JOB_TIMEOUTS[kind] ?? 180_000;
+  const started = Date.now();
+  let delay = 200;
+  while (Date.now() - started < timeout) {
+    try {
+      last = await apiJson<JobSnapshot>(page, `/jobs/${id}`);
+      lastReadError = undefined;
+    } catch (error) {
+      lastReadError = error instanceof Error ? error.message : String(error);
+    }
+    if (last?.status === "SUCCEEDED") {
+      expect(last.failure_reason).toBeNull();
+      return { ...last, progress: last.progress };
+    }
+    if (last?.status === "FAILED" || last?.status === "CANCELLED") {
+      throw new Error(
+        `Job ${id} (${kind}) entered ${last.status}; ` +
+          `failure_reason=${last.failure_reason ?? "unknown"}; ` +
+          `progress=${JSON.stringify(last.progress)}`,
+      );
+    }
+    await page.waitForTimeout(delay);
+    delay = Math.min(delay * 2, 2_000);
+  }
+  throw new Error(
+    `Job ${id} (${kind}) did not succeed within ${timeout}ms; ` +
+      `last_status=${last?.status ?? "unavailable"}; ` +
+      `failure_reason=${last?.failure_reason ?? "unknown"}; ` +
+      `last_read_error=${lastReadError ?? "none"}`,
+  );
 }
 
 function finiteNumbers(value: unknown): number[] {
