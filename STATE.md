@@ -2,8 +2,8 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-19
-**Current milestone:** M6 Service layer (In progress; local acceptance passed, hosted CI run #30 failed)
+**Last updated:** 2026-10-20
+**Current milestone:** M6 Service layer (In progress; local acceptance passed, hosted H3-E verification remains incomplete)
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
@@ -178,6 +178,41 @@ M5 Parts 1–3 provide offline package integrity and reproducibility tiers, entr
   collection errors because FastAPI was not installed; local commit `93d7c94`
   adds the service extra but is not published. M6 browser #7 timed out waiting
   for the SSE reconnect header after API recreation. H3-E remains incomplete.
+  H3-E9 confirmed that commits `93d7c94` and `a032265` are published on
+  `verification/h3-e-final`; the remote branch matched `a032265` before local
+  remediation. Hosted CI #31 on `a032265`
+  ([run](https://github.com/sambaran01/Glassbox/actions/runs/39309393394))
+  passed Linux OOC (including the four LightGBM lifecycle cases) and Windows
+  artifact publication. PostgreSQL 16 and checks still failed only on the two
+  EDA/profile golden tests; the `.[service]` install fix is confirmed because
+  API tests collected and ran. The fixture mismatch is dependency-driven:
+  current local NumPy/PyArrow are 2.5.3/25.0.1, while the hosted acceptance
+  environment used 2.5.4/26.0.0; generated Parquet hashes and generated values
+  therefore differed. Local CI constraints now pin the fixture baseline without
+  changing the golden files.
+  M6 browser #7
+  ([run](https://github.com/sambaran01/Glassbox/actions/runs/39299055394))
+  received queued/running SSE snapshots, then a terminal `FAILED` event before
+  any reconnect request. The terminal event closes the client stream, making
+  the old reconnect assertion race with training. The browser regression now
+  holds the job queued while recreating the API and checks the exact event ID
+  on the next request before resuming the worker.
+  M5 clean-machine run #12
+  ([run](https://github.com/sambaran01/Glassbox/actions/runs/39299055644))
+  still fails T2 prediction replay: metrics match exactly, but float32 `score`
+  values differ by up to `1.1920928955078125e-7` across Linux runner kernels
+  despite matching package versions. CI now prints the verifier summary and
+  JSON report on failure. Its strict comparison policy remains unchanged, so
+  this T2 blocker still needs a resolution and fresh hosted verification.
+  Local EDA/profile golden tests, M5 acceptance contracts, and prediction
+  comparison tests passed. Frontend tests (53), lint, typecheck, production
+  build, Ruff, format, and core/engine mypy passed. The Windows API unit test
+  could not start its Proactor event loop because sandboxed socket-pair setup
+  stalled; hosted run #31 covered those API tests. The local fast-unit run then
+  stopped at `test_run_orchestration_writes_expected_json` because Windows
+  performance counters are disabled (`PdhAddEnglishCounterW failed`), after 47
+  tests passed and 18 slow tests were deselected. H3-E remains incomplete and
+  F1 has not started.
 
 - Leakage & Shortcut Detection Stage L3-A (2026-10-17): the existing durable
   worker now accepts a validated `leakage_scan` job for a registered project

@@ -69,6 +69,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   passed in isolated UUID schemas.
 
 ### Fixed
+- H3-E9 local remediation (not yet published): the full Python and checks jobs
+  now constrain NumPy and PyArrow to the versions used by the checked-in EDA
+  goldens, leaving the fixtures unchanged. The M6 browser test pauses its
+  worker while the API is recreated, confirms a received SSE event ID is sent
+  in the reconnect header, then resumes training. M5 T2 verification failures
+  now print both the CLI summary and JSON report while preserving the command's
+  exit status. Focused local golden, acceptance-contract, and prediction
+  comparison tests passed; frontend tests, lint, typecheck, build, Ruff, format,
+  and core/engine mypy passed. M5 still reports a float32 score drift of up to
+  `1.1920928955078125e-7` across hosted runner kernels. The strict verification
+  policy remains unchanged, and H3-E awaits a resolution and fresh hosted runs.
 - H3-E8 hosted verification on published commit
   `1b56e1d55f5004fa33e7e9b3de0781e713caa0dd` passed Linux OOC (63 tests,
   including all four LightGBM lifecycle variants, no skips) and Windows
