@@ -80,8 +80,18 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   failure path now queries durable training error details. Focused Python tests
   passed (39 passed, 1 skipped); the local M5 v2 end-to-end replay passed with
   exact predictions and metrics. Frontend tests (53), lint, typecheck, and
-  build passed. These changes are not yet published
-  or hosted-verified; H3-E remains incomplete.
+  build passed. These changes were published in the four reviewed H3-E10
+  commits and verified on hosted revision `cef20a9d32328ee0cfcb15736a8b5bf1157e9d59`:
+  both skewness/profile goldens passed without fixture changes, and M5 T2 v2
+  passed with maximum score differences of `1.1920928955078125e-7` absolute
+  and `2.856955114378198e-6` relative. The full PostgreSQL 16 suite, Linux OOC,
+  Windows publication, standard checks, M5 acceptance, and M6 PostgreSQL
+  workers passed. The M6 browser flow still fails after SSE reconnection when
+  the training worker returns `TRAINER_ERROR`; its candidate-level failure is
+  not retained in the hosted log. A local workflow diagnostic now queries
+  bounded candidate stdout/stderr and failure reasons, with its contract test
+  passing locally. This diagnostic awaits publication and fresh hosted
+  verification; H3-E remains incomplete.
 - H3-E9 local remediation (not yet published): the full Python and checks jobs
   now constrain NumPy and PyArrow to the versions used by the checked-in EDA
   goldens, leaving the fixtures unchanged. The M6 browser test pauses its

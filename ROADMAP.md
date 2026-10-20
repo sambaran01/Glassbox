@@ -18,7 +18,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Done |
-| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted PostgreSQL passed; browser worker acceptance pending) |
+| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted PostgreSQL passed; browser training failure unresolved) |
 | M7 | Cloud and operations | 18-20 | Not started |
 
 ### M0 Foundations and benchmark harness
@@ -80,9 +80,15 @@ Exit criterion: the full flow works through the browser using the same core.
 Details and phased implementation: [M6 milestone](docs/milestones/M6.md).
 The original exit criterion, “the full flow works through the browser using the
 same core,” passed in local Phase 5 acceptance against Chromium, React, FastAPI,
-PostgreSQL 16, a separate worker, and existing Glassbox execution. M6 remains In
-progress until the hosted PostgreSQL and browser workflows run; the M6 commits
-have not been pushed. This is local acceptance, not hosted acceptance.
+PostgreSQL 16, a separate worker, and existing Glassbox execution. Hosted run
+[M6 PostgreSQL #8](https://github.com/sambaran01/Glassbox/actions/runs/39393266091)
+passed 9 tests. Hosted browser run
+[#9](https://github.com/sambaran01/Glassbox/actions/runs/39393266136) confirmed
+SSE reconnection after API recreation and passed its PostgreSQL and
+service/worker/API regression suites, but the final training job failed with
+`TRAINER_ERROR`; its persisted candidate-level failure details were not
+included. M6 remains in progress pending a successful hosted browser training
+flow. See [`docs/testing.md`](docs/testing.md) for H3-E11 evidence.
 
 The Leakage & Shortcut Detection Engine is tracked as staged work within the
 service layer. L1 evidence contracts, L2 detectors, L3-A durable scan jobs and
@@ -115,9 +121,9 @@ warnings. The 100K/1M/2M provenance helper benchmark measures artifact capture
 and verification primitives only; a paired training-overhead comparison,
 deliberately leaky generated execution, and full 2M split-bound detector run
 remain unverified. Historical runs without original evidence remain
-unsupported. Hosted CI remains pending. Model Failure Lab stages remain
-pending, and M6 remains In progress until hosted PostgreSQL and browser
-acceptance runs.
+unsupported. Hosted PostgreSQL worker acceptance passed in H3-E11, while the
+final browser training acceptance is still unresolved. Model Failure Lab stages
+remain pending, and M6 remains In progress until the hosted browser flow passes.
 
 H3-A documented the actual in-memory and out-of-core order and introduced
 strict, versioned contracts for compact assignments and runtime events. H3-B
@@ -198,6 +204,18 @@ local commit `93d7c94` adds the `service` extra to that job, but is not pushed o
 hosted-verified. M6 browser #7 timed out waiting for an SSE `Last-Event-ID`
 after API recreation, and M5 acceptance #12 failed during T2 replay with no
 diagnostic printed. H3-E remains incomplete; see [`docs/testing.md`](docs/testing.md).
+
+H3-E11's approved commits were published as
+`cef20a9d32328ee0cfcb15736a8b5bf1157e9d59`. CI #33 passed Linux OOC (63 tests,
+no skips, including all four strict LightGBM lifecycle variants), the full
+PostgreSQL 16 suite (753 passed, 1 skipped, 0 failed), Windows artifact
+publication (38 passed), and standard checks (717 passed, 15 skipped, 22
+deselected). M5 clean-machine acceptance #14 passed canonical build, T2 replay,
+and plugin lifecycle under the v2 binary-score policy. M6 PostgreSQL #8 passed
+9 tests. M6 browser #9 still fails after reconnect when the training worker
+returns `TRAINER_ERROR`; the diagnostic has not retained the candidate-level
+cause. H3-E remains incomplete. The local diagnostic follow-up and detailed run
+evidence are in [`docs/testing.md`](docs/testing.md).
 
 ### M7 Cloud and operations
 

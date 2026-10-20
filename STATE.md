@@ -8,7 +8,7 @@ Living status of the Glassbox project. Update this file at the end of every work
 
 ## Summary
 
-M5 Parts 1–3 passed their original hosted acceptance in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`. H3-E10's newer M5 T2 score policy is a separately versioned change and awaits hosted verification. M6 uses the existing roadmap scope: PostgreSQL metadata, `JobQueue`, FastAPI, SSE progress, a minimal React UI, and Docker Compose profiles. The original browser-through-same-core exit criterion passed local Phase 5 acceptance against real Chromium, React, FastAPI, PostgreSQL 16, the separate worker, and existing Glassbox execution. Hosted run #32 on `77740be` passed Linux OOC, Windows publication, M5 v1, and M6 PostgreSQL workers, but the full suite/checks still had two golden failures and M6 browser training failed with `TRAINER_ERROR` after SSE reconnection. **H3-E remains incomplete; M6 remains In Progress.** No M7 work has started.
+M5 Parts 1–3 passed their original hosted acceptance in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`. On H3-E11 revision `cef20a9d32328ee0cfcb15736a8b5bf1157e9d59`, hosted CI #33 passed Linux OOC, the full PostgreSQL 16 suite, Windows publication, and standard checks; M5 T2 v2 and M6 PostgreSQL workers also passed. The M6 browser run reconnected after API recreation but the training job failed with `TRAINER_ERROR`. Its `service_jobs.error_message` contains only an empty-stderr subprocess exit. A bounded query for the persisted candidate failure reason and stdout/stderr tails is prepared locally but has not yet run hosted. **H3-E remains incomplete; M6 remains In Progress.** No M7 work has started.
 
 ## H3-E10 latest verification (2026-10-20)
 
@@ -55,6 +55,40 @@ recorded `glassbox.t2.binary-score.v1`. Its first T2 invocation hit a sandbox
 `WinError 5` cleaning the default AppData temp directory; repository-local
 `TEMP`/`TMP`/`TMPDIR` made it pass. No new fixes have been published; H3-E is
 incomplete and F1 has not started.
+
+## H3-E11 hosted verification (2026-10-20)
+
+The approved commits were published without additional commits at
+`cef20a9d32328ee0cfcb15736a8b5bf1157e9d59`. CI #33
+([run](https://github.com/sambaran01/Glassbox/actions/runs/39393266095)) passed:
+Linux OOC 63/63 with strict resource prerequisites and no skips (including the
+four LightGBM direct-training and search/replay classification/regression
+variants); PostgreSQL 16 full suite 753 passed, 1 skipped, 0 failed; Windows
+artifact publication 38 passed; and standard checks 717 passed, 15 skipped,
+22 deselected, with Ruff, format, strict mypy, and test collection succeeding.
+The two EDA/profile golden tests are included in these passing suites.
+
+M5 clean-machine acceptance #14
+([run](https://github.com/sambaran01/Glassbox/actions/runs/39393266087)) passed
+canonical bundle build, T2 replay, and independent plugin lifecycle. The
+prediction report records `glassbox.t2.binary-score.v1`; exact labels passed,
+while the maximum score differences were `1.1920928955078125e-7` absolute and
+`2.856955114378198e-6` relative under `rtol=4e-6`, `atol=1e-12`. Strict
+artifact, schema, preprocessing, and provenance checks passed.
+
+M6 PostgreSQL workers #8
+([run](https://github.com/sambaran01/Glassbox/actions/runs/39393266091)) passed
+9 tests with 6 warnings. M6 browser acceptance #9
+([run](https://github.com/sambaran01/Glassbox/actions/runs/39393266136)) passed
+its PostgreSQL integration (9 passed, 6 warnings) and service/worker/API
+regressions (11 passed), but failed its single browser acceptance after the
+SSE reconnect: training job `36c8f501b3f24d7a92b25eb47472fdad` ended in
+`TRAINER_ERROR`. The queue error is only `Subprocess exited with code 1:` with
+empty stderr, so the earliest inner training failure is not yet established.
+The local workflow diagnostic change joins the failed service job to its
+time-correlated experiment and candidate records and prints bounded
+`failure_reason`, `stdout_tail`, and `stderr_tail`; it remains uncommitted and
+requires approval to publish. H3-E remains incomplete and F1 has not started.
 
 ## Current status
 

@@ -86,6 +86,39 @@ jobs:
           docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U glassbox -d glassbox \
             -c "SELECT id, status, failure_reason, error_message FROM service_jobs WHERE kind = 'training' AND status = 'FAILED' ORDER BY updated_at DESC LIMIT 5;" \
             || true
+          docker compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U glassbox -d glassbox <<'SQL' || true
+          WITH failed_jobs AS (
+            SELECT id, created_at, updated_at
+            FROM service_jobs
+            WHERE kind = 'training' AND status = 'FAILED'
+            ORDER BY updated_at DESC
+            LIMIT 5
+          )
+          SELECT
+            j.id AS training_job_id,
+            r.id AS metadata_run_id,
+            r.status AS metadata_run_status,
+            e.id AS experiment_id,
+            e.task,
+            e.status AS experiment_status,
+            er.model,
+            er.rung,
+            er.status AS candidate_status,
+            er.failure_reason AS candidate_failure_reason,
+            left(coalesce(er.metrics_json::jsonb ->> 'stdout_tail', ''), 4000)
+              AS candidate_stdout_tail,
+            left(coalesce(er.metrics_json::jsonb ->> 'stderr_tail', ''), 4000)
+              AS candidate_stderr_tail
+          FROM failed_jobs AS j
+          LEFT JOIN runs AS r
+            ON r.kind = 'experiment'
+            AND r.started_at >= j.created_at
+            AND r.started_at <= j.updated_at
+          LEFT JOIN experiments AS e ON e.run_id = r.id
+          LEFT JOIN experiment_runs AS er ON er.experiment_id = e.id
+          ORDER BY j.updated_at DESC, r.started_at DESC, er.id DESC
+          LIMIT 25;
+          SQL
       - name: Save Compose logs on failure
         if: failure()
         run: docker compose --profile web logs --no-color > "$RUNNER_TEMP/m6-compose.log" || true

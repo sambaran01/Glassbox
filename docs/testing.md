@@ -71,6 +71,38 @@ rejection should not require a resource precondition.
 | `windows-publication` | Atomic file/directory publication, no-replace races, retry and subprocess cleanup | Windows Server 2022 |
 | M6 browser workflow | Existing Compose, PostgreSQL and Playwright acceptance | `.github/workflows/m6-browser-acceptance.yml`; local screenshots do not substitute for hosted execution |
 
+### H3-E11 hosted verification on `cef20a9`
+
+All runs below used commit
+`cef20a9d32328ee0cfcb15736a8b5bf1157e9d59` on
+`verification/h3-e-final`.
+
+| Workflow/job | Result |
+|---|---|
+| [CI #33](https://github.com/sambaran01/Glassbox/actions/runs/39393266095), `linux-ooc` | Passed: 63 tests, no skips, strict resource prerequisites enabled. All four LightGBM lifecycle cases ran: direct generated training and prediction for binary classification and regression, plus generated search and replay for both tasks. |
+| CI #33, `full-python-postgres` | Passed on PostgreSQL 16: 753 passed, 1 skipped, 0 failed, 8 warnings in 805.73 s. |
+| CI #33, `windows-publication` | Passed: 38 tests in 17.53 s; artifact upload succeeded. |
+| CI #33, `checks` | Passed: Ruff, formatting, strict mypy, and collection succeeded; fast Python suite reported 717 passed, 15 skipped, 22 deselected (754 collected), 0 failures. |
+| [M5 clean-machine acceptance #14](https://github.com/sambaran01/Glassbox/actions/runs/39393266087) | Passed canonical bundle build, T2 replay, and independent plugin lifecycle. The T2 report passed `comparison.validation_predictions`; exact `actual` and `predicted` labels were preserved. Policy `glassbox.t2.binary-score.v1` recorded maximum score differences of `1.1920928955078125e-7` absolute and `2.856955114378198e-6` relative (`rtol=4e-6`, `atol=1e-12`). Package manifest, required files, metadata consistency, and validation metrics also passed. |
+| [M6 PostgreSQL workers #8](https://github.com/sambaran01/Glassbox/actions/runs/39393266091) | Passed: 9 tests, 6 warnings. |
+| [M6 browser acceptance #9](https://github.com/sambaran01/Glassbox/actions/runs/39393266136) | Failed: PostgreSQL integration passed (9 tests, 6 warnings) and service/worker/API regressions passed (11 tests). SSE reconnect after API recreation completed; the single browser flow then failed because training job `36c8f501b3f24d7a92b25eb47472fdad` entered `FAILED` with `TRAINER_ERROR`. PostgreSQL `error_message` was only `Subprocess exited with code 1:` and had no stderr, so the candidate-level cause remains unknown. |
+
+The full and fast suites cover the two skewness/profile golden tests; both
+passed without fixture changes. The score policy remains limited to supported
+binary-classification `score` values. Classification labels remain exact;
+nonfinite values, unsupported verification metadata, artifact/provenance
+changes, schema changes, and out-of-bound scores continue to fail verification.
+Frontend Vitest (53), lint, typecheck, and build passed in the prior local
+H3-E10 verification; no separate hosted frontend workflow is defined.
+
+The browser run did not retain the per-candidate `experiment_runs` failure
+records, including their `failure_reason` and bounded stdout/stderr tails. A
+local-only workflow change and contract regression now query those records by
+matching experiment start time to the failed training job interval. The query
+has not been run hosted yet, so it is diagnostic preparation, not a worker
+fix or acceptance pass. H3-E remains incomplete until the browser training
+flow succeeds on a verified revision.
+
 For a local full run, point the PostgreSQL variable at an isolated test database
 whose test user can create and drop UUID-named schemas, then use strict resource
 mode:
