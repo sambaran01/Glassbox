@@ -28,6 +28,7 @@ from glassbox.profiling.timing import StageTiming, measure_stage
 from glassbox.storage.protocol import DatasetStorage
 
 QUANTILES = (0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99)
+SKEWNESS_DECIMAL_PLACES = 14
 NUMERIC_PREFIXES = (
     "TINYINT",
     "SMALLINT",
@@ -65,7 +66,7 @@ class ProfilerConfig(BaseModel):
     batch_columns: int = Field(default=20, ge=1, le=100)
     sample_rows: int = Field(default=1000, ge=1, le=100_000)
     sample_seed: int = 42
-    profiler_version: str = "2"
+    profiler_version: str = "3"
 
 
 def _logical_group(dtype: str) -> str:
@@ -87,6 +88,14 @@ def _finite_float(value: object) -> float | None:
     except ValueError:
         return None
     return result if math.isfinite(result) else None
+
+
+def _canonical_skewness(value: object) -> float | None:
+    """Normalize DuckDB's platform-sensitive last-bit skewness variation."""
+    result = _finite_float(value)
+    if result is None:
+        return None
+    return round(result, SKEWNESS_DECIMAL_PLACES)
 
 
 def _integer(value: object) -> int:
@@ -241,7 +250,7 @@ def _profile_from_row(
             {
                 "mean": _finite_float(value("mean")),
                 "std": _finite_float(value("std")),
-                "skewness": _finite_float(value("skew")),
+                "skewness": _canonical_skewness(value("skew")),
                 "kurtosis": _finite_float(value("kurt")),
                 "zeros_pct": _integer(value("zeros")) / non_null if non_null else 0.0,
                 "negatives_pct": _integer(value("negatives")) / non_null
