@@ -1,0 +1,86 @@
+{
+  "validation": {
+    "accuracy": 0.15333333333333332,
+    "confusion_matrix": [
+      [
+        92,
+        0
+      ],
+      [
+        508,
+        0
+      ]
+    ],
+    "precision": 0.15333333333333332,
+    "recall": 1.0,
+    "f1": 0.2658959537572254,
+    "roc_auc": 0.6176823005819925,
+    "average_precision": 0.24529239667755925,
+    "log_loss": 2.3406543731689453,
+    "threshold": 0.00046193599700927734,
+    "bootstrap_ci": {
+      "average_precision": {
+        "lower": 0.2156802275296497,
+        "upper": 0.3595897858400685,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "f1": {
+        "lower": 0.24619029325137662,
+        "upper": 0.30716296527994996,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "precision": {
+        "lower": 0.140375,
+        "upper": 0.18158333333333335,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "recall": {
+        "lower": 1.0,
+        "upper": 1.0,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "roc_auc": {
+        "lower": 0.5944471901614004,
+        "upper": 0.6787008524664607,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      }
+    },
+    "n_iter": 83,
+    "converged": true,
+    "warnings": [],
+    "class_mapping": {
+      "0": "Charged Off",
+      "1": "Fully Paid"
+    },
+    "date_parse_failures": {
+      "signup_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 1347,
+        "format": null
+      },
+      "event_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 1249,
+        "format": null
+      },
+      "post_event_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 1356,
+        "format": null
+      }
+    }
+  }
+}

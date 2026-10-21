@@ -1,0 +1,28 @@
+{
+  "canonical_ir_identity": "94ef280ea276358d8dc7d8d1a78114d2cb7fb30fef5b2aef8cffdc42a4fe17b2",
+  "dataset_fingerprint": "208f1cf3d9d93de03198696fd3ec44a2fb5dcfe8898f901b711782e8296bea5c",
+  "filtering_identity": "eaa597c6490d1ec8926b169768c0a2dc9e456ce805cbb84e492e7f1372d5f83f",
+  "fit_row_count": 3600,
+  "format": "glassbox-row-partitions-v1",
+  "partition_counts": {
+    "excluded": 0,
+    "omitted": 0,
+    "test": 1200,
+    "train": 3600,
+    "train_not_fitted": 0,
+    "validation": 1200
+  },
+  "path": "metadata/split-assignments.bin",
+  "plan_identity": "246faca9d4e0d8bde49159bb723daa0f4f19ff3f578378829bc09cf6a18e2275",
+  "row_count": 6000,
+  "row_identity": "registered_parquet_physical_ordinal",
+  "schema_fingerprint": "8a6cb2ca495ff0fcdd2ba1abe515618032dd56a4df6dedf51d02138bb303b657",
+  "schema_version": 1,
+  "sha256": "f35772ac058f72daf98552912ea5387352ca26b75638ea03e31b2e8deb7363a6",
+  "size_bytes": 6016,
+  "split_identity": "4609cf159ef815046ac4c68a330eef96ca4fab3c7afbacd448f6101d95574522",
+  "split_implementation": "glassbox.split_indices/1",
+  "split_strategy": "stratified",
+  "training_job_id": null,
+  "training_run_id": "EXP-2026-00001:logistic"
+}

@@ -1,0 +1,1 @@
+{"display_name": "LogisticRegression", "estimator_class": "sklearn.linear_model._logistic.LogisticRegression", "name": "hist_gradient_boosting", "task": "regression", "training_mode": "IN_MEMORY"}

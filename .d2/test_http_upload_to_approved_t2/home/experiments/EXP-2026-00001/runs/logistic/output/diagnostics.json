@@ -1,0 +1,805 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "dataset_identity": "36b6c66d8b6274cb0fc8eea6effc16ccafa65e28af42f6ada847854a5cd3822f",
+    "schema_identity": "f152d78a5627c5e6dc1edb27885db1a2c965f532101ba5517bf84f9067bbc405",
+    "experiment_identity": "EXP-2026-00001",
+    "approved_plan_identity": "4d83193a6cb861e8fdb1170a82d37a83b065fa97e01141dadaac6c3ab740283e",
+    "model_identity": "logistic",
+    "model_configuration_sha256": "924fd5e7d35464620c665e40221521c5d6f58519383611b32decf92c672514f8",
+    "training_job_identity": "bb305f87a9ef47af857ef6035a876e24",
+    "task": "regression",
+    "training_mode": "IN_MEMORY",
+    "metric_definitions": {
+      "primary_metric": "rmse",
+      "metric_direction": "minimize"
+    }
+  },
+  "split": {
+    "strategy": "random",
+    "seed": 42,
+    "identity": "480a87becac6c952c209dbbade321116572966a4a3b387f5786554fc959890de",
+    "counts": {
+      "original": 80,
+      "eligible": 80,
+      "excluded": 0,
+      "train": 48,
+      "validation": 16,
+      "test": 16,
+      "omitted": 0,
+      "training_rows_used": 48
+    },
+    "percentages": {
+      "train": 60.0,
+      "validation": 20.0,
+      "test": 20.0,
+      "omitted": 0.0
+    },
+    "stratification": {
+      "requested": false,
+      "applied": false,
+      "fallback_reason": null
+    },
+    "class_distribution": {},
+    "cross_validation": {
+      "status": "not_executed",
+      "reason": "This approved run used a single holdout split, not k-fold cross-validation."
+    },
+    "leakage_checks": {
+      "status": "not_performed",
+      "reason": "The generated run does not perform row-overlap, group-leakage, or temporal-leakage audits."
+    }
+  },
+  "partitions": {
+    "train": {
+      "status": "sampled",
+      "rows": 48,
+      "source_partition_rows": 48,
+      "sampling": "deterministic uniform sample without replacement",
+      "seed": 42,
+      "metrics": {
+        "mae": 0.08863850335280095,
+        "mse": 0.01045257949178234,
+        "rmse": 0.10223785742953703,
+        "r2": 0.998502584230982,
+        "mape": null,
+        "mape_reason": "MAPE is undefined when y_true contains zero"
+      },
+      "classification": null,
+      "regression": {
+        "status": "available",
+        "rows": 48,
+        "source_partition_rows": 48,
+        "partition_scope": "exact_partition",
+        "residual_definition": "actual - predicted",
+        "statistics_scope": "exact_chunked_over_input_rows",
+        "histogram_scope": "deterministic_bounded_sample",
+        "mean_residual": -3.506739935041821e-07,
+        "mean_absolute_residual": 0.08863850335280095,
+        "rmse": 0.10223785742953703,
+        "quantiles": {
+          "p05": -0.16076364517211914,
+          "p25": -0.07430362701416016,
+          "p50": 0.009383296966552379,
+          "p75": 0.0930702209472658,
+          "p95": 0.15832252502441335
+        },
+        "histogram": {
+          "counts": [
+            3,
+            0,
+            5,
+            0,
+            3,
+            0,
+            0,
+            5,
+            0,
+            5,
+            0,
+            0,
+            3,
+            0,
+            6,
+            0,
+            5,
+            0,
+            0,
+            4,
+            0,
+            4,
+            0,
+            5
+          ],
+          "edges": [
+            -0.17218279838562012,
+            -0.15841174324353538,
+            -0.14464068810145067,
+            -0.13086963295936593,
+            -0.1170985778172812,
+            -0.10332752267519647,
+            -0.08955646753311175,
+            -0.07578541239102701,
+            -0.06201435724894229,
+            -0.048243302106857566,
+            -0.03447224696477283,
+            -0.020701191822688092,
+            -0.006930136680603383,
+            0.0068409184614813545,
+            0.02061197360356609,
+            0.0343830287456508,
+            0.04815408388773554,
+            0.061925139029820275,
+            0.07569619417190498,
+            0.08946724931398975,
+            0.10323830445607446,
+            0.11700935959815917,
+            0.13078041474024393,
+            0.14455146988232864,
+            0.15832252502441335
+          ],
+          "definition": "Equal-width bins over the deterministic residual sample.",
+          "sample_size": 48,
+          "total_rows": 48,
+          "is_sampled": false
+        },
+        "sample": {
+          "method": "uniform_without_replacement_sorted_by_source_order",
+          "seed": 42,
+          "sample_size": 48,
+          "total_rows": 48,
+          "is_sampled": false,
+          "points": [
+            {
+              "actual": 2.1,
+              "predicted": 2.139556646347046,
+              "residual": -0.03955664634704581
+            },
+            {
+              "actual": 4.2,
+              "predicted": 4.106929779052734,
+              "residual": 0.0930702209472658
+            },
+            {
+              "actual": 6.0,
+              "predicted": 6.07430362701416,
+              "residual": -0.07430362701416016
+            },
+            {
+              "actual": 2.0,
+              "predicted": 2.139556646347046,
+              "residual": -0.1395566463470459
+            },
+            {
+              "actual": 4.1,
+              "predicted": 4.106929779052734,
+              "residual": -0.00692977905273473
+            },
+            {
+              "actual": 6.2,
+              "predicted": 6.07430362701416,
+              "residual": 0.12569637298584002
+            },
+            {
+              "actual": 2.2,
+              "predicted": 2.139556646347046,
+              "residual": 0.06044335365295428
+            },
+            {
+              "actual": 6.1,
+              "predicted": 6.07430362701416,
+              "residual": 0.02569637298583949
+            },
+            {
+              "actual": 8.2,
+              "predicted": 8.041677474975586,
+              "residual": 0.15832252502441335
+            },
+            {
+              "actual": 0.0,
+              "predicted": 0.17218279838562012,
+              "residual": -0.17218279838562012
+            },
+            {
+              "actual": 4.2,
+              "predicted": 4.106929779052734,
+              "residual": 0.0930702209472658
+            },
+            {
+              "actual": 8.1,
+              "predicted": 8.041677474975586,
+              "residual": 0.05832252502441371
+            },
+            {
+              "actual": 0.2,
+              "predicted": 0.17218279838562012,
+              "residual": 0.027817201614379894
+            },
+            {
+              "actual": 2.0,
+              "predicted": 2.139556646347046,
+              "residual": -0.1395566463470459
+            },
+            {
+              "actual": 6.2,
+              "predicted": 6.07430362701416,
+              "residual": 0.12569637298584002
+            },
+            {
+              "actual": 8.0,
+              "predicted": 8.041677474975586,
+              "residual": -0.04167747497558594
+            },
+            {
+              "actual": 0.1,
+              "predicted": 0.17218279838562012,
+              "residual": -0.07218279838562011
+            },
+            {
+              "actual": 2.2,
+              "predicted": 2.139556646347046,
+              "residual": 0.06044335365295428
+            },
+            {
+              "actual": 4.0,
+              "predicted": 4.106929779052734,
+              "residual": -0.10692977905273438
+            },
+            {
+              "actual": 8.2,
+              "predicted": 8.041677474975586,
+              "residual": 0.15832252502441335
+            },
+            {
+              "actual": 4.2,
+              "predicted": 4.106929779052734,
+              "residual": 0.0930702209472658
+            },
+            {
+              "actual": 2.0,
+              "predicted": 2.139556646347046,
+              "residual": -0.1395566463470459
+            },
+            {
+              "actual": 4.1,
+              "predicted": 4.106929779052734,
+              "residual": -0.00692977905273473
+            },
+            {
+              "actual": 6.2,
+              "predicted": 6.07430362701416,
+              "residual": 0.12569637298584002
+            },
+            {
+              "actual": 2.2,
+              "predicted": 2.139556646347046,
+              "residual": 0.06044335365295428
+            },
+            {
+              "actual": 6.1,
+              "predicted": 6.07430362701416,
+              "residual": 0.02569637298583949
+            },
+            {
+              "actual": 8.2,
+              "predicted": 8.041677474975586,
+              "residual": 0.15832252502441335
+            },
+            {
+              "actual": 2.1,
+              "predicted": 2.139556646347046,
+              "residual": -0.03955664634704581
+            },
+            {
+              "actual": 6.0,
+              "predicted": 6.07430362701416,
+              "residual": -0.07430362701416016
+            },
+            {
+              "actual": 0.2,
+              "predicted": 0.17218279838562012,
+              "residual": 0.027817201614379894
+            },
+            {
+              "actual": 2.0,
+              "predicted": 2.139556646347046,
+              "residual": -0.1395566463470459
+            },
+            {
+              "actual": 4.1,
+              "predicted": 4.106929779052734,
+              "residual": -0.00692977905273473
+            },
+            {
+              "actual": 6.2,
+              "predicted": 6.07430362701416,
+              "residual": 0.12569637298584002
+            },
+            {
+              "actual": 4.0,
+              "predicted": 4.106929779052734,
+              "residual": -0.10692977905273438
+            },
+            {
+              "actual": 6.1,
+              "predicted": 6.07430362701416,
+              "residual": 0.02569637298583949
+            },
+            {
+              "actual": 8.2,
+              "predicted": 8.041677474975586,
+              "residual": 0.15832252502441335
+            },
+            {
+              "actual": 0.0,
+              "predicted": 0.17218279838562012,
+              "residual": -0.17218279838562012
+            },
+            {
+              "actual": 6.0,
+              "predicted": 6.07430362701416,
+              "residual": -0.07430362701416016
+            },
+            {
+              "actual": 0.2,
+              "predicted": 0.17218279838562012,
+              "residual": 0.027817201614379894
+            },
+            {
+              "actual": 2.0,
+              "predicted": 2.139556646347046,
+              "residual": -0.1395566463470459
+            },
+            {
+              "actual": 8.0,
+              "predicted": 8.041677474975586,
+              "residual": -0.04167747497558594
+            },
+            {
+              "actual": 2.2,
+              "predicted": 2.139556646347046,
+              "residual": 0.06044335365295428
+            },
+            {
+              "actual": 4.0,
+              "predicted": 4.106929779052734,
+              "residual": -0.10692977905273438
+            },
+            {
+              "actual": 8.2,
+              "predicted": 8.041677474975586,
+              "residual": 0.15832252502441335
+            },
+            {
+              "actual": 0.0,
+              "predicted": 0.17218279838562012,
+              "residual": -0.17218279838562012
+            },
+            {
+              "actual": 2.1,
+              "predicted": 2.139556646347046,
+              "residual": -0.03955664634704581
+            },
+            {
+              "actual": 4.2,
+              "predicted": 4.106929779052734,
+              "residual": 0.0930702209472658
+            },
+            {
+              "actual": 6.0,
+              "predicted": 6.07430362701416,
+              "residual": -0.07430362701416016
+            }
+          ]
+        }
+      }
+    },
+    "validation": {
+      "status": "exact",
+      "rows": 16,
+      "metrics": {
+        "mae": 0.06660768389701839,
+        "mse": 0.005959484195078624,
+        "rmse": 0.07719769552958576,
+        "r2": 0.9994830692863057,
+        "mape": null,
+        "mape_reason": "MAPE is undefined when y_true contains zero",
+        "n_iter": null,
+        "converged": true,
+        "warnings": [],
+        "date_parse_failures": {}
+      },
+      "classification": null,
+      "regression": {
+        "status": "available",
+        "rows": 16,
+        "source_partition_rows": 16,
+        "partition_scope": "exact_partition",
+        "residual_definition": "actual - predicted",
+        "statistics_scope": "exact_chunked_over_input_rows",
+        "histogram_scope": "deterministic_bounded_sample",
+        "mean_residual": -0.025547540187835758,
+        "mean_absolute_residual": 0.06660768389701839,
+        "rmse": 0.07719769552958576,
+        "quantiles": {
+          "p05": -0.12324303388595581,
+          "p25": -0.07218279838562011,
+          "p50": -0.040617060661315874,
+          "p75": 0.03544353246688835,
+          "p95": 0.07516598701477029
+        },
+        "histogram": {
+          "counts": [
+            1,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            4,
+            0,
+            4,
+            0,
+            0,
+            1,
+            0,
+            0,
+            1,
+            0,
+            3,
+            0,
+            0,
+            0,
+            0,
+            1
+          ],
+          "edges": [
+            -0.17218279838562012,
+            -0.15977116624514262,
+            -0.1473595341046651,
+            -0.1349479019641876,
+            -0.1225362698237101,
+            -0.11012463768323259,
+            -0.09771300554275508,
+            -0.08530137340227759,
+            -0.07288974126180008,
+            -0.060478109121322565,
+            -0.04806647698084507,
+            -0.03565484484036757,
+            -0.023243212699890048,
+            -0.010831580559412551,
+            0.0015800515810649451,
+            0.01399168372154247,
+            0.026403315862019966,
+            0.03881494800249746,
+            0.05122658014297499,
+            0.06363821228345248,
+            0.07604984442392998,
+            0.0884614765644075,
+            0.10087310870488497,
+            0.1132847408453625,
+            0.12569637298584002
+          ],
+          "definition": "Equal-width bins over the deterministic residual sample.",
+          "sample_size": 16,
+          "total_rows": 16,
+          "is_sampled": false
+        },
+        "sample": {
+          "method": "uniform_without_replacement_sorted_by_source_order",
+          "seed": 42,
+          "sample_size": 16,
+          "total_rows": 16,
+          "is_sampled": false,
+          "points": [
+            {
+              "actual": 0.0,
+              "predicted": 0.17218279838562012,
+              "residual": -0.17218279838562012
+            },
+            {
+              "actual": 0.2,
+              "predicted": 0.17218279838562012,
+              "residual": 0.027817201614379894
+            },
+            {
+              "actual": 8.0,
+              "predicted": 8.041677474975586,
+              "residual": -0.04167747497558594
+            },
+            {
+              "actual": 0.1,
+              "predicted": 0.17218279838562012,
+              "residual": -0.07218279838562011
+            },
+            {
+              "actual": 2.1,
+              "predicted": 2.139556646347046,
+              "residual": -0.03955664634704581
+            },
+            {
+              "actual": 4.1,
+              "predicted": 4.106929779052734,
+              "residual": -0.00692977905273473
+            },
+            {
+              "actual": 2.1,
+              "predicted": 2.139556646347046,
+              "residual": -0.03955664634704581
+            },
+            {
+              "actual": 0.1,
+              "predicted": 0.17218279838562012,
+              "residual": -0.07218279838562011
+            },
+            {
+              "actual": 4.0,
+              "predicted": 4.106929779052734,
+              "residual": -0.10692977905273438
+            },
+            {
+              "actual": 8.1,
+              "predicted": 8.041677474975586,
+              "residual": 0.05832252502441371
+            },
+            {
+              "actual": 8.0,
+              "predicted": 8.041677474975586,
+              "residual": -0.04167747497558594
+            },
+            {
+              "actual": 0.1,
+              "predicted": 0.17218279838562012,
+              "residual": -0.07218279838562011
+            },
+            {
+              "actual": 8.1,
+              "predicted": 8.041677474975586,
+              "residual": 0.05832252502441371
+            },
+            {
+              "actual": 6.2,
+              "predicted": 6.07430362701416,
+              "residual": 0.12569637298584002
+            },
+            {
+              "actual": 0.1,
+              "predicted": 0.17218279838562012,
+              "residual": -0.07218279838562011
+            },
+            {
+              "actual": 8.1,
+              "predicted": 8.041677474975586,
+              "residual": 0.05832252502441371
+            }
+          ]
+        }
+      }
+    },
+    "test": {
+      "status": "exact",
+      "rows": 16,
+      "metrics": {
+        "mae": 0.0706565827131271,
+        "mse": 0.0071871624094872275,
+        "rmse": 0.08477713376546313,
+        "r2": 0.9990254488565283,
+        "mape": null,
+        "mape_reason": "MAPE is undefined when y_true contains zero",
+        "date_parse_failures": {}
+      },
+      "classification": null,
+      "regression": {
+        "status": "available",
+        "rows": 16,
+        "source_partition_rows": 16,
+        "partition_scope": "exact_partition",
+        "residual_definition": "actual - predicted",
+        "statistics_scope": "exact_chunked_over_input_rows",
+        "histogram_scope": "deterministic_bounded_sample",
+        "mean_residual": -0.015351733565330577,
+        "mean_absolute_residual": 0.0706565827131271,
+        "rmse": 0.08477713376546313,
+        "quantiles": {
+          "p05": -0.17218279838562012,
+          "p25": -0.07430362701416016,
+          "p50": 0.009383296966552379,
+          "p75": 0.05832252502441371,
+          "p95": 0.0930702209472658
+        },
+        "histogram": {
+          "counts": [
+            2,
+            0,
+            0,
+            0,
+            0,
+            1,
+            0,
+            0,
+            2,
+            0,
+            0,
+            2,
+            0,
+            0,
+            1,
+            0,
+            0,
+            2,
+            1,
+            0,
+            2,
+            1,
+            0,
+            2
+          ],
+          "edges": [
+            -0.17218279838562012,
+            -0.16113058924674986,
+            -0.15007838010787963,
+            -0.13902617096900938,
+            -0.12797396183013912,
+            -0.11692175269126888,
+            -0.10586954355239864,
+            -0.09481733441352838,
+            -0.08376512527465814,
+            -0.0727129161357879,
+            -0.06166070699691764,
+            -0.0506084978580474,
+            -0.03955628871917716,
+            -0.0285040795803069,
+            -0.017451870441436645,
+            -0.006399661302566417,
+            0.004652547836303839,
+            0.015704756975174095,
+            0.026756966114044323,
+            0.03780917525291458,
+            0.048861384391784835,
+            0.05991359353065506,
+            0.07096580266952532,
+            0.08201801180839557,
+            0.0930702209472658
+          ],
+          "definition": "Equal-width bins over the deterministic residual sample.",
+          "sample_size": 16,
+          "total_rows": 16,
+          "is_sampled": false
+        },
+        "sample": {
+          "method": "uniform_without_replacement_sorted_by_source_order",
+          "seed": 42,
+          "sample_size": 16,
+          "total_rows": 16,
+          "is_sampled": false,
+          "points": [
+            {
+              "actual": 8.1,
+              "predicted": 8.041677474975586,
+              "residual": 0.05832252502441371
+            },
+            {
+              "actual": 4.0,
+              "predicted": 4.106929779052734,
+              "residual": -0.10692977905273438
+            },
+            {
+              "actual": 6.0,
+              "predicted": 6.07430362701416,
+              "residual": -0.07430362701416016
+            },
+            {
+              "actual": 6.1,
+              "predicted": 6.07430362701416,
+              "residual": 0.02569637298583949
+            },
+            {
+              "actual": 0.0,
+              "predicted": 0.17218279838562012,
+              "residual": -0.17218279838562012
+            },
+            {
+              "actual": 6.0,
+              "predicted": 6.07430362701416,
+              "residual": -0.07430362701416016
+            },
+            {
+              "actual": 8.1,
+              "predicted": 8.041677474975586,
+              "residual": 0.05832252502441371
+            },
+            {
+              "actual": 0.2,
+              "predicted": 0.17218279838562012,
+              "residual": 0.027817201614379894
+            },
+            {
+              "actual": 8.0,
+              "predicted": 8.041677474975586,
+              "residual": -0.04167747497558594
+            },
+            {
+              "actual": 0.0,
+              "predicted": 0.17218279838562012,
+              "residual": -0.17218279838562012
+            },
+            {
+              "actual": 4.2,
+              "predicted": 4.106929779052734,
+              "residual": 0.0930702209472658
+            },
+            {
+              "actual": 2.2,
+              "predicted": 2.139556646347046,
+              "residual": 0.06044335365295428
+            },
+            {
+              "actual": 2.1,
+              "predicted": 2.139556646347046,
+              "residual": -0.03955664634704581
+            },
+            {
+              "actual": 4.2,
+              "predicted": 4.106929779052734,
+              "residual": 0.0930702209472658
+            },
+            {
+              "actual": 4.1,
+              "predicted": 4.106929779052734,
+              "residual": -0.00692977905273473
+            },
+            {
+              "actual": 6.1,
+              "predicted": 6.07430362701416,
+              "residual": 0.02569637298583949
+            }
+          ]
+        }
+      }
+    }
+  },
+  "learning_curve": {
+    "status": "unavailable",
+    "reason": "This estimator execution did not expose persisted per-iteration evaluation history. Glassbox did not refit the model to create a curve.",
+    "series": []
+  },
+  "generalization": {
+    "status": "insufficient_evidence",
+    "assessment": "insufficient_evidence",
+    "metric": "rmse",
+    "metric_direction": "minimize",
+    "train_value": 0.10223785742953703,
+    "validation_value": 0.07719769552958576,
+    "test_value": 0.08477713376546313,
+    "generalization_gap": -0.02504016189995127,
+    "accuracy_reference_threshold": null,
+    "baseline_validation": 3.4231829375029186,
+    "explanation": "The measured gap is shown, but Glassbox has no calibrated uncertainty rule for this selected metric and will not label it overfit or underfit.",
+    "limitations": [
+      "The training value may be sampled; its sample size is recorded separately.",
+      "The held-out test partition is reported only after the existing final evaluation.",
+      "The comparison does not prove causal or leakage-free generalization."
+    ],
+    "recommendations": []
+  },
+  "feature_importance": {
+    "status": "available",
+    "reason": null,
+    "method": "mean_absolute_coefficient_magnitude",
+    "feature_space": "transformed_features",
+    "interpretation": "Importance describes model dependence under this estimator-specific method; it is not evidence of causality. Encoded names refer to the transformed feature schema.",
+    "total_features": 1,
+    "truncated_inline": false,
+    "inline_limit": 100,
+    "entries": [
+      {
+        "feature": "signal",
+        "value": 2.5867278575897217,
+        "rank": 1
+      }
+    ]
+  },
+  "warnings": []
+}

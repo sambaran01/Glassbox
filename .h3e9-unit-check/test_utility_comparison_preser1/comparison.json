@@ -1,0 +1,55 @@
+{
+  "arms": {
+    "baseline": {
+      "config_identity": "607368cd79b49c519c9654ed30a56d23027b84451096002469728aa785797090",
+      "manifest_verified": true,
+      "partition_identity": "base-split",
+      "status": "succeeded",
+      "validation_metrics": {
+        "roc_auc": 0.8
+      }
+    },
+    "engineered": {
+      "config_identity": "91c5ca8d3d09c6427077462a31f9b9d84072929e14743e281f7b72f4998b3549",
+      "manifest_verified": true,
+      "partition_identity": "different-split",
+      "status": "succeeded",
+      "validation_metrics": {
+        "roc_auc": 0.6
+      }
+    }
+  },
+  "budget": {
+    "memory_gb": 2.0,
+    "threads": 1,
+    "time_minutes": 2.0
+  },
+  "comparable": false,
+  "comparison_limitation": "Generated arms did not report the same partition identity.",
+  "dataset_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "elapsed_seconds": 0.0017387000043527223,
+  "integrity_sha256": "0ea8c447538f35014105ba872583df7f02533c4ac16a319cad5c15b4e2196c2c",
+  "limitations": [
+    "Validation comparison only; no test lockbox evaluation was run.",
+    "A single controlled fixture comparison is not a significance test."
+  ],
+  "metric": "roc_auc",
+  "metric_difference_engineered_minus_baseline": null,
+  "metric_direction": "maximize",
+  "model": {
+    "early_stopping": {},
+    "name": "logistic",
+    "params": {
+      "task": "binary_classification"
+    },
+    "seed": 42,
+    "threads": 1
+  },
+  "partition_identity": "different-split",
+  "plan_identity": "12cbb17a90ac01371adebb75a40dbf26bf6d0e325b64189ab81084c3b9b603aa",
+  "relative_metric_difference": null,
+  "schema_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "schema_version": 1,
+  "seed": 13,
+  "test_partition_accessed": false
+}

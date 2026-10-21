@@ -1,0 +1,26 @@
+{
+  "approval_identity": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+  "approval_status": "approved",
+  "decisions": [],
+  "executed_winner_configuration_hash": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "overrides": [
+    {
+      "field": "split.strategy",
+      "ledger_run_id": "run-fixture",
+      "ledger_sequence": 2,
+      "new_value": "random",
+      "previous_value": "stratified",
+      "reason": "Reviewed fixture override"
+    }
+  ],
+  "plan_identity": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+  "resolved_configuration_hashes": {
+    "dummy": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+  },
+  "resolved_configurations": {
+    "dummy": {
+      "split": "random"
+    }
+  },
+  "winner": "dummy"
+}

@@ -1,0 +1,61 @@
+{
+  "files": {
+    "README.md": {
+      "sha256": "8a4487f84d5372cf96f54a2650c2b25bb07aa515ed34d1f8054ed110a496ee5a",
+      "size_bytes": 1128
+    },
+    "comparison.json": {
+      "sha256": "e0489354e595f97bb518902f61634f2d60a0e057a5af2f3a65084b1dccff57ec",
+      "size_bytes": 291
+    },
+    "config/config.json": {
+      "sha256": "cbe878492d82353497c6bf89d257fa8366608c96dba91d231f3f8325b7d97be9",
+      "size_bytes": 128
+    },
+    "environment.json": {
+      "sha256": "78333faa6b026377fe028d912bde9739aefc8e5c841f4a7c4a741257c45e74bf",
+      "size_bytes": 260
+    },
+    "metadata/dataset.json": {
+      "sha256": "6c777f69477e0762e06f6791fb6acfe5b6994f56d8caea27b079aefb303865e1",
+      "size_bytes": 120
+    },
+    "metadata/experiment.json": {
+      "sha256": "79c2244afc9fc9f4acc591b4b1b117d2a7122f4ebd7bbd3d576ddaebbd8d999e",
+      "size_bytes": 171
+    },
+    "metadata/features.json": {
+      "sha256": "eac25036b5a43f9f9f6915303838ae815041a91f0c1d09a3c508bec3f7fb908d",
+      "size_bytes": 56
+    },
+    "metadata/ledger.json": {
+      "sha256": "37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570",
+      "size_bytes": 3
+    },
+    "metadata/model.json": {
+      "sha256": "b8fd02b5f2542076f339376b56bab8e2108aa2c3a702dffc71015f97f4b21061",
+      "size_bytes": 22
+    },
+    "metadata/plan.json": {
+      "sha256": "adede7e09a814b55813661981dee352732abe4dc9044d5ca5a0bfe399445ecd4",
+      "size_bytes": 809
+    },
+    "metrics.json": {
+      "sha256": "97e7ef5ee3a2d2ab1e5f5a63a81043fdfe64a771cb492964e2719d099f300156",
+      "size_bytes": 84
+    },
+    "model/model.joblib": {
+      "sha256": "69dcb1dd818a429d87498baf38bf4dbf912572690643dc1371e998c781396cea",
+      "size_bytes": 27
+    },
+    "requirements.txt": {
+      "sha256": "d7c46ffb6b088c56f8dacfd22a4a0b9ecd2600e28f621a288e293c48eff43850",
+      "size_bytes": 77
+    },
+    "source/training.py": {
+      "sha256": "bb59e5ac03e33b635a9b72fcd378b90cb14ef7e5a22a816ca7b0b3f15e324e01",
+      "size_bytes": 29
+    }
+  },
+  "manifest_schema_version": 1
+}

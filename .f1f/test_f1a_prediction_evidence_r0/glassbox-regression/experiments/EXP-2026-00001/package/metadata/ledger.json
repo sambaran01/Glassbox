@@ -1,0 +1,325 @@
+[
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "duplicate_rows=0",
+    "evidence": {
+      "duplicate_rows": 0,
+      "rows": 480
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Exact duplicate row count across all columns"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 1,
+    "stage": "profiling",
+    "subject": "full_row_duplicates",
+    "timestamp": "2026-10-20T09:33:14.705591Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "executed=random",
+    "evidence": {
+      "group_column": null,
+      "min_stratum_size": 10,
+      "plan_identity": "58e00ee6bbb853b95886468d1f85c0a718c0efac1705b6a3bfde614abf62cf4d",
+      "seed": 8162,
+      "strategy": "random",
+      "temporal_gap_seconds": 0.0,
+      "test_fraction": 0.2,
+      "timestamp_column": null,
+      "train_fraction": 0.6,
+      "valid_fraction": 0.2
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Split strategy and parameters were read from the approved plan"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 2,
+    "stage": "approved_plan",
+    "subject": "split",
+    "timestamp": "2026-10-20T09:33:14.712298Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "executed=approved_candidate",
+    "evidence": {
+      "config_hash": "4ec19a5b9ccb44ca186f8f89ad13b70b65b2c58272ac6b78fe1142b99ab41cb6",
+      "plan_identity": "58e00ee6bbb853b95886468d1f85c0a718c0efac1705b6a3bfde614abf62cf4d"
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Candidate settings came from the approved plan"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 3,
+    "stage": "approved_plan",
+    "subject": "dummy",
+    "timestamp": "2026-10-20T09:33:14.714306Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "executed=approved_candidate",
+    "evidence": {
+      "config_hash": "149fc017befe293357b9de88399e791573b80b60190a32395d0a4d391445964f",
+      "plan_identity": "58e00ee6bbb853b95886468d1f85c0a718c0efac1705b6a3bfde614abf62cf4d"
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Candidate settings came from the approved plan"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 4,
+    "stage": "approved_plan",
+    "subject": "logistic",
+    "timestamp": "2026-10-20T09:33:14.718624Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "executed=288; mode=IN_MEMORY",
+    "evidence": {
+      "estimated_allowed_bytes": 1503238553,
+      "plan_identity": "58e00ee6bbb853b95886468d1f85c0a718c0efac1705b6a3bfde614abf62cf4d",
+      "rows_used": 288
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Approved sample size and mode passed current memory estimates"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 5,
+    "stage": "approved_plan",
+    "subject": "training_rows",
+    "timestamp": "2026-10-20T09:33:14.722165Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "started",
+    "evidence": {
+      "models": [
+        "dummy",
+        "logistic"
+      ],
+      "shared_train_rows": 288,
+      "training_mode": "IN_MEMORY"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Generated sources will be trained in monitored subprocesses"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 6,
+    "stage": "experiment",
+    "subject": "EXP-2026-00001",
+    "timestamp": "2026-10-20T09:33:14.733164Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "approval_accepted",
+    "evidence": {
+      "approval_identity": "4768d5a381df5abf621b748712d3ba8061981cae0dc975b90a7cb8559128969d",
+      "dataset_fingerprint": "0d0b7f93ba4de71667fb615761badaf2a91d13f7c3c049364689f5a2e558176e",
+      "plan_identity": "58e00ee6bbb853b95886468d1f85c0a718c0efac1705b6a3bfde614abf62cf4d",
+      "schema_fingerprint": "d52ed0f352d451031c1fc015f7e84dbdb0496b553ab99c19ab3199b47806e3e3"
+    },
+    "overridable": false,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "The canonical plan hash and registered dataset identity were validated before generated training subprocesses"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 7,
+    "stage": "approved_plan",
+    "subject": "EXP-2026-00001",
+    "timestamp": "2026-10-20T09:33:14.734165Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "verified_once_by_runner",
+    "evidence": {
+      "dataset_hash": "0d0b7f93ba4de71667fb615761badaf2a91d13f7c3c049364689f5a2e558176e",
+      "schema_hash": "d52ed0f352d451031c1fc015f7e84dbdb0496b553ab99c19ab3199b47806e3e3",
+      "seconds": 0.003437899998971261
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "The runner verified dataset and schema hashes before launching models"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 8,
+    "stage": "experiment",
+    "subject": "dataset_hash_verification",
+    "timestamp": "2026-10-20T09:33:14.739586Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "strategy=existing",
+    "evidence": {
+      "bootstrap_repetitions": 0,
+      "confidence_level": 0.95,
+      "initial_fraction": 0.05,
+      "max_candidates": 4,
+      "max_rounds": 3,
+      "metric_direction": "minimize",
+      "out_of_core_parameter_space": null,
+      "primary_metric": "rmse",
+      "reduction_factor": 4,
+      "seed": 8162,
+      "strategy": "existing",
+      "tie_break_policy": null,
+      "training_fractions": [
+        1.0
+      ],
+      "validation_partition_identity": "3304738b0d111209f4b324ce2f11eb57b308e13e2eb06041e32538d6a88b6e26"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Search choices are frozen into each generated candidate config"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 9,
+    "stage": "model_search",
+    "subject": "EXP-2026-00001",
+    "timestamp": "2026-10-20T09:33:14.739586Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "rank=1",
+    "evidence": {
+      "metric": "rmse",
+      "secondary_metrics": {
+        "converged": true,
+        "date_parse_failures": {},
+        "mae": 0.15144454285196737,
+        "mape": 0.15409609963255058,
+        "mse": 0.0356762554054891,
+        "n_iter": null,
+        "r2": 0.998013865846422,
+        "warnings": []
+      },
+      "validation_score": 0.1888815909650517
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Ranked by validation rmse; ties break by model name"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 10,
+    "stage": "model_selection",
+    "subject": "logistic",
+    "timestamp": "2026-10-20T09:33:23.759968Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "rank=2",
+    "evidence": {
+      "metric": "rmse",
+      "secondary_metrics": {
+        "converged": true,
+        "date_parse_failures": {},
+        "mae": 3.518735737446102,
+        "mape": 1.0139257361960696,
+        "mse": 19.305655640318047,
+        "n_iter": null,
+        "r2": -0.07476587967669768,
+        "warnings": []
+      },
+      "validation_score": 4.393820164767562
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Ranked by validation rmse; ties break by model name"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 11,
+    "stage": "model_selection",
+    "subject": "dummy",
+    "timestamp": "2026-10-20T09:33:23.760858Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "selected=logistic",
+    "evidence": {
+      "direction": "minimize",
+      "metric": "rmse"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Selected the best validation score"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 12,
+    "stage": "model_selection",
+    "subject": "selected_model",
+    "timestamp": "2026-10-20T09:33:23.760858Z"
+  },
+  {
+    "actor": "system",
+    "alternatives": [],
+    "confidence": 1.0,
+    "decision": "package_created",
+    "evidence": {
+      "test_evaluation_seconds": 3.799667100000079,
+      "winner": "logistic"
+    },
+    "overridable": true,
+    "overrides": null,
+    "reason_for_override": null,
+    "reasons": [
+      "Generated source, validation comparison and one-time test metrics were packaged"
+    ],
+    "run_id": "75bcdb5c818146589d2782a9e31741f5",
+    "seq": 13,
+    "stage": "artifact",
+    "subject": "EXP-2026-00001",
+    "timestamp": "2026-10-20T09:33:27.619717Z"
+  }
+]

@@ -1,0 +1,102 @@
+{
+  "dataset_hash": "d0fbae193b432d4c5b46cd089709366d746edd7340886d3d5983e3ca037c72e3",
+  "run_id": "80b231587c164ffd85713dfbbb8996b7",
+  "problem": {
+    "target": "target",
+    "task": "multiclass_classification",
+    "classes": [
+      "class_a",
+      "class_b",
+      "class_c"
+    ],
+    "positive_class": null,
+    "primary_metric": "f1_macro",
+    "metric_direction": "maximize",
+    "n_target_rows_dropped": 0
+  },
+  "problem_reasons": [
+    "String or boolean target has a supported number of classes"
+  ],
+  "split": {
+    "strategy": "random",
+    "train_fraction": 0.6,
+    "valid_fraction": 0.2,
+    "test_fraction": 0.2,
+    "seed": 42,
+    "min_stratum_size": 10,
+    "timestamp_column": null,
+    "temporal_gap_seconds": 0.0,
+    "group_column": null
+  },
+  "preprocessing": {
+    "model_family": "linear",
+    "included_columns": [
+      "signal"
+    ],
+    "excluded_columns": [
+      {
+        "name": "target",
+        "reason": "Target is kept separate from predictor features"
+      }
+    ],
+    "numeric_columns": [
+      "signal"
+    ],
+    "numeric_quantile_columns": [],
+    "numeric_standard_columns": [
+      "signal"
+    ],
+    "quantile_abs_skew_threshold": 2.0,
+    "quantile_kurtosis_threshold": 10.0,
+    "sparse_onehot_min_features": 1000,
+    "quantile_fit_rows": 100000,
+    "quantile_n_quantiles": 1000,
+    "transform_batch_rows": 100000,
+    "boolean_columns": [],
+    "categorical_low_columns": [],
+    "categorical_high_columns": [],
+    "datetime_columns": [],
+    "datetime_formats": {},
+    "gbdt_categorical_columns": [],
+    "target": "target",
+    "numeric_impute_strategy": "median",
+    "scale_numeric": true,
+    "log_transform_numeric": false,
+    "min_frequency": 10,
+    "frequency_smoothing": 1.0,
+    "missing_indicator_columns": [],
+    "nan_policy": "impute_and_indicate",
+    "low_cardinality_max": 30,
+    "gbdt_category_max_levels": 5000,
+    "sparse_one_hot": false,
+    "seed": 42,
+    "training_mode": "IN_MEMORY",
+    "feature_use_reason": null
+  },
+  "split_rows": {
+    "train": 48,
+    "valid": 16,
+    "test": 16,
+    "fallback_reason": null
+  },
+  "memory_estimate_bytes": 376545004,
+  "memory_budget_gb": 2.0,
+  "training_mode": "IN_MEMORY",
+  "training_mode_decision": null,
+  "training_rows_used": 48,
+  "fits_in_memory": true,
+  "memory_warning": null,
+  "memory_explanation": null,
+  "warnings": [
+    "leakage_detection: Leakage detection is deferred to M2; review configured suspects manually"
+  ],
+  "review_plan": {
+    "path": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.d1\\test_http_upload_to_approved_t1\\home\\plans\\d2b2151eebcc47c79b07d3960b4e14c3.yaml",
+    "plan_identity": "5ecd1f67da69efebfb44354f51649f6f4b22f899fcd20edba9947eea32923a54",
+    "approval_status": "pending",
+    "candidate_models": [
+      "dummy",
+      "logistic"
+    ]
+  }
+}

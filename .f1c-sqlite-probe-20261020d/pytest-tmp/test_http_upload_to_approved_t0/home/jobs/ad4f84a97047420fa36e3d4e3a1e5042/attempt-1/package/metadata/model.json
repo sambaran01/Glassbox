@@ -1,0 +1,16 @@
+{
+  "candidate_identity": "dummy",
+  "display_name": "DummyClassifier",
+  "estimator_class": "sklearn.dummy.DummyClassifier",
+  "lightgbm_sequence": null,
+  "name": "dummy",
+  "params": {
+    "dataset_rows": 80,
+    "input_features": 0,
+    "strategy": "prior",
+    "task": "binary_classification"
+  },
+  "task": "binary_classification",
+  "training_mode": "IN_MEMORY",
+  "xgboost_external_memory": null
+}

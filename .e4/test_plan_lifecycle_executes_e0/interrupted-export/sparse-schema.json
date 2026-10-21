@@ -1,0 +1,22 @@
+{
+  "feature_names": [
+    "feature__standard_scale",
+    "skewed__clipped",
+    "negative__signed_log1p",
+    "low_category__frequency",
+    "low_category__rare_group",
+    "high_category__hash__hash_0000",
+    "high_category__hash__hash_0001",
+    "high_category__hash__hash_0002",
+    "high_category__hash__hash_0003",
+    "issue_calendar__year",
+    "issue_calendar__month",
+    "issue_calendar__hour_sin",
+    "missing_numeric__was_missing"
+  ],
+  "row_index": "zero-based input row order",
+  "shape": [
+    5000,
+    13
+  ]
+}

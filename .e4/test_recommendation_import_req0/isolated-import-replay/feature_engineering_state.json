@@ -1,0 +1,136 @@
+{
+  "approved_config": {
+    "provenance": {
+      "discovery_artifact_hash": "3cee7bbd19eacf2bd4573de8dbdb6609be0fdaa186c6167e2f2067f7e9ff6693",
+      "manual_modifications": [],
+      "recommendation_evidence_references": {
+        "FR-0c0288dac60b6cae": [
+          "eda:numerical:signal"
+        ]
+      },
+      "recommendation_ids": [
+        "FR-0c0288dac60b6cae"
+      ],
+      "selection_artifact_hash": null
+    },
+    "schema_version": 1,
+    "selection": null,
+    "transformations": {
+      "dataset_fingerprint": null,
+      "excluded_columns": [],
+      "known_leakage": {},
+      "max_categories": 10000,
+      "max_output_features": 5000,
+      "max_state_bytes": 16777216,
+      "operations": [
+        {
+          "operation_id": "rec_0c0288dac60b6cae",
+          "output": "signal__standard_scaled",
+          "params": {},
+          "recommendation_id": "FR-0c0288dac60b6cae",
+          "sources": [
+            "signal"
+          ],
+          "type": "standard_scale"
+        }
+      ],
+      "schema_fingerprint": null,
+      "schema_version": 1,
+      "split_identity": null,
+      "target": null
+    }
+  },
+  "approved_config_identity": "7f37f53b0913a4cd1c957445b5b10ff1e0f2a50aa2275bcc634ce7db16a5ad16",
+  "cleaning_config_identity": null,
+  "cleaning_lineage": [],
+  "cleaning_state": null,
+  "cleaning_state_identity": null,
+  "dataset_fingerprint": "3a894e9896470016a26b907c08f7c273db46d15b7237ae477930ef432634296b",
+  "execution_status": "generated_training_executed",
+  "feature_lineage": [
+    {
+      "fitted_state_identity": "c51713b58405253c137e97af8abea854234cfdd9c3aae1d7f92a1ee0a44f333c",
+      "operation_id": "rec_0c0288dac60b6cae",
+      "output_dtype": "float32",
+      "output_name": "signal__standard_scaled",
+      "parameters": {},
+      "recommendation_id": "FR-0c0288dac60b6cae",
+      "source_columns": [
+        "signal"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "standard_scale"
+    }
+  ],
+  "feature_pipeline_state_identity": "c51713b58405253c137e97af8abea854234cfdd9c3aae1d7f92a1ee0a44f333c",
+  "fitted_state": {
+    "fitted_state": {
+      "operations": {
+        "rec_0c0288dac60b6cae": {
+          "center": -0.01951454274409722,
+          "scale": 0.9355750029968367
+        }
+      },
+      "schema_version": 1
+    },
+    "integrity_sha256": "e847d3e1b59fde8aea6fb66abaee913474ca5763926bb5c6f153f4d34f7d664a",
+    "lineage": [
+      {
+        "fitted_state_identity": "c51713b58405253c137e97af8abea854234cfdd9c3aae1d7f92a1ee0a44f333c",
+        "operation_id": "rec_0c0288dac60b6cae",
+        "output_dtype": "float32",
+        "output_name": "signal__standard_scaled",
+        "parameters": {},
+        "recommendation_id": "FR-0c0288dac60b6cae",
+        "source_columns": [
+          "signal"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "standard_scale"
+      }
+    ],
+    "output_names": [
+      "signal__standard_scaled"
+    ],
+    "schema_version": 1,
+    "sparse_output": false,
+    "spec": {
+      "dataset_fingerprint": null,
+      "excluded_columns": [],
+      "known_leakage": {},
+      "max_categories": 10000,
+      "max_output_features": 5000,
+      "max_state_bytes": 16777216,
+      "operations": [
+        {
+          "operation_id": "rec_0c0288dac60b6cae",
+          "output": "signal__standard_scaled",
+          "params": {},
+          "recommendation_id": "FR-0c0288dac60b6cae",
+          "sources": [
+            "signal"
+          ],
+          "type": "standard_scale"
+        }
+      ],
+      "schema_fingerprint": null,
+      "schema_version": 1,
+      "split_identity": null,
+      "target": null
+    }
+  },
+  "generated_feature_names": [
+    "signal__standard_scaled"
+  ],
+  "integrity_sha256": "0864843e77e5dc0f592df3dd826615bf284d231141cb64d89dcc2a539c6fec7d",
+  "partition_identity": "2aafea4b88cf26c8ff8768baa068863d5a43d6ce6e6a13ac572da271ac5eeb36",
+  "schema_fingerprint": "f115333affa2388fe1beea3c1e583c908808b334a84aed0a272f385469816078",
+  "schema_version": 1,
+  "selected_feature_names": [
+    "signal__standard_scaled"
+  ],
+  "training_subset_identity": "5934216d14f2868138f625498e1665eef962eda7879ac36c9ae97d9e6923bfee",
+  "transformation_state_identity": "6ff8fc7bdee95e5e4c423bf9829dbc5e863f7e73de978301538313c43461bcfc"
+}

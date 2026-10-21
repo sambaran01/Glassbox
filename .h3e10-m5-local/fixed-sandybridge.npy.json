@@ -1,0 +1,84 @@
+{
+  "coretype_env": "SANDYBRIDGE",
+  "thread_env": "1",
+  "threadpool": [
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libscipy_openblas",
+      "filepath": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.venv\\Lib\\site-packages\\numpy.libs\\libscipy_openblas64_-ed4f167a5330424524f45258e7ca2c8d.dll",
+      "version": "0.3.34.106.0",
+      "threading_layer": "pthreads",
+      "architecture": "Sandybridge"
+    },
+    {
+      "user_api": "openmp",
+      "internal_api": "openmp",
+      "num_threads": 12,
+      "prefix": "vcomp",
+      "filepath": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.venv\\Lib\\site-packages\\sklearn\\.libs\\vcomp140.dll",
+      "version": null
+    },
+    {
+      "user_api": "blas",
+      "internal_api": "openblas",
+      "num_threads": 1,
+      "prefix": "libscipy_openblas",
+      "filepath": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.venv\\Lib\\site-packages\\scipy.libs\\libscipy_openblas-197ee2fc9b4d071f7e048078cac74115.dll",
+      "version": "0.3.31.dev",
+      "threading_layer": "pthreads",
+      "architecture": "Sandybridge"
+    }
+  ],
+  "raw_columns": [
+    "row_id",
+    "signal_a",
+    "signal_b",
+    "signal_c",
+    "member_flag",
+    "target"
+  ],
+  "raw_dtypes": {
+    "row_id": "int64",
+    "signal_a": "float64",
+    "signal_b": "float64",
+    "signal_c": "float64",
+    "member_flag": "bool",
+    "target": "int64"
+  },
+  "feature_columns": [
+    "signal_a",
+    "signal_b",
+    "signal_c",
+    "member_flag"
+  ],
+  "feature_dtypes": {
+    "signal_a": "float64",
+    "signal_b": "float64",
+    "signal_c": "float64",
+    "member_flag": "bool"
+  },
+  "matrix_shape": [
+    6000,
+    6
+  ],
+  "matrix_dtype": "float64",
+  "matrix_sha256": "695592cb55bfee164785798b40b94aaf2e0a6882ac5600915e1a7c3d6d3fcb4a",
+  "score_dtype": "float64",
+  "score_sha256": "4ff7c1e39044706ece3b2eb28d63a9d1e4e6b36be00692a93b9bb6192bb2ba14",
+  "model_coef_dtype": "float32",
+  "model_coef_sha256": "88360bdb9ff55da10037862075a9a4d16c31c4c9a6730ffef349be007daacc0a",
+  "score_sample": [
+    0.33962015195882017,
+    0.5784426669679433,
+    0.21168121191651676,
+    0.8137199482014014,
+    0.6376187204392381,
+    0.326518049830011,
+    0.904148740943275,
+    0.7266188623622698,
+    0.6542245002067631,
+    0.6872330865093779
+  ]
+}

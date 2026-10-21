@@ -1,0 +1,13 @@
+{
+  "approval_identity": "06f7de01579c433a7d8a64ae623b11ae466021b40436fad92f660c98b2cd7fcb",
+  "backend": "legacy-v1",
+  "compatibility_reason": "trainer plugins retain the generated compatibility path",
+  "configuration_hash": "b7ee34d26011fb4b9880865924f840593fd8b29d0236ed699d589c31e7937670",
+  "formatter": "ruff",
+  "formatter_version": "0.16.10",
+  "ir_identity": "186f2ea46d2ea163f2067418d3f8788f5fb02d478d258ff66e82eed806d0c065",
+  "ir_schema_version": 1,
+  "plan_identity": "0b8495f25f636dc63ade5b8b7499bca0333fd2d2560eeeff9156401e5e7dc11d",
+  "training_sha256": "8bd664a95b0a094d6cc0fa5204330ddab98fdf85f689277590f977858713cdf0",
+  "training_size_bytes": 55280
+}

@@ -1,0 +1,291 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "dataset_identity": "8243ce796e34d3a421d8d98926a52759971189eceb156b5a6bda0c021faf8339",
+    "schema_identity": "8fa8f33a081ca73959f385130c65753f0cc4a0cb8cbbf4bbe2f2efd644745fa1",
+    "experiment_identity": null,
+    "approved_plan_identity": null,
+    "model_identity": "dummy",
+    "model_configuration_sha256": "bcf6e9597f74ed6fbd2ecc62a3e1d40fd17f3cefa579ff5157dd2c35f0ee01fd",
+    "training_job_identity": null,
+    "task": "binary_classification",
+    "training_mode": "IN_MEMORY",
+    "metric_definitions": {
+      "primary_metric": "average_precision",
+      "metric_direction": "maximize"
+    }
+  },
+  "split": {
+    "strategy": "stratified",
+    "seed": 29,
+    "identity": "85f03fe78d93662795174e6c5b76b26f323bbd73f559f69b2db6749bdeca38fb",
+    "counts": {
+      "original": 3000,
+      "eligible": 3000,
+      "excluded": 0,
+      "train": 1800,
+      "validation": 600,
+      "test": 600,
+      "omitted": 0,
+      "training_rows_used": 900
+    },
+    "percentages": {
+      "train": 60.0,
+      "validation": 20.0,
+      "test": 20.0
+    },
+    "stratification": {
+      "requested": true,
+      "applied": true,
+      "fallback_reason": null
+    },
+    "class_distribution": {
+      "train": {
+        "Charged Off": 276,
+        "Fully Paid": 1524
+      },
+      "validation": {
+        "Charged Off": 92,
+        "Fully Paid": 508
+      }
+    },
+    "cross_validation": {
+      "status": "not_executed",
+      "reason": "This approved run used a single holdout split, not k-fold cross-validation."
+    },
+    "leakage_checks": {
+      "status": "not_performed",
+      "reason": "The generated run does not perform row-overlap, group-leakage, or temporal-leakage audits."
+    }
+  },
+  "partitions": {
+    "train": {
+      "status": "sampled",
+      "rows": 900,
+      "source_partition_rows": 900,
+      "sampling": "deterministic uniform sample without replacement",
+      "seed": 29,
+      "metrics": {
+        "accuracy": 0.15333333333333332,
+        "confusion_matrix": [
+          [
+            138,
+            0
+          ],
+          [
+            762,
+            0
+          ]
+        ],
+        "precision": 0.15333333333333332,
+        "recall": 1.0,
+        "f1": 0.2658959537572254,
+        "roc_auc": 0.5,
+        "average_precision": 0.15333333333333332,
+        "log_loss": 0.4284477811188454,
+        "threshold": 0.15333333333333332
+      },
+      "classification": {
+        "status": "available",
+        "rows": 900,
+        "source_partition_rows": 900,
+        "partition_scope": "exact_partition",
+        "class_labels": [
+          "Charged Off",
+          "Fully Paid"
+        ],
+        "matrix": [
+          [
+            138,
+            0
+          ],
+          [
+            762,
+            0
+          ]
+        ],
+        "normalization": "none",
+        "support": [
+          138,
+          762
+        ],
+        "per_class": [
+          {
+            "label": "Charged Off",
+            "support": 138,
+            "predicted_support": 900,
+            "precision": 0.15333333333333332,
+            "recall": 1.0,
+            "f1": 0.2658959537572254
+          },
+          {
+            "label": "Fully Paid",
+            "support": 762,
+            "predicted_support": 0,
+            "precision": null,
+            "recall": 0.0,
+            "f1": null
+          }
+        ],
+        "accuracy": 0.15333333333333332,
+        "balanced_accuracy": 0.5
+      },
+      "regression": null
+    },
+    "validation": {
+      "status": "exact",
+      "rows": 600,
+      "metrics": {
+        "accuracy": 0.15333333333333332,
+        "confusion_matrix": [
+          [
+            92,
+            0
+          ],
+          [
+            508,
+            0
+          ]
+        ],
+        "precision": 0.15333333333333332,
+        "recall": 1.0,
+        "f1": 0.2658959537572254,
+        "roc_auc": 0.5,
+        "average_precision": 0.15333333333333332,
+        "log_loss": 1.613141504685925,
+        "threshold": 0.15333333333333332,
+        "bootstrap_ci": {
+          "average_precision": {
+            "lower": 0.140375,
+            "upper": 0.18158333333333335,
+            "valid_repetitions": 10,
+            "undefined_repetitions": 0,
+            "confidence_level": 0.95
+          },
+          "f1": {
+            "lower": 0.24619029325137662,
+            "upper": 0.30716296527994996,
+            "valid_repetitions": 10,
+            "undefined_repetitions": 0,
+            "confidence_level": 0.95
+          },
+          "precision": {
+            "lower": 0.140375,
+            "upper": 0.18158333333333335,
+            "valid_repetitions": 10,
+            "undefined_repetitions": 0,
+            "confidence_level": 0.95
+          },
+          "recall": {
+            "lower": 1.0,
+            "upper": 1.0,
+            "valid_repetitions": 10,
+            "undefined_repetitions": 0,
+            "confidence_level": 0.95
+          },
+          "roc_auc": {
+            "lower": 0.5,
+            "upper": 0.5,
+            "valid_repetitions": 10,
+            "undefined_repetitions": 0,
+            "confidence_level": 0.95
+          }
+        },
+        "n_iter": null,
+        "converged": true,
+        "warnings": [],
+        "class_mapping": {
+          "0": "Charged Off",
+          "1": "Fully Paid"
+        },
+        "date_parse_failures": {}
+      },
+      "classification": {
+        "status": "available",
+        "rows": 600,
+        "source_partition_rows": 600,
+        "partition_scope": "exact_partition",
+        "class_labels": [
+          "Charged Off",
+          "Fully Paid"
+        ],
+        "matrix": [
+          [
+            92,
+            0
+          ],
+          [
+            508,
+            0
+          ]
+        ],
+        "normalization": "none",
+        "support": [
+          92,
+          508
+        ],
+        "per_class": [
+          {
+            "label": "Charged Off",
+            "support": 92,
+            "predicted_support": 600,
+            "precision": 0.15333333333333332,
+            "recall": 1.0,
+            "f1": 0.2658959537572254
+          },
+          {
+            "label": "Fully Paid",
+            "support": 508,
+            "predicted_support": 0,
+            "precision": null,
+            "recall": 0.0,
+            "f1": null
+          }
+        ],
+        "accuracy": 0.15333333333333332,
+        "balanced_accuracy": 0.5
+      },
+      "regression": null
+    },
+    "test": {
+      "status": "pending_final_evaluation",
+      "rows": 600,
+      "metrics": null,
+      "classification": null,
+      "regression": null
+    }
+  },
+  "learning_curve": {
+    "status": "unavailable",
+    "reason": "This estimator execution did not expose persisted per-iteration evaluation history. Glassbox did not refit the model to create a curve.",
+    "series": []
+  },
+  "generalization": {
+    "status": "insufficient_evidence",
+    "assessment": "insufficient_evidence",
+    "metric": "average_precision",
+    "metric_direction": "maximize",
+    "train_value": 0.15333333333333332,
+    "validation_value": 0.15333333333333332,
+    "test_value": null,
+    "generalization_gap": 0.0,
+    "accuracy_reference_threshold": null,
+    "baseline_validation": null,
+    "explanation": "The measured gap is shown, but Glassbox has no calibrated uncertainty rule for this selected metric and will not label it overfit or underfit.",
+    "limitations": [
+      "The training value may be sampled; its sample size is recorded separately.",
+      "The held-out test partition is reported only after the existing final evaluation.",
+      "The comparison does not prove causal or leakage-free generalization."
+    ],
+    "recommendations": []
+  },
+  "feature_importance": {
+    "status": "unavailable",
+    "reason": "Dummy estimators do not model feature dependence.",
+    "method": null,
+    "feature_space": "none",
+    "total_features": 0,
+    "entries": []
+  },
+  "warnings": []
+}

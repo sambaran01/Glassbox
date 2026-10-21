@@ -1,0 +1,50 @@
+{
+  "dataset_hash": "2abf95c726e8734d14050eddd7b572f4c3417344780f7440f3c12ffd46ea46fd",
+  "schema_hash": "03145ab4dcc71c8aca9abcc4a68b5d87b684e3e31be9b894516eafc8998d33f0",
+  "source_sha256": "966122d716a8fa3efbbd0a21f8251a2cf3cb03b55a0a76cb64f4cc68e72b6a80",
+  "rows": 500,
+  "columns": 44,
+  "size_bytes": 235467,
+  "source_filename": "tiny-eda.parquet",
+  "source_size_bytes": 235467,
+  "format": "parquet",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [],
+  "ingest_report": {
+    "dataset_id": "2abf95c726e8734d14050eddd7b572f4c3417344780f7440f3c12ffd46ea46fd",
+    "rows": 500,
+    "columns": 44,
+    "source_size_bytes": 235467,
+    "size_bytes": 235467,
+    "source_sha256": "966122d716a8fa3efbbd0a21f8251a2cf3cb03b55a0a76cb64f4cc68e72b6a80",
+    "schema_hash": "03145ab4dcc71c8aca9abcc4a68b5d87b684e3e31be9b894516eafc8998d33f0",
+    "dataset_hash": "2abf95c726e8734d14050eddd7b572f4c3417344780f7440f3c12ffd46ea46fd",
+    "format": "parquet",
+    "source_filename": "tiny-eda.parquet",
+    "null_tokens": [],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "parquet",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.1219236999968416
+  },
+  "created_at": "2026-10-20T07:07:38.083201+00:00"
+}

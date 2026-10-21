@@ -1,0 +1,49 @@
+{
+  "approved_plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "approved_plan_sha256": "0585b08d03cb59d2a3c6c928f3319d783af004589088c630ec1770c29d44ba47",
+  "class_labels": [
+    0,
+    1
+  ],
+  "dataset_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "dataset_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "evaluation_partition": "validation",
+  "experiment_id": "EXP-2026-00001",
+  "generated_source_sha256": "26b8a54f9fa35e8b9acd997e4dfb24c06f5880c8881391f0271d0515c2595df6",
+  "integrity_sha256": "3e5bcb8143c8235cb44637e52262ce7a0ad91652695bc66a3868ca1e0575c47f",
+  "metric": "accuracy",
+  "model_artifact_path": "model/model.joblib",
+  "model_name": "logistic",
+  "model_sha256": "1fd5dab4ff54b480ab5f772f0723ce2e6d25d0043292df15b156f60db1c8acc3",
+  "predictions": {
+    "coverage": "complete_partition",
+    "format": "parquet",
+    "path": "metadata/evaluation-predictions.parquet",
+    "row_identity_scheme": "sha256(dataset_fingerprint,split_identity,partition,source_row_id)/1",
+    "rows": 2,
+    "sampling_method": "glassbox.deterministic_sample_indices/1",
+    "sampling_seed": 42,
+    "sha256": "2c52169bf70285ad9eee8b4659c86c4ccdea494c4d85cbbc994cb202c67b281e",
+    "size_bytes": 3353,
+    "source_partition_rows": 2
+  },
+  "probability_class_labels": [
+    0,
+    1
+  ],
+  "probability_columns": [
+    "probability_0",
+    "probability_1"
+  ],
+  "schema_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "schema_version": 1,
+  "split_assignments_sha256": "d6cc4e68ed4083bd7b124d144cb49bace2800e4a61e0065091240d13e2a7ab36",
+  "split_identity": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "status": "available",
+  "task": "binary_classification",
+  "training_job_id": "fixture-job",
+  "training_mode": "IN_MEMORY",
+  "training_run_id": "EXP-2026-00001:fixture",
+  "unsupported_reason": null
+}

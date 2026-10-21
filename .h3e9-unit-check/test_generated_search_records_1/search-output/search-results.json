@@ -1,0 +1,39 @@
+{
+  "candidate_eligibility": {},
+  "candidate_order": [
+    "trial"
+  ],
+  "dataset_fingerprint": {
+    "dataset_hash": "fixture"
+  },
+  "final_refit_policy": "terminal rung",
+  "rounds": [
+    {
+      "candidates": {
+        "trial": {
+          "approved_scratch_bytes": 512,
+          "error": "estimated scratch cache exceeds the approved limit",
+          "estimated_peak_bytes": 134217728,
+          "estimated_scratch_bytes": 1024,
+          "failure_category": "SCRATCH_LIMIT",
+          "recovery_action": "candidate excluded from promotion",
+          "status": "SKIPPED_RESOURCE"
+        }
+      },
+      "decisions": {
+        "trial": "eliminated=failed_candidate"
+      },
+      "promoted": [],
+      "round": 0,
+      "training_fraction": 1.0
+    }
+  ],
+  "search_spec": {
+    "max_candidates": 1,
+    "max_rounds": 1
+  },
+  "selected_candidate": null,
+  "split_spec": {},
+  "status": "FAILED",
+  "wall_seconds": 0.0
+}

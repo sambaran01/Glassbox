@@ -1,0 +1,78 @@
+{
+  "date_parse_failures": {},
+  "estimator_class": "sklearn.linear_model._ridge.Ridge",
+  "generator_version": "plan-aware-v2",
+  "hash_check": "skipped_by_runner",
+  "hash_verified_by_runner": true,
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "model_input_features": 1,
+  "object_sizes": {
+    "raw_train_frame_bytes": 324,
+    "raw_valid_frame_bytes": 196,
+    "train_matrix_bytes": 324,
+    "train_matrix_dtype": "mixed",
+    "transform_batch_bytes": 192
+  },
+  "partition_identity": "480a87becac6c952c209dbbade321116572966a4a3b387f5786554fc959890de",
+  "partition_rows": {
+    "omitted": 0,
+    "test": 16,
+    "train": 48,
+    "validation": 16
+  },
+  "peak_rss_bytes": 175607808,
+  "preprocessing_fit_rows": 48,
+  "python": "3.12.10",
+  "rows_used": 48,
+  "seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "fit_model": 0.005132799997227266,
+    "fit_preprocessor": 0.041156899998895824,
+    "hash_verification": 1.1999945854768157e-06,
+    "load": 0.00903699999616947,
+    "predict_validation": 0.00457520000054501,
+    "split_sample": 0.04880160000175238,
+    "total": 0.28700969999772497,
+    "transform": 0.005954799999017268,
+    "write_outputs": 0.039458300001570024
+  },
+  "split_fallback": null,
+  "stage_seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "feature_load": 0.00903699999616947,
+    "hash_verification": 1.1999945854768157e-06,
+    "model_fit": 0.005132799997227266,
+    "preprocessor_fit": 0.041156899998895824,
+    "target_load_and_split": 0.04880160000175238,
+    "transform": 0.005954799999017268,
+    "validation_prediction": 0.00457520000054501,
+    "write_outputs": 0.039458300001570024
+  },
+  "threads": 1,
+  "training_ir_identity": "60cc76c57718284a5d4b19f8bfd60f0a3b08c7cdd1bc0c10bdfb621790be4fd9",
+  "training_mode": "IN_MEMORY",
+  "training_subset_identity": "4dd37a05f6a6b44cfba9bb9dfdc2fc4efa2bfbcc69cef392b1fca04773e4bf2a",
+  "transformed_groups": {
+    "numeric_standard": {
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "max": 1.505284070968628,
+      "min": -1.5369741916656494,
+      "output_columns": 1,
+      "std": 1.0
+    }
+  },
+  "transformer_fit_seconds": {
+    "numeric_standard": 0.004806799988728017
+  },
+  "transformer_transform_seconds": {
+    "numeric_standard": 0.004516299988608807
+  }
+}

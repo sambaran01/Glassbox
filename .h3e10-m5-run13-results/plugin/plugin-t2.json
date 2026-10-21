@@ -1,0 +1,253 @@
+{
+  "achieved_tier": "T2",
+  "checks": [
+    {
+      "evidence": {
+        "failure_count": 0,
+        "failures": []
+      },
+      "id": "package.manifest",
+      "result": "passed"
+    },
+    {
+      "evidence": {
+        "missing": []
+      },
+      "id": "package.required_files",
+      "result": "passed"
+    },
+    {
+      "evidence": {
+        "issues": []
+      },
+      "id": "package.metadata_consistency",
+      "result": "passed"
+    },
+    {
+      "evidence": {
+        "metrics": [
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 4.741666666666667e-11,
+            "expected": 0.4741666666666667,
+            "metric": "accuracy",
+            "passed": true,
+            "reproduced": 0.4741666666666667
+          },
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 6.729341256842032e-11,
+            "expected": 0.6729341256842032,
+            "metric": "average_precision",
+            "passed": true,
+            "reproduced": 0.6729341256842032
+          },
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 6.433013001695874e-11,
+            "expected": 0.6433013001695873,
+            "metric": "f1",
+            "passed": true,
+            "reproduced": 0.6433013001695873
+          },
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 1.3115709112420848e-10,
+            "expected": 1.3115709112420848,
+            "metric": "log_loss",
+            "passed": true,
+            "reproduced": 1.3115709112420848
+          },
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 4.741666666666667e-11,
+            "expected": 0.4741666666666667,
+            "metric": "precision",
+            "passed": true,
+            "reproduced": 0.4741666666666667
+          },
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 1e-10,
+            "expected": 1.0,
+            "metric": "recall",
+            "passed": true,
+            "reproduced": 1.0
+          },
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 7.138291383387321e-11,
+            "expected": 0.7138291383387321,
+            "metric": "roc_auc",
+            "passed": true,
+            "reproduced": 0.7138291383387321
+          },
+          {
+            "absolute_difference": 0.0,
+            "allowed_difference": 6.493506493506493e-12,
+            "expected": 0.06493506493506493,
+            "metric": "threshold",
+            "passed": true,
+            "reproduced": 0.06493506493506493
+          }
+        ],
+        "tolerance_relative": 1e-10
+      },
+      "id": "comparison.validation_metrics",
+      "result": "passed"
+    },
+    {
+      "evidence": {
+        "batch_rows": 65536,
+        "columns": [
+          "actual",
+          "predicted",
+          "score"
+        ],
+        "exact": false,
+        "maximum_absolute_difference": 0.0,
+        "rows": 1200,
+        "tolerance_relative": 1e-10
+      },
+      "id": "comparison.validation_predictions",
+      "result": "passed"
+    }
+  ],
+  "comparison": {
+    "prediction_check": {
+      "evidence": {
+        "batch_rows": 65536,
+        "columns": [
+          "actual",
+          "predicted",
+          "score"
+        ],
+        "exact": false,
+        "maximum_absolute_difference": 0.0,
+        "rows": 1200,
+        "tolerance_relative": 1e-10
+      },
+      "id": "comparison.validation_predictions",
+      "result": "passed"
+    },
+    "validation_metrics": [
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 4.741666666666667e-11,
+        "expected": 0.4741666666666667,
+        "metric": "accuracy",
+        "passed": true,
+        "reproduced": 0.4741666666666667
+      },
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 6.729341256842032e-11,
+        "expected": 0.6729341256842032,
+        "metric": "average_precision",
+        "passed": true,
+        "reproduced": 0.6729341256842032
+      },
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 6.433013001695874e-11,
+        "expected": 0.6433013001695873,
+        "metric": "f1",
+        "passed": true,
+        "reproduced": 0.6433013001695873
+      },
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 1.3115709112420848e-10,
+        "expected": 1.3115709112420848,
+        "metric": "log_loss",
+        "passed": true,
+        "reproduced": 1.3115709112420848
+      },
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 4.741666666666667e-11,
+        "expected": 0.4741666666666667,
+        "metric": "precision",
+        "passed": true,
+        "reproduced": 0.4741666666666667
+      },
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 1e-10,
+        "expected": 1.0,
+        "metric": "recall",
+        "passed": true,
+        "reproduced": 1.0
+      },
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 7.138291383387321e-11,
+        "expected": 0.7138291383387321,
+        "metric": "roc_auc",
+        "passed": true,
+        "reproduced": 0.7138291383387321
+      },
+      {
+        "absolute_difference": 0.0,
+        "allowed_difference": 6.493506493506493e-12,
+        "expected": 0.06493506493506493,
+        "metric": "threshold",
+        "passed": true,
+        "reproduced": 0.06493506493506493
+      }
+    ]
+  },
+  "environment": {
+    "current": {
+      "architecture": "x86_64",
+      "packages": {
+        "glassbox": "0.0.1",
+        "glassbox-example-plugins": "0.1.0",
+        "joblib": "1.6.0",
+        "numpy": "2.5.4",
+        "pandas": "3.0.6",
+        "pyarrow": "26.0.0",
+        "scikit-learn": "1.9.1"
+      },
+      "platform": "Linux-7.0.0-1017-azure-x86_64-with-glibc2.39",
+      "python": "3.12.15",
+      "seed": 512,
+      "system": "Linux",
+      "threads": 1
+    },
+    "differences": {},
+    "recorded": {
+      "packages": {
+        "glassbox": "0.0.1",
+        "glassbox-example-plugins": "0.1.0",
+        "joblib": "1.6.0",
+        "numpy": "2.5.4",
+        "pandas": "3.0.6",
+        "pyarrow": "26.0.0",
+        "scikit-learn": "1.9.1"
+      },
+      "platform": "Linux-7.0.0-1017-azure-x86_64-with-glibc2.39",
+      "python": "3.12.15",
+      "seed": 512,
+      "threads": 1
+    }
+  },
+  "limitations": [],
+  "package_identity": "b17c6759cd9b3498b94e6a46080b81fe28b02a385cfbc1d7f522b9bc2959ee6e",
+  "reproduction": {
+    "comparison_policy": {
+      "absolute": 1e-12,
+      "relative": 1e-10
+    },
+    "elapsed_seconds": 1.5619238360000054,
+    "generated_script": "source/training.py",
+    "peak_process_tree_rss_mb": 292.8046875
+  },
+  "requested_tier": "T2",
+  "resource_measurements": {
+    "peak_process_tree_rss_mb": 292.8046875,
+    "wall_seconds": 1.5566846300000066
+  },
+  "schema_version": 1,
+  "status": "passed"
+}

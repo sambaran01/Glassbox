@@ -1,0 +1,19 @@
+{
+  "candidate_identity": "logistic",
+  "display_name": "LogisticRegression",
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "lightgbm_sequence": null,
+  "name": "logistic",
+  "params": {
+    "C": 1.0,
+    "dataset_rows": 5000,
+    "input_features": 18,
+    "max_iter": 2000,
+    "solver": "lbfgs",
+    "task": "binary_classification",
+    "threads": 1
+  },
+  "task": "binary_classification",
+  "training_mode": "IN_MEMORY",
+  "xgboost_external_memory": null
+}

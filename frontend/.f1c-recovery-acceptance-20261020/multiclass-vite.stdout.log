@@ -1,0 +1,36 @@
+
+  VITE v8.3.4  ready in 488 ms
+
+  ➜  Local:   http://127.0.0.1:4173/
+  ➜  press h + enter to show help
+9:48:22 pm [vite] (client) hmr update /src/design.css
+9:49:29 pm [vite] (client) hmr update /src/design.css
+9:50:04 pm [vite] (client) page reload .e3/.playwright-artifacts-0/traces/resources/7384f805db181f6f0646a7666b38ff4460880284.html
+9:50:11 pm [vite] (client) page reload .e3/.playwright-artifacts-0/traces/resources/7384f805db181f6f0646a7666b38ff4460880284.html
+10:08:19 pm [vite] (client) hmr update /src/design.css
+10:09:13 pm [vite] (client) hmr update /src/design.css
+10:09:33 pm [vite] (client) hmr update /src/design.css
+10:10:32 pm [vite] (client) hmr update /src/design.css
+10:11:00 pm [vite] (client) hmr update /src/design.css
+10:27:47 pm [vite] (client) hmr update /src/design.css, /src/components/FailureLab.tsx
+10:27:48 pm [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+10:27:48 pm [vite] (client) hmr update /src/design.css
+10:30:11 pm [vite] (client) hmr update /src/design.css
+10:30:34 pm [vite] (client) hmr update /src/design.css
+10:30:59 pm [vite] (client) page reload .f1c-recovery-acceptance-20261020/playwright-regression-quantiles-ui/.playwright-artifacts-0/traces/resources/5ee9bb237fc6ee0704bf40911fd239fcd3ce839f.html
+10:31:06 pm [vite] (client) page reload .f1c-recovery-acceptance-20261020/playwright-regression-quantiles-ui/.playwright-artifacts-0/traces/resources/5ee9bb237fc6ee0704bf40911fd239fcd3ce839f.html
+11:11:53 pm [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelDiagnostics.tsx, /src/components/JobProgress.tsx
+11:12:39 pm [vite] (client) hmr update /src/design.css, /src/components/FailureLab.tsx
+11:12:40 pm [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelDiagnostics.tsx, /src/components/JobProgress.tsx
+11:12:40 pm [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+11:18:21 pm [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+11:32:27 pm [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelDiagnostics.tsx, /src/components/JobProgress.tsx
+11:34:41 pm [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelDiagnostics.tsx, /src/components/JobProgress.tsx
+11:52:04 pm [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelDiagnostics.tsx, /src/components/JobProgress.tsx
+11:52:23 pm [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+12:05:09 am [vite] (client) hmr update /src/design.css
+12:07:10 am [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+12:10:22 am [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+12:10:53 am [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+12:23:16 am [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelDiagnostics.tsx, /src/components/JobProgress.tsx
+12:24:58 am [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelDiagnostics.tsx, /src/components/JobProgress.tsx

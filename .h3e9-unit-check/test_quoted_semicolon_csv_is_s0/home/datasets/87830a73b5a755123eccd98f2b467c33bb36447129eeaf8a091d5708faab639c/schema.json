@@ -1,0 +1,19 @@
+{
+  "columns": [
+    {
+      "name": "id",
+      "logical_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "feature;description",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "label",
+      "logical_type": "string",
+      "nullable": true
+    }
+  ]
+}

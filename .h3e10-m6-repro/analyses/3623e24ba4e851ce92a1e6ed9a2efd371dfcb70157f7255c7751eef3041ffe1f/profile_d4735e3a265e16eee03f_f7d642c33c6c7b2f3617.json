@@ -1,0 +1,280 @@
+{
+  "profile_schema_version": 1,
+  "profiler_version": "2",
+  "dataset_hash": "3623e24ba4e851ce92a1e6ed9a2efd371dfcb70157f7255c7751eef3041ffe1f",
+  "schema_hash": "a3f1daf43505e1529c4e16dcd96e01bce17e551d7d2d75ce3b55e90caf833f1b",
+  "rows": 256,
+  "columns": 3,
+  "file_size_bytes": 4647,
+  "estimated_memory_bytes": 8192,
+  "missingness": {
+    "columns_with_nulls": 0,
+    "worst_columns": [],
+    "total_null_cells": 0
+  },
+  "duplicates": {
+    "full_row_duplicates": 0,
+    "full_row_duplicate_fraction": 0.0,
+    "duplicates_excluding_identifiers": null,
+    "duplicate_fraction_excluding_identifiers": null
+  },
+  "column_profiles": [
+    {
+      "name": "signal",
+      "dtype": "DOUBLE",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 251,
+      "distinct_is_exact": false,
+      "unique_ratio": 0.98046875,
+      "min": -0.996882,
+      "max": 0.999001,
+      "mean": 0.02851115234375001,
+      "std": 0.5591779244476139,
+      "skewness": -0.16828925255586039,
+      "kurtosis": -1.1079648437435843,
+      "zeros_pct": 0.0,
+      "negatives_pct": 0.4453125,
+      "quantiles": {
+        "0.01": -0.9901482404918671,
+        "0.05": -0.8699497980442047,
+        "0.25": -0.40321650000000003,
+        "0.5": 0.070274,
+        "0.75": 0.4979215000000001,
+        "0.95": 0.8563569906616211,
+        "0.99": 0.971359512878418
+      },
+      "quantiles_approximate": true,
+      "min_length": null,
+      "max_length": null,
+      "avg_length": null,
+      "top_values": [
+        {
+          "value": -0.996882,
+          "count": 1
+        },
+        {
+          "value": -0.992891,
+          "count": 1
+        },
+        {
+          "value": -0.990664,
+          "count": 1
+        },
+        {
+          "value": -0.982068,
+          "count": 1
+        },
+        {
+          "value": -0.980515,
+          "count": 1
+        },
+        {
+          "value": -0.968312,
+          "count": 1
+        },
+        {
+          "value": -0.965679,
+          "count": 1
+        },
+        {
+          "value": -0.960897,
+          "count": 1
+        },
+        {
+          "value": -0.960574,
+          "count": 1
+        },
+        {
+          "value": -0.926646,
+          "count": 1
+        }
+      ],
+      "sample_values": [
+        "-0.622148",
+        "-0.110118",
+        "-0.083646",
+        "0.003491",
+        "-0.157566"
+      ]
+    },
+    {
+      "name": "context",
+      "dtype": "DOUBLE",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 209,
+      "distinct_is_exact": false,
+      "unique_ratio": 0.81640625,
+      "min": -0.995751,
+      "max": 0.99526,
+      "mean": 0.017922531250000016,
+      "std": 0.5757532884882365,
+      "skewness": 0.029843852762258642,
+      "kurtosis": -1.2407287438960204,
+      "zeros_pct": 0.0,
+      "negatives_pct": 0.49609375,
+      "quantiles": {
+        "0.01": -0.979220040304184,
+        "0.05": -0.8380191987895965,
+        "0.25": -0.5105581666666666,
+        "0.5": 0.008554,
+        "0.75": 0.531616388888889,
+        "0.95": 0.8911653989562988,
+        "0.99": 0.9883770244750977
+      },
+      "quantiles_approximate": true,
+      "min_length": null,
+      "max_length": null,
+      "avg_length": null,
+      "top_values": [
+        {
+          "value": -0.995751,
+          "count": 1
+        },
+        {
+          "value": -0.989683,
+          "count": 1
+        },
+        {
+          "value": -0.979539,
+          "count": 1
+        },
+        {
+          "value": -0.974223,
+          "count": 1
+        },
+        {
+          "value": -0.968843,
+          "count": 1
+        },
+        {
+          "value": -0.953564,
+          "count": 1
+        },
+        {
+          "value": -0.948214,
+          "count": 1
+        },
+        {
+          "value": -0.94043,
+          "count": 1
+        },
+        {
+          "value": -0.904461,
+          "count": 1
+        },
+        {
+          "value": -0.890042,
+          "count": 1
+        }
+      ],
+      "sample_values": [
+        "0.804025",
+        "-0.511603",
+        "0.849128",
+        "-0.10946",
+        "-0.569709"
+      ]
+    },
+    {
+      "name": "target",
+      "dtype": "VARCHAR",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "unique_ratio": 0.0078125,
+      "min": "negative",
+      "max": "positive",
+      "mean": null,
+      "std": null,
+      "skewness": null,
+      "kurtosis": null,
+      "zeros_pct": null,
+      "negatives_pct": null,
+      "quantiles": {},
+      "quantiles_approximate": true,
+      "min_length": 8,
+      "max_length": 8,
+      "avg_length": 8.0,
+      "top_values": [
+        {
+          "value": "positive",
+          "count": 141
+        },
+        {
+          "value": "negative",
+          "count": 115
+        }
+      ],
+      "sample_values": [
+        "negative",
+        "negative",
+        "positive",
+        "negative",
+        "negative"
+      ]
+    }
+  ],
+  "created_at": "2026-10-20T07:56:16.005099Z",
+  "seconds": 0.04656129999784753,
+  "analysis_status": {
+    "profile": "SUCCESS",
+    "aggregates": "SUCCESS",
+    "duplicates": "SUCCESS",
+    "cache": "SKIPPED"
+  },
+  "timings": {
+    "cache_read": {
+      "wall_seconds": 0.0022398000000976026,
+      "peak_rss_mb": 226.84375
+    },
+    "schema": {
+      "wall_seconds": 0.0024791000032564625,
+      "peak_rss_mb": 228.4140625
+    },
+    "row_count": {
+      "wall_seconds": 0.0014052000042283908,
+      "peak_rss_mb": 228.640625
+    },
+    "sample": {
+      "wall_seconds": 0.004666100001486484,
+      "peak_rss_mb": 229.734375
+    },
+    "aggregate_batch_numeric_1": {
+      "wall_seconds": 0.006666399996902328,
+      "peak_rss_mb": 230.39453125
+    },
+    "distinct_counts": {
+      "wall_seconds": 0.0009726000062073581,
+      "peak_rss_mb": 230.98046875
+    },
+    "quantiles": {
+      "wall_seconds": 0.0004093000025022775,
+      "peak_rss_mb": 230.44140625
+    },
+    "aggregate_batch_string_1": {
+      "wall_seconds": 0.006394299998646602,
+      "peak_rss_mb": 230.98046875
+    },
+    "top_values": {
+      "wall_seconds": 0.012526099999377038,
+      "peak_rss_mb": 231.79296875
+    },
+    "duplicates": {
+      "wall_seconds": 0.004956899996614084,
+      "peak_rss_mb": 231.875
+    },
+    "ledger_writing": {
+      "wall_seconds": 0.002895999998145271,
+      "peak_rss_mb": 231.94140625
+    }
+  }
+}

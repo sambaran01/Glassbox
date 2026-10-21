@@ -1,0 +1,19 @@
+{
+  "columns": 3,
+  "dataset_hash": "0d0b7f93ba4de71667fb615761badaf2a91d13f7c3c049364689f5a2e558176e",
+  "rows": 480,
+  "schema_hash": "d52ed0f352d451031c1fc015f7e84dbdb0496b553ab99c19ab3199b47806e3e3",
+  "source": {
+    "columns": 3,
+    "created_at": "2026-10-20 09:35:19.370643",
+    "dataset_hash": "0d0b7f93ba4de71667fb615761badaf2a91d13f7c3c049364689f5a2e558176e",
+    "dataset_id": "23fe5915ec3346ecbbfec2ced257f94d",
+    "derivation_json": null,
+    "id": "f3e12e4ba98946f5bbb948785c812427",
+    "parent_version_id": null,
+    "rows": 480,
+    "schema_hash": "d52ed0f352d451031c1fc015f7e84dbdb0496b553ab99c19ab3199b47806e3e3",
+    "size_bytes": 15458,
+    "source_sha256": "1f146f3a4d1af8a87ddca5c5dd04979cd878144b1663cc070cccc8d464ba933f"
+  }
+}

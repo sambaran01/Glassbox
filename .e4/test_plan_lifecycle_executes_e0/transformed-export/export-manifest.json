@@ -1,0 +1,362 @@
+{
+  "cleaning_lineage": [
+    {
+      "cleaning_state_identity": "4e1c8010556e5e479a0b7dfadb0478505ba8f2affdd19bd3d414caa354961a14",
+      "output_column": "feature",
+      "policy": {
+        "column": "feature",
+        "datetime_format": null,
+        "imputation": "numeric_median",
+        "infinity": "as_missing",
+        "invalid": "reject",
+        "kind": "numeric",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "feature"
+    },
+    {
+      "cleaning_state_identity": "4e1c8010556e5e479a0b7dfadb0478505ba8f2affdd19bd3d414caa354961a14",
+      "output_column": "skewed",
+      "policy": {
+        "column": "skewed",
+        "datetime_format": null,
+        "imputation": "numeric_mean",
+        "infinity": "reject",
+        "invalid": "reject",
+        "kind": "numeric",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "skewed"
+    },
+    {
+      "cleaning_state_identity": "4e1c8010556e5e479a0b7dfadb0478505ba8f2affdd19bd3d414caa354961a14",
+      "output_column": "low_category",
+      "policy": {
+        "column": "low_category",
+        "datetime_format": null,
+        "imputation": "categorical_most_frequent",
+        "infinity": "reject",
+        "invalid": "reject",
+        "kind": "categorical",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "low_category"
+    },
+    {
+      "cleaning_state_identity": "4e1c8010556e5e479a0b7dfadb0478505ba8f2affdd19bd3d414caa354961a14",
+      "output_column": "issue_date",
+      "policy": {
+        "column": "issue_date",
+        "datetime_format": "%Y-%m-%dT%H:%M:%S%z",
+        "imputation": "none",
+        "infinity": "reject",
+        "invalid": "reject",
+        "kind": "datetime",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "issue_date"
+    },
+    {
+      "cleaning_state_identity": "4e1c8010556e5e479a0b7dfadb0478505ba8f2affdd19bd3d414caa354961a14",
+      "output_column": "invalid_date",
+      "policy": {
+        "column": "invalid_date",
+        "datetime_format": "%Y-%m-%dT%H:%M:%S%z",
+        "imputation": "none",
+        "infinity": "reject",
+        "invalid": "as_missing",
+        "kind": "datetime",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "invalid_date"
+    }
+  ],
+  "cleaning_state_hash": "02ba76e3a9c410e9fddc8dead486bf1d65480de00e22222b1ff7adf992ba6310",
+  "column_count": 13,
+  "dataset_fingerprint": "6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f",
+  "feature_lineage": [
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "scale_feature",
+      "output_dtype": "float32",
+      "output_name": "feature__standard_scale",
+      "parameters": {},
+      "recommendation_id": null,
+      "source_columns": [
+        "feature"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "standard_scale"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "clip_skewed",
+      "output_dtype": "float32",
+      "output_name": "skewed__clipped",
+      "parameters": {
+        "lower_quantile": 0.1,
+        "upper_quantile": 0.9
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "skewed"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "quantile_clip"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "signed_negative",
+      "output_dtype": "float32",
+      "output_name": "negative__signed_log1p",
+      "parameters": {},
+      "recommendation_id": null,
+      "source_columns": [
+        "negative"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "signed_log1p"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "frequency_category",
+      "output_dtype": "float32",
+      "output_name": "low_category__frequency",
+      "parameters": {},
+      "recommendation_id": null,
+      "source_columns": [
+        "low_category"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "frequency"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "rare_category",
+      "output_dtype": "float32",
+      "output_name": "low_category__rare_group",
+      "parameters": {
+        "min_frequency": 4
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "low_category"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "rare_group"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "hash_high_cardinality",
+      "output_dtype": "float32",
+      "output_name": "high_category__hash__hash_0000",
+      "parameters": {
+        "n_features": 4,
+        "seed": 512
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "high_category"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "hash_high_cardinality",
+      "output_dtype": "float32",
+      "output_name": "high_category__hash__hash_0001",
+      "parameters": {
+        "n_features": 4,
+        "seed": 512
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "high_category"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "hash_high_cardinality",
+      "output_dtype": "float32",
+      "output_name": "high_category__hash__hash_0002",
+      "parameters": {
+        "n_features": 4,
+        "seed": 512
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "high_category"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "hash_high_cardinality",
+      "output_dtype": "float32",
+      "output_name": "high_category__hash__hash_0003",
+      "parameters": {
+        "n_features": 4,
+        "seed": 512
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "high_category"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "calendar_parts",
+      "output_dtype": "float32",
+      "output_name": "issue_calendar__year",
+      "parameters": {
+        "format": "%Y-%m-%dT%H:%M:%S%z",
+        "invalid_policy": "raise",
+        "parts": [
+          "year",
+          "month",
+          "hour_sin"
+        ],
+        "timezone": "utc"
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "issue_date"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "datetime_parts"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "calendar_parts",
+      "output_dtype": "float32",
+      "output_name": "issue_calendar__month",
+      "parameters": {
+        "format": "%Y-%m-%dT%H:%M:%S%z",
+        "invalid_policy": "raise",
+        "parts": [
+          "year",
+          "month",
+          "hour_sin"
+        ],
+        "timezone": "utc"
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "issue_date"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "datetime_parts"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "calendar_parts",
+      "output_dtype": "float32",
+      "output_name": "issue_calendar__hour_sin",
+      "parameters": {
+        "format": "%Y-%m-%dT%H:%M:%S%z",
+        "invalid_policy": "raise",
+        "parts": [
+          "year",
+          "month",
+          "hour_sin"
+        ],
+        "timezone": "utc"
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "issue_date"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "datetime_parts"
+    },
+    {
+      "fitted_state_identity": "2f7a5d24158ca3e443ec9a4140ae2fd3e8f07b9294c86d3b19f3d45a2157675a",
+      "operation_id": "missing_numeric_flag",
+      "output_dtype": "float32",
+      "output_name": "missing_numeric__was_missing",
+      "parameters": {
+        "output_name": "missing_numeric__was_missing"
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "missing_numeric"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "missing_indicator"
+    }
+  ],
+  "feature_state_hash": "defd3745ddda127aa090563270d2789353d91437890f3ac49be46ef0eee3ec7d",
+  "integrity_sha256": "a3791dc4c6792579fbbedb7506a5c1aad0acd093f9a7229d809b8160fd4e30b3",
+  "output_feature_names": [
+    "feature__standard_scale",
+    "skewed__clipped",
+    "negative__signed_log1p",
+    "low_category__frequency",
+    "low_category__rare_group",
+    "high_category__hash__hash_0000",
+    "high_category__hash__hash_0001",
+    "high_category__hash__hash_0002",
+    "high_category__hash__hash_0003",
+    "issue_calendar__year",
+    "issue_calendar__month",
+    "issue_calendar__hour_sin",
+    "missing_numeric__was_missing"
+  ],
+  "output_file": "features.npz",
+  "output_sha256": "1df3c596bd916f009fefd80dcbe1e2fae4c9b79622e31e323eaf3da88ea15230",
+  "output_size_bytes": 80330,
+  "representation": "sparse_npz",
+  "resource": {
+    "chunk_rows": 1000,
+    "configured_budget_gb": 2.0,
+    "dense_batch_estimate_bytes": 208000,
+    "elapsed_seconds": 0.13475759999710135,
+    "output_byte_cap": 536870912,
+    "sampled_peak_process_rss_bytes": 518066176
+  },
+  "row_count": 5000,
+  "schema_fingerprint": "c5622525de087b3b959b81d8a0d2257b93d596bec43ec7fe9ef4a13aaf5d678c",
+  "schema_version": 1,
+  "selected_schema_identity": "adcbf1be14dab9c450ed0091a04ecd7bc074d3708aa84a6769f2227b1dc49616",
+  "source_input_sha256": "f8b1ef1e2ca8397cd6efbb5307666051dd08611ee0ed6ec5a3b31b2ec4dc51b9",
+  "source_package_manifest_sha256": "2ca75744ffa109ffe771466985a934bccb6ea86f9b209cc34caf984acb4d71c3"
+}

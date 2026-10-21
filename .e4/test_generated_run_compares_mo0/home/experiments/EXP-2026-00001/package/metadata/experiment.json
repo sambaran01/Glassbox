@@ -1,0 +1,7 @@
+{
+  "config_hash": "20f279d6abadae2a8dd821b896b472aa0b0923e0a761578c060000e924c23acd",
+  "experiment_id": "EXP-2026-00001",
+  "run_id": "a110c036a3414cfa82147f826bd37c7f",
+  "status": "succeeded",
+  "winner": "logistic"
+}

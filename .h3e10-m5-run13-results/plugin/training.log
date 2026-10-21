@@ -1,0 +1,27 @@
+stage start: run
+{"stage": "hash_verification", "status": "skipped_by_runner", "seconds": 4.510000053414842e-07}
+{"stage": "split_sample", "seconds": 0.023469943000009152, "rows": 3600, "partition_identity": "4609cf159ef815046ac4c68a330eef96ca4fab3c7afbacd448f6101d95574522", "rows_omitted": 0}
+{"stage": "load_features", "rows": 3600, "seconds": 0.00024526999999352483}
+{"stage": "fit_preprocessor", "seconds": 4.309999894758221e-07}
+{"stage": "transform", "seconds": 1.2920000074245763e-06}
+{"stage": "fit_model", "seconds": 0.0010871079999930089, "warnings": []}
+{"stage": "complete", "metrics": {"accuracy": 0.4741666666666667, "confusion_matrix": [[569, 0], [631, 0]], "precision": 0.4741666666666667, "recall": 1.0, "f1": 0.6433013001695873, "roc_auc": 0.5, "average_precision": 0.4741666666666667, "log_loss": 0.6972132284758161, "threshold": 0.4738888888888889, "n_iter": null, "converged": true, "warnings": [], "class_mapping": {"0": "0", "1": "1"}, "date_parse_failures": {}}, "seconds": 0.06082312000000911, "logistic_diagnostics": null}
+{"stage": "hash_verification", "status": "skipped_by_runner", "seconds": 4.91000008651099e-07}
+{"stage": "split_sample", "seconds": 0.02028456300000414, "rows": 3600, "partition_identity": "4609cf159ef815046ac4c68a330eef96ca4fab3c7afbacd448f6101d95574522", "rows_omitted": 0}
+{"stage": "load_features", "rows": 3600, "seconds": 0.011861058999997454}
+{"stage": "transformer_fit:numeric_standard"}
+{"stage": "transformer_fit:numeric_standard"}
+{"stage": "fit_preprocessor", "seconds": 0.015532251999999858}
+{"stage": "transform", "seconds": 0.0038426599999894506}
+{"stage": "fit_model", "seconds": 0.05991824499999154, "warnings": []}
+{"stage": "complete", "metrics": {"accuracy": 0.4741666666666667, "confusion_matrix": [[569, 0], [631, 0]], "precision": 0.4741666666666667, "recall": 1.0, "f1": 0.6433013001695873, "roc_auc": 0.7138291383387321, "average_precision": 0.6729341256842032, "log_loss": 1.3115709112420848, "threshold": 0.06493506493506493, "n_iter": null, "converged": true, "warnings": [], "class_mapping": {"0": "0", "1": "1"}, "date_parse_failures": {}}, "seconds": 0.41158014400001264, "logistic_diagnostics": null}
+{"stage": "final_evaluation", "rows": 1200, "metrics": {"accuracy": 0.47333333333333333, "confusion_matrix": [[568, 0], [632, 0]], "precision": 0.47333333333333333, "recall": 1.0, "f1": 0.6425339366515838, "roc_auc": 0.7236221920128365, "average_precision": 0.6810165589961538, "log_loss": 1.3155696655240565, "threshold": 0.06493506493506493, "class_mapping": {"0": "0", "1": "1"}, "date_parse_failures": {}}}
+Leakage screening is available separately via glassbox eda --analyzers leakage; findings never auto-exclude features.
+Problem: binary_classification target=target metric=roc_auc
+Split rows: {'train_rows': 3600, 'valid_rows': 1200, 'test_rows': 1200}; mode=IN_MEMORY train rows used=3600
+Model | Validation primary | Seconds | Peak RSS MB | Status
+dummy | 0.5 | 1.1467280330000023 | 265.90234375 | succeeded
+example_tree | 0.7138291383387321 | 1.661257668999994 | 293.15234375 | succeeded
+Selected: example_tree; test={'accuracy': 0.47333333333333333, 'confusion_matrix': [[568, 0], [632, 0]], 'precision': 0.47333333333333333, 'recall': 1.0, 'f1': 0.6425339366515838, 'roc_auc': 0.7236221920128365, 'average_precision': 0.6810165589961538, 'log_loss': 1.3155696655240565, 'threshold': 0.06493506493506493, 'class_mapping': {'0': '0', '1': '1'}, 'date_parse_failures': {}}
+Artifact: /home/runner/work/_temp/m5-independent-workspace/plugin/plugin-package (284011 bytes; manifest files=28)
+stage done in 4.563 s: run

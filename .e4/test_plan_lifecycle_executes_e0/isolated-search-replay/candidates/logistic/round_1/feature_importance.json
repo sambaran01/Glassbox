@@ -1,0 +1,77 @@
+{
+  "status": "available",
+  "reason": null,
+  "method": "mean_absolute_coefficient_magnitude",
+  "feature_space": "transformed_features",
+  "interpretation": "Importance describes model dependence under this estimator-specific method; it is not evidence of causality. Encoded names refer to the transformed feature schema.",
+  "entries": [
+    {
+      "feature": "feature__standard_scale",
+      "value": 2.1376943588256836,
+      "rank": 1
+    },
+    {
+      "feature": "low_category__rare_group",
+      "value": 0.05080074816942215,
+      "rank": 2
+    },
+    {
+      "feature": "issue_calendar__month",
+      "value": 0.04218669980764389,
+      "rank": 3
+    },
+    {
+      "feature": "negative__signed_log1p",
+      "value": 0.0350002683699131,
+      "rank": 4
+    },
+    {
+      "feature": "high_category__hash__hash_0002",
+      "value": 0.024521801620721817,
+      "rank": 5
+    },
+    {
+      "feature": "high_category__hash__hash_0001",
+      "value": 0.023608503863215446,
+      "rank": 6
+    },
+    {
+      "feature": "issue_calendar__hour_sin",
+      "value": 0.013588774017989635,
+      "rank": 7
+    },
+    {
+      "feature": "high_category__hash__hash_0000",
+      "value": 0.009872760623693466,
+      "rank": 8
+    },
+    {
+      "feature": "high_category__hash__hash_0003",
+      "value": 0.00902815442532301,
+      "rank": 9
+    },
+    {
+      "feature": "missing_numeric__was_missing",
+      "value": 0.008201798424124718,
+      "rank": 10
+    },
+    {
+      "feature": "skewed__clipped",
+      "value": 0.0015931494999676943,
+      "rank": 11
+    },
+    {
+      "feature": "low_category__frequency",
+      "value": 3.1000268791103736e-05,
+      "rank": 12
+    },
+    {
+      "feature": "issue_calendar__year",
+      "value": 1.954564686457161e-05,
+      "rank": 13
+    }
+  ],
+  "total_features": 13,
+  "truncated_inline": false,
+  "inline_limit": 100
+}

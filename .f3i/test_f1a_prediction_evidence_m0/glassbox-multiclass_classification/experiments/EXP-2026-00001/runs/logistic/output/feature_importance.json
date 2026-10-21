@@ -1,0 +1,22 @@
+{
+  "status": "available",
+  "reason": null,
+  "method": "mean_absolute_coefficient_magnitude",
+  "feature_space": "transformed_features",
+  "interpretation": "Importance describes model dependence under this estimator-specific method; it is not evidence of causality. Encoded names refer to the transformed feature schema.",
+  "entries": [
+    {
+      "feature": "first",
+      "value": 2.4517027835051217,
+      "rank": 1
+    },
+    {
+      "feature": "second",
+      "value": 1.3951978782812755,
+      "rank": 2
+    }
+  ],
+  "total_features": 2,
+  "truncated_inline": false,
+  "inline_limit": 100
+}

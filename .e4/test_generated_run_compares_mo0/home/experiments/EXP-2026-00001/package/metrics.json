@@ -1,0 +1,81 @@
+{
+  "test": {
+    "accuracy": 0.72425,
+    "average_precision": 0.36431741445626975,
+    "class_mapping": {
+      "0": "0",
+      "1": "1"
+    },
+    "confusion_matrix": [
+      [
+        2522,
+        877
+      ],
+      [
+        226,
+        375
+      ]
+    ],
+    "date_parse_failures": {
+      "event_date": {
+        "count": 0,
+        "format": null,
+        "sample_size": 3400,
+        "share": 0.0
+      },
+      "signup_date": {
+        "count": 0,
+        "format": null,
+        "sample_size": 3614,
+        "share": 0.0
+      }
+    },
+    "f1": 0.404749055585537,
+    "log_loss": 0.3745540380477905,
+    "precision": 0.2995207667731629,
+    "recall": 0.6239600665557404,
+    "roc_auc": 0.7385469642387724,
+    "threshold": 0.1953580677509308
+  },
+  "validation": {
+    "accuracy": 0.7045,
+    "average_precision": 0.324648298353273,
+    "class_mapping": {
+      "0": "0",
+      "1": "1"
+    },
+    "confusion_matrix": [
+      [
+        2470,
+        929
+      ],
+      [
+        253,
+        348
+      ]
+    ],
+    "converged": true,
+    "date_parse_failures": {
+      "event_date": {
+        "count": 0,
+        "format": null,
+        "sample_size": 13686,
+        "share": 0.0
+      },
+      "signup_date": {
+        "count": 0,
+        "format": null,
+        "sample_size": 14382,
+        "share": 0.0
+      }
+    },
+    "f1": 0.3706070287539936,
+    "log_loss": 0.3833802044391632,
+    "n_iter": 34,
+    "precision": 0.2725137039937353,
+    "recall": 0.5790349417637272,
+    "roc_auc": 0.7203856081777991,
+    "threshold": 0.1953580677509308,
+    "warnings": []
+  }
+}

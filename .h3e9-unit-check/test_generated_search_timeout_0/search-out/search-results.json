@@ -1,0 +1,39 @@
+{
+  "candidate_eligibility": {
+    "fake": {
+      "status": "eligible"
+    }
+  },
+  "candidate_order": [
+    "fake"
+  ],
+  "dataset_fingerprint": "test-fingerprint",
+  "final_refit_policy": "no extra refit",
+  "rounds": [
+    {
+      "candidates": {
+        "fake": {
+          "error": "candidate exceeded 0.500s",
+          "failure_category": "TIMED_OUT",
+          "peak_rss_bytes": 32116736,
+          "recovery_action": "candidate excluded from promotion",
+          "status": "TIMED_OUT",
+          "stderr_tail": "",
+          "stdout_tail": "",
+          "wall_seconds": 0.5310000000026776
+        }
+      },
+      "decisions": {
+        "fake": "eliminated=failed_candidate"
+      },
+      "promoted": [],
+      "round": 0,
+      "training_fraction": 1.0
+    }
+  ],
+  "search_spec": {},
+  "selected_candidate": null,
+  "split_spec": {},
+  "status": "FAILED",
+  "wall_seconds": 0.5310000000026776
+}

@@ -1,0 +1,210 @@
+{
+  "dataset_hash": "e11aaa132b8f485a70ed4efb41bfae6adbb095e520290d26fbebddfb6fe19971",
+  "schema_hash": "671449e75014a7068fed47f41fd308e55a46f908438ab89bbe60141be86e9d98",
+  "source_sha256": "8902de9c6d31e83472b45e44851e4855e8e4262145f81580dadf14757946000c",
+  "rows": 5004,
+  "columns": 42,
+  "size_bytes": 26860,
+  "source_filename": "interior-kept.csv",
+  "source_size_bytes": 811424,
+  "format": "csv",
+  "footer_rows": 2,
+  "footer_examples": [
+    {
+      "line_number": 5007,
+      "text": "Total amount funded in policy code 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      "non_empty_fields": 1,
+      "fill_ratio": 0.023809523809523808
+    },
+    {
+      "line_number": 5008,
+      "text": "Total amount funded in policy code 2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+      "non_empty_fields": 1,
+      "fill_ratio": 0.023809523809523808
+    }
+  ],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "e11aaa132b8f485a70ed4efb41bfae6adbb095e520290d26fbebddfb6fe19971",
+    "rows": 5004,
+    "columns": 42,
+    "source_size_bytes": 811424,
+    "size_bytes": 26860,
+    "source_sha256": "8902de9c6d31e83472b45e44851e4855e8e4262145f81580dadf14757946000c",
+    "schema_hash": "671449e75014a7068fed47f41fd308e55a46f908438ab89bbe60141be86e9d98",
+    "dataset_hash": "e11aaa132b8f485a70ed4efb41bfae6adbb095e520290d26fbebddfb6fe19971",
+    "format": "csv",
+    "source_filename": "interior-kept.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 2,
+    "footer_examples": [
+      {
+        "line_number": 5007,
+        "text": "Total amount funded in policy code 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+        "non_empty_fields": 1,
+        "fill_ratio": 0.023809523809523808
+      },
+      {
+        "line_number": 5008,
+        "text": "Total amount funded in policy code 2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+        "non_empty_fields": 1,
+        "fill_ratio": 0.023809523809523808
+      }
+    ],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "csv_delimiter",
+        "decision": "comma",
+        "reasons": [
+          "A bounded sample had consistent field counts for this delimiter"
+        ],
+        "evidence": {
+          "delimiter": ",",
+          "sample_records": 256,
+          "field_count": 42,
+          "consistency": 1.0,
+          "normalized_to_comma": false
+        },
+        "confidence": 1.0,
+        "alternatives": [
+          "comma",
+          "semicolon",
+          "tab",
+          "pipe"
+        ],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "trailing_summary_rows",
+        "decision": "excluded",
+        "reasons": [
+          "Typed-read rejected sparse summary record was excluded by the footer policy"
+        ],
+        "evidence": {
+          "line_number": 5007,
+          "text": "Total amount funded in policy code 1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          "non_empty_fields": 1,
+          "fill_ratio": 0.023809523809523808
+        },
+        "confidence": 0.9,
+        "alternatives": [
+          "keep as data"
+        ],
+        "overridable": true
+      },
+      {
+        "subject": "trailing_summary_rows",
+        "decision": "excluded",
+        "reasons": [
+          "Typed-read rejected sparse summary record was excluded by the footer policy"
+        ],
+        "evidence": {
+          "line_number": 5008,
+          "text": "Total amount funded in policy code 2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,",
+          "non_empty_fields": 1,
+          "fill_ratio": 0.023809523809523808
+        },
+        "confidence": 0.9,
+        "alternatives": [
+          "keep as data"
+        ],
+        "overridable": true
+      },
+      {
+        "subject": "id",
+        "decision": "type_fallback_varchar",
+        "reasons": [
+          "Conversion Error: CSV Error on Line: 4403"
+        ],
+        "evidence": {
+          "offending_value": "Total amount funded in policy code 1",
+          "inferred_type": "BIGINT",
+          "line_number": 4403
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "stray_numeric",
+        "decision": "type_fallback_varchar",
+        "reasons": [
+          "Conversion Error: CSV Error on Line: 4504"
+        ],
+        "evidence": {
+          "offending_value": "unknown",
+          "inferred_type": "BIGINT",
+          "line_number": 4504
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.26794360000349116
+  },
+  "created_at": "2026-10-20T16:35:13.221613+00:00"
+}

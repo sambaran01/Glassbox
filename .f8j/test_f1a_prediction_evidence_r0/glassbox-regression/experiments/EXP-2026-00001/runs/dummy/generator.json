@@ -1,0 +1,13 @@
+{
+  "approval_identity": "0855a5fc05e725e11b135a86eebee91874ce27258544067b0a7255e58ab204be",
+  "backend": "plan-aware-v2",
+  "compatibility_reason": null,
+  "configuration_hash": "8856a8bfc745e9edcc18af99ae2683c0bac7ee893dfd0635efc68781389c50d0",
+  "formatter": "ruff",
+  "formatter_version": "0.16.10",
+  "ir_identity": "3158cd15199b95858e9b5fd6a7f42ab2d23517d001ec546ab51295383b246c87",
+  "ir_schema_version": 1,
+  "plan_identity": "3801118439e9de6d087badcf712c631ef5b3c1d0453fa80a0764e1c7e825a4e2",
+  "training_sha256": "4cf202dbd9f83a33ec58c61a5ed860f2885430d03253dfa00c899e9d0d04e2bc",
+  "training_size_bytes": 35912
+}

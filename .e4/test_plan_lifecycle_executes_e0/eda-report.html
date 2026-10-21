@@ -1,0 +1,1983 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="glassbox-report-schema" content="1">
+  <meta name="glassbox-evidence-sha256" content="ebb51aca28c3a42c583e4a38dbe19d5c4800fb6b9c5a01bc58faeb4f88343115">
+  <title>Glassbox report — 6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f</title>
+  <style>
+    :root{color-scheme:light;--bg:#f5f7fa;--panel:#fff;--ink:#17212f;--muted:#5c6979;--line:#dce3ea;--accent:#155eef;--warn:#a15c00;--bad:#b42318;--good:#087443;--shadow:0 4px 18px #17212f0d}
+    [data-theme="dark"]{color-scheme:dark;--bg:#101722;--panel:#182331;--ink:#e6edf5;--muted:#a9b6c5;--line:#344354;--accent:#84adff;--warn:#f5c46b;--bad:#ff938a;--good:#75d6a7;--shadow:none}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}a{color:var(--accent)}header{padding:2rem max(1.25rem,calc((100vw - 1320px)/2));background:var(--panel);border-bottom:1px solid var(--line)}header h1{margin:.25rem 0;font-size:clamp(1.6rem,3vw,2.4rem)}.kicker,.muted{color:var(--muted)}.layout{max-width:1320px;margin:auto;padding:1.25rem;display:grid;grid-template-columns:220px minmax(0,1fr);gap:1.5rem}.nav{position:sticky;top:1rem;align-self:start;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:.75rem;box-shadow:var(--shadow)}.nav a{display:block;padding:.4rem .55rem;text-decoration:none;border-radius:6px}.nav a:hover{background:var(--bg)}main{min-width:0}.toolbar{display:flex;justify-content:flex-end;gap:.5rem;margin-bottom:.75rem}button,input,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:.45rem .65rem}section{scroll-margin-top:1rem;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:1.1rem;margin-bottom:1rem;box-shadow:var(--shadow)}h2{font-size:1.25rem;margin:0 0 .75rem}h3{font-size:1rem;margin:1rem 0 .4rem}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:.65rem}.card{padding:.75rem;border:1px solid var(--line);border-radius:9px;min-width:0}.card b{display:block;font-size:1.08rem;overflow-wrap:anywhere}.card span{font-size:.82rem;color:var(--muted)}.table-wrap{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{padding:.55rem .6rem;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);overflow-wrap:anywhere}th{position:sticky;top:0;background:var(--panel)}pre,.json{white-space:pre-wrap;overflow-wrap:anywhere;max-height:32rem;overflow:auto;background:var(--bg);padding:.7rem;border-radius:7px;font:12px/1.45 ui-monospace,monospace}.badge{display:inline-block;padding:.08rem .45rem;border-radius:99px;background:var(--bg);font-size:.76rem}.WARNING,.CRITICAL,.FAILED{color:var(--bad)}.INFO,.SUCCESS,.succeeded{color:var(--good)}.WARNING{color:var(--warn)}details{margin:.45rem 0}summary{cursor:pointer;font-weight:600}.empty{color:var(--muted);font-style:italic}.bar{height:.65rem;background:var(--accent);border-radius:9px;min-width:2px}.bar-row{display:grid;grid-template-columns:minmax(100px,200px) 1fr 5rem;align-items:center;gap:.6rem;margin:.4rem 0}.finding{border-left:3px solid var(--warn);padding:.5rem .7rem;margin:.6rem 0;background:var(--bg)}.finding.CRITICAL{border-color:var(--bad)}.finding.INFO{border-color:var(--accent)}footer{max-width:1320px;margin:auto;padding:0 1.25rem 2rem;color:var(--muted);font-size:.82rem}
+    @media(max-width:800px){.layout{grid-template-columns:1fr;padding:.75rem}.nav{position:static;display:flex;overflow:auto;gap:.2rem}.nav a{white-space:nowrap}header{padding:1.25rem}.cards{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}}
+    @media print{body{background:#fff;color:#111}.layout{display:block;max-width:none}.nav,.toolbar,.filters{display:none!important}section{break-inside:avoid;box-shadow:none;border-color:#bbb}header{padding:1rem}details>summary{display:list-item}}
+  </style>
+</head>
+<body>
+<header>
+  <div class="kicker">GLASSBOX · EDA EVIDENCE REPORT · schema 1</div>
+  <h1>6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f</h1>
+  <div class="muted">Evidence SHA-256: <code>ebb51aca28c3a42c583e4a38dbe19d5c4800fb6b9c5a01bc58faeb4f88343115</code> · SUCCESS</div>
+</header>
+<div class="layout">
+  <nav class="nav" aria-label="Report sections">
+    <a href="#overview">Overview</a><a href="#profile">Dataset profile</a><a href="#quality">Quality</a><a href="#associations">Associations</a><a href="#leakage">Leakage</a><a href="#ledger">Decision Ledger</a><a href="#models">Models</a><a href="#search">Search</a><a href="#feature-engineering">Feature engineering</a><a href="#feature-evidence">Feature evaluation and export</a><a href="#evaluation">Evaluation</a><a href="#reproducibility">Reproducibility</a>
+  </nav>
+  <main>
+    <div class="toolbar"><button type="button" id="theme-toggle" aria-label="Toggle color theme">Toggle theme</button></div>
+    <section id="overview"><h2>Executive overview</h2><div class="cards">
+      
+      <div class="card"><span>Dataset fingerprint</span><b>6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f</b></div>
+      <div class="card"><span>Rows</span><b>5000</b></div>
+      <div class="card"><span>Columns</span><b>18</b></div>
+      <div class="card"><span>Target</span><b>churn</b></div>
+      <div class="card"><span>Problem type</span><b>binary_classification</b></div>
+      <div class="card"><span>Status</span><b>SUCCESS</b></div>
+      <div class="card"><span>Selected model</span><b>Evidence unavailable</b></div>
+      <div class="card"><span>Primary metric</span><b>Evidence unavailable</b></div>
+      <div class="card"><span>Runtime (s)</span><b>0.2797167999960948</b></div>
+      <div class="card"><span>Peak process RSS (MiB)</span><b>Evidence unavailable</b></div>
+      <div class="card"><span>Resource budget</span><b>Evidence unavailable</b></div>
+      <div class="card"><span>Reproducibility</span><b>Deterministic analyzer bundle identity recorded</b></div>
+    </div>
+    <p class="empty">Validation results unavailable.</p>
+    <p class="empty">No test-set evaluation recorded.</p></section>
+    <section id="profile"><h2>Dataset profile</h2>
+      <div class="table-wrap"><table><thead><tr><th>Column</th><th>Analyzer evidence</th><th>Recorded values</th></tr></thead><tbody>
+      <tr><td>__dataset__</td><td>Role unavailable / Type unavailable</td><td><details><summary>Inspect</summary><pre>{
+  "analyzers": [
+    "quality"
+  ],
+  "columns": 18,
+  "duplicate_count_source": "profile",
+  "duplicate_fraction": 0.0,
+  "duplicate_rows": 0,
+  "rows": 5000
+}</pre></details></td></tr><tr><td>category</td><td>CATEGORICAL / VARCHAR</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 2,
+  "distinct_is_exact": true,
+  "dtype": "VARCHAR",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "date_parse_ratio": 0.0,
+    "date_parse_sample_size": 5000,
+    "distinct_count": 2,
+    "distinct_is_exact": true,
+    "dtype": "VARCHAR",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.5076,
+    "unique_ratio": 0.0004,
+    "whitespace_share": 0.0
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "category",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.23615490421773916,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.7334882375510725
+  },
+  "reasons": [
+    "String column is within the low-cardinality limit"
+  ],
+  "recommend_exclude": false,
+  "role": "CATEGORICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": true,
+    "mutual_information_nats": 0.16295111326361747,
+    "normalized_mutual_information": 0.2351067056439445,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": 0.5076,
+  "unique_ratio": 0.0004,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>churn</td><td>TARGET / TINYINT</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "CATEGORICAL"
+  ],
+  "analyzers": [
+    "target",
+    "quality"
+  ],
+  "class_count": 2,
+  "class_counts": {
+    "0": 2522,
+    "1": 2478
+  },
+  "class_distribution": [
+    {
+      "count": 2522,
+      "label": 0,
+      "prevalence": 0.5044
+    },
+    {
+      "count": 2478,
+      "label": 1,
+      "prevalence": 0.4956
+    }
+  ],
+  "class_order": [
+    0,
+    1
+  ],
+  "class_prevalence": {
+    "0": 0.5044,
+    "1": 0.4956
+  },
+  "confidence": 0.99,
+  "constant": false,
+  "distinct_count": 2,
+  "distinct_is_exact": true,
+  "dtype": "TINYINT",
+  "empty_string_count_sample": 0,
+  "entropy_nats": 0.6931084600601837,
+  "evidence": {
+    "distinct_count": 2,
+    "distinct_is_exact": true,
+    "dtype": "TINYINT",
+    "low_integer_cardinality": true,
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.5044,
+    "unique_ratio": 0.0004
+  },
+  "identifier_like": false,
+  "imbalance_severity": "low",
+  "majority_minority_ratio": 1.0177562550443906,
+  "minimum_class_rows_required": 10,
+  "missing_target_count": 0,
+  "missing_target_pct": 0.0,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "churn",
+  "near_constant": false,
+  "needs_review": false,
+  "non_null_target_rows": 5000,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "reasons": [
+    "Explicitly selected target column"
+  ],
+  "recommend_exclude": false,
+  "role": "TARGET",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "stratified_split_feasible": true,
+  "task": "binary_classification",
+  "text_or_category_ambiguous": false,
+  "top_value_share": 0.5044,
+  "unique_ratio": 0.0004,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>constant</td><td>CONSTANT / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "NEAR_CONSTANT"
+  ],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 1.0,
+  "constant": true,
+  "distinct_count": 1,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 1,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_sample_rows": 5000,
+    "top_value_share_exact": 1.0,
+    "top_value_share_sample": 1.0,
+    "unique_ratio": 0.0002
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "constant",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733333333333335
+  },
+  "reasons": [
+    "All values are null or one distinct value remains"
+  ],
+  "recommend_exclude": true,
+  "role": "CONSTANT",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "undefined": "constant feature or insufficient training observations"
+  },
+  "suspicious": false,
+  "text_or_category_ambiguous": false,
+  "top_value_share": 1.0,
+  "unique_ratio": 0.0002,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>excluded_feature</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 4261,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 4261,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0004,
+    "unique_ratio": 0.8522
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "excluded_feature",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0006693178035414582,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.4966640155297919
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.013005919652083753,
+    "normalized_mutual_information": 0.018765007872787367,
+    "training_rows": 3500
+  },
+  "suspicious": false,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 0.8522,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>feature</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 4948,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 4948,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0004042037186742118,
+    "unique_ratio": 1.0
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "feature",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 52,
+  "null_pct": 0.0104,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.24278072527162414,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.7401140586049575
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "missingness_normalized_mi": 9.768690508087377e-05,
+    "mutual_information_nats": 0.25324059832330503,
+    "normalized_mutual_information": 0.36537683980577623,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 1.0,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>high_category</td><td>IDENTIFIER / VARCHAR</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "HIGH_CARDINALITY"
+  ],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.99,
+  "constant": false,
+  "distinct_count": 4994,
+  "distinct_is_exact": true,
+  "dtype": "VARCHAR",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "code_name_pattern": false,
+    "date_parse_ratio": 0.0,
+    "date_parse_sample_size": 5000,
+    "distinct_count": 4994,
+    "distinct_is_exact": true,
+    "dtype": "VARCHAR",
+    "name_pattern": false,
+    "sequential_values": false,
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0004,
+    "unique_ratio": 0.9988,
+    "whitespace_share": 0.0002
+  },
+  "identifier_like": true,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "high_category",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": null,
+  "reasons": [
+    "Exact uniqueness ratio and identifier evidence"
+  ],
+  "recommend_exclude": true,
+  "role": "IDENTIFIER",
+  "sample_based_values_are_approximate": false,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "sentinel_counts_sample": [],
+  "statistical": null,
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 0.9988,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>infinite_numeric</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": null,
+  "distinct_is_exact": true,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": null,
+    "distinct_is_exact": true,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0004,
+    "unique_ratio": null
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "infinite_numeric",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": null,
+  "null_pct": null,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.00032109690321291406,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49765443023654626
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": false,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": null,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>invalid_date</td><td>IDENTIFIER / VARCHAR</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "HIGH_CARDINALITY"
+  ],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.99,
+  "constant": false,
+  "distinct_count": 4939,
+  "distinct_is_exact": true,
+  "dtype": "VARCHAR",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "code_name_pattern": false,
+    "date_parse_ratio": 0.0,
+    "date_parse_sample_size": 4973,
+    "distinct_count": 4939,
+    "distinct_is_exact": true,
+    "dtype": "VARCHAR",
+    "name_pattern": false,
+    "sequential_values": false,
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.005831490046249749,
+    "unique_ratio": 0.9931630806354314,
+    "whitespace_share": 0.0
+  },
+  "identifier_like": true,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "invalid_date",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 27,
+  "null_pct": 0.0054,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": null,
+  "reasons": [
+    "Exact uniqueness ratio and identifier evidence"
+  ],
+  "recommend_exclude": true,
+  "role": "IDENTIFIER",
+  "sample_based_values_are_approximate": false,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "sentinel_counts_sample": [],
+  "statistical": null,
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 0.9931630806354314,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>issue_date</td><td>IDENTIFIER / VARCHAR</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "HIGH_CARDINALITY"
+  ],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.99,
+  "constant": false,
+  "distinct_count": 4994,
+  "distinct_is_exact": true,
+  "dtype": "VARCHAR",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "code_name_pattern": false,
+    "date_parse_ratio": 0.0,
+    "date_parse_sample_size": 5000,
+    "distinct_count": 4994,
+    "distinct_is_exact": true,
+    "dtype": "VARCHAR",
+    "name_pattern": false,
+    "sequential_values": false,
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0004,
+    "unique_ratio": 0.9988,
+    "whitespace_share": 0.0
+  },
+  "identifier_like": true,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "issue_date",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": null,
+  "reasons": [
+    "Exact uniqueness ratio and identifier evidence"
+  ],
+  "recommend_exclude": true,
+  "role": "IDENTIFIER",
+  "sample_based_values_are_approximate": false,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "sentinel_counts_sample": [],
+  "statistical": null,
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 0.9988,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>low_category</td><td>CATEGORICAL / VARCHAR</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 7,
+  "distinct_is_exact": true,
+  "dtype": "VARCHAR",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "date_parse_ratio": 0.0,
+    "date_parse_sample_size": 4879,
+    "distinct_count": 7,
+    "distinct_is_exact": true,
+    "dtype": "VARCHAR",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.20024595203935233,
+    "unique_ratio": 0.0014347202295552368,
+    "whitespace_share": 0.20004099200655873
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "low_category",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 121,
+  "null_pct": 0.0242,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0005148930198893842,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49681844031344397
+  },
+  "reasons": [
+    "String column is within the low-cardinality limit"
+  ],
+  "recommend_exclude": false,
+  "role": "CATEGORICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": true,
+    "missingness_normalized_mi": 0.0008159058060734534,
+    "mutual_information_nats": 0.0018049701823743868,
+    "normalized_mutual_information": 0.0026042202772623823,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": 0.20024595203935233,
+  "unique_ratio": 0.0014347202295552368,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>missing_numeric</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 4918,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 4918,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.00040666937779585197,
+    "unique_ratio": 1.0
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "missing_numeric",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 82,
+  "null_pct": 0.0164,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0006905848689646721,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.4966427484643687
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "missingness_normalized_mi": 6.584333334595765e-05,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 1.0,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>near_constant</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 2,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 2,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.9878,
+    "unique_ratio": 0.0004
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "near_constant",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.00038850477399937633,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.4977218381073327
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": false,
+  "text_or_category_ambiguous": false,
+  "top_value_share": 0.9878,
+  "unique_ratio": 0.0004,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>negative</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 5000,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 5000,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0004,
+    "unique_ratio": 1.0
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "negative",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733333333333335
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 1.0,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>post_outcome_timestamp</td><td>CONSTANT / VARCHAR</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "NEAR_CONSTANT"
+  ],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 1.0,
+  "constant": true,
+  "distinct_count": 1,
+  "distinct_is_exact": true,
+  "dtype": "VARCHAR",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "date_parse_ratio": 0.0,
+    "date_parse_sample_size": 5000,
+    "distinct_count": 1,
+    "distinct_is_exact": true,
+    "dtype": "VARCHAR",
+    "top_value_sample_rows": 5000,
+    "top_value_share_exact": 1.0,
+    "top_value_share_sample": 1.0,
+    "unique_ratio": 0.0002,
+    "whitespace_share": 0.0
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "post_outcome_timestamp",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733333333333335
+  },
+  "reasons": [
+    "All values are null or one distinct value remains"
+  ],
+  "recommend_exclude": true,
+  "role": "CONSTANT",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "undefined": "constant feature or insufficient training observations"
+  },
+  "suspicious": false,
+  "text_or_category_ambiguous": false,
+  "top_value_share": 1.0,
+  "unique_ratio": 0.0002,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>row_id</td><td>IDENTIFIER / BIGINT</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "HIGH_CARDINALITY"
+  ],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.99,
+  "constant": false,
+  "distinct_count": 5000,
+  "distinct_is_exact": true,
+  "dtype": "BIGINT",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "code_name_pattern": false,
+    "distinct_count": 5000,
+    "distinct_is_exact": true,
+    "dtype": "BIGINT",
+    "name_pattern": true,
+    "sequential_values": true,
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0002,
+    "unique_ratio": 1.0
+  },
+  "identifier_like": true,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "row_id",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0021912421805183047,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49952457551385165
+  },
+  "reasons": [
+    "Exact uniqueness ratio and identifier evidence"
+  ],
+  "recommend_exclude": true,
+  "role": "IDENTIFIER",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0013290526311344752,
+    "normalized_mutual_information": 0.0019175639826893337,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 1.0,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>skewed</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 4955,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 4955,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.0004036326942482341,
+    "unique_ratio": 1.0
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "skewed",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 45,
+  "null_pct": 0.009,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0018529394569584134,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49548039387637494
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "missingness_normalized_mi": 9.475885206513102e-05,
+    "mutual_information_nats": 0.007868775902423186,
+    "normalized_mutual_information": 0.01135311040726855,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 1.0,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>target_shadow</td><td>BOOLEAN / TINYINT</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [
+    "CATEGORICAL"
+  ],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.98,
+  "constant": false,
+  "distinct_count": 2,
+  "distinct_is_exact": true,
+  "dtype": "TINYINT",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 2,
+    "distinct_is_exact": true,
+    "dtype": "TINYINT",
+    "low_integer_cardinality": true,
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.5044,
+    "unique_ratio": 0.0004
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "target_shadow",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 0,
+  "null_pct": 0.0,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.5026666666666666,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 1.0
+  },
+  "reasons": [
+    "Boolean dtype or known two-value boolean pair"
+  ],
+  "recommend_exclude": false,
+  "role": "BOOLEAN",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.6936657306504616,
+    "normalized_mutual_information": 1.000824489535674,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": 0.5044,
+  "unique_ratio": 0.0004,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr><tr><td>test_only_missing</td><td>NUMERICAL / DOUBLE</td><td><details><summary>Inspect</summary><pre>{
+  "alternatives": [],
+  "analyzers": [
+    "quality",
+    "leakage"
+  ],
+  "approved_exclusion": false,
+  "confidence": 0.9,
+  "constant": false,
+  "distinct_count": 4968,
+  "distinct_is_exact": false,
+  "dtype": "DOUBLE",
+  "eligible": true,
+  "empty_string_count_sample": 0,
+  "evidence": {
+    "distinct_count": 4968,
+    "distinct_is_exact": false,
+    "dtype": "DOUBLE",
+    "top_value_share_exact": null,
+    "top_value_share_sample": 0.00040008001600320064,
+    "unique_ratio": 0.9937987597519504
+  },
+  "identifier_like": false,
+  "missingness_sample_rows": 5000,
+  "mixed_type_evidence": false,
+  "name": "test_only_missing",
+  "near_constant": false,
+  "needs_review": false,
+  "null_count": 1,
+  "null_pct": 0.0002,
+  "numeric_looking_string": false,
+  "overridden": false,
+  "override_reason": null,
+  "previous_confidence": null,
+  "previous_reasons": [],
+  "previous_role": null,
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 3.574620196622469e-06,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733690795352997
+  },
+  "reasons": [
+    "Numeric logical type"
+  ],
+  "recommend_exclude": false,
+  "role": "NUMERICAL",
+  "sample_based_values_are_approximate": false,
+  "sentinel_counts_sample": [],
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": true,
+  "text_or_category_ambiguous": false,
+  "top_value_share": null,
+  "unique_ratio": 0.9937987597519504,
+  "warnings": [],
+  "whitespace_only_count_sample": 0
+}</pre></details></td></tr>
+      </tbody></table></div>
+      
+      
+      <h3>Analyzer execution</h3><div class="table-wrap"><table><thead><tr><th>Analyzer</th><th>Mode</th><th>Status</th><th>Analyzed / skipped</th><th>Time (s)</th><th>Limitation</th></tr></thead><tbody><tr><td>target</td><td>STREAMING</td><td class="SUCCESS">SUCCESS</td><td>1 / 0</td><td>0.0036562000022968277</td><td>—</td></tr><tr><td>quality</td><td>EXACT</td><td class="WARNING">WARNING</td><td>18 / 0</td><td>0.05360579999978654</td><td>—</td></tr><tr><td>leakage</td><td>SAMPLED</td><td class="WARNING">WARNING</td><td>17 / 0</td><td>0.2224547999940114</td><td>—</td></tr></tbody></table></div>
+    </section>
+    <section id="quality"><h2>Data quality and findings</h2>
+      <h3>Highest recorded missingness</h3><div role="img" aria-label="Top recorded null percentages"><div class="bar-row"><span>low_category</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="2.42" height="10" rx="4" fill="currentColor"></rect></svg><span>2.42%</span></div><div class="bar-row"><span>missing_numeric</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="1.64" height="10" rx="4" fill="currentColor"></rect></svg><span>1.64%</span></div><div class="bar-row"><span>feature</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="1.04" height="10" rx="4" fill="currentColor"></rect></svg><span>1.04%</span></div><div class="bar-row"><span>skewed</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.9" height="10" rx="4" fill="currentColor"></rect></svg><span>0.9%</span></div><div class="bar-row"><span>invalid_date</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.54" height="10" rx="4" fill="currentColor"></rect></svg><span>0.54%</span></div><div class="bar-row"><span>test_only_missing</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.02" height="10" rx="4" fill="currentColor"></rect></svg><span>0.02%</span></div><div class="bar-row"><span>category</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>churn</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>constant</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>excluded_feature</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>high_category</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>issue_date</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>near_constant</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>negative</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>post_outcome_timestamp</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>row_id</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div><div class="bar-row"><span>target_shadow</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="0.0" height="10" rx="4" fill="currentColor"></rect></svg><span>0.0%</span></div></div>
+      <h3>Target class prevalence</h3><div role="img" aria-label="Recorded target class prevalence"><div class="bar-row"><span>0</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="50.44" height="10" rx="4" fill="currentColor"></rect></svg><span>50.44%</span></div><div class="bar-row"><span>1</span><svg viewBox="0 0 100 12" width="100%" height="12" aria-hidden="true"><rect x="0" y="1" width="49.56" height="10" rx="4" fill="currentColor"></rect></svg><span>49.56%</span></div></div>
+      <article class="finding INFO"><b>INFO · identifier_like_column</b> <span class="muted">(quality)</span><p>Quality review identified identifier like column in row_id.</p><p><b>Columns:</b> row_id · <b>Suggested action:</b> Exclude only when the modeling plan is reviewed.</p><details><summary>Supporting evidence</summary><pre>{
+  "confidence": 1.0,
+  "requires_user_approval": true,
+  "unique_ratio": 1.0
+}</pre></details></article><article class="finding WARNING"><b>WARNING · constant_column</b> <span class="muted">(quality)</span><p>Quality review identified constant column in constant.</p><p><b>Columns:</b> constant · <b>Suggested action:</b> Review whether the field is useful; no automatic removal was performed.</p><details><summary>Supporting evidence</summary><pre>{
+  "confidence": 1.0,
+  "distinct_count": 1,
+  "requires_user_approval": true
+}</pre></details></article><article class="finding INFO"><b>INFO · identifier_like_column</b> <span class="muted">(quality)</span><p>Quality review identified identifier like column in high_category.</p><p><b>Columns:</b> high_category · <b>Suggested action:</b> Exclude only when the modeling plan is reviewed.</p><details><summary>Supporting evidence</summary><pre>{
+  "confidence": 1.0,
+  "requires_user_approval": true,
+  "unique_ratio": 0.9988
+}</pre></details></article><article class="finding INFO"><b>INFO · identifier_like_column</b> <span class="muted">(quality)</span><p>Quality review identified identifier like column in issue_date.</p><p><b>Columns:</b> issue_date · <b>Suggested action:</b> Exclude only when the modeling plan is reviewed.</p><details><summary>Supporting evidence</summary><pre>{
+  "confidence": 1.0,
+  "requires_user_approval": true,
+  "unique_ratio": 0.9988
+}</pre></details></article><article class="finding INFO"><b>INFO · identifier_like_column</b> <span class="muted">(quality)</span><p>Quality review identified identifier like column in invalid_date.</p><p><b>Columns:</b> invalid_date · <b>Suggested action:</b> Exclude only when the modeling plan is reviewed.</p><details><summary>Supporting evidence</summary><pre>{
+  "confidence": 1.0,
+  "requires_user_approval": true,
+  "unique_ratio": 0.9931630806354314
+}</pre></details></article><article class="finding WARNING"><b>WARNING · constant_column</b> <span class="muted">(quality)</span><p>Quality review identified constant column in post_outcome_timestamp.</p><p><b>Columns:</b> post_outcome_timestamp · <b>Suggested action:</b> Review whether the field is useful; no automatic removal was performed.</p><details><summary>Supporting evidence</summary><pre>{
+  "confidence": 1.0,
+  "distinct_count": 1,
+  "requires_user_approval": true
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>missing_numeric has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> missing_numeric · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    }
+  ],
+  "tier_methods": [
+    "identifier_metadata"
+  ]
+}</pre></details></article><article class="finding CRITICAL"><b>CRITICAL · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>feature has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> feature · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    },
+    {
+      "baseline_score": 0.49733333333333335,
+      "lift": 0.24278072527162414,
+      "method": "single_feature_validation_probe",
+      "metric": "average_precision",
+      "seed": 42,
+      "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+      "train_rows": 3500,
+      "validation_rows": 1500,
+      "validation_score": 0.7401140586049575
+    }
+  ],
+  "tier_methods": [
+    "identifier_metadata",
+    "single_feature_validation_probe"
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>skewed has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> skewed · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    }
+  ],
+  "tier_methods": [
+    "identifier_metadata"
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>test_only_missing has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> test_only_missing · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 0.9937987597519504
+    }
+  ],
+  "tier_methods": [
+    "identifier_metadata"
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>negative has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> negative · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    }
+  ],
+  "tier_methods": [
+    "identifier_metadata"
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>invalid_date requires review; bounded statistics were skipped and no feature was automatically removed.</p><p><b>Columns:</b> invalid_date · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 0.9931630806354314
+    }
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>high_category requires review; bounded statistics were skipped and no feature was automatically removed.</p><p><b>Columns:</b> high_category · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 0.9988
+    }
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>issue_date requires review; bounded statistics were skipped and no feature was automatically removed.</p><p><b>Columns:</b> issue_date · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 0.9988
+    }
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>row_id has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> row_id · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 1.0
+    }
+  ],
+  "tier_methods": [
+    "identifier_metadata"
+  ]
+}</pre></details></article><article class="finding WARNING"><b>WARNING · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>low_category has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> low_category · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "max_category_purity": 1.0,
+      "method": "category_target_mapping",
+      "training_rows": 3500
+    }
+  ],
+  "tier_methods": [
+    "category_target_mapping"
+  ]
+}</pre></details></article><article class="finding CRITICAL"><b>CRITICAL · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>category has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> category · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "baseline_score": 0.49733333333333335,
+      "lift": 0.23615490421773916,
+      "method": "single_feature_validation_probe",
+      "metric": "average_precision",
+      "seed": 42,
+      "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+      "train_rows": 3500,
+      "validation_rows": 1500,
+      "validation_score": 0.7334882375510725
+    }
+  ],
+  "tier_methods": [
+    "single_feature_validation_probe"
+  ]
+}</pre></details></article><article class="finding CRITICAL"><b>CRITICAL · suspicious_leakage_signal</b> <span class="muted">(leakage)</span><p>target_shadow has review-worthy leakage signals; no feature was automatically removed.</p><p><b>Columns:</b> target_shadow · <b>Suggested action:</b> Review feature timing and semantics; use --exclude to apply an explicit exclusion.</p><details><summary>Supporting evidence</summary><pre>{
+  "approved_exclusion": false,
+  "confidence": 0.65,
+  "final_feature_eligibility": true,
+  "requires_user_approval": true,
+  "signals": [
+    {
+      "feature_discrete": false,
+      "method": "training_partition_association",
+      "mutual_information_nats": 0.6936657306504616,
+      "normalized_mutual_information": 1.000824489535674,
+      "training_rows": 3500
+    },
+    {
+      "baseline_score": 0.49733333333333335,
+      "lift": 0.5026666666666666,
+      "method": "single_feature_validation_probe",
+      "metric": "average_precision",
+      "seed": 42,
+      "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+      "train_rows": 3500,
+      "validation_rows": 1500,
+      "validation_score": 1.0
+    }
+  ],
+  "tier_methods": [
+    "single_feature_validation_probe",
+    "training_partition_association"
+  ]
+}</pre></details></article>
+    </section>
+    <section id="associations"><h2>Correlations and associations</h2>
+      <p class="empty">Association results were not included.</p>
+    </section>
+    <section id="leakage"><h2>Leakage analysis · advisory</h2>
+      <p>Findings are suspicion evidence and do not prove temporal leakage or imply automatic exclusion. Mode: SAMPLED; status: WARNING.</p><div class="table-wrap"><table><thead><tr><th>Feature</th><th>Detection evidence</th></tr></thead><tbody><tr><td>category</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "baseline_score": 0.49733333333333335,
+      "lift": 0.23615490421773916,
+      "method": "single_feature_validation_probe",
+      "metric": "average_precision",
+      "seed": 42,
+      "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+      "train_rows": 3500,
+      "validation_rows": 1500,
+      "validation_score": 0.7334882375510725
+    }
+  ],
+  "feature": "category",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.23615490421773916,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.7334882375510725
+  },
+  "statistical": {
+    "feature_discrete": true,
+    "mutual_information_nats": 0.16295111326361747,
+    "normalized_mutual_information": 0.2351067056439445,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>constant</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [],
+  "feature": "constant",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733333333333335
+  },
+  "statistical": {
+    "undefined": "constant feature or insufficient training observations"
+  },
+  "suspicious": false
+}</pre></details></td></tr><tr><td>excluded_feature</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [],
+  "feature": "excluded_feature",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0006693178035414582,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.4966640155297919
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.013005919652083753,
+    "normalized_mutual_information": 0.018765007872787367,
+    "training_rows": 3500
+  },
+  "suspicious": false
+}</pre></details></td></tr><tr><td>feature</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    },
+    {
+      "baseline_score": 0.49733333333333335,
+      "lift": 0.24278072527162414,
+      "method": "single_feature_validation_probe",
+      "metric": "average_precision",
+      "seed": 42,
+      "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+      "train_rows": 3500,
+      "validation_rows": 1500,
+      "validation_score": 0.7401140586049575
+    }
+  ],
+  "feature": "feature",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.24278072527162414,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.7401140586049575
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "missingness_normalized_mi": 9.768690508087377e-05,
+    "mutual_information_nats": 0.25324059832330503,
+    "normalized_mutual_information": 0.36537683980577623,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>high_category</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 0.9988
+    }
+  ],
+  "feature": "high_category",
+  "probe": null,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "statistical": null,
+  "suspicious": true
+}</pre></details></td></tr><tr><td>infinite_numeric</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [],
+  "feature": "infinite_numeric",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.00032109690321291406,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49765443023654626
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": false
+}</pre></details></td></tr><tr><td>invalid_date</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 0.9931630806354314
+    }
+  ],
+  "feature": "invalid_date",
+  "probe": null,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "statistical": null,
+  "suspicious": true
+}</pre></details></td></tr><tr><td>issue_date</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 0.9988
+    }
+  ],
+  "feature": "issue_date",
+  "probe": null,
+  "screening_skipped": "categorical cardinality exceeds cap",
+  "statistical": null,
+  "suspicious": true
+}</pre></details></td></tr><tr><td>low_category</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "max_category_purity": 1.0,
+      "method": "category_target_mapping",
+      "training_rows": 3500
+    }
+  ],
+  "feature": "low_category",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0005148930198893842,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49681844031344397
+  },
+  "statistical": {
+    "feature_discrete": true,
+    "missingness_normalized_mi": 0.0008159058060734534,
+    "mutual_information_nats": 0.0018049701823743868,
+    "normalized_mutual_information": 0.0026042202772623823,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>missing_numeric</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    }
+  ],
+  "feature": "missing_numeric",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0006905848689646721,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.4966427484643687
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "missingness_normalized_mi": 6.584333334595765e-05,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>near_constant</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [],
+  "feature": "near_constant",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.00038850477399937633,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.4977218381073327
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": false
+}</pre></details></td></tr><tr><td>negative</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    }
+  ],
+  "feature": "negative",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733333333333335
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>post_outcome_timestamp</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [],
+  "feature": "post_outcome_timestamp",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733333333333335
+  },
+  "statistical": {
+    "undefined": "constant feature or insufficient training observations"
+  },
+  "suspicious": false
+}</pre></details></td></tr><tr><td>row_id</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "IDENTIFIER",
+      "unique_ratio": 1.0
+    }
+  ],
+  "feature": "row_id",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.0021912421805183047,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49952457551385165
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0013290526311344752,
+    "normalized_mutual_information": 0.0019175639826893337,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>skewed</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 1.0
+    }
+  ],
+  "feature": "skewed",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": -0.0018529394569584134,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49548039387637494
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "missingness_normalized_mi": 9.475885206513102e-05,
+    "mutual_information_nats": 0.007868775902423186,
+    "normalized_mutual_information": 0.01135311040726855,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>target_shadow</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "feature_discrete": false,
+      "method": "training_partition_association",
+      "mutual_information_nats": 0.6936657306504616,
+      "normalized_mutual_information": 1.000824489535674,
+      "training_rows": 3500
+    },
+    {
+      "baseline_score": 0.49733333333333335,
+      "lift": 0.5026666666666666,
+      "method": "single_feature_validation_probe",
+      "metric": "average_precision",
+      "seed": 42,
+      "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+      "train_rows": 3500,
+      "validation_rows": 1500,
+      "validation_score": 1.0
+    }
+  ],
+  "feature": "target_shadow",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 0.5026666666666666,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 1.0
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.6936657306504616,
+    "normalized_mutual_information": 1.000824489535674,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr><tr><td>test_only_missing</td><td><details><summary>Inspect signal</summary><pre>{
+  "approved_exclusion": false,
+  "eligible": true,
+  "evidence": [
+    {
+      "method": "identifier_metadata",
+      "role": "NUMERICAL",
+      "unique_ratio": 0.9937987597519504
+    }
+  ],
+  "feature": "test_only_missing",
+  "probe": {
+    "baseline_score": 0.49733333333333335,
+    "lift": 3.574620196622469e-06,
+    "metric": "average_precision",
+    "seed": 42,
+    "split_identity": "ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec",
+    "train_rows": 3500,
+    "validation_rows": 1500,
+    "validation_score": 0.49733690795352997
+  },
+  "statistical": {
+    "feature_discrete": false,
+    "mutual_information_nats": 0.0,
+    "normalized_mutual_information": 0.0,
+    "training_rows": 3500
+  },
+  "suspicious": true
+}</pre></details></td></tr></tbody></table></div>
+    </section>
+    <section id="ledger"><h2>Decision Ledger</h2>
+      <p class="empty">Decision Ledger entries are not included in this evidence.</p>
+    </section>
+    <section id="models"><h2>Model comparison</h2>
+      <p class="empty">No model comparison was recorded.</p>
+    </section>
+    <section id="search"><h2>Successive-halving search</h2>
+      <p class="empty">No search rounds were recorded. Candidates and rounds are not inferred.</p>
+    </section>
+    <section id="feature-engineering"><h2>Feature engineering execution</h2>
+      <p class="empty">No executed feature engineering state was recorded. Existing features and advisory recommendations are not inferred as transformations.</p>
+    </section>
+    <section id="feature-evidence"><h2>Feature utility and export</h2>
+      <p class="empty">No baseline-versus-engineered utility comparison was recorded.</p>
+      <p class="empty">No transformed-data export was attached to this report.</p>
+    </section>
+    <section id="evaluation"><h2>Statistical evaluation</h2>
+      <h3>Validation</h3><pre>Validation metrics unavailable</pre>
+      <h3>Test lockbox</h3><pre>No test-set evaluation performed or recorded</pre>
+      <p class="empty">Bootstrap intervals unavailable; no intervals are derived from point estimates.</p>
+      <p>Validation and test metrics are shown separately. Bootstrap intervals describe the recorded evaluation sample and do not establish temporal or cross-domain generalization.</p>
+    </section>
+    <section id="reproducibility"><h2>Reproducibility and resources</h2>
+      <div class="cards"><div class="card"><span>Source evidence identity</span><b>ebb51aca28c3a42c583e4a38dbe19d5c4800fb6b9c5a01bc58faeb4f88343115</b></div><div class="card"><span>Package manifest</span><b>not applicable</b></div><div class="card"><span>Config fingerprint</span><b>d63373efdcc16096bc70772fabaf2b58ced727a33d7f7b57423244aebe39bb09</b></div><div class="card"><span>Random seed</span><b>Evidence unavailable</b></div></div>
+      <p>Generated script identities: Evidence unavailable.</p>
+      <h3>Package dependencies</h3><pre>Evidence unavailable</pre>
+      <p>Plan approval provenance: Evidence unavailable; this may be a legacy ungated experiment.</p>
+      <details><summary>Recorded configuration, features and environment</summary><pre>{
+  "config": {
+    "config_hash": "d63373efdcc16096bc70772fabaf2b58ced727a33d7f7b57423244aebe39bb09"
+  },
+  "dataset": {
+    "columns": 18,
+    "dataset_hash": "6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f",
+    "rows": 5000
+  },
+  "environment": {},
+  "experiment": {},
+  "features": {}
+}</pre></details>
+      <p>Generated source and package presence are not replay verification. Replay status is displayed only when source evidence records it.</p>
+    </section>
+  </main>
+</div>
+<footer>Generated from recorded evidence only. No dataset scan, statistical recomputation, model training, or network access occurs during report rendering.</footer>
+<script type="application/json" id="report-data">{"analyzers":[{"analyzer":"target","columns":{"churn":{"class_count":2,"class_counts":{"0":2522,"1":2478},"class_distribution":[{"count":2522,"label":0,"prevalence":0.5044},{"count":2478,"label":1,"prevalence":0.4956}],"class_order":[0,1],"class_prevalence":{"0":0.5044,"1":0.4956},"entropy_nats":0.6931084600601837,"imbalance_severity":"low","majority_minority_ratio":1.0177562550443906,"minimum_class_rows_required":10,"missing_target_count":0,"missing_target_pct":0.0,"non_null_target_rows":5000,"stratified_split_feasible":true,"task":"binary_classification"}},"columns_analyzed":1,"columns_skipped":{},"failure_reason":null,"findings":[],"mode":"STREAMING","started_at":"2026-10-20T16:33:20.779001Z","status":"SUCCESS","timings":{"wall_seconds":0.0036562000022968277},"traceback":null,"version":"2"},{"analyzer":"quality","columns":{"__dataset__":{"columns":18,"duplicate_count_source":"profile","duplicate_fraction":0.0,"duplicate_rows":0,"rows":5000},"category":{"constant":false,"distinct_count":2,"distinct_is_exact":true,"dtype":"VARCHAR","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"CATEGORICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":0.5076,"unique_ratio":0.0004,"whitespace_only_count_sample":0},"churn":{"constant":false,"distinct_count":2,"distinct_is_exact":true,"dtype":"TINYINT","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"TARGET","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":0.5044,"unique_ratio":0.0004,"whitespace_only_count_sample":0},"constant":{"constant":true,"distinct_count":1,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"CONSTANT","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":1.0,"unique_ratio":0.0002,"whitespace_only_count_sample":0},"excluded_feature":{"constant":false,"distinct_count":4261,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.8522,"whitespace_only_count_sample":0},"feature":{"constant":false,"distinct_count":4948,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":52,"null_pct":0.0104,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"whitespace_only_count_sample":0},"high_category":{"constant":false,"distinct_count":4994,"distinct_is_exact":true,"dtype":"VARCHAR","empty_string_count_sample":0,"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9988,"whitespace_only_count_sample":0},"infinite_numeric":{"constant":false,"distinct_count":null,"distinct_is_exact":true,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":null,"null_pct":null,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":null,"whitespace_only_count_sample":0},"invalid_date":{"constant":false,"distinct_count":4939,"distinct_is_exact":true,"dtype":"VARCHAR","empty_string_count_sample":0,"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":27,"null_pct":0.0054,"numeric_looking_string":false,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9931630806354314,"whitespace_only_count_sample":0},"issue_date":{"constant":false,"distinct_count":4994,"distinct_is_exact":true,"dtype":"VARCHAR","empty_string_count_sample":0,"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9988,"whitespace_only_count_sample":0},"low_category":{"constant":false,"distinct_count":7,"distinct_is_exact":true,"dtype":"VARCHAR","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":121,"null_pct":0.0242,"numeric_looking_string":false,"role":"CATEGORICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":0.20024595203935233,"unique_ratio":0.0014347202295552368,"whitespace_only_count_sample":0},"missing_numeric":{"constant":false,"distinct_count":4918,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":82,"null_pct":0.0164,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"whitespace_only_count_sample":0},"near_constant":{"constant":false,"distinct_count":2,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":0.9878,"unique_ratio":0.0004,"whitespace_only_count_sample":0},"negative":{"constant":false,"distinct_count":5000,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"whitespace_only_count_sample":0},"post_outcome_timestamp":{"constant":true,"distinct_count":1,"distinct_is_exact":true,"dtype":"VARCHAR","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"CONSTANT","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":1.0,"unique_ratio":0.0002,"whitespace_only_count_sample":0},"row_id":{"constant":false,"distinct_count":5000,"distinct_is_exact":true,"dtype":"BIGINT","empty_string_count_sample":0,"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"whitespace_only_count_sample":0},"skewed":{"constant":false,"distinct_count":4955,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":45,"null_pct":0.009,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"whitespace_only_count_sample":0},"target_shadow":{"constant":false,"distinct_count":2,"distinct_is_exact":true,"dtype":"TINYINT","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"role":"BOOLEAN","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":0.5044,"unique_ratio":0.0004,"whitespace_only_count_sample":0},"test_only_missing":{"constant":false,"distinct_count":4968,"distinct_is_exact":false,"dtype":"DOUBLE","empty_string_count_sample":0,"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"near_constant":false,"null_count":1,"null_pct":0.0002,"numeric_looking_string":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9937987597519504,"whitespace_only_count_sample":0}},"columns_analyzed":18,"columns_skipped":{},"failure_reason":null,"findings":[{"code":"identifier_like_column","columns":["row_id"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":1.0},"message":"Quality review identified identifier like column in row_id.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"code":"constant_column","columns":["constant"],"evidence":{"confidence":1.0,"distinct_count":1,"requires_user_approval":true},"message":"Quality review identified constant column in constant.","recommendation":"Review whether the field is useful; no automatic removal was performed.","severity":"WARNING"},{"code":"identifier_like_column","columns":["high_category"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":0.9988},"message":"Quality review identified identifier like column in high_category.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"code":"identifier_like_column","columns":["issue_date"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":0.9988},"message":"Quality review identified identifier like column in issue_date.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"code":"identifier_like_column","columns":["invalid_date"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":0.9931630806354314},"message":"Quality review identified identifier like column in invalid_date.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"code":"constant_column","columns":["post_outcome_timestamp"],"evidence":{"confidence":1.0,"distinct_count":1,"requires_user_approval":true},"message":"Quality review identified constant column in post_outcome_timestamp.","recommendation":"Review whether the field is useful; no automatic removal was performed.","severity":"WARNING"}],"mode":"EXACT","started_at":"2026-10-20T16:33:20.835552Z","status":"WARNING","timings":{"wall_seconds":0.05360579999978654},"traceback":null,"version":"2"},{"analyzer":"leakage","columns":{"category":{"approved_exclusion":false,"eligible":true,"evidence":[{"baseline_score":0.49733333333333335,"lift":0.23615490421773916,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7334882375510725}],"probe":{"baseline_score":0.49733333333333335,"lift":0.23615490421773916,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7334882375510725},"statistical":{"feature_discrete":true,"mutual_information_nats":0.16295111326361747,"normalized_mutual_information":0.2351067056439445,"training_rows":3500},"suspicious":true},"constant":{"approved_exclusion":false,"eligible":true,"evidence":[],"probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"statistical":{"undefined":"constant feature or insufficient training observations"},"suspicious":false},"excluded_feature":{"approved_exclusion":false,"eligible":true,"evidence":[],"probe":{"baseline_score":0.49733333333333335,"lift":-0.0006693178035414582,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4966640155297919},"statistical":{"feature_discrete":false,"mutual_information_nats":0.013005919652083753,"normalized_mutual_information":0.018765007872787367,"training_rows":3500},"suspicious":false},"feature":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0},{"baseline_score":0.49733333333333335,"lift":0.24278072527162414,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7401140586049575}],"probe":{"baseline_score":0.49733333333333335,"lift":0.24278072527162414,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7401140586049575},"statistical":{"feature_discrete":false,"missingness_normalized_mi":9.768690508087377e-05,"mutual_information_nats":0.25324059832330503,"normalized_mutual_information":0.36537683980577623,"training_rows":3500},"suspicious":true},"high_category":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}],"probe":null,"screening_skipped":"categorical cardinality exceeds cap","statistical":null,"suspicious":true},"infinite_numeric":{"approved_exclusion":false,"eligible":true,"evidence":[],"probe":{"baseline_score":0.49733333333333335,"lift":0.00032109690321291406,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49765443023654626},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":false},"invalid_date":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9931630806354314}],"probe":null,"screening_skipped":"categorical cardinality exceeds cap","statistical":null,"suspicious":true},"issue_date":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}],"probe":null,"screening_skipped":"categorical cardinality exceeds cap","statistical":null,"suspicious":true},"low_category":{"approved_exclusion":false,"eligible":true,"evidence":[{"max_category_purity":1.0,"method":"category_target_mapping","training_rows":3500}],"probe":{"baseline_score":0.49733333333333335,"lift":-0.0005148930198893842,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49681844031344397},"statistical":{"feature_discrete":true,"missingness_normalized_mi":0.0008159058060734534,"mutual_information_nats":0.0018049701823743868,"normalized_mutual_information":0.0026042202772623823,"training_rows":3500},"suspicious":true},"missing_numeric":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"probe":{"baseline_score":0.49733333333333335,"lift":-0.0006905848689646721,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4966427484643687},"statistical":{"feature_discrete":false,"missingness_normalized_mi":6.584333334595765e-05,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true},"near_constant":{"approved_exclusion":false,"eligible":true,"evidence":[],"probe":{"baseline_score":0.49733333333333335,"lift":0.00038850477399937633,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4977218381073327},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":false},"negative":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true},"post_outcome_timestamp":{"approved_exclusion":false,"eligible":true,"evidence":[],"probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"statistical":{"undefined":"constant feature or insufficient training observations"},"suspicious":false},"row_id":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":1.0}],"probe":{"baseline_score":0.49733333333333335,"lift":0.0021912421805183047,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49952457551385165},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0013290526311344752,"normalized_mutual_information":0.0019175639826893337,"training_rows":3500},"suspicious":true},"skewed":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"probe":{"baseline_score":0.49733333333333335,"lift":-0.0018529394569584134,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49548039387637494},"statistical":{"feature_discrete":false,"missingness_normalized_mi":9.475885206513102e-05,"mutual_information_nats":0.007868775902423186,"normalized_mutual_information":0.01135311040726855,"training_rows":3500},"suspicious":true},"target_shadow":{"approved_exclusion":false,"eligible":true,"evidence":[{"feature_discrete":false,"method":"training_partition_association","mutual_information_nats":0.6936657306504616,"normalized_mutual_information":1.000824489535674,"training_rows":3500},{"baseline_score":0.49733333333333335,"lift":0.5026666666666666,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":1.0}],"probe":{"baseline_score":0.49733333333333335,"lift":0.5026666666666666,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":1.0},"statistical":{"feature_discrete":false,"mutual_information_nats":0.6936657306504616,"normalized_mutual_information":1.000824489535674,"training_rows":3500},"suspicious":true},"test_only_missing":{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":0.9937987597519504}],"probe":{"baseline_score":0.49733333333333335,"lift":3.574620196622469e-06,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733690795352997},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true}},"columns_analyzed":17,"columns_skipped":{},"failure_reason":null,"findings":[{"code":"suspicious_leakage_signal","columns":["missing_numeric"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"missing_numeric has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["feature"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0},{"baseline_score":0.49733333333333335,"lift":0.24278072527162414,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7401140586049575}],"tier_methods":["identifier_metadata","single_feature_validation_probe"]},"message":"feature has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"CRITICAL"},{"code":"suspicious_leakage_signal","columns":["skewed"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"skewed has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["test_only_missing"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":0.9937987597519504}],"tier_methods":["identifier_metadata"]},"message":"test_only_missing has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["negative"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"negative has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["invalid_date"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"screening_skipped":"categorical cardinality exceeds cap","signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9931630806354314}]},"message":"invalid_date requires review; bounded statistics were skipped and no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["high_category"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"screening_skipped":"categorical cardinality exceeds cap","signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}]},"message":"high_category requires review; bounded statistics were skipped and no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["issue_date"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"screening_skipped":"categorical cardinality exceeds cap","signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}]},"message":"issue_date requires review; bounded statistics were skipped and no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["row_id"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"row_id has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["low_category"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"max_category_purity":1.0,"method":"category_target_mapping","training_rows":3500}],"tier_methods":["category_target_mapping"]},"message":"low_category has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"code":"suspicious_leakage_signal","columns":["category"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"baseline_score":0.49733333333333335,"lift":0.23615490421773916,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7334882375510725}],"tier_methods":["single_feature_validation_probe"]},"message":"category has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"CRITICAL"},{"code":"suspicious_leakage_signal","columns":["target_shadow"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"feature_discrete":false,"method":"training_partition_association","mutual_information_nats":0.6936657306504616,"normalized_mutual_information":1.000824489535674,"training_rows":3500},{"baseline_score":0.49733333333333335,"lift":0.5026666666666666,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":1.0}],"tier_methods":["single_feature_validation_probe","training_partition_association"]},"message":"target_shadow has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"CRITICAL"}],"mode":"SAMPLED","started_at":"2026-10-20T16:33:21.064832Z","status":"WARNING","timings":{"arithmetic_pairs_checked":0.0,"features_screened":17.0,"probes_executed":14.0,"sample_rows":5000.0,"tier_1_seconds":0.00036189999082125723,"tier_2_seconds":0.15071389995864592,"tier_3_seconds":0.03292379999766126,"wall_seconds":0.2224547999940114},"traceback":null,"version":"3"}],"associations":[],"bootstrap":{},"config":{"config_hash":"d63373efdcc16096bc70772fabaf2b58ced727a33d7f7b57423244aebe39bb09"},"dataset":{"columns":18,"dataset_hash":"6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f","rows":5000},"datetime_charts":[],"decisions":[],"dependencies":"Evidence unavailable","environment":{},"experiment":{},"feature_engineering":{},"feature_export":{},"feature_utility_comparison":{},"features":{},"findings":[{"analyzer":"quality","code":"identifier_like_column","columns":["row_id"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":1.0},"message":"Quality review identified identifier like column in row_id.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"analyzer":"quality","code":"constant_column","columns":["constant"],"evidence":{"confidence":1.0,"distinct_count":1,"requires_user_approval":true},"message":"Quality review identified constant column in constant.","recommendation":"Review whether the field is useful; no automatic removal was performed.","severity":"WARNING"},{"analyzer":"quality","code":"identifier_like_column","columns":["high_category"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":0.9988},"message":"Quality review identified identifier like column in high_category.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"analyzer":"quality","code":"identifier_like_column","columns":["issue_date"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":0.9988},"message":"Quality review identified identifier like column in issue_date.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"analyzer":"quality","code":"identifier_like_column","columns":["invalid_date"],"evidence":{"confidence":1.0,"requires_user_approval":true,"unique_ratio":0.9931630806354314},"message":"Quality review identified identifier like column in invalid_date.","recommendation":"Exclude only when the modeling plan is reviewed.","severity":"INFO"},{"analyzer":"quality","code":"constant_column","columns":["post_outcome_timestamp"],"evidence":{"confidence":1.0,"distinct_count":1,"requires_user_approval":true},"message":"Quality review identified constant column in post_outcome_timestamp.","recommendation":"Review whether the field is useful; no automatic removal was performed.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["missing_numeric"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"missing_numeric has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["feature"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0},{"baseline_score":0.49733333333333335,"lift":0.24278072527162414,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7401140586049575}],"tier_methods":["identifier_metadata","single_feature_validation_probe"]},"message":"feature has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"CRITICAL"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["skewed"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"skewed has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["test_only_missing"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":0.9937987597519504}],"tier_methods":["identifier_metadata"]},"message":"test_only_missing has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["negative"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"negative has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["invalid_date"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"screening_skipped":"categorical cardinality exceeds cap","signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9931630806354314}]},"message":"invalid_date requires review; bounded statistics were skipped and no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["high_category"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"screening_skipped":"categorical cardinality exceeds cap","signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}]},"message":"high_category requires review; bounded statistics were skipped and no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["issue_date"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"screening_skipped":"categorical cardinality exceeds cap","signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}]},"message":"issue_date requires review; bounded statistics were skipped and no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["row_id"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":1.0}],"tier_methods":["identifier_metadata"]},"message":"row_id has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["low_category"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"max_category_purity":1.0,"method":"category_target_mapping","training_rows":3500}],"tier_methods":["category_target_mapping"]},"message":"low_category has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"WARNING"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["category"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"baseline_score":0.49733333333333335,"lift":0.23615490421773916,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7334882375510725}],"tier_methods":["single_feature_validation_probe"]},"message":"category has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"CRITICAL"},{"analyzer":"leakage","code":"suspicious_leakage_signal","columns":["target_shadow"],"evidence":{"approved_exclusion":false,"confidence":0.65,"final_feature_eligibility":true,"requires_user_approval":true,"signals":[{"feature_discrete":false,"method":"training_partition_association","mutual_information_nats":0.6936657306504616,"normalized_mutual_information":1.000824489535674,"training_rows":3500},{"baseline_score":0.49733333333333335,"lift":0.5026666666666666,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":1.0}],"tier_methods":["single_feature_validation_probe","training_partition_association"]},"message":"target_shadow has review-worthy leakage signals; no feature was automatically removed.","recommendation":"Review feature timing and semantics; use --exclude to apply an explicit exclusion.","severity":"CRITICAL"}],"histogram_charts":[],"identity":"ebb51aca28c3a42c583e4a38dbe19d5c4800fb6b9c5a01bc58faeb4f88343115","kind":"eda","leakage_items":[{"approved_exclusion":false,"eligible":true,"evidence":[{"baseline_score":0.49733333333333335,"lift":0.23615490421773916,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7334882375510725}],"feature":"category","probe":{"baseline_score":0.49733333333333335,"lift":0.23615490421773916,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7334882375510725},"statistical":{"feature_discrete":true,"mutual_information_nats":0.16295111326361747,"normalized_mutual_information":0.2351067056439445,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[],"feature":"constant","probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"statistical":{"undefined":"constant feature or insufficient training observations"},"suspicious":false},{"approved_exclusion":false,"eligible":true,"evidence":[],"feature":"excluded_feature","probe":{"baseline_score":0.49733333333333335,"lift":-0.0006693178035414582,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4966640155297919},"statistical":{"feature_discrete":false,"mutual_information_nats":0.013005919652083753,"normalized_mutual_information":0.018765007872787367,"training_rows":3500},"suspicious":false},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0},{"baseline_score":0.49733333333333335,"lift":0.24278072527162414,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7401140586049575}],"feature":"feature","probe":{"baseline_score":0.49733333333333335,"lift":0.24278072527162414,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7401140586049575},"statistical":{"feature_discrete":false,"missingness_normalized_mi":9.768690508087377e-05,"mutual_information_nats":0.25324059832330503,"normalized_mutual_information":0.36537683980577623,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}],"feature":"high_category","probe":null,"screening_skipped":"categorical cardinality exceeds cap","statistical":null,"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[],"feature":"infinite_numeric","probe":{"baseline_score":0.49733333333333335,"lift":0.00032109690321291406,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49765443023654626},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":false},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9931630806354314}],"feature":"invalid_date","probe":null,"screening_skipped":"categorical cardinality exceeds cap","statistical":null,"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":0.9988}],"feature":"issue_date","probe":null,"screening_skipped":"categorical cardinality exceeds cap","statistical":null,"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[{"max_category_purity":1.0,"method":"category_target_mapping","training_rows":3500}],"feature":"low_category","probe":{"baseline_score":0.49733333333333335,"lift":-0.0005148930198893842,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49681844031344397},"statistical":{"feature_discrete":true,"missingness_normalized_mi":0.0008159058060734534,"mutual_information_nats":0.0018049701823743868,"normalized_mutual_information":0.0026042202772623823,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"feature":"missing_numeric","probe":{"baseline_score":0.49733333333333335,"lift":-0.0006905848689646721,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4966427484643687},"statistical":{"feature_discrete":false,"missingness_normalized_mi":6.584333334595765e-05,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[],"feature":"near_constant","probe":{"baseline_score":0.49733333333333335,"lift":0.00038850477399937633,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4977218381073327},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":false},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"feature":"negative","probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[],"feature":"post_outcome_timestamp","probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"statistical":{"undefined":"constant feature or insufficient training observations"},"suspicious":false},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"IDENTIFIER","unique_ratio":1.0}],"feature":"row_id","probe":{"baseline_score":0.49733333333333335,"lift":0.0021912421805183047,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49952457551385165},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0013290526311344752,"normalized_mutual_information":0.0019175639826893337,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":1.0}],"feature":"skewed","probe":{"baseline_score":0.49733333333333335,"lift":-0.0018529394569584134,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49548039387637494},"statistical":{"feature_discrete":false,"missingness_normalized_mi":9.475885206513102e-05,"mutual_information_nats":0.007868775902423186,"normalized_mutual_information":0.01135311040726855,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[{"feature_discrete":false,"method":"training_partition_association","mutual_information_nats":0.6936657306504616,"normalized_mutual_information":1.000824489535674,"training_rows":3500},{"baseline_score":0.49733333333333335,"lift":0.5026666666666666,"method":"single_feature_validation_probe","metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":1.0}],"feature":"target_shadow","probe":{"baseline_score":0.49733333333333335,"lift":0.5026666666666666,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":1.0},"statistical":{"feature_discrete":false,"mutual_information_nats":0.6936657306504616,"normalized_mutual_information":1.000824489535674,"training_rows":3500},"suspicious":true},{"approved_exclusion":false,"eligible":true,"evidence":[{"method":"identifier_metadata","role":"NUMERICAL","unique_ratio":0.9937987597519504}],"feature":"test_only_missing","probe":{"baseline_score":0.49733333333333335,"lift":3.574620196622469e-06,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733690795352997},"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true}],"manifest_status":"not applicable","metrics":{},"missingness_chart":[{"label":"low_category","value":0.0242},{"label":"missing_numeric","value":0.0164},{"label":"feature","value":0.0104},{"label":"skewed","value":0.009},{"label":"invalid_date","value":0.0054},{"label":"test_only_missing","value":0.0002},{"label":"category","value":0.0},{"label":"churn","value":0.0},{"label":"constant","value":0.0},{"label":"excluded_feature","value":0.0},{"label":"high_category","value":0.0},{"label":"issue_date","value":0.0},{"label":"near_constant","value":0.0},{"label":"negative","value":0.0},{"label":"post_outcome_timestamp","value":0.0},{"label":"row_id","value":0.0},{"label":"target_shadow","value":0.0}],"models":[],"overview":{"columns":18,"dataset_fingerprint":"6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f","dataset_name":"6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f","peak_rss_mb":"Evidence unavailable","primary_metric":"Evidence unavailable","problem_type":"binary_classification","reproducibility":"Deterministic analyzer bundle identity recorded","resource_budget":"Evidence unavailable","rows":5000,"runtime_seconds":0.2797167999960948,"selected_model":"Evidence unavailable","status":"SUCCESS","target":"churn","test_metric":{},"validation_metric":{}},"plan":{},"profile":{"__dataset__":{"analyzers":["quality"],"columns":18,"duplicate_count_source":"profile","duplicate_fraction":0.0,"duplicate_rows":0,"rows":5000},"category":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":2,"distinct_is_exact":true,"dtype":"VARCHAR","eligible":true,"empty_string_count_sample":0,"evidence":{"date_parse_ratio":0.0,"date_parse_sample_size":5000,"distinct_count":2,"distinct_is_exact":true,"dtype":"VARCHAR","top_value_share_exact":null,"top_value_share_sample":0.5076,"unique_ratio":0.0004,"whitespace_share":0.0},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"category","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.23615490421773916,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7334882375510725},"reasons":["String column is within the low-cardinality limit"],"recommend_exclude":false,"role":"CATEGORICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":true,"mutual_information_nats":0.16295111326361747,"normalized_mutual_information":0.2351067056439445,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":0.5076,"unique_ratio":0.0004,"warnings":[],"whitespace_only_count_sample":0},"churn":{"alternatives":["CATEGORICAL"],"analyzers":["target","quality"],"class_count":2,"class_counts":{"0":2522,"1":2478},"class_distribution":[{"count":2522,"label":0,"prevalence":0.5044},{"count":2478,"label":1,"prevalence":0.4956}],"class_order":[0,1],"class_prevalence":{"0":0.5044,"1":0.4956},"confidence":0.99,"constant":false,"distinct_count":2,"distinct_is_exact":true,"dtype":"TINYINT","empty_string_count_sample":0,"entropy_nats":0.6931084600601837,"evidence":{"distinct_count":2,"distinct_is_exact":true,"dtype":"TINYINT","low_integer_cardinality":true,"top_value_share_exact":null,"top_value_share_sample":0.5044,"unique_ratio":0.0004},"identifier_like":false,"imbalance_severity":"low","majority_minority_ratio":1.0177562550443906,"minimum_class_rows_required":10,"missing_target_count":0,"missing_target_pct":0.0,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"churn","near_constant":false,"needs_review":false,"non_null_target_rows":5000,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"reasons":["Explicitly selected target column"],"recommend_exclude":false,"role":"TARGET","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"stratified_split_feasible":true,"task":"binary_classification","text_or_category_ambiguous":false,"top_value_share":0.5044,"unique_ratio":0.0004,"warnings":[],"whitespace_only_count_sample":0},"constant":{"alternatives":["NEAR_CONSTANT"],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":1.0,"constant":true,"distinct_count":1,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":1,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_sample_rows":5000,"top_value_share_exact":1.0,"top_value_share_sample":1.0,"unique_ratio":0.0002},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"constant","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"reasons":["All values are null or one distinct value remains"],"recommend_exclude":true,"role":"CONSTANT","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"undefined":"constant feature or insufficient training observations"},"suspicious":false,"text_or_category_ambiguous":false,"top_value_share":1.0,"unique_ratio":0.0002,"warnings":[],"whitespace_only_count_sample":0},"excluded_feature":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":4261,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":4261,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.0004,"unique_ratio":0.8522},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"excluded_feature","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":-0.0006693178035414582,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4966640155297919},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"mutual_information_nats":0.013005919652083753,"normalized_mutual_information":0.018765007872787367,"training_rows":3500},"suspicious":false,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.8522,"warnings":[],"whitespace_only_count_sample":0},"feature":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":4948,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":4948,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.0004042037186742118,"unique_ratio":1.0},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"feature","near_constant":false,"needs_review":false,"null_count":52,"null_pct":0.0104,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.24278072527162414,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.7401140586049575},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"missingness_normalized_mi":9.768690508087377e-05,"mutual_information_nats":0.25324059832330503,"normalized_mutual_information":0.36537683980577623,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"warnings":[],"whitespace_only_count_sample":0},"high_category":{"alternatives":["HIGH_CARDINALITY"],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.99,"constant":false,"distinct_count":4994,"distinct_is_exact":true,"dtype":"VARCHAR","eligible":true,"empty_string_count_sample":0,"evidence":{"code_name_pattern":false,"date_parse_ratio":0.0,"date_parse_sample_size":5000,"distinct_count":4994,"distinct_is_exact":true,"dtype":"VARCHAR","name_pattern":false,"sequential_values":false,"top_value_share_exact":null,"top_value_share_sample":0.0004,"unique_ratio":0.9988,"whitespace_share":0.0002},"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"high_category","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":null,"reasons":["Exact uniqueness ratio and identifier evidence"],"recommend_exclude":true,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"screening_skipped":"categorical cardinality exceeds cap","sentinel_counts_sample":[],"statistical":null,"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9988,"warnings":[],"whitespace_only_count_sample":0},"infinite_numeric":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":null,"distinct_is_exact":true,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":null,"distinct_is_exact":true,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.0004,"unique_ratio":null},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"infinite_numeric","near_constant":false,"needs_review":false,"null_count":null,"null_pct":null,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.00032109690321291406,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49765443023654626},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":false,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":null,"warnings":[],"whitespace_only_count_sample":0},"invalid_date":{"alternatives":["HIGH_CARDINALITY"],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.99,"constant":false,"distinct_count":4939,"distinct_is_exact":true,"dtype":"VARCHAR","eligible":true,"empty_string_count_sample":0,"evidence":{"code_name_pattern":false,"date_parse_ratio":0.0,"date_parse_sample_size":4973,"distinct_count":4939,"distinct_is_exact":true,"dtype":"VARCHAR","name_pattern":false,"sequential_values":false,"top_value_share_exact":null,"top_value_share_sample":0.005831490046249749,"unique_ratio":0.9931630806354314,"whitespace_share":0.0},"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"invalid_date","near_constant":false,"needs_review":false,"null_count":27,"null_pct":0.0054,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":null,"reasons":["Exact uniqueness ratio and identifier evidence"],"recommend_exclude":true,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"screening_skipped":"categorical cardinality exceeds cap","sentinel_counts_sample":[],"statistical":null,"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9931630806354314,"warnings":[],"whitespace_only_count_sample":0},"issue_date":{"alternatives":["HIGH_CARDINALITY"],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.99,"constant":false,"distinct_count":4994,"distinct_is_exact":true,"dtype":"VARCHAR","eligible":true,"empty_string_count_sample":0,"evidence":{"code_name_pattern":false,"date_parse_ratio":0.0,"date_parse_sample_size":5000,"distinct_count":4994,"distinct_is_exact":true,"dtype":"VARCHAR","name_pattern":false,"sequential_values":false,"top_value_share_exact":null,"top_value_share_sample":0.0004,"unique_ratio":0.9988,"whitespace_share":0.0},"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"issue_date","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":null,"reasons":["Exact uniqueness ratio and identifier evidence"],"recommend_exclude":true,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"screening_skipped":"categorical cardinality exceeds cap","sentinel_counts_sample":[],"statistical":null,"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9988,"warnings":[],"whitespace_only_count_sample":0},"low_category":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":7,"distinct_is_exact":true,"dtype":"VARCHAR","eligible":true,"empty_string_count_sample":0,"evidence":{"date_parse_ratio":0.0,"date_parse_sample_size":4879,"distinct_count":7,"distinct_is_exact":true,"dtype":"VARCHAR","top_value_share_exact":null,"top_value_share_sample":0.20024595203935233,"unique_ratio":0.0014347202295552368,"whitespace_share":0.20004099200655873},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"low_category","near_constant":false,"needs_review":false,"null_count":121,"null_pct":0.0242,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":-0.0005148930198893842,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49681844031344397},"reasons":["String column is within the low-cardinality limit"],"recommend_exclude":false,"role":"CATEGORICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":true,"missingness_normalized_mi":0.0008159058060734534,"mutual_information_nats":0.0018049701823743868,"normalized_mutual_information":0.0026042202772623823,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":0.20024595203935233,"unique_ratio":0.0014347202295552368,"warnings":[],"whitespace_only_count_sample":0},"missing_numeric":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":4918,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":4918,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.00040666937779585197,"unique_ratio":1.0},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"missing_numeric","near_constant":false,"needs_review":false,"null_count":82,"null_pct":0.0164,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":-0.0006905848689646721,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4966427484643687},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"missingness_normalized_mi":6.584333334595765e-05,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"warnings":[],"whitespace_only_count_sample":0},"near_constant":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":2,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":2,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.9878,"unique_ratio":0.0004},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"near_constant","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.00038850477399937633,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.4977218381073327},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":false,"text_or_category_ambiguous":false,"top_value_share":0.9878,"unique_ratio":0.0004,"warnings":[],"whitespace_only_count_sample":0},"negative":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":5000,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":5000,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.0004,"unique_ratio":1.0},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"negative","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"warnings":[],"whitespace_only_count_sample":0},"post_outcome_timestamp":{"alternatives":["NEAR_CONSTANT"],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":1.0,"constant":true,"distinct_count":1,"distinct_is_exact":true,"dtype":"VARCHAR","eligible":true,"empty_string_count_sample":0,"evidence":{"date_parse_ratio":0.0,"date_parse_sample_size":5000,"distinct_count":1,"distinct_is_exact":true,"dtype":"VARCHAR","top_value_sample_rows":5000,"top_value_share_exact":1.0,"top_value_share_sample":1.0,"unique_ratio":0.0002,"whitespace_share":0.0},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"post_outcome_timestamp","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.0,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733333333333335},"reasons":["All values are null or one distinct value remains"],"recommend_exclude":true,"role":"CONSTANT","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"undefined":"constant feature or insufficient training observations"},"suspicious":false,"text_or_category_ambiguous":false,"top_value_share":1.0,"unique_ratio":0.0002,"warnings":[],"whitespace_only_count_sample":0},"row_id":{"alternatives":["HIGH_CARDINALITY"],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.99,"constant":false,"distinct_count":5000,"distinct_is_exact":true,"dtype":"BIGINT","eligible":true,"empty_string_count_sample":0,"evidence":{"code_name_pattern":false,"distinct_count":5000,"distinct_is_exact":true,"dtype":"BIGINT","name_pattern":true,"sequential_values":true,"top_value_share_exact":null,"top_value_share_sample":0.0002,"unique_ratio":1.0},"identifier_like":true,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"row_id","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.0021912421805183047,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49952457551385165},"reasons":["Exact uniqueness ratio and identifier evidence"],"recommend_exclude":true,"role":"IDENTIFIER","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"mutual_information_nats":0.0013290526311344752,"normalized_mutual_information":0.0019175639826893337,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"warnings":[],"whitespace_only_count_sample":0},"skewed":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":4955,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":4955,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.0004036326942482341,"unique_ratio":1.0},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"skewed","near_constant":false,"needs_review":false,"null_count":45,"null_pct":0.009,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":-0.0018529394569584134,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49548039387637494},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"missingness_normalized_mi":9.475885206513102e-05,"mutual_information_nats":0.007868775902423186,"normalized_mutual_information":0.01135311040726855,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":1.0,"warnings":[],"whitespace_only_count_sample":0},"target_shadow":{"alternatives":["CATEGORICAL"],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.98,"constant":false,"distinct_count":2,"distinct_is_exact":true,"dtype":"TINYINT","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":2,"distinct_is_exact":true,"dtype":"TINYINT","low_integer_cardinality":true,"top_value_share_exact":null,"top_value_share_sample":0.5044,"unique_ratio":0.0004},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"target_shadow","near_constant":false,"needs_review":false,"null_count":0,"null_pct":0.0,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":0.5026666666666666,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":1.0},"reasons":["Boolean dtype or known two-value boolean pair"],"recommend_exclude":false,"role":"BOOLEAN","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"mutual_information_nats":0.6936657306504616,"normalized_mutual_information":1.000824489535674,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":0.5044,"unique_ratio":0.0004,"warnings":[],"whitespace_only_count_sample":0},"test_only_missing":{"alternatives":[],"analyzers":["quality","leakage"],"approved_exclusion":false,"confidence":0.9,"constant":false,"distinct_count":4968,"distinct_is_exact":false,"dtype":"DOUBLE","eligible":true,"empty_string_count_sample":0,"evidence":{"distinct_count":4968,"distinct_is_exact":false,"dtype":"DOUBLE","top_value_share_exact":null,"top_value_share_sample":0.00040008001600320064,"unique_ratio":0.9937987597519504},"identifier_like":false,"missingness_sample_rows":5000,"mixed_type_evidence":false,"name":"test_only_missing","near_constant":false,"needs_review":false,"null_count":1,"null_pct":0.0002,"numeric_looking_string":false,"overridden":false,"override_reason":null,"previous_confidence":null,"previous_reasons":[],"previous_role":null,"probe":{"baseline_score":0.49733333333333335,"lift":3.574620196622469e-06,"metric":"average_precision","seed":42,"split_identity":"ccfb20ccf554fe572c87507103c033db62e86b6c1a6da1b3e6b37ba20f21a8ec","train_rows":3500,"validation_rows":1500,"validation_score":0.49733690795352997},"reasons":["Numeric logical type"],"recommend_exclude":false,"role":"NUMERICAL","sample_based_values_are_approximate":false,"sentinel_counts_sample":[],"statistical":{"feature_discrete":false,"mutual_information_nats":0.0,"normalized_mutual_information":0.0,"training_rows":3500},"suspicious":true,"text_or_category_ambiguous":false,"top_value_share":null,"unique_ratio":0.9937987597519504,"warnings":[],"whitespace_only_count_sample":0}},"script_identities":[],"search":{},"search_curve":[],"target_chart":[{"label":"0","value":0.5044},{"label":"1","value":0.4956}]}</script>
+<script>
+(()=>{"use strict";const search=document.getElementById("ledger-search"),stage=document.getElementById("ledger-stage"),severity=document.getElementById("ledger-severity"),models=document.getElementById("model-search");function filterLedger(){const q=(search?.value||"").toLocaleLowerCase();const s=stage?.value||"",v=severity?.value||"";document.querySelectorAll("#ledger-table tbody tr").forEach(row=>{row.hidden=!(row.dataset.search||"").toLocaleLowerCase().includes(q)&&(!s||row.dataset.stage===s)&&(!v||row.dataset.severity===v)})}function filterModels(){const q=(models?.value||"").toLocaleLowerCase();document.querySelectorAll("#model-table tbody tr").forEach(row=>{row.hidden=!(row.dataset.search||"").toLocaleLowerCase().includes(q)})}search?.addEventListener("input",filterLedger);stage?.addEventListener("change",filterLedger);severity?.addEventListener("change",filterLedger);models?.addEventListener("input",filterModels);document.getElementById("theme-toggle")?.addEventListener("click",()=>{const root=document.documentElement;root.dataset.theme=root.dataset.theme==="dark"?"light":"dark"})})();
+</script>
+</body>
+</html>

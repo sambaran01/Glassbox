@@ -1,0 +1,144 @@
+{
+  "ranking": [
+    {
+      "model": "logistic",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation roc_auc; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.4625,
+        "average_precision": 0.8552755113365389,
+        "class_mapping": {
+          "0": "no",
+          "1": "yes"
+        },
+        "confusion_matrix": [
+          [
+            74,
+            0
+          ],
+          [
+            86,
+            0
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.6324786324786325,
+        "log_loss": 1.8508803844451904,
+        "n_iter": 6,
+        "precision": 0.4625,
+        "recall": 1.0,
+        "threshold": 0.0038809776306152344,
+        "warnings": []
+      },
+      "validation_score": 0.8703645505971087
+    },
+    {
+      "model": "dummy",
+      "rank": 2,
+      "reasons": [
+        "Ranked by validation roc_auc; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.4625,
+        "average_precision": 0.4625,
+        "class_mapping": {
+          "0": "no",
+          "1": "yes"
+        },
+        "confusion_matrix": [
+          [
+            74,
+            0
+          ],
+          [
+            86,
+            0
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.6324786324786325,
+        "log_loss": 0.7016032031193384,
+        "n_iter": null,
+        "precision": 0.4625,
+        "recall": 1.0,
+        "threshold": 0.4625,
+        "warnings": []
+      },
+      "validation_score": 0.5
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "5b5ef5a029c6c6f07192582ec2bf35f998ddfc88832a5a5ff79c3755e3d6479d",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.4625,
+        "average_precision": 0.4625,
+        "class_mapping": {
+          "0": "no",
+          "1": "yes"
+        },
+        "confusion_matrix": [
+          [
+            74,
+            0
+          ],
+          [
+            86,
+            0
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.6324786324786325,
+        "log_loss": 0.7016032031193384,
+        "n_iter": null,
+        "precision": 0.4625,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.4625,
+        "warnings": []
+      }
+    },
+    {
+      "config_hash": "700e18cfdebd6472075015c9d6bfe4ddca2acde36ae9246e927e70c5271e2e37",
+      "model": "logistic",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.4625,
+        "average_precision": 0.8552755113365389,
+        "class_mapping": {
+          "0": "no",
+          "1": "yes"
+        },
+        "confusion_matrix": [
+          [
+            74,
+            0
+          ],
+          [
+            86,
+            0
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.6324786324786325,
+        "log_loss": 1.8508803844451904,
+        "n_iter": 6,
+        "precision": 0.4625,
+        "recall": 1.0,
+        "roc_auc": 0.8703645505971087,
+        "threshold": 0.0038809776306152344,
+        "warnings": []
+      }
+    }
+  ],
+  "selected_model": "logistic",
+  "warning": null
+}

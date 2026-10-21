@@ -1,0 +1,28 @@
+{
+  "dataset_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "executed_script_sha256": "26b8a54f9fa35e8b9acd997e4dfb24c06f5880c8881391f0271d0515c2595df6",
+  "generated_script_sha256": "26b8a54f9fa35e8b9acd997e4dfb24c06f5880c8881391f0271d0515c2595df6",
+  "plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "schema_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "split": {
+    "dataset_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "partition_counts": {
+      "excluded": 0,
+      "omitted": 1,
+      "test": 1,
+      "train": 1,
+      "train_not_fitted": 0,
+      "validation": 2
+    },
+    "plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "row_count": 5,
+    "row_identity": "registered_parquet_physical_ordinal",
+    "schema_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "sha256": "d6cc4e68ed4083bd7b124d144cb49bace2800e4a61e0065091240d13e2a7ab36",
+    "split_identity": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "training_job_id": "fixture-job",
+    "training_run_id": "EXP-2026-00001:fixture"
+  },
+  "training_job_id": "fixture-job",
+  "training_run_id": "EXP-2026-00001:fixture"
+}

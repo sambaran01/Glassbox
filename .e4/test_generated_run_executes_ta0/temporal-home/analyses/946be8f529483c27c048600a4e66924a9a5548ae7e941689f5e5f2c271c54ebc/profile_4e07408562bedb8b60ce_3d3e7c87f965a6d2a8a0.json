@@ -1,0 +1,357 @@
+{
+  "profile_schema_version": 1,
+  "profiler_version": "3",
+  "dataset_hash": "946be8f529483c27c048600a4e66924a9a5548ae7e941689f5e5f2c271c54ebc",
+  "schema_hash": "49576ffb5167ee79ed4ce9bc19d87716ab38e28b2056a3a25a0b807c19146d5a",
+  "rows": 600,
+  "columns": 4,
+  "file_size_bytes": 8601,
+  "estimated_memory_bytes": 17700,
+  "missingness": {
+    "columns_with_nulls": 0,
+    "worst_columns": [],
+    "total_null_cells": 0
+  },
+  "duplicates": {
+    "full_row_duplicates": 0,
+    "full_row_duplicate_fraction": 0.0,
+    "duplicates_excluding_identifiers": null,
+    "duplicate_fraction_excluding_identifiers": null
+  },
+  "column_profiles": [
+    {
+      "name": "target",
+      "dtype": "VARCHAR",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "unique_ratio": 0.0033333333333333335,
+      "min": "charged",
+      "max": "paid",
+      "mean": null,
+      "std": null,
+      "skewness": null,
+      "kurtosis": null,
+      "zeros_pct": null,
+      "negatives_pct": null,
+      "quantiles": {},
+      "quantiles_approximate": true,
+      "min_length": 4,
+      "max_length": 7,
+      "avg_length": 5.5,
+      "top_values": [
+        {
+          "value": "charged",
+          "count": 300
+        },
+        {
+          "value": "paid",
+          "count": 300
+        }
+      ],
+      "sample_values": [
+        "paid",
+        "charged",
+        "paid",
+        "charged",
+        "paid"
+      ]
+    },
+    {
+      "name": "issued",
+      "dtype": "DATE",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 600,
+      "distinct_is_exact": true,
+      "unique_ratio": 1.0,
+      "min": "2021-01-01",
+      "max": "2022-08-23",
+      "mean": null,
+      "std": null,
+      "skewness": null,
+      "kurtosis": null,
+      "zeros_pct": null,
+      "negatives_pct": null,
+      "quantiles": {},
+      "quantiles_approximate": true,
+      "min_length": null,
+      "max_length": null,
+      "avg_length": null,
+      "top_values": [
+        {
+          "value": "2021-01-01",
+          "count": 1
+        },
+        {
+          "value": "2021-01-02",
+          "count": 1
+        },
+        {
+          "value": "2021-01-03",
+          "count": 1
+        },
+        {
+          "value": "2021-01-04",
+          "count": 1
+        },
+        {
+          "value": "2021-01-05",
+          "count": 1
+        },
+        {
+          "value": "2021-01-06",
+          "count": 1
+        },
+        {
+          "value": "2021-01-07",
+          "count": 1
+        },
+        {
+          "value": "2021-01-08",
+          "count": 1
+        },
+        {
+          "value": "2021-01-09",
+          "count": 1
+        },
+        {
+          "value": "2021-01-10",
+          "count": 1
+        }
+      ],
+      "sample_values": [
+        "2021-01-01",
+        "2021-01-02",
+        "2021-01-03",
+        "2021-01-04",
+        "2021-01-05"
+      ]
+    },
+    {
+      "name": "entity",
+      "dtype": "BIGINT",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 120,
+      "distinct_is_exact": true,
+      "unique_ratio": 0.2,
+      "min": 0,
+      "max": 119,
+      "mean": 59.5,
+      "std": 34.66871596185923,
+      "skewness": -0.0,
+      "kurtosis": -1.200161353031264,
+      "zeros_pct": 0.008333333333333333,
+      "negatives_pct": 0.0,
+      "quantiles": {
+        "0.01": 1.0,
+        "0.05": 6.0,
+        "0.25": 30.0,
+        "0.5": 60.0,
+        "0.75": 90.0,
+        "0.95": 114.0,
+        "0.99": 118.0
+      },
+      "quantiles_approximate": true,
+      "min_length": null,
+      "max_length": null,
+      "avg_length": null,
+      "top_values": [
+        {
+          "value": 0,
+          "count": 5
+        },
+        {
+          "value": 1,
+          "count": 5
+        },
+        {
+          "value": 2,
+          "count": 5
+        },
+        {
+          "value": 3,
+          "count": 5
+        },
+        {
+          "value": 4,
+          "count": 5
+        },
+        {
+          "value": 5,
+          "count": 5
+        },
+        {
+          "value": 6,
+          "count": 5
+        },
+        {
+          "value": 7,
+          "count": 5
+        },
+        {
+          "value": 8,
+          "count": 5
+        },
+        {
+          "value": 9,
+          "count": 5
+        }
+      ],
+      "sample_values": [
+        "0",
+        "0",
+        "0",
+        "0",
+        "0"
+      ]
+    },
+    {
+      "name": "signal",
+      "dtype": "FLOAT",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 600,
+      "distinct_is_exact": false,
+      "unique_ratio": 1.0,
+      "min": 0.0,
+      "max": 599.0,
+      "mean": 299.5,
+      "std": 173.34935823359717,
+      "skewness": -0.0,
+      "kurtosis": -1.1999999999999893,
+      "zeros_pct": 0.0016666666666666668,
+      "negatives_pct": 0.0,
+      "quantiles": {
+        "0.01": 5.499999865889549,
+        "0.05": 29.500000447034836,
+        "0.25": 149.5,
+        "0.5": 299.5,
+        "0.75": 449.5,
+        "0.95": 569.4999928474426,
+        "0.99": 593.5000057220459
+      },
+      "quantiles_approximate": true,
+      "min_length": null,
+      "max_length": null,
+      "avg_length": null,
+      "top_values": [
+        {
+          "value": 0.0,
+          "count": 1
+        },
+        {
+          "value": 1.0,
+          "count": 1
+        },
+        {
+          "value": 2.0,
+          "count": 1
+        },
+        {
+          "value": 3.0,
+          "count": 1
+        },
+        {
+          "value": 4.0,
+          "count": 1
+        },
+        {
+          "value": 5.0,
+          "count": 1
+        },
+        {
+          "value": 6.0,
+          "count": 1
+        },
+        {
+          "value": 7.0,
+          "count": 1
+        },
+        {
+          "value": 8.0,
+          "count": 1
+        },
+        {
+          "value": 9.0,
+          "count": 1
+        }
+      ],
+      "sample_values": [
+        "0.0",
+        "1.0",
+        "2.0",
+        "3.0",
+        "4.0"
+      ]
+    }
+  ],
+  "created_at": "2026-10-20T16:29:56.153736Z",
+  "seconds": 0.06631019999622367,
+  "analysis_status": {
+    "profile": "SUCCESS",
+    "aggregates": "SUCCESS",
+    "duplicates": "SUCCESS",
+    "cache": "SKIPPED"
+  },
+  "timings": {
+    "cache_read": {
+      "wall_seconds": 0.0020626000041374937,
+      "peak_rss_mb": 506.609375
+    },
+    "schema": {
+      "wall_seconds": 0.008830599996144883,
+      "peak_rss_mb": 506.609375
+    },
+    "row_count": {
+      "wall_seconds": 0.0017186999903060496,
+      "peak_rss_mb": 506.609375
+    },
+    "sample": {
+      "wall_seconds": 0.005659700007527135,
+      "peak_rss_mb": 506.65234375
+    },
+    "aggregate_batch_string_1": {
+      "wall_seconds": 0.00474860001122579,
+      "peak_rss_mb": 506.65234375
+    },
+    "distinct_counts": {
+      "wall_seconds": 0.001744000008329749,
+      "peak_rss_mb": 506.66015625
+    },
+    "aggregate_batch_simple_1": {
+      "wall_seconds": 0.004421100005856715,
+      "peak_rss_mb": 506.65234375
+    },
+    "aggregate_batch_numeric_1": {
+      "wall_seconds": 0.007599699994898401,
+      "peak_rss_mb": 506.66015625
+    },
+    "quantiles": {
+      "wall_seconds": 0.0008121999999275431,
+      "peak_rss_mb": 506.66015625
+    },
+    "top_values": {
+      "wall_seconds": 0.02231680000841152,
+      "peak_rss_mb": 506.69140625
+    },
+    "duplicates": {
+      "wall_seconds": 0.0006988999957684427,
+      "peak_rss_mb": 506.69140625
+    },
+    "ledger_writing": {
+      "wall_seconds": 0.003339699993375689,
+      "peak_rss_mb": 506.69140625
+    }
+  }
+}

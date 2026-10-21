@@ -1,0 +1,1 @@
+{"schema_version": 1, "operations": [{"operation_id": "scale_amount", "type": "standard_scale", "sources": ["amount"]}]}

@@ -1,0 +1,72 @@
+{
+  "artifact": "regression.pkl",
+  "binding_sha256": "f80eece1fc6ba3215c75817e1fc2f3af77ed75f33ad55cfe2264ac30a630b141",
+  "created_at_utc": "2026-10-20T16:33:02.744020+00:00",
+  "metadata": {
+    "classes": [],
+    "dependencies": {
+      "glassbox": "0.0.1",
+      "joblib": "1.6.0",
+      "numpy": "2.5.3",
+      "pandas": "3.0.6",
+      "scikit-learn": "1.9.1"
+    },
+    "feature_names": [
+      "x"
+    ],
+    "model_config": {
+      "name": "logistic",
+      "params": {},
+      "seed": 3,
+      "threads": 1
+    },
+    "model_name": "logistic",
+    "platform": "Windows",
+    "plugin_identity": null,
+    "preprocessing": {
+      "boolean_columns": [],
+      "categorical_high_columns": [],
+      "categorical_low_columns": [],
+      "datetime_columns": [],
+      "datetime_formats": {},
+      "frequency_smoothing": 1.0,
+      "gbdt_categorical_columns": [],
+      "gbdt_category_max_levels": 5000,
+      "included_columns": [
+        "x"
+      ],
+      "log_transform_numeric": false,
+      "low_cardinality_max": 30,
+      "min_frequency": 10,
+      "missing_indicator_columns": [],
+      "model_family": "linear",
+      "model_name": "logistic",
+      "nan_policy": "preserve",
+      "numeric_columns": [
+        "x"
+      ],
+      "numeric_impute_strategy": "median",
+      "scale_numeric": true,
+      "target": "label"
+    },
+    "python_version": "3.12.10",
+    "schema_version": 1,
+    "source_dependencies": {
+      "joblib": "1.6.0",
+      "numpy": "2.5.3",
+      "pandas": "3.0.6",
+      "scikit-learn": "1.9.1"
+    },
+    "source_package_identity": "c1ea37b698e7ca89b00e0f0e7fd8673c8bd0f7ba0984eebaed2c09f8dd9dc0bf",
+    "source_platform": null,
+    "source_python_version": null,
+    "target": "label",
+    "task": "regression",
+    "training_mode": "IN_MEMORY"
+  },
+  "metadata_sha256": "4102a4fef5b4ed2104d79325043e36f1d3b98404b1e7a60e56e0254a37fffd73",
+  "schema_version": 1,
+  "sha256": "1eef70b2cc631806c83c66510f2f6dba11f6821dc028665c6e5d9b3d9dcab5d8",
+  "size_bytes": 2379,
+  "warning": "A valid digest does not make pickle content trustworthy."
+}

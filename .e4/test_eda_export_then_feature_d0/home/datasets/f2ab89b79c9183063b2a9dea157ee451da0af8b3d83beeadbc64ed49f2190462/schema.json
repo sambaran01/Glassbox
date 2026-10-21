@@ -1,0 +1,29 @@
+{
+  "columns": [
+    {
+      "name": "amount",
+      "logical_type": "float",
+      "nullable": true
+    },
+    {
+      "name": "category",
+      "logical_type": "string",
+      "nullable": true
+    },
+    {
+      "name": "opened",
+      "logical_type": "timestamp[us]",
+      "nullable": true
+    },
+    {
+      "name": "post_outcome",
+      "logical_type": "int8",
+      "nullable": true
+    },
+    {
+      "name": "label",
+      "logical_type": "string",
+      "nullable": true
+    }
+  ]
+}

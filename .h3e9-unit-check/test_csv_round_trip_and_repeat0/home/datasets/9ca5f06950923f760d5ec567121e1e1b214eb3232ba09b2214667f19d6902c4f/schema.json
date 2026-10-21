@@ -1,0 +1,14 @@
+{
+  "columns": [
+    {
+      "name": "id",
+      "logical_type": "int64",
+      "nullable": true
+    },
+    {
+      "name": "name",
+      "logical_type": "string",
+      "nullable": true
+    }
+  ]
+}

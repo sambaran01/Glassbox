@@ -1,0 +1,521 @@
+{
+  "approved_config": {
+    "provenance": {
+      "discovery_artifact_hash": null,
+      "manual_modifications": [],
+      "recommendation_evidence_references": {},
+      "recommendation_ids": [],
+      "selection_artifact_hash": null
+    },
+    "schema_version": 1,
+    "selection": {
+      "mode": "explicit",
+      "retained_features": [
+        "x__standard_scale",
+        "x__hashing__hash_0000",
+        "x__hashing__hash_0001",
+        "x__hashing__hash_0002",
+        "x__hashing__hash_0003",
+        "x__hashing__hash_0004",
+        "x__hashing__hash_0005",
+        "x__hashing__hash_0006",
+        "x__hashing__hash_0007"
+      ]
+    },
+    "transformations": {
+      "dataset_fingerprint": null,
+      "excluded_columns": [],
+      "known_leakage": {},
+      "max_categories": 10000,
+      "max_output_features": 5000,
+      "max_state_bytes": 16777216,
+      "operations": [
+        {
+          "operation_id": "scale_x",
+          "output": null,
+          "params": {},
+          "recommendation_id": null,
+          "sources": [
+            "x"
+          ],
+          "type": "standard_scale"
+        },
+        {
+          "operation_id": "hash_x",
+          "output": null,
+          "params": {
+            "n_features": 8,
+            "seed": 29
+          },
+          "recommendation_id": null,
+          "sources": [
+            "x"
+          ],
+          "type": "hashing"
+        }
+      ],
+      "schema_fingerprint": null,
+      "schema_version": 1,
+      "split_identity": null,
+      "target": "y"
+    }
+  },
+  "approved_config_identity": "501e53f947300c1cf098482f0401f60753cf8dffbf4a39a269b7f6e3343a5e65",
+  "cleaning_config_identity": "5b6b72df649d787e1ec8879e67fccaab9bab9d7a0b5d954845efb1e8ccca05ee",
+  "cleaning_lineage": [
+    {
+      "cleaning_state_identity": "eb5b1dd965bb01838b047d50e3ecc2b40ee4ace1d04cd0496f70499dd35be2eb",
+      "output_column": "x",
+      "policy": {
+        "column": "x",
+        "datetime_format": null,
+        "imputation": "numeric_median",
+        "infinity": "reject",
+        "invalid": "reject",
+        "kind": "numeric",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "x"
+    }
+  ],
+  "cleaning_state": {
+    "config": {
+      "columns": [
+        {
+          "column": "x",
+          "datetime_format": null,
+          "imputation": "numeric_median",
+          "infinity": "reject",
+          "invalid": "reject",
+          "kind": "numeric",
+          "lower": null,
+          "nullable": true,
+          "out_of_bounds": "reject",
+          "upper": null,
+          "value": null
+        }
+      ],
+      "max_state_bytes": 4194304,
+      "schema_version": 1
+    },
+    "integrity_sha256": "798f8511d09cc384d5d85fed1bc012a7a8700646e81278218406b8ad9b38e021",
+    "schema_version": 1,
+    "state": {
+      "columns": {
+        "x": {
+          "imputation_value": 124.0
+        }
+      },
+      "schema_version": 1
+    },
+    "state_identity": "eb5b1dd965bb01838b047d50e3ecc2b40ee4ace1d04cd0496f70499dd35be2eb"
+  },
+  "cleaning_state_identity": "eb5b1dd965bb01838b047d50e3ecc2b40ee4ace1d04cd0496f70499dd35be2eb",
+  "dataset_fingerprint": "30b82366e67913ef044057488ba3d20b99f348cd7556b082652061fb4fd6ff88",
+  "execution_status": "generated_training_executed",
+  "feature_lineage": [
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "scale_x",
+      "output_dtype": "float32",
+      "output_name": "x__standard_scale",
+      "parameters": {},
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "standard_scale"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0000",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0001",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0002",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0003",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0004",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0005",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0006",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    },
+    {
+      "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+      "operation_id": "hash_x",
+      "output_dtype": "float32",
+      "output_name": "x__hashing__hash_0007",
+      "parameters": {
+        "n_features": 8,
+        "seed": 29
+      },
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "hashing"
+    }
+  ],
+  "feature_pipeline_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+  "fitted_state": {
+    "fitted_state": {
+      "operations": {
+        "hash_x": {
+          "alternate_sign": false,
+          "missing_token": "__GLASSBOX_MISSING__",
+          "n_features": 8,
+          "seed": 29
+        },
+        "scale_x": {
+          "center": 121.20833333333333,
+          "scale": 68.07459909295586
+        }
+      },
+      "schema_version": 1
+    },
+    "integrity_sha256": "743ced737236626c74180f55fe2771fdc93abf1faa1f17ef4b0728d3bbe773f4",
+    "lineage": [
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "scale_x",
+        "output_dtype": "float32",
+        "output_name": "x__standard_scale",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "standard_scale"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0000",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0001",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0002",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0003",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0004",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0005",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0006",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      {
+        "fitted_state_identity": "70b31c35ea48e713d49c88cc0265b57758db2ecaf2cc0d1e54e5b0c9f3714e96",
+        "operation_id": "hash_x",
+        "output_dtype": "float32",
+        "output_name": "x__hashing__hash_0007",
+        "parameters": {
+          "n_features": 8,
+          "seed": 29
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      }
+    ],
+    "output_names": [
+      "x__standard_scale",
+      "x__hashing__hash_0000",
+      "x__hashing__hash_0001",
+      "x__hashing__hash_0002",
+      "x__hashing__hash_0003",
+      "x__hashing__hash_0004",
+      "x__hashing__hash_0005",
+      "x__hashing__hash_0006",
+      "x__hashing__hash_0007"
+    ],
+    "schema_version": 1,
+    "sparse_output": true,
+    "spec": {
+      "dataset_fingerprint": null,
+      "excluded_columns": [],
+      "known_leakage": {},
+      "max_categories": 10000,
+      "max_output_features": 5000,
+      "max_state_bytes": 16777216,
+      "operations": [
+        {
+          "operation_id": "scale_x",
+          "output": null,
+          "params": {},
+          "recommendation_id": null,
+          "sources": [
+            "x"
+          ],
+          "type": "standard_scale"
+        },
+        {
+          "operation_id": "hash_x",
+          "output": null,
+          "params": {
+            "n_features": 8,
+            "seed": 29
+          },
+          "recommendation_id": null,
+          "sources": [
+            "x"
+          ],
+          "type": "hashing"
+        }
+      ],
+      "schema_fingerprint": null,
+      "schema_version": 1,
+      "split_identity": null,
+      "target": "y"
+    }
+  },
+  "generated_feature_names": [
+    "x__standard_scale",
+    "x__hashing__hash_0000",
+    "x__hashing__hash_0001",
+    "x__hashing__hash_0002",
+    "x__hashing__hash_0003",
+    "x__hashing__hash_0004",
+    "x__hashing__hash_0005",
+    "x__hashing__hash_0006",
+    "x__hashing__hash_0007"
+  ],
+  "integrity_sha256": "04e4289c606c88e4e099b9d0b099d2037a0b15d3bc78d0658f28c7c77d13c4a9",
+  "partition_identity": "491d9c7ecdd7f1d4daed89f7ede98120e4ae6aba153893335810fcaef6ef3506",
+  "schema_fingerprint": "734e4a2d7af3c2a03fc93d9cbfea1ac947a0305c6c169366b318255bafefdc8f",
+  "schema_version": 1,
+  "selected_feature_names": [
+    "x__standard_scale",
+    "x__hashing__hash_0000",
+    "x__hashing__hash_0001",
+    "x__hashing__hash_0002",
+    "x__hashing__hash_0003",
+    "x__hashing__hash_0004",
+    "x__hashing__hash_0005",
+    "x__hashing__hash_0006",
+    "x__hashing__hash_0007"
+  ],
+  "training_subset_identity": "9cb7e0853a1a7e65b64a01b2ea866b0b898827858181075f210237575b7510b2",
+  "transformation_state_identity": "f1ed47dae3f2cc81c82e990b5f5c3ec2ae53369663c657346cbfb51f44ea3193"
+}

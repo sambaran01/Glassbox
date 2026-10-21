@@ -1,0 +1,748 @@
+{
+  "artifact_identity": "e9608708d93371b61ba7eb9544292138ec631f725617ae33ddb9bce4d6bde9e6",
+  "configuration_identity": "d8935c5e9aa8df56eded8243bb6fb52bde3433553c6f7d9c5f7ff6d9168d7ff0",
+  "dataset_fingerprint": "6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f",
+  "diagnostics": [],
+  "evaluated_features": [
+    "feature__standard_scale",
+    "skewed__clipped",
+    "negative__signed_log1p",
+    "low_category__frequency",
+    "low_category__rare_group",
+    "high_category__hash__hash_0000",
+    "high_category__hash__hash_0001",
+    "high_category__hash__hash_0002",
+    "high_category__hash__hash_0003",
+    "issue_calendar__year",
+    "issue_calendar__month",
+    "issue_calendar__hour_sin",
+    "invalid_calendar__month",
+    "missing_numeric__was_missing",
+    "test_only_missing__was_missing"
+  ],
+  "feature_results": [
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.01,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "510e30ed8f9b648d16da",
+      "feature_name": "feature__standard_scale",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 10,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "feature"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "scale_feature",
+        "output_dtype": "float32",
+        "output_name": "feature__standard_scale",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "feature"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "standard_scale"
+      },
+      "univariate_score": 0.2767891711660835,
+      "variance": 0.9683729183909062,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.098,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "2243f2e407a1bcea9620",
+      "feature_name": "skewed__clipped",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 5,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "skewed"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "clip_skewed",
+        "output_dtype": "float32",
+        "output_name": "skewed__clipped",
+        "parameters": {
+          "lower_quantile": 0.1,
+          "upper_quantile": 0.9
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "skewed"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "quantile_clip"
+      },
+      "univariate_score": 0.0,
+      "variance": 3.7265307904787806,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.001,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "2e4eb94611e2c0734a70",
+      "feature_name": "negative__signed_log1p",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "negative"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "signed_negative",
+        "output_dtype": "float32",
+        "output_name": "negative__signed_log1p",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "negative"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "signed_log1p"
+      },
+      "univariate_score": 0.0,
+      "variance": 1.4227036362346965,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.401,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "cd81d2e82370a8c5cf77",
+      "feature_name": "low_category__frequency",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "low_category"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "frequency_category",
+        "output_dtype": "float32",
+        "output_name": "low_category__frequency",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "low_category"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "frequency"
+      },
+      "univariate_score": 0.0005588333848455182,
+      "variance": 0.0006995093242153569,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.204,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "1ff24feb04b80cbfe81c",
+      "feature_name": "low_category__rare_group",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "low_category"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "rare_category",
+        "output_dtype": "float32",
+        "output_name": "low_category__rare_group",
+        "parameters": {
+          "min_frequency": 4
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "low_category"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "rare_group"
+      },
+      "univariate_score": 0.0005876881378237483,
+      "variance": 2.266839000000349,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": 0.27,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.73,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "26fea27a69c3a1c72d1b",
+      "feature_name": "high_category__hash__hash_0000",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "high_category"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "hash_high_cardinality",
+        "output_dtype": "float32",
+        "output_name": "high_category__hash__hash_0000",
+        "parameters": {
+          "n_features": 4,
+          "seed": 512
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "high_category"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      "univariate_score": 0.00027341223147664406,
+      "variance": 0.19710000000000008,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": 0.239,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.761,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "7c21b52550dd9a9ce15c",
+      "feature_name": "high_category__hash__hash_0001",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "high_category"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "hash_high_cardinality",
+        "output_dtype": "float32",
+        "output_name": "high_category__hash__hash_0001",
+        "parameters": {
+          "n_features": 4,
+          "seed": 512
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "high_category"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      "univariate_score": 0.000666616687278826,
+      "variance": 0.1818790000000001,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": 0.261,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.739,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "517ae5e13bd49b59a40c",
+      "feature_name": "high_category__hash__hash_0002",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "high_category"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "hash_high_cardinality",
+        "output_dtype": "float32",
+        "output_name": "high_category__hash__hash_0002",
+        "parameters": {
+          "n_features": 4,
+          "seed": 512
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "high_category"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      "univariate_score": 0.002118104781158814,
+      "variance": 0.19287900000000008,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": 0.23,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.77,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "6e2a6df352e8c1594ce3",
+      "feature_name": "high_category__hash__hash_0003",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "high_category"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "hash_high_cardinality",
+        "output_dtype": "float32",
+        "output_name": "high_category__hash__hash_0003",
+        "parameters": {
+          "n_features": 4,
+          "seed": 512
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "high_category"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "hashing"
+      },
+      "univariate_score": 1.9381659800143947e-05,
+      "variance": 0.1771000000000001,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.7,
+      "dominant_value_prevalence": 0.999,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "One value dominates the training sample at 0.999; review this near-constant feature.",
+      "feature_id": "51b8d23880894dafa70f",
+      "feature_name": "issue_calendar__year",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "review",
+      "redundant_with": [],
+      "review_required": true,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "issue_date"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "calendar_parts",
+        "output_dtype": "float32",
+        "output_name": "issue_calendar__year",
+        "parameters": {
+          "format": "%Y-%m-%dT%H:%M:%S%z",
+          "invalid_policy": "raise",
+          "parts": [
+            "year",
+            "month",
+            "hour_sin"
+          ],
+          "timezone": "utc"
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "issue_date"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "datetime_parts"
+      },
+      "univariate_score": 0.008935918583542701,
+      "variance": 0.0039961617439985275,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.153,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "4706fa703dba1bb33c96",
+      "feature_name": "issue_calendar__month",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "issue_date"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "calendar_parts",
+        "output_dtype": "float32",
+        "output_name": "issue_calendar__month",
+        "parameters": {
+          "format": "%Y-%m-%dT%H:%M:%S%z",
+          "invalid_policy": "raise",
+          "parts": [
+            "year",
+            "month",
+            "hour_sin"
+          ],
+          "timezone": "utc"
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "issue_date"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "datetime_parts"
+      },
+      "univariate_score": 0.0023018367349665666,
+      "variance": 4.042271000000278,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.099,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "7deb45a3e7ba5ed9ace8",
+      "feature_name": "issue_calendar__hour_sin",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "issue_date"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "calendar_parts",
+        "output_dtype": "float32",
+        "output_name": "issue_calendar__hour_sin",
+        "parameters": {
+          "format": "%Y-%m-%dT%H:%M:%S%z",
+          "invalid_policy": "raise",
+          "parts": [
+            "year",
+            "month",
+            "hour_sin"
+          ],
+          "timezone": "utc"
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "issue_date"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "datetime_parts"
+      },
+      "univariate_score": 0.0,
+      "variance": 0.5032579729232352,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.65,
+      "dominant_value_prevalence": 0.153,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Redundant with issue_calendar__month at |Pearson r|=0.980445; review before removing because correlated features may not be interchangeable.",
+      "feature_id": "3fd6dba3bd68d74a99a4",
+      "feature_name": "invalid_calendar__month",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 10,
+      "recommendation": "review",
+      "redundant_with": [
+        "issue_calendar__month"
+      ],
+      "review_required": true,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "invalid_date"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "invalid_calendar",
+        "output_dtype": "float32",
+        "output_name": "invalid_calendar__month",
+        "parameters": {
+          "format": "%Y-%m-%dT%H:%M:%S%z",
+          "invalid_policy": "coerce",
+          "parts": [
+            "month"
+          ],
+          "timezone": "utc"
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "invalid_date"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "datetime_parts"
+      },
+      "univariate_score": 0.004058662738344326,
+      "variance": 4.171904000000277,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": 0.019,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.981,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "094cc00f538baa3dd90b",
+      "feature_name": "missing_numeric__was_missing",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "missing_numeric"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "missing_numeric_flag",
+        "output_dtype": "float32",
+        "output_name": "missing_numeric__was_missing",
+        "parameters": {
+          "output_name": "missing_numeric__was_missing"
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "missing_numeric"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "missing_indicator"
+      },
+      "univariate_score": 0.0,
+      "variance": 0.01863900000000001,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": 0.0,
+      "confidence": 1.0,
+      "dominant_value_prevalence": 1.0,
+      "estimated_compute_operations": 1000,
+      "estimated_feature_memory_bytes": 8000,
+      "explanation": "The feature is constant in the evaluated training sample.",
+      "feature_id": "6346d083ea7abf2b32fa",
+      "feature_name": "test_only_missing__was_missing",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "remove",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "test_only_missing"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085",
+        "operation_id": "test_missing_flag",
+        "output_dtype": "float32",
+        "output_name": "test_only_missing__was_missing",
+        "parameters": {
+          "output_name": "test_only_missing__was_missing"
+        },
+        "recommendation_id": null,
+        "source_columns": [
+          "test_only_missing"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "missing_indicator"
+      },
+      "univariate_score": 0.0023060635529521534,
+      "variance": 0.0,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    }
+  ],
+  "ledger_run_id": "5d250223cb144c6fbd24e5b45c46feaa",
+  "partition_identity": "4f6aaf1bacbbdde3678eb72a025900d6666964a97c726dae25d1a98e0805837d",
+  "problem_type": "binary_classification",
+  "redundancy_groups": [
+    {
+      "evidence_quality": "sampled",
+      "features": [
+        "invalid_calendar__month",
+        "issue_calendar__month"
+      ],
+      "method": "training_sample_pearson",
+      "observations": 1000,
+      "pearson": 0.9804450196085304,
+      "relationship": "high_correlation",
+      "tie_breaker": "retained issue_calendar__month; advisory removal candidate invalid_calendar__month"
+    }
+  ],
+  "resource_estimates": {
+    "allowed_bytes_at_70_percent": 1503238553,
+    "available_input_columns": 15,
+    "estimated_peak_bytes": 526060,
+    "evaluated_pairs": 105,
+    "feature_cap": 64,
+    "importance_diagnostic_matrix_bytes": 0,
+    "matrix_sparse": true,
+    "pair_cap": 10000,
+    "sample_rows": 1000,
+    "univariate_dense_conversion_bytes": 120000,
+    "univariate_matrix_representation": "bounded_dense_for_mutual_information"
+  },
+  "rows_available": 3000,
+  "rows_evaluated": 1000,
+  "sampled": true,
+  "schema_version": 1,
+  "skipped_methods": [],
+  "transformation_state_identity": "ffa873569080eecfab8e58ec6d7fcbf8153ff5f782acd22d5da5530ac064f085"
+}

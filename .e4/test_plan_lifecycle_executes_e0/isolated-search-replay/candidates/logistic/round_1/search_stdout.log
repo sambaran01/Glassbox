@@ -1,0 +1,11 @@
+{"stage": "hash_verification", "status": "skipped_by_runner", "seconds": 7.00005330145359e-07}
+{"stage": "split_sample", "seconds": 0.04519809999328572, "rows": 1500, "partition_identity": "4f6aaf1bacbbdde3678eb72a025900d6666964a97c726dae25d1a98e0805837d", "rows_omitted": 0}
+{"stage": "load_features", "rows": 1500, "seconds": 0.01599319999513682}
+{"stage": "transformer_fit:numeric_quantile"}
+{"stage": "transformer_fit:numeric_quantile"}
+{"stage": "transformer_fit:categorical_low"}
+{"stage": "transformer_fit:categorical_low"}
+{"stage": "fit_preprocessor", "seconds": 0.0823582000011811}
+{"stage": "transform", "seconds": 0.02992600000288803}
+{"stage": "fit_model", "seconds": 0.015851300006033853, "warnings": []}
+{"stage": "complete", "metrics": {"accuracy": 0.785, "confusion_matrix": [[371, 143], [72, 414]], "precision": 0.7432675044883303, "recall": 0.8518518518518519, "f1": 0.7938638542665388, "roc_auc": 0.865894861571472, "average_precision": 0.8669451280863623, "log_loss": 0.455872118473053, "threshold": 0.437674343585968, "n_iter": 46, "converged": true, "warnings": [], "class_mapping": {"0": "0", "1": "1"}, "date_parse_failures": {}}, "seconds": 0.5454644999990705, "logistic_diagnostics": {"solver": "lbfgs", "C": 1.0, "max_iter": 2000, "n_iter": 46, "hit_max_iter": false, "positive_rate_train": 0.49666666666666665, "validation_score_std": 0.31766343116760254, "validation_score_distinct": 999, "coefficient_l2_norm": 2.1393723487854004, "coefficient_dtype": "float32", "largest_coefficients": [{"feature": "feature__standard_scale", "coefficient": 2.1376943588256836}, {"feature": "low_category__rare_group", "coefficient": 0.05080074816942215}, {"feature": "issue_calendar__month", "coefficient": -0.04218669980764389}, {"feature": "negative__signed_log1p", "coefficient": 0.0350002683699131}, {"feature": "high_category__hash__hash_0002", "coefficient": -0.024521801620721817}, {"feature": "high_category__hash__hash_0001", "coefficient": 0.023608503863215446}, {"feature": "issue_calendar__hour_sin", "coefficient": 0.013588774017989635}, {"feature": "high_category__hash__hash_0000", "coefficient": 0.009872760623693466}, {"feature": "high_category__hash__hash_0003", "coefficient": -0.00902815442532301}, {"feature": "missing_numeric__was_missing", "coefficient": -0.008201798424124718}], "transformed_groups": {}}}

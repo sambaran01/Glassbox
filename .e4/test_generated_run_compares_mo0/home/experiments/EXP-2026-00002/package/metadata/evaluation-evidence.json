@@ -1,0 +1,32 @@
+{
+  "approved_plan_identity": null,
+  "approved_plan_sha256": null,
+  "class_labels": [
+    "0",
+    "1"
+  ],
+  "dataset_fingerprint": "1f021fed39137b209e7f5d6f10d51c260e31e210cf36f6a9b93d9a217f4b9e49",
+  "dataset_sha256": "1f021fed39137b209e7f5d6f10d51c260e31e210cf36f6a9b93d9a217f4b9e49",
+  "estimator_class": "sklearn.dummy.DummyClassifier",
+  "evaluation_partition": "validation",
+  "experiment_id": "EXP-2026-00002",
+  "generated_source_sha256": "3bb387b889c539a90fa9daa46d1ef0bbba2f52b6253f8b01d5aa2831c6a3b666",
+  "integrity_sha256": "049ad836dd19c6bf9388d31d6b903f53352649798b409a40785f1d84a2372315",
+  "metric": "average_precision",
+  "model_artifact_path": "model/model.joblib",
+  "model_name": "dummy",
+  "model_sha256": "ba8596fb6ae75df1c9f37cc2ef095acb52708e488c9efe0eb303f87c871cc6c0",
+  "predictions": null,
+  "probability_class_labels": [],
+  "probability_columns": [],
+  "schema_fingerprint": "b3b8c63ee7c8a629770286d88a976e985627034417d4f4aecf59f38c3c470756",
+  "schema_version": 1,
+  "split_assignments_sha256": "d8c8ee4d7c0af72bee1ac10de28f3dff8e1696f5dcfb4be3faa620e4fae8fb7d",
+  "split_identity": "30fa3319c18126db5b821ea77c1f3e2d48c4ab0f663097757a915025107a99a3",
+  "status": "unsupported",
+  "task": "binary_classification",
+  "training_job_id": null,
+  "training_mode": "IN_MEMORY",
+  "training_run_id": "EXP-2026-00002:dummy",
+  "unsupported_reason": "This generated run has no approved plan identity; prediction evidence is not published without an approval binding."
+}

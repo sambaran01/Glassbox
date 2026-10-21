@@ -1,0 +1,76 @@
+{
+  "ranking": [
+    {
+      "model": "logistic",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation rmse; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "converged": true,
+        "date_parse_failures": {},
+        "mae": 0.15144454285196737,
+        "mape": 0.15409609963255058,
+        "mse": 0.0356762554054891,
+        "n_iter": null,
+        "r2": 0.998013865846422,
+        "warnings": []
+      },
+      "validation_score": 0.1888815909650517
+    },
+    {
+      "model": "dummy",
+      "rank": 2,
+      "reasons": [
+        "Ranked by validation rmse; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "converged": true,
+        "date_parse_failures": {},
+        "mae": 3.518735737446102,
+        "mape": 1.0139257361960696,
+        "mse": 19.305655640318047,
+        "n_iter": null,
+        "r2": -0.07476587967669768,
+        "warnings": []
+      },
+      "validation_score": 4.393820164767562
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "e385b645aa9891d1b80b7609ca3d4e5fcb1ab0e353b3f2226a5b9fc222eac253",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "converged": true,
+        "date_parse_failures": {},
+        "mae": 3.518735737446102,
+        "mape": 1.0139257361960696,
+        "mse": 19.305655640318047,
+        "n_iter": null,
+        "r2": -0.07476587967669768,
+        "rmse": 4.393820164767562,
+        "warnings": []
+      }
+    },
+    {
+      "config_hash": "142efb2554f5ee720a50640f3f941aaff0765e5e1bb6a3f2a641bc67796302b6",
+      "model": "logistic",
+      "status": "succeeded",
+      "validation_metrics": {
+        "converged": true,
+        "date_parse_failures": {},
+        "mae": 0.15144454285196737,
+        "mape": 0.15409609963255058,
+        "mse": 0.0356762554054891,
+        "n_iter": null,
+        "r2": 0.998013865846422,
+        "rmse": 0.1888815909650517,
+        "warnings": []
+      }
+    }
+  ],
+  "selected_model": "logistic",
+  "warning": null
+}

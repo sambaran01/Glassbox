@@ -1,0 +1,55 @@
+{
+  "test": {
+    "accuracy": 0.15,
+    "average_precision": 0.15,
+    "class_mapping": {
+      "0": "0",
+      "1": "1"
+    },
+    "confusion_matrix": [
+      [
+        0,
+        85
+      ],
+      [
+        0,
+        15
+      ]
+    ],
+    "date_parse_failures": {},
+    "f1": 0.2608695652173913,
+    "log_loss": 0.42270908780599087,
+    "precision": 0.15,
+    "recall": 1.0,
+    "roc_auc": 0.5,
+    "threshold": 0.15
+  },
+  "validation": {
+    "accuracy": 0.15,
+    "average_precision": 0.15,
+    "class_mapping": {
+      "0": "0",
+      "1": "1"
+    },
+    "confusion_matrix": [
+      [
+        0,
+        85
+      ],
+      [
+        0,
+        15
+      ]
+    ],
+    "converged": true,
+    "date_parse_failures": {},
+    "f1": 0.2608695652173913,
+    "log_loss": 0.42270908780599087,
+    "n_iter": null,
+    "precision": 0.15,
+    "recall": 1.0,
+    "roc_auc": 0.5,
+    "threshold": 0.15,
+    "warnings": []
+  }
+}

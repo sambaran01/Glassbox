@@ -1,0 +1,14 @@
+{
+  "columns": [
+    {
+      "name": "x",
+      "logical_type": "double",
+      "nullable": true
+    },
+    {
+      "name": "y",
+      "logical_type": "string",
+      "nullable": true
+    }
+  ]
+}

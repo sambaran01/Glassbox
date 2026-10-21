@@ -1,0 +1,7 @@
+{
+  "display_name": "HistGradientBoostingRegressor",
+  "estimator_class": "sklearn.ensemble._hist_gradient_boosting.gradient_boosting.HistGradientBoostingRegressor",
+  "name": "hist_gradient_boosting",
+  "task": "regression",
+  "training_mode": "IN_MEMORY"
+}

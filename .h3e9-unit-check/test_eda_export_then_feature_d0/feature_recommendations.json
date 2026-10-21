@@ -1,0 +1,256 @@
+{
+  "artifact_identity": "1c551c1be094b9a9a82d0389c4beae92ecf97f56a541c3a7104fc03315de8955",
+  "configuration_identity": "bb3682a692dc14ee36d4990212dd14d4997ac5253660d5c97923d549d0a75fbb",
+  "dataset_fingerprint": "f2ab89b79c9183063b2a9dea157ee451da0af8b3d83beeadbc64ed49f2190462",
+  "provenance": {
+    "analyzer_states": {
+      "categorical": {
+        "failure_reason": null,
+        "mode": "EXACT",
+        "status": "WARNING"
+      },
+      "correlation": {
+        "failure_reason": null,
+        "mode": "EXACT",
+        "status": "SUCCESS"
+      },
+      "datetime": {
+        "failure_reason": null,
+        "mode": "EXACT",
+        "status": "WARNING"
+      },
+      "leakage": {
+        "failure_reason": null,
+        "mode": "SAMPLED",
+        "status": "WARNING"
+      },
+      "numerical": {
+        "failure_reason": null,
+        "mode": "STREAMING",
+        "status": "WARNING"
+      },
+      "quality": {
+        "failure_reason": null,
+        "mode": "EXACT",
+        "status": "SUCCESS"
+      }
+    },
+    "analyzer_versions": {
+      "categorical": "1",
+      "correlation": "2",
+      "datetime": "2",
+      "leakage": "3",
+      "numerical": "1",
+      "quality": "2"
+    },
+    "classification_identity": "ffd515b0a749de7e071aa2abc0f1ae55fdfeca1c859cd6d9fca80bc7d3642fa4",
+    "eda_config_hash": "d0593e5cd723806192cd4f9acecbccbcbf2c56dbf99444051c48aea5406c3ede",
+    "ledger_source_entries": 21,
+    "ledger_source_identity": "a26da31016ae202707df8517ed5f69d1e99022499ff8c2d130a427f2a226d353",
+    "models_trained": false,
+    "training_partition_evidence_available": false,
+    "transforms_fitted": false,
+    "validation_or_test_accessed": false
+  },
+  "recommendations": [
+    {
+      "alternatives": [
+        "frequency encoding",
+        "hashing"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "linear",
+        "unknown categories must be handled"
+      ],
+      "confidence": 0.75,
+      "dimensionality": 2,
+      "estimated_compute_seconds": 0.002,
+      "estimated_memory_bytes": 40000,
+      "evidence_quality": "profiled categorical cardinality",
+      "evidence_references": [
+        "eda:categorical:post_outcome"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "One-hot preserves nominal levels; define unseen-level handling.",
+      "explanation": "Profile reports 2 levels, within one-hot cap 30.",
+      "leakage_evidence": [
+        "eda:leakage:finding:0"
+      ],
+      "leakage_risk": "inherited",
+      "output_features": [
+        "post_outcome__one_hot[0]",
+        "post_outcome__one_hot[1]"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.75,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 0.000186,
+        "ranking_score": 0.997814,
+        "width_penalty": 0.002
+      },
+      "recommendation_id": "FR-c726c235c99f5719",
+      "rejection_reason": null,
+      "source_columns": [
+        "post_outcome"
+      ],
+      "status": "requires_review",
+      "transformation": "one_hot_encoding"
+    },
+    {
+      "alternatives": [
+        "frequency encoding",
+        "hashing"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "linear",
+        "unknown categories must be handled"
+      ],
+      "confidence": 0.75,
+      "dimensionality": 2,
+      "estimated_compute_seconds": 0.002,
+      "estimated_memory_bytes": 40000,
+      "evidence_quality": "profiled categorical cardinality",
+      "evidence_references": [
+        "eda:categorical:category"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "One-hot preserves nominal levels; define unseen-level handling.",
+      "explanation": "Profile reports 2 levels, within one-hot cap 30.",
+      "leakage_evidence": [],
+      "leakage_risk": "none_identified",
+      "output_features": [
+        "category__one_hot[0]",
+        "category__one_hot[1]"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.75,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 0.000186,
+        "ranking_score": 0.997814,
+        "width_penalty": 0.002
+      },
+      "recommendation_id": "FR-e6809c3ce88a1b45",
+      "rejection_reason": null,
+      "source_columns": [
+        "category"
+      ],
+      "status": "optional",
+      "transformation": "one_hot_encoding"
+    },
+    {
+      "alternatives": [
+        "cyclical month encoding",
+        "retain source timestamp"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "aware timestamps normalized to UTC; naive timestamps remain timezone-naive",
+        "timestamp availability and prediction-time semantics must be reviewed",
+        "recorded parse formats: ",
+        "discovery does not guess parser formats"
+      ],
+      "confidence": 0.7,
+      "dimensionality": 3,
+      "estimated_compute_seconds": 0.003,
+      "estimated_memory_bytes": 60000,
+      "evidence_quality": "datetime analyzer evidence",
+      "evidence_references": [
+        "eda:datetime:opened"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "Calendar parts may expose seasonality; gain is unmeasured.",
+      "explanation": "EDA supports calendar parts; naive timestamps gain no timezone.",
+      "leakage_evidence": [
+        "eda:leakage:finding:1"
+      ],
+      "leakage_risk": "inherited",
+      "output_features": [
+        "opened__year",
+        "opened__month",
+        "opened__weekday"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.7,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 0.000279,
+        "ranking_score": 0.946721,
+        "width_penalty": 0.003
+      },
+      "recommendation_id": "FR-6a85164c70cdbc85",
+      "rejection_reason": null,
+      "source_columns": [
+        "opened"
+      ],
+      "status": "requires_review",
+      "transformation": "datetime_components"
+    },
+    {
+      "alternatives": [
+        "calendar month category",
+        "no cyclical encoding"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "aware timestamps normalized to UTC; naive timestamps remain timezone-naive",
+        "timestamp availability and prediction-time semantics must be reviewed",
+        "recorded parse formats: ",
+        "discovery does not guess parser formats"
+      ],
+      "confidence": 0.55,
+      "dimensionality": 2,
+      "estimated_compute_seconds": 0.002,
+      "estimated_memory_bytes": 40000,
+      "evidence_quality": "datetime analyzer evidence",
+      "evidence_references": [
+        "eda:datetime:opened"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "May preserve annual adjacency; predictive gain is unmeasured.",
+      "explanation": "Cyclical month features preserve December-to-January adjacency.",
+      "leakage_evidence": [
+        "eda:leakage:finding:1"
+      ],
+      "leakage_risk": "inherited",
+      "output_features": [
+        "opened__month_sin",
+        "opened__month_cos"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.55,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 0.000186,
+        "ranking_score": 0.797814,
+        "width_penalty": 0.002
+      },
+      "recommendation_id": "FR-d4039736962962bb",
+      "rejection_reason": null,
+      "source_columns": [
+        "opened"
+      ],
+      "status": "requires_review",
+      "transformation": "cyclical_month_encoding"
+    }
+  ],
+  "rejected_candidates": [],
+  "resource_estimates": {
+    "configured_memory_gb": 2.0,
+    "considered_source_columns": 5,
+    "estimated_selected_compute_seconds": 0.009000000000000001,
+    "estimated_selected_memory_bytes": 180000,
+    "estimated_selected_width": 9,
+    "max_additional_memory_bytes": 214748364,
+    "max_generated_width": 1000,
+    "omitted_source_columns": 0
+  },
+  "rows": 5000,
+  "schema_fingerprint": "9bdc46bebb8025e0943fda4737d3cdb592d584dfcf3834e6b0bdbfe9a5981658",
+  "schema_version": 1,
+  "source_analysis_identity": "b844ffb83af94eb0f36d3885f1252ce117b496e50c2f8f20e6362a950b096bfb",
+  "source_partition": "dataset_wide_exploratory"
+}

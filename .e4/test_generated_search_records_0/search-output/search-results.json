@@ -1,0 +1,37 @@
+{
+  "candidate_eligibility": {},
+  "candidate_order": [
+    "trial"
+  ],
+  "dataset_fingerprint": {
+    "dataset_hash": "fixture"
+  },
+  "final_refit_policy": "terminal rung",
+  "rounds": [
+    {
+      "candidates": {
+        "trial": {
+          "error": "estimated peak exceeds 70% of configured memory budget",
+          "estimated_peak_bytes": 2147483648,
+          "failure_category": "SKIPPED_RESOURCE",
+          "recovery_action": "candidate excluded from promotion",
+          "status": "SKIPPED_RESOURCE"
+        }
+      },
+      "decisions": {
+        "trial": "eliminated=failed_candidate"
+      },
+      "promoted": [],
+      "round": 0,
+      "training_fraction": 1.0
+    }
+  ],
+  "search_spec": {
+    "max_candidates": 1,
+    "max_rounds": 1
+  },
+  "selected_candidate": null,
+  "split_spec": {},
+  "status": "FAILED",
+  "wall_seconds": 0.0
+}

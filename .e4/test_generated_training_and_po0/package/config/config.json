@@ -1,0 +1,120 @@
+{
+  "budget": {
+    "memory_gb": 2.0,
+    "threads": 1,
+    "time_minutes": 3.0
+  },
+  "code_version": "unknown",
+  "dataset_hash": "2ac33976610383716a74b068e1893e4a9a2f16bcbd227cf13f34b62136a4709c",
+  "glassbox_version": "0.0.1",
+  "incremental_training": {
+    "alpha": 0.0001,
+    "batch_rows": 16,
+    "epochs": 3,
+    "eta0": 0.01,
+    "learning_rate": "constant",
+    "penalty": "l2",
+    "power_t": 0.5,
+    "validation_score_memory_fraction": 0.2
+  },
+  "lightgbm_sequence": null,
+  "model": {
+    "early_stopping": {},
+    "name": "sgd_classifier",
+    "params": {
+      "dataset_rows": 256,
+      "input_features": 1,
+      "loss": "log_loss",
+      "task": "binary_classification"
+    },
+    "seed": 19,
+    "threads": 1
+  },
+  "preprocessing": {
+    "boolean_columns": [],
+    "categorical_high_columns": [],
+    "categorical_low_columns": [],
+    "datetime_columns": [],
+    "datetime_formats": {},
+    "excluded_columns": [],
+    "feature_use_reason": null,
+    "frequency_smoothing": 1.0,
+    "gbdt_categorical_columns": [],
+    "gbdt_category_max_levels": 5000,
+    "included_columns": [
+      "signal"
+    ],
+    "log_transform_numeric": false,
+    "low_cardinality_max": 30,
+    "min_frequency": 1,
+    "missing_indicator_columns": [
+      "signal"
+    ],
+    "model_family": "linear",
+    "nan_policy": "impute_and_indicate",
+    "numeric_columns": [
+      "signal"
+    ],
+    "numeric_impute_strategy": "mean",
+    "numeric_quantile_columns": [],
+    "numeric_standard_columns": [
+      "signal"
+    ],
+    "quantile_abs_skew_threshold": 2.0,
+    "quantile_fit_rows": 100000,
+    "quantile_kurtosis_threshold": 10.0,
+    "quantile_n_quantiles": 1000,
+    "scale_numeric": true,
+    "seed": 42,
+    "sparse_one_hot": false,
+    "sparse_onehot_min_features": 1000,
+    "target": "target",
+    "training_mode": "OUT_OF_CORE",
+    "transform_batch_rows": 100000
+  },
+  "preset_provenance": null,
+  "primary_metric": "roc_auc",
+  "problem": {
+    "classes": [
+      "0",
+      "1"
+    ],
+    "metric_direction": "maximize",
+    "n_target_rows_dropped": 0,
+    "positive_class": "1",
+    "primary_metric": "roc_auc",
+    "target": "target",
+    "task": "binary_classification"
+  },
+  "sample_rows": 256,
+  "sample_seed": null,
+  "schema_hash": "0674c60d0355726dde8a64ea37347044b531de118596be69b458dc034293bbf8",
+  "search": {
+    "bootstrap_repetitions": 0,
+    "confidence_level": 0.95,
+    "initial_fraction": 0.05,
+    "max_candidates": 4,
+    "max_rounds": 3,
+    "out_of_core_parameter_space": null,
+    "reduction_factor": 4,
+    "seed": 42,
+    "strategy": "existing",
+    "tie_break_policy": null
+  },
+  "seed": 19,
+  "split": {
+    "group_column": null,
+    "min_stratum_size": 10,
+    "seed": 42,
+    "strategy": "random",
+    "temporal_gap_seconds": 0.0,
+    "test_fraction": 0.2,
+    "timestamp_column": null,
+    "train_fraction": 0.6,
+    "valid_fraction": 0.2
+  },
+  "training_mode": "OUT_OF_CORE",
+  "training_mode_decision": null,
+  "validation_threshold": 7.07410416678966e-16,
+  "xgboost_external_memory": null
+}

@@ -1,0 +1,7 @@
+{
+  "display_name": "LogisticRegression",
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "name": "logistic",
+  "task": "binary_classification",
+  "training_mode": "OUT_OF_CORE"
+}

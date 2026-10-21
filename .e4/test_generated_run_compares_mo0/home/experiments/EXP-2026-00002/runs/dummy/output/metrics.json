@@ -1,0 +1,55 @@
+{
+  "validation": {
+    "accuracy": 0.15025,
+    "confusion_matrix": [
+      [
+        0,
+        3399
+      ],
+      [
+        0,
+        601
+      ]
+    ],
+    "precision": 0.15025,
+    "recall": 1.0,
+    "f1": 0.26124755487937407,
+    "roc_auc": 0.5,
+    "average_precision": 0.15025,
+    "log_loss": 0.4231425202713652,
+    "threshold": 0.15033333333333335,
+    "n_iter": null,
+    "converged": true,
+    "warnings": [],
+    "class_mapping": {
+      "0": "0",
+      "1": "1"
+    },
+    "date_parse_failures": {}
+  },
+  "test": {
+    "accuracy": 0.15025,
+    "confusion_matrix": [
+      [
+        0,
+        3399
+      ],
+      [
+        0,
+        601
+      ]
+    ],
+    "precision": 0.15025,
+    "recall": 1.0,
+    "f1": 0.26124755487937407,
+    "roc_auc": 0.5,
+    "average_precision": 0.15025,
+    "log_loss": 0.42314252027136523,
+    "threshold": 0.15033333333333335,
+    "class_mapping": {
+      "0": "0",
+      "1": "1"
+    },
+    "date_parse_failures": {}
+  }
+}

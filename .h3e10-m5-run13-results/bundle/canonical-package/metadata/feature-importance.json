@@ -1,0 +1,42 @@
+{
+  "entries": [
+    {
+      "feature": "signal_a",
+      "rank": 1,
+      "value": 0.8368270397186279
+    },
+    {
+      "feature": "signal_a__missing",
+      "rank": 2,
+      "value": 0.7189492583274841
+    },
+    {
+      "feature": "signal_b",
+      "rank": 3,
+      "value": 0.6207007169723511
+    },
+    {
+      "feature": "signal_c",
+      "rank": 4,
+      "value": 0.42214450240135193
+    },
+    {
+      "feature": "signal_b__missing",
+      "rank": 5,
+      "value": 0.2223374843597412
+    },
+    {
+      "feature": "member_flag",
+      "rank": 6,
+      "value": 0.14270690083503723
+    }
+  ],
+  "feature_space": "transformed_features",
+  "inline_limit": 100,
+  "interpretation": "Importance describes model dependence under this estimator-specific method; it is not evidence of causality. Encoded names refer to the transformed feature schema.",
+  "method": "mean_absolute_coefficient_magnitude",
+  "reason": null,
+  "status": "available",
+  "total_features": 6,
+  "truncated_inline": false
+}

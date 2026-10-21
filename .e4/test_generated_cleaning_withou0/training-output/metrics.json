@@ -1,0 +1,30 @@
+{
+  "validation": {
+    "accuracy": 0.5,
+    "confusion_matrix": [
+      [
+        0,
+        18
+      ],
+      [
+        0,
+        18
+      ]
+    ],
+    "precision": 0.5,
+    "recall": 1.0,
+    "f1": 0.6666666666666666,
+    "roc_auc": 0.3395061728395062,
+    "average_precision": 0.42656769750114204,
+    "log_loss": 0.7138517413798305,
+    "threshold": 0.44450841432845006,
+    "n_iter": 2,
+    "converged": true,
+    "warnings": [],
+    "class_mapping": {
+      "0": "0",
+      "1": "1"
+    },
+    "date_parse_failures": {}
+  }
+}

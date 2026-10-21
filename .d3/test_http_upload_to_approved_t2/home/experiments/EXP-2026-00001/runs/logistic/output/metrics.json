@@ -1,0 +1,23 @@
+{
+  "validation": {
+    "mae": 0.06660768389701839,
+    "mse": 0.005959484195078624,
+    "rmse": 0.07719769552958576,
+    "r2": 0.9994830692863057,
+    "mape": null,
+    "mape_reason": "MAPE is undefined when y_true contains zero",
+    "n_iter": null,
+    "converged": true,
+    "warnings": [],
+    "date_parse_failures": {}
+  },
+  "test": {
+    "mae": 0.0706565827131271,
+    "mse": 0.0071871624094872275,
+    "rmse": 0.08477713376546313,
+    "r2": 0.9990254488565283,
+    "mape": null,
+    "mape_reason": "MAPE is undefined when y_true contains zero",
+    "date_parse_failures": {}
+  }
+}

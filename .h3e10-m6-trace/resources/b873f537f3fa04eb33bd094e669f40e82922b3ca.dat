@@ -1,0 +1,20 @@
+id: 94e778dda45b4cfaa92f2a6039bca4a2:2026-10-20T07:33:13.592228+00:00:343964093e304d1a
+event: snapshot
+data: {"schema_version":1,"job":{"id":"94e778dda45b4cfaa92f2a6039bca4a2","kind":"plan","status":"QUEUED","created_at":"2026-10-20T07:33:13.592228+00:00","updated_at":"2026-10-20T07:33:13.592228+00:00","attempts":0,"progress":null,"failure_reason":null,"cancel_requested":false},"progress":null}
+
+id: 94e778dda45b4cfaa92f2a6039bca4a2:2026-10-20T07:33:13.788695+00:00:de21f82ecb7d7bbe
+event: snapshot
+data: {"schema_version":1,"job":{"id":"94e778dda45b4cfaa92f2a6039bca4a2","kind":"plan","status":"RUNNING","created_at":"2026-10-20T07:33:13.592228+00:00","updated_at":"2026-10-20T07:33:13.788695+00:00","attempts":1,"progress":null,"failure_reason":null,"cancel_requested":false},"progress":null}
+
+: heartbeat
+
+: heartbeat
+
+: heartbeat
+
+: heartbeat
+
+id: 94e778dda45b4cfaa92f2a6039bca4a2:2026-10-20T07:33:19.491787+00:00:e99176f7786b43e4
+event: succeeded
+data: {"schema_version":1,"job":{"id":"94e778dda45b4cfaa92f2a6039bca4a2","kind":"plan","status":"SUCCEEDED","created_at":"2026-10-20T07:33:13.592228+00:00","updated_at":"2026-10-20T07:33:19.491787+00:00","attempts":1,"progress":{"stage":"plan","status":"succeeded","attempt":1,"message":"workflow completed","timestamp":"2026-10-20T07:33:19.484071Z","total_units":null,"schema_version":1,"completed_units":null},"failure_reason":null,"cancel_requested":false},"progress":{"stage":"plan","status":"succeeded","attempt":1,"message":"workflow completed","timestamp":"2026-10-20T07:33:19.484071Z","total_units":null,"schema_version":1,"completed_units":null}}
+

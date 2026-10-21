@@ -1,0 +1,5 @@
+base: &base {schema_version: 1}
+preset_id: x
+kind: experiment
+description: x
+<<: *base

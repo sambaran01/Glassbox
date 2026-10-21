@@ -1,0 +1,27 @@
+{
+  "experiment_id": "EXP-2026-00001",
+  "training_job_id": "23b498391e3d41d6af152747cc797e0f",
+  "analysis_job_id": "f2997396cf034dc3b42a7e281a8d696d",
+  "task": "binary_classification",
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "report_hash": "373df2efbe8c3a7be115fe0cf90e9854543e9760a84839b3cfc6fac0ebcf7592",
+  "report_rows": 16,
+  "cohort_findings": 2,
+  "linked_examples_checked": 3,
+  "server_eligible_features": [
+    "signal"
+  ],
+  "malicious_target_feature_status": 422,
+  "training_jobs_unchanged": true,
+  "analysis_jobs_unchanged": true,
+  "report_get_elapsed_ms": 106.28620000000001,
+  "screenshot_viewports": [
+    375,
+    768,
+    1280,
+    1536
+  ],
+  "screenshot_directory": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\frontend\\.f1c-recovery-acceptance-20261020\\live-api-screenshots",
+  "browser_errors": [],
+  "analysis_posts_during_navigation": []
+}

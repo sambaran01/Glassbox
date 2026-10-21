@@ -1,0 +1,72 @@
+{
+  "candidate_eligibility": {
+    "bad": {
+      "status": "eligible"
+    },
+    "good": {
+      "status": "eligible"
+    }
+  },
+  "candidate_order": [
+    "bad",
+    "good"
+  ],
+  "dataset_fingerprint": "test-fingerprint",
+  "direction": "maximize",
+  "final_evaluation": {
+    "peak_rss_bytes": 16175104,
+    "status": "succeeded",
+    "stderr_tail": "",
+    "stdout_tail": "",
+    "wall_seconds": 0.21899999999732245
+  },
+  "final_refit_policy": "no extra refit",
+  "metric": "average_precision",
+  "rounds": [
+    {
+      "candidates": {
+        "bad": {
+          "error": "candidate process exited with code 17",
+          "failure_category": "NONZERO_EXIT",
+          "peak_rss_bytes": 2301952,
+          "recovery_action": "candidate excluded from promotion",
+          "status": "FAILED",
+          "stderr_tail": "",
+          "stdout_tail": "",
+          "wall_seconds": 0.11000000000058208
+        },
+        "good": {
+          "estimated_peak_bytes": 1,
+          "output_directory": "candidates/good/round_1",
+          "peak_rss_bytes": 15970304,
+          "run_info": {
+            "hash_check": "verified",
+            "rows_used": 10
+          },
+          "status": "succeeded",
+          "stderr_tail": "",
+          "stdout_tail": "",
+          "training_budget": null,
+          "training_fraction": 1.0,
+          "validation_metrics": {
+            "average_precision": 0.5
+          },
+          "wall_seconds": 0.21899999999732245
+        }
+      },
+      "decisions": {},
+      "promoted": [],
+      "round": 0,
+      "training_fraction": 1.0
+    }
+  ],
+  "search_spec": {},
+  "selected_candidate": "good",
+  "split_spec": {},
+  "status": "succeeded",
+  "test_metrics": {
+    "average_precision": 0.5
+  },
+  "wall_seconds": 0.5939999999973224,
+  "winner_output": "candidates/good/round_1"
+}

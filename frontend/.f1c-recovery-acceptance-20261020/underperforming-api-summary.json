@@ -1,0 +1,48 @@
+{
+  "experiment_id": "EXP-2026-00001",
+  "training_job_id": "768432a2403f4c289f55fbfdb5f28841",
+  "analysis_job_id": "a5c493e16646448ea9a978bc15d61fb2",
+  "fitted_estimator": "sklearn.linear_model._logistic.LogisticRegression",
+  "task": "binary_classification",
+  "source_rows": 4000,
+  "heldout_rows": 800,
+  "known_signal_band": "40 <= signal < 50",
+  "heldout_band_rows": 86,
+  "heldout_band_errors": 47,
+  "heldout_band_error_rate": 0.5465116279069767,
+  "heldout_complement_rows": 714,
+  "heldout_complement_errors": 0,
+  "heldout_complement_error_rate": 0.0,
+  "report_global_errors": 47,
+  "report_global_error_rate": 0.05875,
+  "reported_cohort": {
+    "finding_id": "6540ccb4b4665fe7f49e57cee74c516de74e79d27ad7f7b075137bf217569924",
+    "rows": 80,
+    "errors": 43,
+    "rate": 0.5375,
+    "complement_rows": 720,
+    "complement_rate": 0.005555555555555556,
+    "interval_95": [
+      0.42904357591268794,
+      0.6425200643721475
+    ],
+    "status": "exploratory_low_expected_count",
+    "representative_rows": [
+      "7f6d4345fb06a22ccb71283bdb077e2e8d6f4c9ccea8e7f8426145d1b4844de2",
+      "7edda5b0dc272cb297cbb8a9c1f1045b7ca6bc0343af6fe7eeb9ecdd5ca0e039",
+      "099b615ba219d5344b16d79004c79a010aa643c3812ff18a928e9d694185fd40"
+    ]
+  },
+  "dataset_sha256": "5aaf287f18e43c82df3d432e7aafb11cf53c9a1b69405d2b7168c417dc7640bd",
+  "schema_sha256": "67b101185167d79cec22174b3b07d2a08bfa6f92cea29367474481a58d293315",
+  "approved_plan_sha256": "1600f85d84dbe603a856c8a45fc44209b0795354f04e235d9636207749f2f093",
+  "plan_identity": "9f5f4a018f217a9b187338a3f4802f26f36b04dcc47956a618624e09b10a7caf",
+  "model_sha256": "b241eab34d8dd5bcd09b4550d97854811e7ec9357dd214e86b8b622eafe96940",
+  "generated_source_sha256": "5e4bba4cb9495d237693d91834ff047e638064b091130ac20381ca70842ae391",
+  "split_assignments_sha256": "dbca5d4a563729bbd030682a8180681a908cfc473048c0ecbeb3cf063543fc27",
+  "prediction_sha256": "9c0bb9589ce95146d0da029ca38cce94b12b5a76cfc4570d30b05c087c3ac624",
+  "evaluation_manifest_sha256": "3aa5ceb6339fec4026baf5fb9df857df90690cba1ed500c48859a763470af897",
+  "package_manifest_sha256": "7fb1397ef50a7e5ae15b6ad4af6dbc11bd3ae8f3de4922465456129af7ded8a5",
+  "report_hash": "33f1b1e4ad086a6babd5910cfa940e03e5b65b5af020f85eae14d23588d75afe",
+  "report_file_sha256": "21badd1e8529b5f8505fad2e115b3fa778edbad55ce9576dd8d44c6009cc1e80"
+}

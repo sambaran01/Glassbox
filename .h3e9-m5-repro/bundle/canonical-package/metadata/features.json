@@ -1,0 +1,16 @@
+{
+  "input": [
+    "signal_a",
+    "signal_b",
+    "signal_c",
+    "member_flag"
+  ],
+  "output": [
+    "signal_a",
+    "signal_b",
+    "signal_c",
+    "member_flag",
+    "signal_a__missing",
+    "signal_b__missing"
+  ]
+}

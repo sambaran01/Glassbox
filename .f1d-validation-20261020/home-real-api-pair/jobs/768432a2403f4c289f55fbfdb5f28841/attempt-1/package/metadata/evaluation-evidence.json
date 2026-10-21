@@ -1,0 +1,49 @@
+{
+  "approved_plan_identity": "9f5f4a018f217a9b187338a3f4802f26f36b04dcc47956a618624e09b10a7caf",
+  "approved_plan_sha256": "1600f85d84dbe603a856c8a45fc44209b0795354f04e235d9636207749f2f093",
+  "class_labels": [
+    "negative",
+    "positive"
+  ],
+  "dataset_fingerprint": "5aaf287f18e43c82df3d432e7aafb11cf53c9a1b69405d2b7168c417dc7640bd",
+  "dataset_sha256": "5aaf287f18e43c82df3d432e7aafb11cf53c9a1b69405d2b7168c417dc7640bd",
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "evaluation_partition": "validation",
+  "experiment_id": "EXP-2026-00001",
+  "generated_source_sha256": "5e4bba4cb9495d237693d91834ff047e638064b091130ac20381ca70842ae391",
+  "integrity_sha256": "9352558ed9af3bb9c557439c0758c7b258983f443426a44b17f7ddb4389f0faa",
+  "metric": "roc_auc",
+  "model_artifact_path": "model/model.joblib",
+  "model_name": "logistic",
+  "model_sha256": "b241eab34d8dd5bcd09b4550d97854811e7ec9357dd214e86b8b622eafe96940",
+  "predictions": {
+    "coverage": "complete_partition",
+    "format": "parquet",
+    "path": "metadata/evaluation-predictions.parquet",
+    "row_identity_scheme": "sha256(dataset_fingerprint,split_identity,partition,source_row_id)/1",
+    "rows": 800,
+    "sampling_method": "glassbox.deterministic_sample_indices/1",
+    "sampling_seed": 42,
+    "sha256": "9c0bb9589ce95146d0da029ca38cce94b12b5a76cfc4570d30b05c087c3ac624",
+    "size_bytes": 73937,
+    "source_partition_rows": 800
+  },
+  "probability_class_labels": [
+    "negative",
+    "positive"
+  ],
+  "probability_columns": [
+    "probability_0",
+    "probability_1"
+  ],
+  "schema_fingerprint": "67b101185167d79cec22174b3b07d2a08bfa6f92cea29367474481a58d293315",
+  "schema_version": 1,
+  "split_assignments_sha256": "dbca5d4a563729bbd030682a8180681a908cfc473048c0ecbeb3cf063543fc27",
+  "split_identity": "fc6487845394c011b026e317336c8197bd4bd713aca96e007eed1ea3c61ddce9",
+  "status": "available",
+  "task": "binary_classification",
+  "training_job_id": "768432a2403f4c289f55fbfdb5f28841",
+  "training_mode": "IN_MEMORY",
+  "training_run_id": "768432a2403f4c289f55fbfdb5f28841",
+  "unsupported_reason": null
+}

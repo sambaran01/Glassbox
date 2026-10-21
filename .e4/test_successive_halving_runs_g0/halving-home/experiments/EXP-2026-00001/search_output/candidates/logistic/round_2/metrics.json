@@ -1,0 +1,167 @@
+{
+  "validation": {
+    "accuracy": 0.15333333333333332,
+    "confusion_matrix": [
+      [
+        92,
+        0
+      ],
+      [
+        508,
+        0
+      ]
+    ],
+    "precision": 0.15333333333333332,
+    "recall": 1.0,
+    "f1": 0.2658959537572254,
+    "roc_auc": 0.6167408421773366,
+    "average_precision": 0.2267598919486976,
+    "log_loss": 1.8928344249725342,
+    "threshold": 0.0017028450965881348,
+    "bootstrap_ci": {
+      "average_precision": {
+        "lower": 0.20495981403374983,
+        "upper": 0.33426293800323353,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "f1": {
+        "lower": 0.24619029325137662,
+        "upper": 0.30716296527994996,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "precision": {
+        "lower": 0.140375,
+        "upper": 0.18158333333333335,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "recall": {
+        "lower": 1.0,
+        "upper": 1.0,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "roc_auc": {
+        "lower": 0.60355590304518,
+        "upper": 0.703579370787009,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      }
+    },
+    "n_iter": 68,
+    "converged": true,
+    "warnings": [],
+    "class_mapping": {
+      "0": "Charged Off",
+      "1": "Fully Paid"
+    },
+    "date_parse_failures": {
+      "signup_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 2160,
+        "format": null
+      },
+      "event_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 2010,
+        "format": null
+      },
+      "post_event_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 2169,
+        "format": null
+      }
+    }
+  },
+  "test": {
+    "accuracy": 0.15333333333333332,
+    "confusion_matrix": [
+      [
+        92,
+        0
+      ],
+      [
+        508,
+        0
+      ]
+    ],
+    "precision": 0.15333333333333332,
+    "recall": 1.0,
+    "f1": 0.2658959537572254,
+    "roc_auc": 0.7040183156453269,
+    "average_precision": 0.2760299254121117,
+    "log_loss": 1.9849683046340942,
+    "threshold": 0.0017028450965881348,
+    "bootstrap_ci": {
+      "average_precision": {
+        "lower": 0.22671864526859378,
+        "upper": 0.3628134126927617,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "f1": {
+        "lower": 0.26143585226200217,
+        "upper": 0.29810416212682506,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "precision": {
+        "lower": 0.150375,
+        "upper": 0.17516666666666666,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "recall": {
+        "lower": 1.0,
+        "upper": 1.0,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      },
+      "roc_auc": {
+        "lower": 0.6374879489513406,
+        "upper": 0.764704277150956,
+        "valid_repetitions": 10,
+        "undefined_repetitions": 0,
+        "confidence_level": 0.95
+      }
+    },
+    "class_mapping": {
+      "0": "Charged Off",
+      "1": "Fully Paid"
+    },
+    "date_parse_failures": {
+      "signup_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 547,
+        "format": null
+      },
+      "event_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 501,
+        "format": null
+      },
+      "post_event_date": {
+        "count": 0,
+        "share": 0.0,
+        "sample_size": 542,
+        "format": null
+      }
+    }
+  }
+}

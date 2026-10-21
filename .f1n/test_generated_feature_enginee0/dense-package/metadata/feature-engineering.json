@@ -1,0 +1,185 @@
+{
+  "approved_config": {
+    "provenance": {
+      "discovery_artifact_hash": null,
+      "manual_modifications": [],
+      "recommendation_evidence_references": {},
+      "recommendation_ids": [],
+      "selection_artifact_hash": null
+    },
+    "schema_version": 1,
+    "selection": {
+      "mode": "explicit",
+      "retained_features": [
+        "x__standard_scale"
+      ]
+    },
+    "transformations": {
+      "dataset_fingerprint": null,
+      "excluded_columns": [],
+      "known_leakage": {},
+      "max_categories": 10000,
+      "max_output_features": 5000,
+      "max_state_bytes": 16777216,
+      "operations": [
+        {
+          "operation_id": "scale_x",
+          "output": null,
+          "params": {},
+          "recommendation_id": null,
+          "sources": [
+            "x"
+          ],
+          "type": "standard_scale"
+        }
+      ],
+      "schema_fingerprint": null,
+      "schema_version": 1,
+      "split_identity": null,
+      "target": "y"
+    }
+  },
+  "approved_config_identity": "8c9eb9cdb4dfd041bfa9e3205532e747a9bbc4dd48954ce7a21be8fd026742f3",
+  "cleaning_config_identity": "5b6b72df649d787e1ec8879e67fccaab9bab9d7a0b5d954845efb1e8ccca05ee",
+  "cleaning_lineage": [
+    {
+      "cleaning_state_identity": "eb5b1dd965bb01838b047d50e3ecc2b40ee4ace1d04cd0496f70499dd35be2eb",
+      "output_column": "x",
+      "policy": {
+        "column": "x",
+        "datetime_format": null,
+        "imputation": "numeric_median",
+        "infinity": "reject",
+        "invalid": "reject",
+        "kind": "numeric",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "x"
+    }
+  ],
+  "cleaning_state": {
+    "config": {
+      "columns": [
+        {
+          "column": "x",
+          "datetime_format": null,
+          "imputation": "numeric_median",
+          "infinity": "reject",
+          "invalid": "reject",
+          "kind": "numeric",
+          "lower": null,
+          "nullable": true,
+          "out_of_bounds": "reject",
+          "upper": null,
+          "value": null
+        }
+      ],
+      "max_state_bytes": 4194304,
+      "schema_version": 1
+    },
+    "integrity_sha256": "798f8511d09cc384d5d85fed1bc012a7a8700646e81278218406b8ad9b38e021",
+    "schema_version": 1,
+    "state": {
+      "columns": {
+        "x": {
+          "imputation_value": 124.0
+        }
+      },
+      "schema_version": 1
+    },
+    "state_identity": "eb5b1dd965bb01838b047d50e3ecc2b40ee4ace1d04cd0496f70499dd35be2eb"
+  },
+  "cleaning_state_identity": "eb5b1dd965bb01838b047d50e3ecc2b40ee4ace1d04cd0496f70499dd35be2eb",
+  "dataset_fingerprint": "30b82366e67913ef044057488ba3d20b99f348cd7556b082652061fb4fd6ff88",
+  "execution_status": "generated_training_executed",
+  "feature_lineage": [
+    {
+      "fitted_state_identity": "848822a6b7b71a2c9a84466ddee481a99d1a4f80f72ec6d56d072c5ebf418cde",
+      "operation_id": "scale_x",
+      "output_dtype": "float32",
+      "output_name": "x__standard_scale",
+      "parameters": {},
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "standard_scale"
+    }
+  ],
+  "feature_pipeline_state_identity": "848822a6b7b71a2c9a84466ddee481a99d1a4f80f72ec6d56d072c5ebf418cde",
+  "fitted_state": {
+    "fitted_state": {
+      "operations": {
+        "scale_x": {
+          "center": 121.20833333333333,
+          "scale": 68.07459909295586
+        }
+      },
+      "schema_version": 1
+    },
+    "integrity_sha256": "a3fa8c86f1d60dffa709c121a78d9708e4182753eb09a81d906ab0c7cb792605",
+    "lineage": [
+      {
+        "fitted_state_identity": "848822a6b7b71a2c9a84466ddee481a99d1a4f80f72ec6d56d072c5ebf418cde",
+        "operation_id": "scale_x",
+        "output_dtype": "float32",
+        "output_name": "x__standard_scale",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "standard_scale"
+      }
+    ],
+    "output_names": [
+      "x__standard_scale"
+    ],
+    "schema_version": 1,
+    "sparse_output": false,
+    "spec": {
+      "dataset_fingerprint": null,
+      "excluded_columns": [],
+      "known_leakage": {},
+      "max_categories": 10000,
+      "max_output_features": 5000,
+      "max_state_bytes": 16777216,
+      "operations": [
+        {
+          "operation_id": "scale_x",
+          "output": null,
+          "params": {},
+          "recommendation_id": null,
+          "sources": [
+            "x"
+          ],
+          "type": "standard_scale"
+        }
+      ],
+      "schema_fingerprint": null,
+      "schema_version": 1,
+      "split_identity": null,
+      "target": "y"
+    }
+  },
+  "generated_feature_names": [
+    "x__standard_scale"
+  ],
+  "integrity_sha256": "4e61579e2d5fd6e9fea06a9f5c24c06e6f83d9cf9e76fcba120ef6d302f10d76",
+  "partition_identity": "491d9c7ecdd7f1d4daed89f7ede98120e4ae6aba153893335810fcaef6ef3506",
+  "schema_fingerprint": "734e4a2d7af3c2a03fc93d9cbfea1ac947a0305c6c169366b318255bafefdc8f",
+  "schema_version": 1,
+  "selected_feature_names": [
+    "x__standard_scale"
+  ],
+  "training_subset_identity": "9cb7e0853a1a7e65b64a01b2ea866b0b898827858181075f210237575b7510b2",
+  "transformation_state_identity": "e867378c47c0f1294393ad3aba5f4551f6433e04893235ee8e4c2fef05ff0b5f"
+}

@@ -1,0 +1,7 @@
+{"stage": "hash_verification", "status": "verified", "seconds": 0.008134099989547394}
+{"stage": "split_sample", "seconds": 0.04621620000398252, "rows": 1500, "partition_identity": "4f6aaf1bacbbdde3678eb72a025900d6666964a97c726dae25d1a98e0805837d", "rows_omitted": 0}
+{"stage": "load_features", "rows": 1500, "seconds": 0.00042740000935737044}
+{"stage": "fit_preprocessor", "seconds": 8.999923011288047e-07}
+{"stage": "transform", "seconds": 2.800006768666208e-06}
+{"stage": "fit_model", "seconds": 0.007902700002887286, "warnings": []}
+{"stage": "complete", "metrics": {"accuracy": 0.486, "confusion_matrix": [[0, 514], [0, 486]], "precision": 0.486, "recall": 1.0, "f1": 0.6541049798115747, "roc_auc": 0.5, "average_precision": 0.486, "log_loss": 0.6929827338438368, "threshold": 0.49666666666666665, "n_iter": null, "converged": true, "warnings": [], "class_mapping": {"0": "0", "1": "1"}, "date_parse_failures": {}}, "seconds": 0.13112590000673663, "logistic_diagnostics": null}

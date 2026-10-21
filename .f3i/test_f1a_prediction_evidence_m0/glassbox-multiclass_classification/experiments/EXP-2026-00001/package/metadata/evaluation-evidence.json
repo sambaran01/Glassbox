@@ -1,0 +1,52 @@
+{
+  "approved_plan_identity": "9ac379311a731f1cda501e557e9198bf692c9df91d58691148d7411d125ecdbd",
+  "approved_plan_sha256": "976e221521e3f4d10bdd30b32606a3db256f0ab6c2117508bff2449dec0c6216",
+  "class_labels": [
+    "class_a",
+    "class_b",
+    "class_c"
+  ],
+  "dataset_fingerprint": "4933f74997009e8599915b8cf4365d2ca202a91d898d994c5e89db22eb728326",
+  "dataset_sha256": "4933f74997009e8599915b8cf4365d2ca202a91d898d994c5e89db22eb728326",
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "evaluation_partition": "validation",
+  "experiment_id": "EXP-2026-00001",
+  "generated_source_sha256": "7a6c6ffbf3fd352d1be18dd13c6d29b9246863518d6d5147d3269a35b2964d39",
+  "integrity_sha256": "c5e0257d0bfd0414d622254630125bd010d9f3a4647a00b299143562f11e5edb",
+  "metric": "f1_macro",
+  "model_artifact_path": "model/model.joblib",
+  "model_name": "logistic",
+  "model_sha256": "490e756b197837a0a8ff67515df8d7cdba37cf9745cb5c447432849c27abeaf2",
+  "predictions": {
+    "coverage": "complete_partition",
+    "format": "parquet",
+    "path": "metadata/evaluation-predictions.parquet",
+    "row_identity_scheme": "sha256(dataset_fingerprint,split_identity,partition,source_row_id)/1",
+    "rows": 96,
+    "sampling_method": "glassbox.deterministic_sample_indices/1",
+    "sampling_seed": 8162,
+    "sha256": "f882e83ab253ebae0a81fca562c8f97f45a68a76c5a253f7f6bd234f0d621367",
+    "size_bytes": 12524,
+    "source_partition_rows": 96
+  },
+  "probability_class_labels": [
+    "class_a",
+    "class_b",
+    "class_c"
+  ],
+  "probability_columns": [
+    "probability_0",
+    "probability_1",
+    "probability_2"
+  ],
+  "schema_fingerprint": "dba7b1095ecc242c6e73e206b8f32e1f2e371e8fe347ea78d0559ac711f0249d",
+  "schema_version": 1,
+  "split_assignments_sha256": "43d72c9e268962d973c8fba28a78939dc9419165d5fc50de169785a5521151ae",
+  "split_identity": "0ed8f13963ff6f4699b8aa81fa2fd573a95ed1c6cf06c67474e3ef128534c569",
+  "status": "available",
+  "task": "multiclass_classification",
+  "training_job_id": null,
+  "training_mode": "IN_MEMORY",
+  "training_run_id": "EXP-2026-00001:logistic",
+  "unsupported_reason": null
+}

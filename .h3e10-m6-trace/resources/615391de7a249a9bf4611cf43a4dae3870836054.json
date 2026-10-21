@@ -1,0 +1,1 @@
+{"kind":"eda","payload":{"schema_version":1,"dataset_prefix":"3623e24ba4e8","target":"target","analyzers":["numerical","categorical","quality","target","correlation","leakage"],"memory_gb":2,"threads":1,"time_minutes":30}}

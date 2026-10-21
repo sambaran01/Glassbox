@@ -1,0 +1,64 @@
+{
+  "cleaning_lineage": [
+    {
+      "cleaning_state_identity": "eb5b1dd965bb01838b047d50e3ecc2b40ee4ace1d04cd0496f70499dd35be2eb",
+      "output_column": "x",
+      "policy": {
+        "column": "x",
+        "datetime_format": null,
+        "imputation": "numeric_median",
+        "infinity": "reject",
+        "invalid": "reject",
+        "kind": "numeric",
+        "lower": null,
+        "nullable": true,
+        "out_of_bounds": "reject",
+        "upper": null,
+        "value": null
+      },
+      "source_column": "x"
+    }
+  ],
+  "cleaning_state_hash": "00f3b40cb5ec6d948d79a874a95a207cef838b3497f6f2d2176750fcb021aa79",
+  "column_count": 1,
+  "dataset_fingerprint": "30b82366e67913ef044057488ba3d20b99f348cd7556b082652061fb4fd6ff88",
+  "feature_lineage": [
+    {
+      "fitted_state_identity": "848822a6b7b71a2c9a84466ddee481a99d1a4f80f72ec6d56d072c5ebf418cde",
+      "operation_id": "scale_x",
+      "output_dtype": "float32",
+      "output_name": "x__standard_scale",
+      "parameters": {},
+      "recommendation_id": null,
+      "source_columns": [
+        "x"
+      ],
+      "source_excluded": false,
+      "source_leakage_warnings": [],
+      "transformation": "standard_scale"
+    }
+  ],
+  "feature_state_hash": "c2dbc4957a5590c54b0d99c1fbc0b559515f6fbe2727242b12f518eb9022105c",
+  "integrity_sha256": "558e02437386ac458cb7aab494d6e11f3eaca0f1d41c136c2f9d94f80e6e47be",
+  "output_feature_names": [
+    "x__standard_scale"
+  ],
+  "output_file": "features.parquet",
+  "output_sha256": "a1402c005fdeb41666d09680d494161b3134b8046607b0ea22a60a1b72e89f63",
+  "output_size_bytes": 6713,
+  "representation": "dense_parquet",
+  "resource": {
+    "chunk_rows": 31,
+    "configured_budget_gb": 2.0,
+    "dense_batch_estimate_bytes": 496,
+    "elapsed_seconds": 0.04642329999478534,
+    "output_byte_cap": 536870912,
+    "sampled_peak_process_rss_bytes": 536047616
+  },
+  "row_count": 240,
+  "schema_fingerprint": "734e4a2d7af3c2a03fc93d9cbfea1ac947a0305c6c169366b318255bafefdc8f",
+  "schema_version": 1,
+  "selected_schema_identity": "eaa465785990707227a6a2e67dd84dbb8084349b8d4420ff80171da98cdb81ee",
+  "source_input_sha256": "0e8e5836892d4204087e488b164bbd2f2c7f6cfbe71cfd78bf171ae17807fd64",
+  "source_package_manifest_sha256": "1e5c0adf2309b3102adf455004477d22a81b2ee7408488a41b10fcb8ccebc2ea"
+}

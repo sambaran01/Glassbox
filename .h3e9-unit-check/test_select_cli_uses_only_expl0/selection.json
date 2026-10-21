@@ -1,0 +1,119 @@
+{
+  "artifact_identity": "058539382e3a1b28f6461889f3be76df697ccaa25c01ed9d2b62290c3a2851ed",
+  "configuration_identity": "5736079485fc2ee9aa4cb7c1106db3cbf8e4531c43a412f719fc869e42cd13e0",
+  "dataset_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "diagnostics": [],
+  "evaluated_features": [
+    "signal__signed_log1p",
+    "constant__signed_log1p"
+  ],
+  "feature_results": [
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 0.5,
+      "dominant_value_prevalence": 0.0125,
+      "estimated_compute_operations": 80,
+      "estimated_feature_memory_bytes": 640,
+      "explanation": "Retained; training-only association score is evidence, not model gain.",
+      "feature_id": "c9d51721aeb0b63611ef",
+      "feature_name": "signal__signed_log1p",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "retain",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "signal"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "3d0d4aa2468e7c6f2c945ce2e9076c77df80d9e517cf92ad00b93050daa02f7e",
+        "operation_id": "signal_identity",
+        "output_dtype": "float32",
+        "output_name": "signal__signed_log1p",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "signal"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "signed_log1p"
+      },
+      "univariate_score": 0.6781862400091422,
+      "variance": 0.8304993421333323,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    },
+    {
+      "alternatives": [
+        "retain for domain review",
+        "defer selection"
+      ],
+      "binary_prevalence": null,
+      "confidence": 1.0,
+      "dominant_value_prevalence": 1.0,
+      "estimated_compute_operations": 80,
+      "estimated_feature_memory_bytes": 640,
+      "explanation": "The feature is constant in the evaluated training sample.",
+      "feature_id": "cfc5ef1a5a06fbfea640",
+      "feature_name": "constant__signed_log1p",
+      "importance_diagnostic": null,
+      "leakage_warnings": [],
+      "non_finite_count": 0,
+      "recommendation": "remove",
+      "redundant_with": [],
+      "review_required": false,
+      "score_method": "mutual_information",
+      "source_columns": [
+        "constant"
+      ],
+      "transformation_lineage": {
+        "fitted_state_identity": "3d0d4aa2468e7c6f2c945ce2e9076c77df80d9e517cf92ad00b93050daa02f7e",
+        "operation_id": "constant_identity",
+        "output_dtype": "float32",
+        "output_name": "constant__signed_log1p",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "constant"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "signed_log1p"
+      },
+      "univariate_score": 0.04427627844293047,
+      "variance": 0.0,
+      "variance_scale": "raw; compare across columns only when units match",
+      "variance_threshold": 0.0
+    }
+  ],
+  "ledger_run_id": "4418954ddf9b45c69d62b65b28a64b5d",
+  "partition_identity": "partition-train-identity",
+  "problem_type": "binary_classification",
+  "redundancy_groups": [],
+  "resource_estimates": {
+    "allowed_bytes_at_70_percent": 1503238553,
+    "available_input_columns": 2,
+    "estimated_peak_bytes": 3840,
+    "evaluated_pairs": 1,
+    "feature_cap": 500,
+    "importance_diagnostic_matrix_bytes": 0,
+    "matrix_sparse": false,
+    "pair_cap": 10000,
+    "sample_rows": 80,
+    "univariate_dense_conversion_bytes": 0,
+    "univariate_matrix_representation": "input_dense"
+  },
+  "rows_available": 80,
+  "rows_evaluated": 80,
+  "sampled": false,
+  "schema_version": 1,
+  "skipped_methods": [],
+  "transformation_state_identity": "3d0d4aa2468e7c6f2c945ce2e9076c77df80d9e517cf92ad00b93050daa02f7e"
+}

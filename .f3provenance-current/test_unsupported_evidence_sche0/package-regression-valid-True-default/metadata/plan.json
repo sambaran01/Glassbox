@@ -1,0 +1,14 @@
+{
+  "approval_status": "approved",
+  "plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "resolved_configurations": {
+    "hist_gradient_boosting": {
+      "primary_metric": "rmse",
+      "problem": {
+        "classes": [],
+        "task": "regression"
+      }
+    }
+  },
+  "winner": "hist_gradient_boosting"
+}

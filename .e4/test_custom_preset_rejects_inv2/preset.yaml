@@ -1,0 +1,6 @@
+schema_version: 1
+preset_id: bad
+kind: experiment
+description: x
+preprocessing:
+  ignored: 1

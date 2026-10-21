@@ -1,0 +1,30 @@
+{
+  "validation": {
+    "accuracy": 0.5,
+    "confusion_matrix": [
+      [
+        200,
+        0
+      ],
+      [
+        200,
+        0
+      ]
+    ],
+    "precision": 0.5,
+    "recall": 1.0,
+    "f1": 0.6666666666666666,
+    "roc_auc": 0.5,
+    "average_precision": 0.5,
+    "log_loss": 0.6931471805599452,
+    "threshold": 0.5,
+    "n_iter": null,
+    "converged": true,
+    "warnings": [],
+    "class_mapping": {
+      "0": "\"quoted\"\n'; DROP TABLE x; --\u96ea",
+      "1": "Charged Off"
+    },
+    "date_parse_failures": {}
+  }
+}

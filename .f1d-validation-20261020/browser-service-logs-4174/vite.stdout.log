@@ -1,0 +1,19 @@
+
+  VITE v8.3.4  ready in 508 ms
+
+  ➜  Local:   http://127.0.0.1:4174/
+  ➜  press h + enter to show help
+12:04:07 am [vite] (client) hmr update /src/design.css, /src/components/ModelComparison.tsx
+12:04:27 am [vite] (client) hmr update /src/design.css
+12:05:09 am [vite] (client) hmr update /src/design.css
+12:07:10 am [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+12:10:22 am [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+12:10:53 am [vite] (client) hmr update /src/design.css, /src/components/failure-lab.css
+12:23:16 am [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelComparison.tsx, /src/components/JobProgress.tsx, /src/components/ModelDiagnostics.tsx
+12:23:33 am [vite] (client) hmr update /src/design.css, /src/components/ModelComparison.tsx
+12:23:51 am [vite] (client) hmr update /src/design.css, /src/components/ModelComparison.tsx
+12:24:32 am [vite] (client) hmr update /src/design.css
+12:24:58 am [vite] (client) hmr update /src/design.css, /src/app/App.tsx, /src/components/ui.tsx, /src/pages/pages.tsx, /src/components/FailureLab.tsx, /src/components/ModelComparison.tsx, /src/components/JobProgress.tsx, /src/components/ModelDiagnostics.tsx
+12:25:09 am [vite] (client) hmr update /src/design.css, /src/components/ModelComparison.tsx
+12:25:23 am [vite] (client) hmr update /src/design.css
+12:26:34 am [vite] (client) hmr update /src/design.css, /src/components/ModelComparison.tsx

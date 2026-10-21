@@ -1,0 +1,49 @@
+{
+  "approved_plan_identity": "ca255e0a995b9dd1ad69c2141ab700b7361729c7f6aeadad0c4cc55e56cddcc9",
+  "approved_plan_sha256": "9c04003e97912e357a68d78da8a38b1a3a5f15de297faffd865a64e97427a527",
+  "class_labels": [
+    "no",
+    "yes"
+  ],
+  "dataset_fingerprint": "00cb1230277d5b3aaa07cacf0d293aabd229e7bad8d042cd7195e6492b620e99",
+  "dataset_sha256": "00cb1230277d5b3aaa07cacf0d293aabd229e7bad8d042cd7195e6492b620e99",
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "evaluation_partition": "validation",
+  "experiment_id": "EXP-2026-00001",
+  "generated_source_sha256": "2c5a6e3700aca5a793263b6ced76145234ba9c08361507dee58db3819f86a95c",
+  "integrity_sha256": "9476ddf493f332e2b9f7ce95c8d0da017a6255d18d0dda1d52245307485bdf46",
+  "metric": "roc_auc",
+  "model_artifact_path": "model/model.joblib",
+  "model_name": "logistic",
+  "model_sha256": "ca6bc6f4a731d4daf04fe080b65c559ddcacbaa2ccc893ed2f51efbabd208a60",
+  "predictions": {
+    "coverage": "complete_partition",
+    "format": "parquet",
+    "path": "metadata/evaluation-predictions.parquet",
+    "row_identity_scheme": "sha256(dataset_fingerprint,split_identity,partition,source_row_id)/1",
+    "rows": 96,
+    "sampling_method": "glassbox.deterministic_sample_indices/1",
+    "sampling_seed": 8162,
+    "sha256": "d58f7818c990677c124677b8441615c57d67835e56cdeac534ce02b94a24881f",
+    "size_bytes": 11579,
+    "source_partition_rows": 96
+  },
+  "probability_class_labels": [
+    "no",
+    "yes"
+  ],
+  "probability_columns": [
+    "probability_0",
+    "probability_1"
+  ],
+  "schema_fingerprint": "dba7b1095ecc242c6e73e206b8f32e1f2e371e8fe347ea78d0559ac711f0249d",
+  "schema_version": 1,
+  "split_assignments_sha256": "be6f93d8c4a6b5568210efaaf3cbecf8fb42fd720ce0ddb13eda3e5f4a447732",
+  "split_identity": "46e0eb9a52051ddbc73fe8bfe6b7ea7188351c4c52438864c44572e1bbcc280b",
+  "status": "available",
+  "task": "binary_classification",
+  "training_job_id": null,
+  "training_mode": "IN_MEMORY",
+  "training_run_id": "EXP-2026-00001:logistic",
+  "unsupported_reason": null
+}

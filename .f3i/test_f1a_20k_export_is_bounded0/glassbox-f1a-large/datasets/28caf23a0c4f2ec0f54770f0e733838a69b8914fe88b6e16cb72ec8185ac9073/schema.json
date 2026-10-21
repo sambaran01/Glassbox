@@ -1,0 +1,19 @@
+{
+  "columns": [
+    {
+      "name": "first",
+      "logical_type": "float",
+      "nullable": true
+    },
+    {
+      "name": "second",
+      "logical_type": "float",
+      "nullable": true
+    },
+    {
+      "name": "target",
+      "logical_type": "string",
+      "nullable": true
+    }
+  ]
+}

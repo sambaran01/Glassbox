@@ -1,0 +1,132 @@
+{
+  "date_parse_failures": {},
+  "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+  "generator_version": "plan-aware-v2",
+  "hash_check": "skipped_by_runner",
+  "hash_verified_by_runner": true,
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "logistic_diagnostics": {
+    "C": 1.0,
+    "coefficient_dtype": "float32",
+    "coefficient_l2_norm": 5.86445426940918,
+    "hit_max_iter": false,
+    "largest_coefficients": [
+      {
+        "class": "class_a",
+        "coefficient": -3.6775543689727783,
+        "feature": "first"
+      },
+      {
+        "class": "class_c",
+        "coefficient": 3.529017925262451,
+        "feature": "first"
+      },
+      {
+        "class": "class_a",
+        "coefficient": -2.09279727935791,
+        "feature": "second"
+      },
+      {
+        "class": "class_c",
+        "coefficient": 2.0007808208465576,
+        "feature": "second"
+      },
+      {
+        "class": "class_b",
+        "coefficient": 0.1485360562801361,
+        "feature": "first"
+      },
+      {
+        "class": "class_b",
+        "coefficient": 0.09201553463935852,
+        "feature": "second"
+      }
+    ],
+    "max_iter": 2000,
+    "n_iter": 10,
+    "positive_rate_train": null,
+    "solver": "lbfgs",
+    "transformed_groups": {
+      "numeric_standard": {
+        "columns_std_gt_100": 0,
+        "columns_std_lt_1e-6": 0,
+        "max": 3.2357547283172607,
+        "min": -3.8824779987335205,
+        "output_columns": 2,
+        "std": 1.0
+      }
+    },
+    "validation_score_distinct": 288,
+    "validation_score_std": 0.345817893743515
+  },
+  "model_input_features": 2,
+  "object_sizes": {
+    "raw_train_frame_bytes": 2436,
+    "raw_valid_frame_bytes": 900,
+    "train_matrix_bytes": 2436,
+    "train_matrix_dtype": "mixed",
+    "transform_batch_bytes": 2304
+  },
+  "partition_identity": "0ed8f13963ff6f4699b8aa81fa2fd573a95ed1c6cf06c67474e3ef128534c569",
+  "partition_rows": {
+    "omitted": 0,
+    "test": 96,
+    "train": 288,
+    "validation": 96
+  },
+  "peak_rss_bytes": 176840704,
+  "preprocessing_fit_rows": 288,
+  "python": "3.12.10",
+  "rows_used": 288,
+  "seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "fit_model": 0.007376800000201911,
+    "fit_preprocessor": 0.03886200000124518,
+    "hash_verification": 1.200009137392044e-06,
+    "load": 0.009170999997877516,
+    "predict_validation": 0.010027099997387268,
+    "split_sample": 0.07382180000422522,
+    "total": 0.32679510000161827,
+    "transform": 0.0037426000053528696,
+    "write_outputs": 0.049989300008746795
+  },
+  "split_fallback": null,
+  "stage_seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "feature_load": 0.009170999997877516,
+    "hash_verification": 1.200009137392044e-06,
+    "model_fit": 0.007376800000201911,
+    "preprocessor_fit": 0.03886200000124518,
+    "target_load_and_split": 0.07382180000422522,
+    "transform": 0.0037426000053528696,
+    "validation_prediction": 0.010027099997387268,
+    "write_outputs": 0.049989300008746795
+  },
+  "threads": 1,
+  "training_ir_identity": "3fd2d7e8d0db8ad15c3eafb3f969ef13e473fd46f5d5a3ac3ddad3add262ac38",
+  "training_mode": "IN_MEMORY",
+  "training_subset_identity": "953924682d8f4d022cb106746ea390d59e4d95ec67c8d746acfabd80d0ca46e7",
+  "transformed_groups": {
+    "numeric_standard": {
+      "columns_std_gt_100": 0,
+      "columns_std_lt_1e-6": 0,
+      "max": 3.2357547283172607,
+      "min": -3.8824779987335205,
+      "output_columns": 2,
+      "std": 1.0
+    }
+  },
+  "transformer_fit_seconds": {
+    "numeric_standard": 0.004595700011122972
+  },
+  "transformer_transform_seconds": {
+    "numeric_standard": 0.002686599997105077
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "estimator_class": "sklearn.linear_model._ridge.Ridge",
+  "seconds": {
+    "load": 0.006581099994946271,
+    "fit_preprocessor": 0.005734000005759299,
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "transform": 0.002402300000539981,
+    "fit_model": 0.03106310000293888,
+    "predict_validation": 0.0037800999998580664,
+    "total": 0.2732065000018338,
+    "hash_verification": 0.0022671000042464584,
+    "split_sample": 0.04666720000386704,
+    "write_outputs": 0.047806299990043044
+  },
+  "transformer_fit_seconds": {},
+  "transformer_transform_seconds": {},
+  "preprocessing_fit_rows": 60,
+  "object_sizes": {
+    "raw_train_frame_bytes": 372,
+    "train_matrix_bytes": 372,
+    "transform_batch_bytes": 240,
+    "train_matrix_dtype": "mixed",
+    "raw_valid_frame_bytes": 516,
+    "valid_matrix_bytes": 516
+  },
+  "transformed_groups": {},
+  "peak_rss_bytes": 182489088,
+  "python": "3.12.10",
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "threads": 1,
+  "rows_used": 60,
+  "model_input_features": 1,
+  "training_mode": "IN_MEMORY",
+  "split_fallback": "A class is too small for the configured minimum; used random",
+  "hash_verified_by_runner": true,
+  "partition_identity": "e85c5df9b499aae9026e2a770044497c7f25d52cabe63c19ddd5cd0d2c61b80b",
+  "training_subset_identity": "2220e64cabd9f0ea8abbed924189b32f864971516c532f8d29a7f87fbf3d6ebc",
+  "partition_rows": {
+    "train": 288,
+    "validation": 96,
+    "test": 96,
+    "omitted": 0
+  },
+  "date_parse_failures": {},
+  "generator_version": "plan-aware-v2",
+  "training_ir_identity": "f1fa1efb3bd9097d1ee340c3222a57649a630912acadd0484685b4eb1f158bad",
+  "feature_engineering": {
+    "approved_config_identity": "92215728edb9005ce473b3f0a012cfb262685f6124035da415a4d809115e6029",
+    "transformation_state_identity": "db75276e7eba8a77b9e40c62b98dfaa97011e8dca13e5a433d38723e44a2098c",
+    "operation_order": [
+      "scale_x"
+    ],
+    "generated_feature_names": [
+      "x__standard_scale"
+    ],
+    "selected_feature_names": [
+      "x__standard_scale"
+    ],
+    "feature_lineage": [
+      {
+        "fitted_state_identity": "475788bdc39eb8c482f35e038871a09e955af9b4296883601df011f86990396f",
+        "operation_id": "scale_x",
+        "output_dtype": "float32",
+        "output_name": "x__standard_scale",
+        "parameters": {},
+        "recommendation_id": null,
+        "source_columns": [
+          "x"
+        ],
+        "source_excluded": false,
+        "source_leakage_warnings": [],
+        "transformation": "standard_scale"
+      }
+    ]
+  },
+  "hash_check": "verified",
+  "stage_seconds": {
+    "hash_verification": 0.0022671000042464584,
+    "target_load_and_split": 0.04666720000386704,
+    "feature_load": 0.006581099994946271,
+    "preprocessor_fit": 0.005734000005759299,
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "transform": 0.002402300000539981,
+    "model_fit": 0.03106310000293888,
+    "validation_prediction": 0.0037800999998580664,
+    "write_outputs": 0.047806299990043044
+  }
+}

@@ -1,0 +1,117 @@
+{
+  "files": {
+    "README.md": {
+      "sha256": "8a4487f84d5372cf96f54a2650c2b25bb07aa515ed34d1f8054ed110a496ee5a",
+      "size_bytes": 1128
+    },
+    "comparison.json": {
+      "sha256": "652e04e6c213482a22f0d8f2903faac62fe8b5665f57cf69a3a7d487a301faab",
+      "size_bytes": 6295
+    },
+    "config/config.json": {
+      "sha256": "881369539c5b1647a5065459bf6a13551497adc719b9ca8e9fbb9d5a7f21f583",
+      "size_bytes": 6990
+    },
+    "environment.json": {
+      "sha256": "636e15d8d1443f53f161f240acdd90e5ffffef22a6880950038ceb76c20d5c33",
+      "size_bytes": 351
+    },
+    "metadata/dataset.json": {
+      "sha256": "70bd0e247abc9775bfae74ab8b3f41af247ed53fdf75ab01d8da9508a159e758",
+      "size_bytes": 763
+    },
+    "metadata/diagnostics.json": {
+      "sha256": "9fcd2661c5496a9d2a729f348ec461667f98038263a69497b9861eebc9b9ab10",
+      "size_bytes": 20955
+    },
+    "metadata/evaluation-evidence.json": {
+      "sha256": "c340b806995b21723978ca4a843de62b46ad68d3fdc492c5e9e0f31973c9c9a8",
+      "size_bytes": 1523
+    },
+    "metadata/execution-provenance.json": {
+      "sha256": "f8b8235f56b6392f8ef18df682111d71f499d2e71effbd18b955bb4e576d569f",
+      "size_bytes": 1920
+    },
+    "metadata/experiment.json": {
+      "sha256": "21cedcd9e8ab1e4869299ee696ad9eb82ac1c11ca2d9d5ea00e9256e1caedc17",
+      "size_bytes": 222
+    },
+    "metadata/feature-importance.json": {
+      "sha256": "b4be13ccd5bdd2c02849fb1262bc35cd618e49e821a3e6af7e4c9e2caa1a21fb",
+      "size_bytes": 13938
+    },
+    "metadata/features.json": {
+      "sha256": "144ee5f1e95666d9b9001f51c61db2e2c31926e58bf80f8af8b572cdc2c18066",
+      "size_bytes": 4227
+    },
+    "metadata/ledger.json": {
+      "sha256": "0cef8743ba9c99ecb6aeb2068b8fac33d4ff56bf3835f5447e7fa91bb8822db8",
+      "size_bytes": 153158
+    },
+    "metadata/model.json": {
+      "sha256": "11aa8d8bec0dc1034e9dbb8049b25cbcf6fb86034a590d5805fa3195ef958adf",
+      "size_bytes": 492
+    },
+    "metadata/pipeline-events.jsonl": {
+      "sha256": "2f18f0a7e9428d3c893bc9b00c0a5262d9347c2e40c471872ac5bc8006e6ef90",
+      "size_bytes": 4957
+    },
+    "metadata/run-info.json": {
+      "sha256": "d1beaac04776ee206b881b452b8dd3713acc8dabd0ef6a980cc6dcb6e62d8111",
+      "size_bytes": 7216
+    },
+    "metadata/split-assignments.bin": {
+      "sha256": "d8c8ee4d7c0af72bee1ac10de28f3dff8e1696f5dcfb4be3faa620e4fae8fb7d",
+      "size_bytes": 20016
+    },
+    "metadata/split-provenance.json": {
+      "sha256": "56d22334c8f1e8eb9ad66335fe54293c9b308cbcf424603c029189dbdb314e92",
+      "size_bytes": 1060
+    },
+    "metadata/validation-predictions-sample.parquet": {
+      "sha256": "2b54ebbd28c943ac666cdce808b822e47e4f3d061dd2ee2a7455842695f26af3",
+      "size_bytes": 8548
+    },
+    "metadata/validation-predictions.parquet": {
+      "sha256": "78877cee0d31d9e8a11f0e0c3dd4071a7352a09f7f87a23b596da39ff17792b7",
+      "size_bytes": 24103
+    },
+    "metrics.json": {
+      "sha256": "e019eece91941f43cb7e138628b5cb20605f940fc2ed7de6222ef77f8df09d15",
+      "size_bytes": 1588
+    },
+    "model/model.joblib": {
+      "sha256": "37d88af4a023411b92954170befe3196e50298113e63ad9e0d53236b19bf0703",
+      "size_bytes": 2358726
+    },
+    "requirements.txt": {
+      "sha256": "d7c46ffb6b088c56f8dacfd22a4a0b9ecd2600e28f621a288e293c48eff43850",
+      "size_bytes": 77
+    },
+    "source/diagnostics.py": {
+      "sha256": "e166bb9b7937ebc70ad649e8c79982d79ccec08177c799f674882a2a67957852",
+      "size_bytes": 25752
+    },
+    "source/evaluation.py": {
+      "sha256": "ba657e5b712f2fa0fa0ec4ab9075b7bbc89a6c970eab69be62206fd4c86ff235",
+      "size_bytes": 21373
+    },
+    "source/predict.py": {
+      "sha256": "3d99749f8f0d0c7e6a98ccdadb3c7a1b2b1dfc61072a693db304d9a6f6dc091d",
+      "size_bytes": 15581
+    },
+    "source/preprocessing.py": {
+      "sha256": "71bdcdfee16358ae4380783c610afd74c4ff1973f7a16ed6f6e6b2582d1b1099",
+      "size_bytes": 40185
+    },
+    "source/provenance_runtime.py": {
+      "sha256": "673d3edce241373be50efa2bbdb0708c237b938ef849f16911917fbedd30da1e",
+      "size_bytes": 9895
+    },
+    "source/training.py": {
+      "sha256": "651dcb0901ec3b8b9f5cd0baf2f9b3ca7109fbf4aeef61ec5a7ba63210792984",
+      "size_bytes": 58610
+    }
+  },
+  "manifest_schema_version": 1
+}

@@ -1,0 +1,28 @@
+{
+  "canonical_ir_identity": "0251baf2000815b52bd163ed7216938afd9bc162156411b015c4824654e9260c",
+  "dataset_fingerprint": "f644a8e75da92f9451c32106273cd3358a3e4da736b37ff4cc78aeabe3c74a09",
+  "filtering_identity": "e89e250eb4e7f3311b8c095cf139363eca9b8b0ad790f5c4b418ef33cc01dcaf",
+  "fit_row_count": 48,
+  "format": "glassbox-row-partitions-v1",
+  "partition_counts": {
+    "excluded": 0,
+    "omitted": 0,
+    "test": 16,
+    "train": 48,
+    "train_not_fitted": 0,
+    "validation": 16
+  },
+  "path": "metadata/split-assignments.bin",
+  "plan_identity": "165df8a9190e3ebbc85209952e2d3cb9298cfe7d08aeda1ff4c910ee557c9380",
+  "row_count": 80,
+  "row_identity": "registered_parquet_physical_ordinal",
+  "schema_fingerprint": "6f16b742e96d859cd7398b4483400f4c93d0b28ad2924371d861e63367e26227",
+  "schema_version": 1,
+  "sha256": "f074586c9dad888956d62029ffbd59f3ad0d75f33b6c8d308feb408059f34f0d",
+  "size_bytes": 96,
+  "split_identity": "c459f8823a7b893586277e2bcd17c0af6e6b4eb523add60d44fa943ae17fe7c2",
+  "split_implementation": "glassbox.split_indices/1",
+  "split_strategy": "random",
+  "training_job_id": "b9bad139e5d8411d8a7c0cf04050541d",
+  "training_run_id": "b9bad139e5d8411d8a7c0cf04050541d"
+}

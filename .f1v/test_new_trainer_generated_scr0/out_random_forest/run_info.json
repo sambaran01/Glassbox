@@ -1,0 +1,66 @@
+{
+  "seconds": {
+    "load": 0.008800499999779277,
+    "fit_preprocessor": 0.03944720000436064,
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "transform": 0.003017900002305396,
+    "fit_model": 0.01578180000069551,
+    "predict_validation": 0.010059199994429946,
+    "total": 0.33013640000717714,
+    "hash_verification": 0.004149400003370829,
+    "split_sample": 0.06174730000202544,
+    "write_outputs": 0.057746999998926185
+  },
+  "transformer_fit_seconds": {
+    "numeric_standard": 0.004713599992101081
+  },
+  "transformer_transform_seconds": {
+    "numeric_standard": 0.0024351000029128045
+  },
+  "preprocessing_fit_rows": 144,
+  "object_sizes": {
+    "raw_train_frame_bytes": 708,
+    "train_matrix_bytes": 708,
+    "transform_batch_bytes": 576,
+    "train_matrix_dtype": "mixed",
+    "raw_valid_frame_bytes": 324
+  },
+  "transformed_groups": {},
+  "peak_rss_bytes": 182673408,
+  "python": "3.12.10",
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "threads": 1,
+  "rows_used": 144,
+  "model_input_features": 1,
+  "training_mode": "IN_MEMORY",
+  "split_fallback": null,
+  "hash_verified_by_runner": false,
+  "partition_identity": "f8a8000eeb090bd0c675cccef45d42665af63a37071c8043b0185a2a44f4348a",
+  "training_subset_identity": "6d3e4f76d216480619141e2dd0cbfa59a29a465e1834c9a1d13bb157bee1c8a1",
+  "partition_rows": {
+    "train": 144,
+    "validation": 48,
+    "test": 48,
+    "omitted": 0
+  },
+  "date_parse_failures": {},
+  "hash_check": "verified",
+  "stage_seconds": {
+    "hash_verification": 0.004149400003370829,
+    "target_load_and_split": 0.06174730000202544,
+    "feature_load": 0.008800499999779277,
+    "preprocessor_fit": 0.03944720000436064,
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "transform": 0.003017900002305396,
+    "model_fit": 0.01578180000069551,
+    "validation_prediction": 0.010059199994429946,
+    "write_outputs": 0.057746999998926185
+  }
+}

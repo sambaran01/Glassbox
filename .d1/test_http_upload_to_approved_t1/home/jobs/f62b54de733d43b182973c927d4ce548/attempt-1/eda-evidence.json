@@ -1,0 +1,451 @@
+{
+  "classifications": {
+    "signal": {
+      "alternatives": [
+        "CATEGORICAL"
+      ],
+      "confidence": 0.6,
+      "evidence": {
+        "distinct_count": 5,
+        "distinct_is_exact": true,
+        "dtype": "BIGINT",
+        "low_integer_cardinality": true,
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.2,
+        "unique_ratio": 0.0625
+      },
+      "name": "signal",
+      "needs_review": true,
+      "overridden": false,
+      "override_reason": null,
+      "previous_confidence": null,
+      "previous_reasons": [],
+      "previous_role": null,
+      "reasons": [
+        "Integer has few distinct values; categorical use may be appropriate"
+      ],
+      "recommend_exclude": false,
+      "role": "NUMERICAL",
+      "warnings": []
+    },
+    "target": {
+      "alternatives": [],
+      "confidence": 0.9,
+      "evidence": {
+        "date_parse_ratio": 0.0,
+        "date_parse_sample_size": 80,
+        "distinct_count": 3,
+        "distinct_is_exact": true,
+        "dtype": "VARCHAR",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.4,
+        "unique_ratio": 0.0375,
+        "whitespace_share": 0.0
+      },
+      "name": "target",
+      "needs_review": false,
+      "overridden": false,
+      "override_reason": null,
+      "previous_confidence": null,
+      "previous_reasons": [],
+      "previous_role": null,
+      "reasons": [
+        "String column is within the low-cardinality limit"
+      ],
+      "recommend_exclude": false,
+      "role": "CATEGORICAL",
+      "warnings": []
+    }
+  },
+  "config_hash": "891d04d80c1b7d898f11b42de9d116c89ee19d53b1f54dc72a4d131f0dbd42a8",
+  "dataset_hash": "d0fbae193b432d4c5b46cd089709366d746edd7340886d3d5983e3ca037c72e3",
+  "dataset_profile": {
+    "columns": 2,
+    "rows": 80
+  },
+  "ledger": [
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "duplicate_rows=75",
+      "evidence": {
+        "duplicate_rows": 75,
+        "rows": 80
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Exact duplicate row count across all columns"
+      ],
+      "run_id": "6209a76993b0479da863fa3353c1389c",
+      "seq": 1,
+      "stage": "profiling",
+      "subject": "full_row_duplicates",
+      "timestamp": "2026-10-20T16:00:48.760206Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [
+        "CATEGORICAL"
+      ],
+      "confidence": 0.6,
+      "decision": "role=NUMERICAL, recommend_exclude=false",
+      "evidence": {
+        "distinct_count": 5,
+        "distinct_is_exact": true,
+        "dtype": "BIGINT",
+        "low_integer_cardinality": true,
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.2,
+        "unique_ratio": 0.0625
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Integer has few distinct values; categorical use may be appropriate"
+      ],
+      "run_id": "6209a76993b0479da863fa3353c1389c",
+      "seq": 2,
+      "stage": "column_classification",
+      "subject": "signal",
+      "timestamp": "2026-10-20T16:00:48.798871Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 0.9,
+      "decision": "role=CATEGORICAL, recommend_exclude=false",
+      "evidence": {
+        "date_parse_ratio": 0.0,
+        "date_parse_sample_size": 80,
+        "distinct_count": 3,
+        "distinct_is_exact": true,
+        "dtype": "VARCHAR",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.4,
+        "unique_ratio": 0.0375,
+        "whitespace_share": 0.0
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "String column is within the low-cardinality limit"
+      ],
+      "run_id": "6209a76993b0479da863fa3353c1389c",
+      "seq": 3,
+      "stage": "column_classification",
+      "subject": "target",
+      "timestamp": "2026-10-20T16:00:48.798871Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "duplicate_rows=75",
+      "evidence": {
+        "duplicate_rows": 75,
+        "identifier_columns": [],
+        "rows": 80
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Exact duplicate count after excluding classified identifiers"
+      ],
+      "run_id": "6209a76993b0479da863fa3353c1389c",
+      "seq": 4,
+      "stage": "profiling",
+      "subject": "duplicates_excluding_identifiers",
+      "timestamp": "2026-10-20T16:00:48.798871Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "mode=STREAMING",
+      "evidence": {
+        "columns": 1,
+        "columns_skipped": {
+          "target": "role CATEGORICAL is outside this analyzer"
+        },
+        "est_peak_bytes": 415236416,
+        "est_seconds": 0.7000063999999999,
+        "memory_limit_bytes": 1288490188,
+        "plugin_identity": null,
+        "queries": 4,
+        "remaining_time_seconds": 180.0
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "most exact estimated mode fits remaining time and memory"
+      ],
+      "run_id": "6209a76993b0479da863fa3353c1389c",
+      "seq": 5,
+      "stage": "analysis_planning",
+      "subject": "numerical",
+      "timestamp": "2026-10-20T16:00:48.802911Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "mode=EXACT",
+      "evidence": {
+        "columns": 2,
+        "columns_skipped": {},
+        "est_peak_bytes": 402658304,
+        "est_seconds": 0.50016,
+        "memory_limit_bytes": 1288490188,
+        "plugin_identity": null,
+        "queries": 2,
+        "remaining_time_seconds": 179.2999936
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "most exact estimated mode fits remaining time and memory"
+      ],
+      "run_id": "6209a76993b0479da863fa3353c1389c",
+      "seq": 6,
+      "stage": "analysis_planning",
+      "subject": "quality",
+      "timestamp": "2026-10-20T16:00:48.802911Z"
+    }
+  ],
+  "metadata": {
+    "explicit_overrides": {
+      "analyzers": "numerical,quality",
+      "leakage_mi_threshold": null,
+      "leakage_patterns": false,
+      "leakage_probe_lift": null,
+      "memory_gb": 2.0,
+      "sentinels_json": false,
+      "threads": 1,
+      "time_minutes": 3.0
+    },
+    "plugin_bindings": [],
+    "preset": null,
+    "preset_identity": null,
+    "preset_schema_version": 1,
+    "preset_source": "default",
+    "resolved_configuration": {
+      "analyzers": [
+        "numerical",
+        "quality"
+      ],
+      "correlation_max_categories": 20,
+      "correlation_max_columns": 30,
+      "correlation_max_pairs": 100,
+      "correlation_min_group_size": 2,
+      "leakage_max_features": 30,
+      "leakage_max_probes": 20,
+      "leakage_mi_threshold": 0.8,
+      "leakage_patterns": [],
+      "leakage_probe_lift": 0.15,
+      "memory_gb": 2.0,
+      "min_class_rows": 10,
+      "quality_high_missingness_pct": 0.5,
+      "quality_max_columns": 40,
+      "quality_max_missingness_pairs": 100,
+      "quality_missingness_overlap_min": 0.8,
+      "sample_rows": 20000,
+      "seed": 42,
+      "sentinel_values": {},
+      "threads": 1,
+      "time_minutes": 3.0
+    }
+  },
+  "results": [
+    {
+      "analyzer": "numerical",
+      "columns": {
+        "signal": {
+          "dtype": "BIGINT",
+          "histogram": {
+            "counts": [
+              16,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              0,
+              16
+            ],
+            "overflow": 0,
+            "underflow": 0
+          },
+          "histogram_range_quantiles": [
+            0.01,
+            0.99
+          ],
+          "kurtosis": -1.3061438561438588,
+          "mad": 1.0,
+          "mean": 2.0,
+          "negative_share": 0.0,
+          "null_pct": 0.0,
+          "outliers_1_5_iqr": {
+            "above": 0,
+            "below": 0,
+            "share": 0.0
+          },
+          "outliers_3_iqr": {
+            "above": 0,
+            "below": 0,
+            "share": 0.0
+          },
+          "quantiles": {
+            "0.01": 0.0,
+            "0.05": 0.0,
+            "0.25": 1.0,
+            "0.5": 2.0,
+            "0.75": 3.0,
+            "0.95": 4.0,
+            "0.99": 4.0
+          },
+          "quantiles_approximate": true,
+          "robust_outlier_count": 0,
+          "robust_z_score_threshold": 3.5,
+          "sample_rows": null,
+          "skew_class": "symmetric",
+          "skewness": 0.0,
+          "std": 1.4231361339296402,
+          "zero_share": 0.2
+        }
+      },
+      "columns_analyzed": 1,
+      "columns_skipped": {
+        "target": "role CATEGORICAL is outside this analyzer"
+      },
+      "failure_reason": null,
+      "findings": [],
+      "mode": "STREAMING",
+      "started_at": "2026-10-20T16:00:48.824359Z",
+      "status": "WARNING",
+      "timings": {
+        "wall_seconds": 0.017084099992644042
+      },
+      "traceback": null,
+      "version": "1"
+    },
+    {
+      "analyzer": "quality",
+      "columns": {
+        "__dataset__": {
+          "columns": 2,
+          "duplicate_count_source": "profile",
+          "duplicate_fraction": 0.9375,
+          "duplicate_rows": 75,
+          "rows": 80
+        },
+        "signal": {
+          "constant": false,
+          "distinct_count": 5,
+          "distinct_is_exact": true,
+          "dtype": "BIGINT",
+          "empty_string_count_sample": 0,
+          "identifier_like": false,
+          "missingness_sample_rows": 80,
+          "mixed_type_evidence": false,
+          "near_constant": false,
+          "null_count": 0,
+          "null_pct": 0.0,
+          "numeric_looking_string": false,
+          "role": "NUMERICAL",
+          "sample_based_values_are_approximate": false,
+          "sentinel_counts_sample": [],
+          "text_or_category_ambiguous": false,
+          "top_value_share": 0.2,
+          "unique_ratio": 0.0625,
+          "whitespace_only_count_sample": 0
+        },
+        "target": {
+          "constant": false,
+          "distinct_count": 3,
+          "distinct_is_exact": true,
+          "dtype": "VARCHAR",
+          "empty_string_count_sample": 0,
+          "identifier_like": false,
+          "missingness_sample_rows": 80,
+          "mixed_type_evidence": false,
+          "near_constant": false,
+          "null_count": 0,
+          "null_pct": 0.0,
+          "numeric_looking_string": false,
+          "role": "CATEGORICAL",
+          "sample_based_values_are_approximate": false,
+          "sentinel_counts_sample": [],
+          "text_or_category_ambiguous": false,
+          "top_value_share": 0.4,
+          "unique_ratio": 0.0375,
+          "whitespace_only_count_sample": 0
+        }
+      },
+      "columns_analyzed": 2,
+      "columns_skipped": {},
+      "failure_reason": null,
+      "findings": [],
+      "mode": "EXACT",
+      "started_at": "2026-10-20T16:00:48.833493Z",
+      "status": "SUCCESS",
+      "timings": {
+        "wall_seconds": 0.006548099991050549
+      },
+      "traceback": null,
+      "version": "2"
+    }
+  ],
+  "schema_fingerprint": "b29e92bc37c10ad3636ac3b8b303ee9e71646bc347b56a3f6f0bad0a7a1e7776",
+  "schema_version": 1,
+  "target": null
+}

@@ -1,0 +1,8 @@
+{
+  "test": {
+    "accuracy": 0.75
+  },
+  "validation": {
+    "accuracy": 0.8
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "validation": {
+    "accuracy": 0.905,
+    "confusion_matrix": [
+      [
+        564,
+        0
+      ],
+      [
+        76,
+        160
+      ]
+    ],
+    "precision": 1.0,
+    "recall": 0.6779661016949152,
+    "f1": 0.8080808080808081,
+    "roc_auc": 0.85611251352326,
+    "average_precision": 0.8194321811388036,
+    "log_loss": 0.4186197519302368,
+    "threshold": 0.60593581199646,
+    "n_iter": 6,
+    "converged": true,
+    "warnings": [],
+    "class_mapping": {
+      "0": "negative",
+      "1": "positive"
+    },
+    "date_parse_failures": {}
+  },
+  "test": {
+    "accuracy": 0.9025,
+    "confusion_matrix": [
+      [
+        564,
+        0
+      ],
+      [
+        78,
+        158
+      ]
+    ],
+    "precision": 1.0,
+    "recall": 0.6694915254237288,
+    "f1": 0.8020304568527918,
+    "roc_auc": 0.8681031373963216,
+    "average_precision": 0.8248982944069769,
+    "log_loss": 0.40727388858795166,
+    "threshold": 0.60593581199646,
+    "class_mapping": {
+      "0": "negative",
+      "1": "positive"
+    },
+    "date_parse_failures": {}
+  }
+}

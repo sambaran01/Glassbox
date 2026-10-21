@@ -1,0 +1,526 @@
+{
+  "classifications": {
+    "member_flag": {
+      "alternatives": [],
+      "confidence": 0.98,
+      "evidence": {
+        "distinct_count": 2,
+        "distinct_is_exact": true,
+        "dtype": "BOOLEAN",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.6996666666666667,
+        "unique_ratio": 0.0003333333333333333
+      },
+      "name": "member_flag",
+      "needs_review": false,
+      "overridden": false,
+      "override_reason": null,
+      "previous_confidence": null,
+      "previous_reasons": [],
+      "previous_role": null,
+      "reasons": [
+        "Boolean dtype or known two-value boolean pair"
+      ],
+      "recommend_exclude": false,
+      "role": "BOOLEAN",
+      "warnings": []
+    },
+    "signal_a": {
+      "alternatives": [],
+      "confidence": 0.9,
+      "evidence": {
+        "distinct_count": 5538,
+        "distinct_is_exact": false,
+        "dtype": "DOUBLE",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.00018057060310581438,
+        "unique_ratio": 1.0
+      },
+      "name": "signal_a",
+      "needs_review": false,
+      "overridden": false,
+      "override_reason": null,
+      "previous_confidence": null,
+      "previous_reasons": [],
+      "previous_role": null,
+      "reasons": [
+        "Numeric logical type"
+      ],
+      "recommend_exclude": false,
+      "role": "NUMERICAL",
+      "warnings": []
+    },
+    "signal_b": {
+      "alternatives": [],
+      "confidence": 0.9,
+      "evidence": {
+        "distinct_count": 4999,
+        "distinct_is_exact": false,
+        "dtype": "DOUBLE",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.00018914318138831096,
+        "unique_ratio": 0.9455267637601664
+      },
+      "name": "signal_b",
+      "needs_review": false,
+      "overridden": false,
+      "override_reason": null,
+      "previous_confidence": null,
+      "previous_reasons": [],
+      "previous_role": null,
+      "reasons": [
+        "Numeric logical type"
+      ],
+      "recommend_exclude": false,
+      "role": "NUMERICAL",
+      "warnings": []
+    },
+    "signal_c": {
+      "alternatives": [],
+      "confidence": 0.9,
+      "evidence": {
+        "distinct_count": 6000,
+        "distinct_is_exact": false,
+        "dtype": "DOUBLE",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.00016666666666666666,
+        "unique_ratio": 1.0
+      },
+      "name": "signal_c",
+      "needs_review": false,
+      "overridden": false,
+      "override_reason": null,
+      "previous_confidence": null,
+      "previous_reasons": [],
+      "previous_role": null,
+      "reasons": [
+        "Numeric logical type"
+      ],
+      "recommend_exclude": false,
+      "role": "NUMERICAL",
+      "warnings": []
+    }
+  },
+  "config_hash": "350d35e32f1abc07f5d73485aa5efa1108d8d344ee4bf094d07522c572fd7672",
+  "dataset_hash": "7a8168f96561ef294338b9ccddce4017da885cbfe93df6cb0accdfaf6cf7e40a",
+  "dataset_profile": {
+    "columns": 4,
+    "rows": 6000
+  },
+  "ledger": [
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "duplicate_rows=0",
+      "evidence": {
+        "duplicate_rows": 0,
+        "rows": 6000
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Exact duplicate row count across all columns"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 1,
+      "stage": "profiling",
+      "subject": "full_row_duplicates",
+      "timestamp": "2026-10-20T07:31:30.847994Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 0.9,
+      "decision": "role=NUMERICAL, recommend_exclude=false",
+      "evidence": {
+        "distinct_count": 5538,
+        "distinct_is_exact": false,
+        "dtype": "DOUBLE",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.00018057060310581438,
+        "unique_ratio": 1.0
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Numeric logical type"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 2,
+      "stage": "column_classification",
+      "subject": "signal_a",
+      "timestamp": "2026-10-20T07:31:30.866547Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 0.9,
+      "decision": "role=NUMERICAL, recommend_exclude=false",
+      "evidence": {
+        "distinct_count": 4999,
+        "distinct_is_exact": false,
+        "dtype": "DOUBLE",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.00018914318138831096,
+        "unique_ratio": 0.9455267637601664
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Numeric logical type"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 3,
+      "stage": "column_classification",
+      "subject": "signal_b",
+      "timestamp": "2026-10-20T07:31:30.866578Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 0.9,
+      "decision": "role=NUMERICAL, recommend_exclude=false",
+      "evidence": {
+        "distinct_count": 6000,
+        "distinct_is_exact": false,
+        "dtype": "DOUBLE",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.00016666666666666666,
+        "unique_ratio": 1.0
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Numeric logical type"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 4,
+      "stage": "column_classification",
+      "subject": "signal_c",
+      "timestamp": "2026-10-20T07:31:30.866591Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 0.98,
+      "decision": "role=BOOLEAN, recommend_exclude=false",
+      "evidence": {
+        "distinct_count": 2,
+        "distinct_is_exact": true,
+        "dtype": "BOOLEAN",
+        "top_value_share_exact": null,
+        "top_value_share_sample": 0.6996666666666667,
+        "unique_ratio": 0.0003333333333333333
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Boolean dtype or known two-value boolean pair"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 5,
+      "stage": "column_classification",
+      "subject": "member_flag",
+      "timestamp": "2026-10-20T07:31:30.866617Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "duplicate_rows=0",
+      "evidence": {
+        "duplicate_rows": 0,
+        "identifier_columns": [],
+        "rows": 6000
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "Exact duplicate count after excluding classified identifiers"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 6,
+      "stage": "profiling",
+      "subject": "duplicates_excluding_identifiers",
+      "timestamp": "2026-10-20T07:31:30.866625Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "mode=STREAMING",
+      "evidence": {
+        "columns": 4,
+        "columns_skipped": {},
+        "est_peak_bytes": 1048576,
+        "est_seconds": 0.001,
+        "memory_limit_bytes": 1288490188,
+        "plugin_identity": {
+          "api_version": 1,
+          "capabilities": {
+            "deterministic": true,
+            "input_types": [
+              "DatasetProfile"
+            ],
+            "output_schema": {
+              "properties": {
+                "mean": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "missing_pct": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "std": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "report_integration": "AnalysisResult.columns",
+            "required_columns": [],
+            "requires_target": false,
+            "resource_estimation": true
+          },
+          "configuration_schema": {
+            "additionalProperties": false,
+            "type": "object"
+          },
+          "distribution": "glassbox-example-plugins",
+          "distribution_version": "0.1.0",
+          "entry_point": "glassbox_example.analyzer:plugin",
+          "implementation_version": "0.1.0",
+          "kind": "analyzer",
+          "plugin_id": "example_numeric_summary",
+          "required_dependencies": []
+        },
+        "queries": 0,
+        "remaining_time_seconds": 599.9999823830001
+      },
+      "overridable": true,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "most exact estimated mode fits remaining time and memory"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 7,
+      "stage": "analysis_planning",
+      "subject": "plugin.example_numeric_summary",
+      "timestamp": "2026-10-20T07:31:30.878662Z"
+    },
+    {
+      "actor": "system",
+      "alternatives": [],
+      "confidence": 1.0,
+      "decision": "selected_entry_point_plugin",
+      "evidence": {
+        "plugin_identity": {
+          "api_version": 1,
+          "capabilities": {
+            "deterministic": true,
+            "input_types": [
+              "DatasetProfile"
+            ],
+            "output_schema": {
+              "properties": {
+                "mean": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "missing_pct": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "std": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                }
+              },
+              "type": "object"
+            },
+            "report_integration": "AnalysisResult.columns",
+            "required_columns": [],
+            "requires_target": false,
+            "resource_estimation": true
+          },
+          "configuration_schema": {
+            "additionalProperties": false,
+            "type": "object"
+          },
+          "distribution": "glassbox-example-plugins",
+          "distribution_version": "0.1.0",
+          "entry_point": "glassbox_example.analyzer:plugin",
+          "implementation_version": "0.1.0",
+          "kind": "analyzer",
+          "plugin_id": "example_numeric_summary",
+          "required_dependencies": []
+        }
+      },
+      "overridable": false,
+      "overrides": null,
+      "reason_for_override": null,
+      "reasons": [
+        "The user explicitly selected this installed analyzer plugin"
+      ],
+      "run_id": "a59a1f6733cd4429816cff55a2309c44",
+      "seq": 8,
+      "stage": "analysis_configuration",
+      "subject": "plugin.example_numeric_summary",
+      "timestamp": "2026-10-20T07:31:30.879697Z"
+    }
+  ],
+  "metadata": {
+    "explicit_overrides": {
+      "analyzers": "plugin.example_numeric_summary",
+      "leakage_mi_threshold": null,
+      "leakage_patterns": false,
+      "leakage_probe_lift": null,
+      "memory_gb": 2.0,
+      "sentinels_json": false,
+      "threads": 1,
+      "time_minutes": 30.0
+    },
+    "plugin_bindings": [
+      {
+        "api_version": 1,
+        "capabilities": {
+          "deterministic": true,
+          "input_types": [
+            "DatasetProfile"
+          ],
+          "output_schema": {
+            "properties": {
+              "mean": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "missing_pct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "std": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": "object"
+          },
+          "report_integration": "AnalysisResult.columns",
+          "required_columns": [],
+          "requires_target": false,
+          "resource_estimation": true
+        },
+        "configuration_schema": {
+          "additionalProperties": false,
+          "type": "object"
+        },
+        "distribution": "glassbox-example-plugins",
+        "distribution_version": "0.1.0",
+        "entry_point": "glassbox_example.analyzer:plugin",
+        "implementation_version": "0.1.0",
+        "kind": "analyzer",
+        "plugin_id": "example_numeric_summary",
+        "required_dependencies": []
+      }
+    ],
+    "preset": null,
+    "preset_identity": null,
+    "preset_schema_version": 1,
+    "preset_source": "default",
+    "resolved_configuration": {
+      "analyzers": [
+        "plugin.example_numeric_summary"
+      ],
+      "correlation_max_categories": 20,
+      "correlation_max_columns": 30,
+      "correlation_max_pairs": 100,
+      "correlation_min_group_size": 2,
+      "leakage_max_features": 30,
+      "leakage_max_probes": 20,
+      "leakage_mi_threshold": 0.8,
+      "leakage_patterns": [],
+      "leakage_probe_lift": 0.15,
+      "memory_gb": 2.0,
+      "min_class_rows": 10,
+      "quality_high_missingness_pct": 0.5,
+      "quality_max_columns": 40,
+      "quality_max_missingness_pairs": 100,
+      "quality_missingness_overlap_min": 0.8,
+      "sample_rows": 20000,
+      "seed": 42,
+      "sentinel_values": {},
+      "threads": 1,
+      "time_minutes": 30.0
+    }
+  },
+  "results": [
+    {
+      "analyzer": "plugin.example_numeric_summary",
+      "columns": {
+        "member_flag": {
+          "mean": null,
+          "missing_pct": 0.0,
+          "std": null
+        },
+        "signal_a": {
+          "mean": -0.0077159050099039625,
+          "missing_pct": 0.077,
+          "std": 1.0087083191903263
+        },
+        "signal_b": {
+          "mean": -0.00918974362254084,
+          "missing_pct": 0.11883333333333333,
+          "std": 0.9971606724474539
+        },
+        "signal_c": {
+          "mean": -0.011052020836991343,
+          "missing_pct": 0.0,
+          "std": 1.0049715702402096
+        }
+      },
+      "columns_analyzed": 4,
+      "columns_skipped": {},
+      "failure_reason": null,
+      "findings": [],
+      "mode": "STREAMING",
+      "started_at": "2026-10-20T07:31:30.881024Z",
+      "status": "SUCCESS",
+      "timings": {
+        "wall_seconds": 4.994500000066182e-05
+      },
+      "traceback": null,
+      "version": "api1:glassbox-example-plugins==0.1.0:0.1.0"
+    }
+  ],
+  "schema_fingerprint": "e768fc3ed3abb2045e3a0fda68e5dfef21dd6e0b5aad3bab7ab369255cf22dd9",
+  "schema_version": 1,
+  "target": null
+}

@@ -1,0 +1,51 @@
+{
+  "approved_plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "approved_plan_sha256": "f9b9fe13729ac158d36c73269d87d9b74b6a1730d179520b4f919dbab33c93fa",
+  "class_labels": [
+    0,
+    1,
+    2
+  ],
+  "dataset_fingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "dataset_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "evaluation_partition": "validation",
+  "experiment_id": "EXP-2026-00001",
+  "generated_source_sha256": "e3830d12c9ec47e18d29daee73f9d23b517e2ca50646dcd044422801ab07d4aa",
+  "integrity_sha256": "4451e74ffd921d05cd4fd4c495411f656c45113b93aa6be641c0e2da9291a466",
+  "metric": "accuracy",
+  "model_artifact_path": "model/model.joblib",
+  "model_name": "logistic",
+  "model_sha256": "85231a44a7a921070ab4793d6e488b0e4ebb6adbd4cadae6b961d5840bc95f57",
+  "predictions": {
+    "coverage": "complete_partition",
+    "format": "parquet",
+    "path": "metadata/evaluation-predictions.parquet",
+    "row_identity_scheme": "sha256(dataset_fingerprint,split_identity,partition,source_row_id)/1",
+    "rows": 2,
+    "sampling_method": "glassbox.deterministic_sample_indices/1",
+    "sampling_seed": 42,
+    "sha256": "5ed85fd7511f31f8721c8f912f7bde01ae1bf7e8809ee6c580fecc9e2dd1dc81",
+    "size_bytes": 3727,
+    "source_partition_rows": 2
+  },
+  "probability_class_labels": [
+    0,
+    1,
+    2
+  ],
+  "probability_columns": [
+    "probability_0",
+    "probability_1",
+    "probability_2"
+  ],
+  "schema_fingerprint": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "schema_version": 1,
+  "split_assignments_sha256": "d6cc4e68ed4083bd7b124d144cb49bace2800e4a61e0065091240d13e2a7ab36",
+  "split_identity": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "status": "available",
+  "task": "multiclass_classification",
+  "training_job_id": "fixture-job",
+  "training_mode": "IN_MEMORY",
+  "training_run_id": "EXP-2026-00001:fixture",
+  "unsupported_reason": null
+}

@@ -1,0 +1,28 @@
+{
+  "canonical_ir_identity": null,
+  "dataset_fingerprint": "946be8f529483c27c048600a4e66924a9a5548ae7e941689f5e5f2c271c54ebc",
+  "filtering_identity": "6d983987068bf3415468d97d4bdce054db304709f960dc4c56521dbf1c6ddca9",
+  "fit_row_count": 360,
+  "format": "glassbox-row-partitions-v1",
+  "partition_counts": {
+    "excluded": 0,
+    "omitted": 0,
+    "test": 120,
+    "train": 360,
+    "train_not_fitted": 0,
+    "validation": 120
+  },
+  "path": "metadata/split-assignments.bin",
+  "plan_identity": null,
+  "row_count": 600,
+  "row_identity": "registered_parquet_physical_ordinal",
+  "schema_fingerprint": "49576ffb5167ee79ed4ce9bc19d87716ab38e28b2056a3a25a0b807c19146d5a",
+  "schema_version": 1,
+  "sha256": "cec0350655215724c2ca6476b775c5e5987a8dcba3f0d8495ac012ddaaf056f9",
+  "size_bytes": 616,
+  "split_identity": "c3fcb5772baabe26a2a54a327cf9ba9744b3dbda8fe4f6bb89a2587afb357485",
+  "split_implementation": "glassbox.split_indices/1",
+  "split_strategy": "temporal",
+  "training_job_id": null,
+  "training_run_id": "EXP-2026-00001:dummy"
+}

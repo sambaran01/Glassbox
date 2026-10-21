@@ -1,0 +1,9 @@
+{
+  "input": [
+    "signal"
+  ],
+  "output": [
+    "signal",
+    "signal__missing"
+  ]
+}

@@ -1,0 +1,5 @@
+{
+  "name": "hist_gradient_boosting",
+  "task": "regression",
+  "training_mode": "IN_MEMORY"
+}

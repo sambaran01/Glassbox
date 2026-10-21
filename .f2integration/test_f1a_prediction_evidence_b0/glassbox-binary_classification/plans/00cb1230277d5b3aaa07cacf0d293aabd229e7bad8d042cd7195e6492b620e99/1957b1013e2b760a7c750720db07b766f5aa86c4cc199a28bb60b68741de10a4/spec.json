@@ -1,0 +1,144 @@
+{
+  "dataset_hash": "00cb1230277d5b3aaa07cacf0d293aabd229e7bad8d042cd7195e6492b620e99",
+  "run_id": "c954eabb8cb3468599a8a911870f6526",
+  "problem": {
+    "target": "target",
+    "task": "binary_classification",
+    "classes": [
+      "no",
+      "yes"
+    ],
+    "positive_class": "yes",
+    "primary_metric": "roc_auc",
+    "metric_direction": "maximize",
+    "n_target_rows_dropped": 0
+  },
+  "problem_reasons": [
+    "Target has exactly two distinct non-null values"
+  ],
+  "split": {
+    "strategy": "stratified",
+    "train_fraction": 0.6,
+    "valid_fraction": 0.2,
+    "test_fraction": 0.2,
+    "seed": 8162,
+    "min_stratum_size": 10,
+    "timestamp_column": null,
+    "temporal_gap_seconds": 0.0,
+    "group_column": null
+  },
+  "preprocessing": {
+    "model_family": "linear",
+    "included_columns": [
+      "first",
+      "second"
+    ],
+    "excluded_columns": [
+      {
+        "name": "target",
+        "reason": "Target is kept separate from predictor features"
+      }
+    ],
+    "numeric_columns": [
+      "first",
+      "second"
+    ],
+    "numeric_quantile_columns": [],
+    "numeric_standard_columns": [
+      "first",
+      "second"
+    ],
+    "quantile_abs_skew_threshold": 2.0,
+    "quantile_kurtosis_threshold": 10.0,
+    "sparse_onehot_min_features": 1000,
+    "quantile_fit_rows": 100000,
+    "quantile_n_quantiles": 1000,
+    "transform_batch_rows": 100000,
+    "boolean_columns": [],
+    "categorical_low_columns": [],
+    "categorical_high_columns": [],
+    "datetime_columns": [],
+    "datetime_formats": {},
+    "gbdt_categorical_columns": [],
+    "target": "target",
+    "numeric_impute_strategy": "median",
+    "scale_numeric": true,
+    "log_transform_numeric": false,
+    "min_frequency": 10,
+    "frequency_smoothing": 1.0,
+    "missing_indicator_columns": [],
+    "nan_policy": "impute_and_indicate",
+    "low_cardinality_max": 30,
+    "gbdt_category_max_levels": 5000,
+    "sparse_one_hot": false,
+    "seed": 42,
+    "training_mode": "IN_MEMORY",
+    "feature_use_reason": null
+  },
+  "split_rows": {
+    "train": 288,
+    "valid": 96,
+    "test": 96,
+    "fallback_reason": null
+  },
+  "memory_estimate_bytes": 376559116,
+  "memory_budget_gb": 2.0,
+  "training_mode": "IN_MEMORY",
+  "training_mode_decision": {
+    "schema_version": 1,
+    "requested_mode": "auto",
+    "resolved_mode": "IN_MEMORY",
+    "selected_model": "logistic",
+    "task": "binary_classification",
+    "dataset_identity": "00cb1230277d5b3aaa07cacf0d293aabd229e7bad8d042cd7195e6492b620e99",
+    "schema_identity": "dba7b1095ecc242c6e73e206b8f32e1f2e371e8fe347ea78d0559ac711f0249d",
+    "preprocessing_identity": "e3f2c8dd5c99d1814ac6a9ffe856cfa7d45724b28be6b031be44b7026e1d2385",
+    "model_estimate_identity": "b257a60a1b6e9d1a54cebed2e4b9b8f1722c2c09abef3261159f31e188257594",
+    "split_identity": "154ff607aa95399bedf1837c8949a0f6451765615c0c3d095d2fdbabe3279fe6",
+    "training_rows": 288,
+    "validation_rows": 96,
+    "planner_policy_version": "m4-training-mode-v1",
+    "capability_identity": "b21f0c8950ee2fc39c1035081aeaf3e8ddfc317c32664d7f539f5741ffc0afef",
+    "estimated_in_memory_peak_bytes": 376559116,
+    "estimated_out_of_core_peak_bytes": null,
+    "configured_budget_bytes": 2147483648,
+    "configured_threads": 1,
+    "configured_time_minutes": 10.0,
+    "planning_host_available_bytes": 2119610368,
+    "out_of_core_scratch_required_bytes": 0,
+    "planning_scratch_available_bytes": 64761602048,
+    "admission_fraction": 0.7,
+    "host_headroom_bytes": 268435456,
+    "admissible_modes": [
+      "IN_MEMORY"
+    ],
+    "rejected_alternatives": [
+      "logistic has no registered out-of-core trainer"
+    ],
+    "reason": "in-memory is the only compatible and admitted mode",
+    "assumptions": [
+      "in-memory estimate uses the existing preprocessing and trainer estimators",
+      "out-of-core estimate uses the backend's existing admission estimator",
+      "host and scratch availability are planning-time snapshots, not reservations",
+      "native LightGBM/XGBoost allocations may exceed their estimates",
+      "resolved out-of-core plans use their approved mean-imputation streaming spec"
+    ],
+    "decision_identity": "3d3dbe1abae602d89773dbd736ecf2db8c0653cd9f48cd3549010612346f6245"
+  },
+  "training_rows_used": 288,
+  "fits_in_memory": true,
+  "memory_warning": null,
+  "memory_explanation": null,
+  "warnings": [
+    "leakage_detection: Leakage detection is deferred to M2; review configured suspects manually"
+  ],
+  "review_plan": {
+    "path": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.f2integration\\test_f1a_prediction_evidence_b0\\f1-binary_classification-approved.yaml",
+    "plan_identity": "cfb6b746c0ef66f991fb71de6b5af5be37f3d31cbb0f22e249f2686a75356121",
+    "approval_status": "pending",
+    "candidate_models": [
+      "dummy",
+      "logistic"
+    ]
+  }
+}

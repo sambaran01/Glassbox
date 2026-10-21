@@ -1,0 +1,187 @@
+{
+  "budget": {
+    "memory_gb": 2.0,
+    "threads": 1,
+    "time_minutes": 15.0
+  },
+  "code_version": "5c608e5828d73d345c3c1cf115ab70a48d0d7c19",
+  "dataset_hash": "6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f",
+  "glassbox_version": "0.0.1",
+  "incremental_training": null,
+  "lightgbm_sequence": null,
+  "model": {
+    "early_stopping": {
+      "enabled": false,
+      "patience": 50
+    },
+    "name": "dummy",
+    "params": {
+      "dataset_rows": 5000,
+      "input_features": 0,
+      "strategy": "prior",
+      "task": "binary_classification"
+    },
+    "seed": 512,
+    "threads": 1
+  },
+  "preprocessing": {
+    "boolean_columns": [],
+    "categorical_high_columns": [],
+    "categorical_low_columns": [],
+    "datetime_columns": [],
+    "datetime_formats": {},
+    "excluded_columns": [
+      {
+        "name": "row_id",
+        "reason": "Identifier; excluded to avoid memorizing row identity"
+      },
+      {
+        "name": "constant",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "infinite_numeric",
+        "reason": "Excluded by user"
+      },
+      {
+        "name": "target_shadow",
+        "reason": "Excluded by user"
+      },
+      {
+        "name": "excluded_feature",
+        "reason": "Excluded by user"
+      },
+      {
+        "name": "post_outcome_timestamp",
+        "reason": "Constant column has no predictive information"
+      },
+      {
+        "name": "churn",
+        "reason": "Target is kept separate from predictor features"
+      },
+      {
+        "name": "feature",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "skewed",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "negative",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "near_constant",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "missing_numeric",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "test_only_missing",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "category",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "low_category",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "high_category",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "issue_date",
+        "reason": "Dummy baseline ignores predictor features"
+      },
+      {
+        "name": "invalid_date",
+        "reason": "Dummy baseline ignores predictor features"
+      }
+    ],
+    "feature_use_reason": "Dummy estimator ignores predictor feature values",
+    "frequency_smoothing": 1.0,
+    "gbdt_categorical_columns": [],
+    "gbdt_category_max_levels": 5000,
+    "included_columns": [],
+    "log_transform_numeric": false,
+    "low_cardinality_max": 30,
+    "min_frequency": 10,
+    "missing_indicator_columns": [],
+    "model_family": "linear",
+    "nan_policy": "impute_and_indicate",
+    "numeric_columns": [],
+    "numeric_impute_strategy": "median",
+    "numeric_quantile_columns": [
+      "feature",
+      "skewed",
+      "near_constant"
+    ],
+    "numeric_standard_columns": [
+      "negative",
+      "missing_numeric",
+      "test_only_missing"
+    ],
+    "quantile_abs_skew_threshold": 2.0,
+    "quantile_fit_rows": 100000,
+    "quantile_kurtosis_threshold": 10.0,
+    "quantile_n_quantiles": 1000,
+    "scale_numeric": true,
+    "seed": 42,
+    "sparse_one_hot": false,
+    "sparse_onehot_min_features": 1000,
+    "target": "churn",
+    "training_mode": "IN_MEMORY",
+    "transform_batch_rows": 100000
+  },
+  "preset_provenance": null,
+  "primary_metric": "roc_auc",
+  "problem": {
+    "classes": [
+      "0",
+      "1"
+    ],
+    "metric_direction": "maximize",
+    "n_target_rows_dropped": 0,
+    "positive_class": "1",
+    "primary_metric": "roc_auc",
+    "target": "churn",
+    "task": "binary_classification"
+  },
+  "sample_rows": 1500,
+  "sample_seed": 512,
+  "schema_hash": "c5622525de087b3b959b81d8a0d2257b93d596bec43ec7fe9ef4a13aaf5d678c",
+  "search": {
+    "bootstrap_repetitions": 0,
+    "confidence_level": 0.95,
+    "initial_fraction": 0.5,
+    "max_candidates": 4,
+    "max_rounds": 2,
+    "out_of_core_parameter_space": null,
+    "reduction_factor": 2,
+    "seed": 512,
+    "strategy": "successive_halving",
+    "tie_break_policy": null
+  },
+  "seed": 512,
+  "split": {
+    "group_column": null,
+    "min_stratum_size": 10,
+    "seed": 512,
+    "strategy": "random",
+    "temporal_gap_seconds": 0.0,
+    "test_fraction": 0.2,
+    "timestamp_column": null,
+    "train_fraction": 0.6,
+    "valid_fraction": 0.2
+  },
+  "training_mode": "IN_MEMORY",
+  "training_mode_decision": null,
+  "validation_threshold": null,
+  "xgboost_external_memory": null
+}

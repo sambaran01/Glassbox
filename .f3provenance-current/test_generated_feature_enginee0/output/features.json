@@ -1,0 +1,16 @@
+{
+  "input": [
+    "x"
+  ],
+  "output": [
+    "x__standard_scale",
+    "x__hashing__hash_0000",
+    "x__hashing__hash_0001",
+    "x__hashing__hash_0002",
+    "x__hashing__hash_0003",
+    "x__hashing__hash_0004",
+    "x__hashing__hash_0005",
+    "x__hashing__hash_0006",
+    "x__hashing__hash_0007"
+  ]
+}

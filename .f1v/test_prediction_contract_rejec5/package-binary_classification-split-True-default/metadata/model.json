@@ -1,0 +1,5 @@
+{
+  "name": "logistic",
+  "task": "binary_classification",
+  "training_mode": "IN_MEMORY"
+}

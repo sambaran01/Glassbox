@@ -1,0 +1,195 @@
+============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.1.1, pluggy-1.6.0 -- C:\Users\Lenovo\Desktop\Glassbox\.venv\Scripts\python.exe
+cachedir: .pytest_cache
+hypothesis profile 'default'
+benchmark: 5.3.0 (defaults: timer=time.perf_counter disable_gc=False min_rounds=5 min_time=0.000005 max_time=1.0 calibration_precision=10 warmup=False warmup_iterations=100000)
+rootdir: C:\Users\Lenovo\Desktop\Glassbox
+configfile: pyproject.toml
+plugins: anyio-4.15.1, hypothesis-6.168.5, platformdirs-4.12.4, benchmark-5.3.0, cov-7.1.0
+collecting ... collected 1 item
+
+tests/integration/test_api_workflow.py::test_http_upload_to_approved_training_and_prediction FAILED [100%]
+
+================================== FAILURES ===================================
+____________ test_http_upload_to_approved_training_and_prediction _____________
+
+tmp_path = WindowsPath('C:/Users/Lenovo/Desktop/Glassbox/.f1c-sqlite-probe-20261020/pytest-tmp/test_http_upload_to_approved_t0')
+
+    @pytest.mark.slow
+    def test_http_upload_to_approved_training_and_prediction(tmp_path: Path) -> None:
+        home = tmp_path / "home"
+        settings = Settings(
+            home=home,
+            memory_gb=2,
+            threads=1,
+            time_minutes=5,
+            worker_lease_seconds=30,
+            worker_heartbeat_seconds=5,
+        )
+        metadata = SQLiteMetadataStore(home / "glassbox.db")
+        jobs = SQLiteJobQueue(metadata.engine)
+        app = create_app(ServiceConfig(settings=settings), queue=jobs, metadata=metadata)
+        worker = WorkerRuntime(jobs, settings, worker_id="api-e2e-worker")
+        csv_bytes = (
+            "feature,target\n" + "".join(f"{index},{index % 2}\n" for index in range(80))
+        ).encode()
+    
+        uploaded = _request(
+            app,
+            "POST",
+            "/api/v1/datasets/upload",
+            files={"file": ("fixture.csv", csv_bytes, "text/csv")},
+        )
+        assert uploaded.status_code == 202
+        first = uploaded.json()
+        ingest_id = first["ingestion_job"]["id"]
+        assert worker.once()["status"] == JobStatus.SUCCEEDED.value
+        assert (
+            _request(app, "GET", f"/api/v1/jobs/{ingest_id}").json()["status"]
+            == "SUCCEEDED"
+        )
+        ingestion_result = _request(app, "GET", f"/api/v1/jobs/{ingest_id}/result")
+        assert ingestion_result.status_code == 200
+        assert ingestion_result.json()["dataset"]["rows"] == 80
+        assert ingestion_result.json()["dataset"]["columns"] == 2
+        assert ingestion_result.json()["dataset"]["name"] == "fixture.csv"
+        assert ingestion_result.json()["dataset"]["format"] == "csv"
+        assert ingestion_result.json()["dataset"]["schema"]
+        assert str(home) not in ingestion_result.text
+        dataset = _request(app, "GET", "/api/v1/datasets").json()[0]
+        dataset_prefix = dataset["dataset_hash"][:12]
+    
+        eda = _request(
+            app,
+            "POST",
+            "/api/v1/jobs",
+            json={
+                "kind": "eda",
+                "payload": {
+                    "schema_version": 1,
+                    "dataset_prefix": dataset_prefix,
+                    "analyzers": ["numerical", "quality"],
+                    "memory_gb": 2,
+                    "threads": 1,
+                    "time_minutes": 3,
+                },
+            },
+        ).json()
+        assert worker.once()["status"] == JobStatus.SUCCEEDED.value
+        assert _request(app, "GET", f"/api/v1/results/eda/{eda['id']}").status_code == 200
+        eda_artifacts = _request(app, "GET", f"/api/v1/jobs/{eda['id']}/artifacts").json()
+        assert [item["id"] for item in eda_artifacts["artifacts"]] == ["eda-report"]
+        eda_download = _request(
+            app, "GET", f"/api/v1/jobs/{eda['id']}/artifacts/eda-report"
+        )
+        assert eda_download.status_code == 200
+        assert b'"results"' in eda_download.content
+        assert (
+            "event: succeeded"
+            in _request(app, "GET", f"/api/v1/jobs/{eda['id']}/events").text
+        )
+    
+        plan_job = _request(
+            app,
+            "POST",
+            "/api/v1/plans",
+            json={"dataset_prefix": dataset_prefix, "target": "target"},
+        ).json()
+        assert worker.once()["status"] == JobStatus.SUCCEEDED.value
+        plan_id = plan_job["id"]
+        plan_info = _request(app, "GET", f"/api/v1/plans/{plan_id}").json()
+        assert _request(app, "POST", f"/api/v1/plans/{plan_id}/training").status_code == 409
+        assert (
+            _request(
+                app,
+                "POST",
+                f"/api/v1/plans/{plan_id}/approve",
+                json={"plan_identity": "0" * 64},
+            ).status_code
+            == 409
+        )
+        validation_job = _request(app, "POST", f"/api/v1/plans/{plan_id}/validate").json()
+        assert worker.once()["status"] == JobStatus.SUCCEEDED.value
+        assert (
+            _request(app, "GET", f"/api/v1/jobs/{validation_job['id']}").json()["status"]
+            == "SUCCEEDED"
+        )
+    
+        approval_job = _request(
+            app,
+            "POST",
+            f"/api/v1/plans/{plan_id}/approve",
+            json={"plan_identity": plan_info["plan_identity"]},
+        ).json()
+        assert worker.once()["status"] == JobStatus.SUCCEEDED.value
+        assert (
+            _request(app, "GET", f"/api/v1/jobs/{approval_job['id']}").json()["status"]
+            == "SUCCEEDED"
+        )
+        assert (
+            _request(app, "GET", f"/api/v1/plans/{plan_id}").json()["approval_status"]
+            == "approved"
+        )
+    
+        training_job = _request(app, "POST", f"/api/v1/plans/{plan_id}/training").json()
+        assert worker.once()["status"] == JobStatus.SUCCEEDED.value
+        assert (
+            _request(
+                app, "GET", f"/api/v1/results/training/{training_job['id']}"
+            ).status_code
+            == 200
+        )
+        experiments = _request(app, "GET", "/api/v1/experiments").json()
+        assert experiments
+        experiment_id = experiments[-1]["id"]
+        assert (
+            _request(app, "GET", f"/api/v1/experiments/{experiment_id}").status_code == 200
+        )
+        assert _request(app, "GET", f"/api/v1/experiments/{experiment_id}/runs").json()
+        experiment_jobs = _request(app, "GET", f"/api/v1/experiments/{experiment_id}/jobs")
+        assert experiment_jobs.status_code == 200
+        assert training_job["id"] in {item["id"] for item in experiment_jobs.json()}
+    
+        eligibility = _request(
+            app,
+            "GET",
+            f"/api/v1/experiments/{experiment_id}/failure-analysis/options",
+            params={"training_job_id": training_job["id"]},
+        )
+        assert eligibility.status_code == 200, eligibility.text
+>       assert eligibility.json()["eligible_features"] == ["feature"]
+E       AssertionError: assert [] == ['feature']
+E         
+E         Right contains one more item: 'feature'
+E         
+E         Full diff:
+E         + []
+E         - [
+E         -     'feature',
+E         - ]
+
+tests\integration\test_api_workflow.py:178: AssertionError
+---------------------------- Captured stderr call -----------------------------
+{"job_id": "76c6f355891540678040ea5bdd1d8136", "kind": "ingest", "attempt": 1, "event": "job claimed", "timestamp": "2026-10-20T15:28:11.304511Z", "level": "info"}
+{"job_id": "76c6f355891540678040ea5bdd1d8136", "operation": "ingest", "event": "job completed", "timestamp": "2026-10-20T15:28:16.412870Z", "level": "info"}
+{"job_id": "3ed6604b94f440e6845d6cdf861fdc79", "kind": "eda", "attempt": 1, "event": "job claimed", "timestamp": "2026-10-20T15:28:16.483479Z", "level": "info"}
+{"job_id": "3ed6604b94f440e6845d6cdf861fdc79", "operation": "eda", "event": "job completed", "timestamp": "2026-10-20T15:28:21.437653Z", "level": "info"}
+{"job_id": "f230fcbbb201440aa6a1c94d6a7f699e", "kind": "plan", "attempt": 1, "event": "job claimed", "timestamp": "2026-10-20T15:28:21.500481Z", "level": "info"}
+{"job_id": "f230fcbbb201440aa6a1c94d6a7f699e", "operation": "plan", "event": "job completed", "timestamp": "2026-10-20T15:28:26.459182Z", "level": "info"}
+{"job_id": "53e4d516912d45d6a4756e3f88bf30e5", "kind": "plan_validation", "attempt": 1, "event": "job claimed", "timestamp": "2026-10-20T15:28:26.708479Z", "level": "info"}
+{"job_id": "53e4d516912d45d6a4756e3f88bf30e5", "operation": "plan_validation", "event": "job completed", "timestamp": "2026-10-20T15:28:31.327043Z", "level": "info"}
+{"job_id": "ba8eea626f27464593c90aa1b4d8ed34", "kind": "plan_approval", "attempt": 1, "event": "job claimed", "timestamp": "2026-10-20T15:28:31.446607Z", "level": "info"}
+{"job_id": "ba8eea626f27464593c90aa1b4d8ed34", "operation": "plan_approval", "event": "job completed", "timestamp": "2026-10-20T15:28:36.268976Z", "level": "info"}
+{"job_id": "0a1536a6803443b099cdd9516542ea92", "kind": "training", "attempt": 1, "event": "job claimed", "timestamp": "2026-10-20T15:28:36.451949Z", "level": "info"}
+{"job_id": "0a1536a6803443b099cdd9516542ea92", "operation": "training", "event": "job completed", "timestamp": "2026-10-20T15:28:56.088356Z", "level": "info"}
+=========================== short test summary info ===========================
+FAILED tests/integration/test_api_workflow.py::test_http_upload_to_approved_training_and_prediction - AssertionError: assert [] == ['feature']
+  
+  Right contains one more item: 'feature'
+  
+  Full diff:
+  + []
+  - [
+  -     'feature',
+  - ]
+============================= 1 failed in 51.60s ==============================

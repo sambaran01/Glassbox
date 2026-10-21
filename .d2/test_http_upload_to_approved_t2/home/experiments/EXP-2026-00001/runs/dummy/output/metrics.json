@@ -1,0 +1,14 @@
+{
+  "validation": {
+    "mae": 3.1369791666666664,
+    "mse": 11.71818142361111,
+    "rmse": 3.4231829375029186,
+    "r2": -0.01644499561025059,
+    "mape": null,
+    "mape_reason": "MAPE is undefined when y_true contains zero",
+    "n_iter": null,
+    "converged": true,
+    "warnings": [],
+    "date_parse_failures": {}
+  }
+}

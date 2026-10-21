@@ -1,0 +1,38 @@
+{
+  "achieved_tier": "integrity",
+  "checks": [
+    {
+      "evidence": {
+        "failure_count": 0,
+        "failures": []
+      },
+      "id": "package.manifest",
+      "result": "passed"
+    },
+    {
+      "evidence": {
+        "missing": []
+      },
+      "id": "package.required_files",
+      "result": "passed"
+    },
+    {
+      "evidence": {
+        "issues": []
+      },
+      "id": "package.metadata_consistency",
+      "result": "passed"
+    }
+  ],
+  "comparison": {},
+  "environment": {},
+  "limitations": [
+    "Integrity verification parses JSON and hashes files; it never loads model/pickle artifacts or executes package code."
+  ],
+  "package_identity": "7421140a2f3afb51dad4c3099e2294e72cb8f75e27f2390b3db17e26ec2c56d2",
+  "reproduction": {},
+  "requested_tier": "integrity",
+  "resource_measurements": {},
+  "schema_version": 1,
+  "status": "passed"
+}

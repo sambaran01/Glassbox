@@ -1,0 +1,1 @@
+{"error": "staging root or directory is a reparse point", "event": "staging_recovery_ambiguous", "path": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.h3e9-unit-check\\test_recovery_rejects_reparse_0\\home\\datasets\\.glassbox-stage-linked-dataset-g3jfw2va", "timestamp_unix": 1792480067.744562}

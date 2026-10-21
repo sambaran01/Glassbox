@@ -1,0 +1,219 @@
+{
+  "artifact_identity": "6a980355c87c2c575fc7b0fd5661e2a84fdfabddaf30aee58992e4ae80c1414e",
+  "configuration_identity": "eeb022d6c5c370988984424b2331a21bbb983965f9f034415b0681e5a1fc9f2f",
+  "dataset_fingerprint": "6f38aef9b80ce343f41842b7eaa77ddff28faf8699480eb4cd30c652c85c746f",
+  "provenance": {
+    "analyzer_states": {
+      "leakage": {
+        "failure_reason": null,
+        "mode": "SAMPLED",
+        "status": "WARNING"
+      },
+      "quality": {
+        "failure_reason": null,
+        "mode": "EXACT",
+        "status": "WARNING"
+      },
+      "target": {
+        "failure_reason": null,
+        "mode": "STREAMING",
+        "status": "SUCCESS"
+      }
+    },
+    "analyzer_versions": {
+      "leakage": "3",
+      "quality": "2",
+      "target": "2"
+    },
+    "classification_identity": "d88c4d2cfc490060087485e93ca95fa4a1e90eb44e93981b1b7ec736bdc8a985",
+    "eda_config_hash": "d63373efdcc16096bc70772fabaf2b58ced727a33d7f7b57423244aebe39bb09",
+    "ledger_source_entries": 64,
+    "ledger_source_identity": "e6647fc5f4ec70f4776af2202470458213a6f51f857a0f60d2be65aedcd1cb12",
+    "models_trained": false,
+    "training_partition_evidence_available": false,
+    "transforms_fitted": false,
+    "validation_or_test_accessed": false
+  },
+  "recommendations": [
+    {
+      "alternatives": [
+        "exclude source",
+        "review domain semantics"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "no feature generated until separately approved"
+      ],
+      "confidence": 0.99,
+      "dimensionality": 1,
+      "estimated_compute_seconds": 0.001,
+      "estimated_memory_bytes": 20000,
+      "evidence_quality": "existing column classification",
+      "evidence_references": [
+        "classification:high_category"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "Review may establish a legitimate entity-level use.",
+      "explanation": "The classifier marks this field identifier-like; review its prediction-time meaning before inclusion.",
+      "leakage_evidence": [],
+      "leakage_risk": "none_identified",
+      "output_features": [
+        "high_category__review_only"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.99,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 9.3e-05,
+        "ranking_score": 1.238907,
+        "width_penalty": 0.001
+      },
+      "recommendation_id": "FR-45eb78f59e6b8583",
+      "rejection_reason": null,
+      "source_columns": [
+        "high_category"
+      ],
+      "status": "requires_review",
+      "transformation": "identifier_role_review"
+    },
+    {
+      "alternatives": [
+        "exclude source",
+        "review domain semantics"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "no feature generated until separately approved"
+      ],
+      "confidence": 0.99,
+      "dimensionality": 1,
+      "estimated_compute_seconds": 0.001,
+      "estimated_memory_bytes": 20000,
+      "evidence_quality": "existing column classification",
+      "evidence_references": [
+        "classification:issue_date"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "Review may establish a legitimate entity-level use.",
+      "explanation": "The classifier marks this field identifier-like; review its prediction-time meaning before inclusion.",
+      "leakage_evidence": [],
+      "leakage_risk": "none_identified",
+      "output_features": [
+        "issue_date__review_only"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.99,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 9.3e-05,
+        "ranking_score": 1.238907,
+        "width_penalty": 0.001
+      },
+      "recommendation_id": "FR-60c23fc25a60eaf6",
+      "rejection_reason": null,
+      "source_columns": [
+        "issue_date"
+      ],
+      "status": "requires_review",
+      "transformation": "identifier_role_review"
+    },
+    {
+      "alternatives": [
+        "exclude source",
+        "review domain semantics"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "no feature generated until separately approved"
+      ],
+      "confidence": 0.99,
+      "dimensionality": 1,
+      "estimated_compute_seconds": 0.001,
+      "estimated_memory_bytes": 20000,
+      "evidence_quality": "existing column classification",
+      "evidence_references": [
+        "classification:invalid_date"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "Review may establish a legitimate entity-level use.",
+      "explanation": "The classifier marks this field identifier-like; review its prediction-time meaning before inclusion.",
+      "leakage_evidence": [],
+      "leakage_risk": "none_identified",
+      "output_features": [
+        "invalid_date__review_only"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.99,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 9.3e-05,
+        "ranking_score": 1.238907,
+        "width_penalty": 0.001
+      },
+      "recommendation_id": "FR-817d84b17f470f19",
+      "rejection_reason": null,
+      "source_columns": [
+        "invalid_date"
+      ],
+      "status": "requires_review",
+      "transformation": "identifier_role_review"
+    },
+    {
+      "alternatives": [
+        "exclude source",
+        "review domain semantics"
+      ],
+      "approval_required": true,
+      "compatibility": [
+        "no feature generated until separately approved"
+      ],
+      "confidence": 0.99,
+      "dimensionality": 1,
+      "estimated_compute_seconds": 0.001,
+      "estimated_memory_bytes": 20000,
+      "evidence_quality": "existing column classification",
+      "evidence_references": [
+        "classification:row_id"
+      ],
+      "evidence_sample_size": 5000,
+      "expected_benefit_hypothesis": "Review may establish a legitimate entity-level use.",
+      "explanation": "The classifier marks this field identifier-like; review its prediction-time meaning before inclusion.",
+      "leakage_evidence": [],
+      "leakage_risk": "none_identified",
+      "output_features": [
+        "row_id__review_only"
+      ],
+      "ranking_factors": {
+        "benefit_hypothesis_strength": 0.25,
+        "evidence_strength": 0.99,
+        "leakage_penalty": 0.0,
+        "memory_penalty": 9.3e-05,
+        "ranking_score": 1.238907,
+        "width_penalty": 0.001
+      },
+      "recommendation_id": "FR-e0a25ac80334e3c6",
+      "rejection_reason": null,
+      "source_columns": [
+        "row_id"
+      ],
+      "status": "requires_review",
+      "transformation": "identifier_role_review"
+    }
+  ],
+  "rejected_candidates": [],
+  "resource_estimates": {
+    "configured_memory_gb": 2.0,
+    "considered_source_columns": 18,
+    "estimated_selected_compute_seconds": 0.004,
+    "estimated_selected_memory_bytes": 80000,
+    "estimated_selected_width": 4,
+    "max_additional_memory_bytes": 214748364,
+    "max_generated_width": 1000,
+    "omitted_source_columns": 0
+  },
+  "rows": 5000,
+  "schema_fingerprint": "c5622525de087b3b959b81d8a0d2257b93d596bec43ec7fe9ef4a13aaf5d678c",
+  "schema_version": 1,
+  "source_analysis_identity": "7c037a0309d3a94a3901d26e0c9e6497541251bf28704bd67b9e81d98db0f7ec",
+  "source_partition": "dataset_wide_exploratory"
+}

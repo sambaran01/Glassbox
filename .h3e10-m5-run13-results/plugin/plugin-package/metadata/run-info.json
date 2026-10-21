@@ -1,0 +1,65 @@
+{
+  "date_parse_failures": {},
+  "hash_check": "skipped_by_runner",
+  "hash_verified_by_runner": true,
+  "libraries": {
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "pyarrow": "26.0.0",
+    "scikit_learn": "1.9.1"
+  },
+  "model_input_features": 4,
+  "object_sizes": {
+    "raw_train_frame_bytes": 50532,
+    "raw_valid_frame_bytes": 16932,
+    "train_matrix_bytes": 50532,
+    "train_matrix_dtype": "mixed",
+    "transform_batch_bytes": 57600,
+    "valid_matrix_bytes": 16932
+  },
+  "partition_identity": "4609cf159ef815046ac4c68a330eef96ca4fab3c7afbacd448f6101d95574522",
+  "partition_rows": {
+    "omitted": 0,
+    "test": 1200,
+    "train": 3600,
+    "validation": 1200
+  },
+  "peak_rss_bytes": 397676544,
+  "preprocessing_fit_rows": 3600,
+  "python": "3.12.15",
+  "rows_used": 3600,
+  "seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "fit_model": 0.05991824499999154,
+    "fit_preprocessor": 0.015532251999999858,
+    "hash_verification": 4.91000008651099e-07,
+    "load": 0.016692287999987343,
+    "predict_validation": 0.007713350999992485,
+    "split_sample": 0.02028456300000414,
+    "total": 0.41158014400001264,
+    "transform": 0.0038426599999894506,
+    "write_outputs": 0.028028929999990737
+  },
+  "split_fallback": null,
+  "stage_seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "feature_load": 0.016692287999987343,
+    "hash_verification": 4.91000008651099e-07,
+    "model_fit": 0.05991824499999154,
+    "preprocessor_fit": 0.015532251999999858,
+    "target_load_and_split": 0.02028456300000414,
+    "transform": 0.0038426599999894506,
+    "validation_prediction": 0.007713350999992485,
+    "write_outputs": 0.028028929999990737
+  },
+  "threads": 1,
+  "training_mode": "IN_MEMORY",
+  "training_subset_identity": "7d54e72637f2592d3457403178515b7e33935d9e6743e663cf37c8be3aa0c558",
+  "transformed_groups": {},
+  "transformer_fit_seconds": {
+    "numeric_standard": 0.0030991689999950722
+  },
+  "transformer_transform_seconds": {}
+}

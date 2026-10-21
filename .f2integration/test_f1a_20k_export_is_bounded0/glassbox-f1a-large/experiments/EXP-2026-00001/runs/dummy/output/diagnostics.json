@@ -1,0 +1,254 @@
+{
+  "schema_version": 1,
+  "provenance": {
+    "dataset_identity": "28caf23a0c4f2ec0f54770f0e733838a69b8914fe88b6e16cb72ec8185ac9073",
+    "schema_identity": "ee9dd156a4a5d777175a2ccf409883dd7f766c8f37de7b9954724ab529cce7b6",
+    "experiment_identity": "EXP-2026-00001",
+    "approved_plan_identity": "86706fe6481bd7ae0bd0bf41f9356c08b1e9d666e867f72bcf283afc7fac0776",
+    "model_identity": "dummy",
+    "model_configuration_sha256": "10769ec6507e81b301665305d76d5180d0b05fc1536c66e564689c9d05d6de10",
+    "training_job_identity": null,
+    "task": "binary_classification",
+    "training_mode": "IN_MEMORY",
+    "metric_definitions": {
+      "primary_metric": "roc_auc",
+      "metric_direction": "maximize"
+    }
+  },
+  "split": {
+    "strategy": "stratified",
+    "seed": 99217,
+    "identity": "645dabc08b5f90ffbe200d2b975ceb43bfebc792ddb9371c0f3df473c20dc2f2",
+    "counts": {
+      "original": 1200000,
+      "eligible": 1200000,
+      "excluded": 0,
+      "train": 720000,
+      "validation": 240000,
+      "test": 240000,
+      "omitted": 0,
+      "training_rows_used": 720000
+    },
+    "percentages": {
+      "train": 60.0,
+      "validation": 20.0,
+      "test": 20.0
+    },
+    "stratification": {
+      "requested": true,
+      "applied": true,
+      "fallback_reason": null
+    },
+    "class_distribution": {
+      "train": {
+        "negative": 360146,
+        "positive": 359854
+      },
+      "validation": {
+        "negative": 120049,
+        "positive": 119951
+      }
+    },
+    "cross_validation": {
+      "status": "not_executed",
+      "reason": "This approved run used a single holdout split, not k-fold cross-validation."
+    },
+    "leakage_checks": {
+      "status": "not_performed",
+      "reason": "The generated run does not perform row-overlap, group-leakage, or temporal-leakage audits."
+    }
+  },
+  "partitions": {
+    "train": {
+      "status": "sampled",
+      "rows": 2000,
+      "source_partition_rows": 720000,
+      "sampling": "deterministic uniform sample without replacement",
+      "seed": 99217,
+      "metrics": {
+        "accuracy": 0.4855,
+        "confusion_matrix": [
+          [
+            0,
+            1029
+          ],
+          [
+            0,
+            971
+          ]
+        ],
+        "precision": 0.4855,
+        "recall": 1.0,
+        "f1": 0.6536519690339953,
+        "roc_auc": 0.5,
+        "average_precision": 0.4855,
+        "log_loss": 0.6931355016858504,
+        "threshold": 0.4997972222222222
+      },
+      "classification": {
+        "status": "available",
+        "rows": 2000,
+        "source_partition_rows": 2000,
+        "partition_scope": "exact_partition",
+        "class_labels": [
+          "negative",
+          "positive"
+        ],
+        "matrix": [
+          [
+            0,
+            1029
+          ],
+          [
+            0,
+            971
+          ]
+        ],
+        "normalization": "none",
+        "support": [
+          1029,
+          971
+        ],
+        "per_class": [
+          {
+            "label": "negative",
+            "support": 1029,
+            "predicted_support": 0,
+            "precision": null,
+            "recall": 0.0,
+            "f1": null
+          },
+          {
+            "label": "positive",
+            "support": 971,
+            "predicted_support": 2000,
+            "precision": 0.4855,
+            "recall": 1.0,
+            "f1": 0.6536519690339953
+          }
+        ],
+        "accuracy": 0.4855,
+        "balanced_accuracy": 0.5
+      },
+      "regression": null
+    },
+    "validation": {
+      "status": "exact",
+      "rows": 240000,
+      "metrics": {
+        "accuracy": 0.49979583333333333,
+        "confusion_matrix": [
+          [
+            0,
+            120049
+          ],
+          [
+            0,
+            119951
+          ]
+        ],
+        "precision": 0.49979583333333333,
+        "recall": 1.0,
+        "f1": 0.6664851604801765,
+        "roc_auc": 0.5,
+        "average_precision": 0.49979583333333333,
+        "log_loss": 0.6931470971957454,
+        "threshold": 0.4997972222222222,
+        "n_iter": null,
+        "converged": true,
+        "warnings": [],
+        "class_mapping": {
+          "0": "negative",
+          "1": "positive"
+        },
+        "date_parse_failures": {}
+      },
+      "classification": {
+        "status": "available",
+        "rows": 240000,
+        "source_partition_rows": 240000,
+        "partition_scope": "exact_partition",
+        "class_labels": [
+          "negative",
+          "positive"
+        ],
+        "matrix": [
+          [
+            0,
+            120049
+          ],
+          [
+            0,
+            119951
+          ]
+        ],
+        "normalization": "none",
+        "support": [
+          120049,
+          119951
+        ],
+        "per_class": [
+          {
+            "label": "negative",
+            "support": 120049,
+            "predicted_support": 0,
+            "precision": null,
+            "recall": 0.0,
+            "f1": null
+          },
+          {
+            "label": "positive",
+            "support": 119951,
+            "predicted_support": 240000,
+            "precision": 0.49979583333333333,
+            "recall": 1.0,
+            "f1": 0.6664851604801765
+          }
+        ],
+        "accuracy": 0.49979583333333333,
+        "balanced_accuracy": 0.5
+      },
+      "regression": null
+    },
+    "test": {
+      "status": "pending_final_evaluation",
+      "rows": 240000,
+      "metrics": null,
+      "classification": null,
+      "regression": null
+    }
+  },
+  "learning_curve": {
+    "status": "unavailable",
+    "reason": "This estimator execution did not expose persisted per-iteration evaluation history. Glassbox did not refit the model to create a curve.",
+    "series": []
+  },
+  "generalization": {
+    "status": "insufficient_evidence",
+    "assessment": "insufficient_evidence",
+    "metric": "roc_auc",
+    "metric_direction": "maximize",
+    "train_value": 0.5,
+    "validation_value": 0.5,
+    "test_value": null,
+    "generalization_gap": 0.0,
+    "accuracy_reference_threshold": null,
+    "baseline_validation": null,
+    "explanation": "The measured gap is shown, but Glassbox has no calibrated uncertainty rule for this selected metric and will not label it overfit or underfit.",
+    "limitations": [
+      "The training value may be sampled; its sample size is recorded separately.",
+      "The held-out test partition is reported only after the existing final evaluation.",
+      "The comparison does not prove causal or leakage-free generalization."
+    ],
+    "recommendations": []
+  },
+  "feature_importance": {
+    "status": "unavailable",
+    "reason": "Dummy estimators do not model feature dependence.",
+    "method": null,
+    "feature_space": "none",
+    "total_features": 0,
+    "entries": []
+  },
+  "warnings": []
+}

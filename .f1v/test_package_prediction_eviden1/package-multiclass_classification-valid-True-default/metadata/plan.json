@@ -1,0 +1,18 @@
+{
+  "approval_status": "approved",
+  "plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "resolved_configurations": {
+    "logistic": {
+      "primary_metric": "accuracy",
+      "problem": {
+        "classes": [
+          0,
+          1,
+          2
+        ],
+        "task": "multiclass_classification"
+      }
+    }
+  },
+  "winner": "logistic"
+}

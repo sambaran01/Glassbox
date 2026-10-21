@@ -1,0 +1,76 @@
+{
+  "ranking": [
+    {
+      "model": "dummy",
+      "rank": 1,
+      "reasons": [
+        "Ranked by validation roc_auc; ties break by model name"
+      ],
+      "secondary_metrics": {
+        "accuracy": 0.48333333333333334,
+        "average_precision": 0.48333333333333334,
+        "class_mapping": {
+          "0": "charged",
+          "1": "paid"
+        },
+        "confusion_matrix": [
+          [
+            58,
+            0
+          ],
+          [
+            62,
+            0
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.651685393258427,
+        "log_loss": 0.6926069754013594,
+        "n_iter": null,
+        "precision": 0.48333333333333334,
+        "recall": 1.0,
+        "threshold": 0.5194444444444445,
+        "warnings": []
+      },
+      "validation_score": 0.5
+    }
+  ],
+  "runs": [
+    {
+      "config_hash": "e2c6d8d6e367a8147cd2c56d66eb4bf7473ab881ed847d3844c40e8a356197b5",
+      "model": "dummy",
+      "status": "succeeded",
+      "validation_metrics": {
+        "accuracy": 0.48333333333333334,
+        "average_precision": 0.48333333333333334,
+        "class_mapping": {
+          "0": "charged",
+          "1": "paid"
+        },
+        "confusion_matrix": [
+          [
+            58,
+            0
+          ],
+          [
+            62,
+            0
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {},
+        "f1": 0.651685393258427,
+        "log_loss": 0.6926069754013594,
+        "n_iter": null,
+        "precision": 0.48333333333333334,
+        "recall": 1.0,
+        "roc_auc": 0.5,
+        "threshold": 0.5194444444444445,
+        "warnings": []
+      }
+    }
+  ],
+  "selected_model": "dummy",
+  "warning": "Best model did not beat the dummy baseline on the validation primary metric"
+}

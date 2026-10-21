@@ -1,0 +1,30 @@
+{
+  "approval_status": "pending",
+  "plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "resolved_configurations": {
+    "logistic": {
+      "preprocessing": {
+        "excluded_columns": [
+          {
+            "name": "target",
+            "reason": "target is never a predictor"
+          }
+        ],
+        "included_columns": [
+          "feature"
+        ],
+        "target": "target"
+      },
+      "primary_metric": "accuracy",
+      "problem": {
+        "classes": [
+          0,
+          1
+        ],
+        "target": "target",
+        "task": "binary_classification"
+      }
+    }
+  },
+  "winner": "logistic"
+}

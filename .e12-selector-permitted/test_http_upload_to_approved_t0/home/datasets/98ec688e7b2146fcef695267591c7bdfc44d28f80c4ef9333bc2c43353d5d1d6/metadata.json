@@ -1,0 +1,118 @@
+{
+  "dataset_hash": "98ec688e7b2146fcef695267591c7bdfc44d28f80c4ef9333bc2c43353d5d1d6",
+  "schema_hash": "67b45228c4c3ee2d2fd4d2a7e3877a542475a2bc1539a1a7c8855c6970b3621a",
+  "source_sha256": "3f4d107889897db15059c4e33af1060ec975651aaa597eaa0bc0669f361db605",
+  "rows": 80,
+  "columns": 2,
+  "size_bytes": 465,
+  "source_filename": "41373565026f4a41a3ab060a7e5d64cc.csv",
+  "source_size_bytes": 1166,
+  "format": "csv",
+  "footer_rows": 0,
+  "footer_examples": [],
+  "malformed_rows": 0,
+  "malformed_examples": [],
+  "null_tokens": [
+    "",
+    "NA",
+    "N/A",
+    "n/a",
+    "NULL",
+    "null",
+    "None",
+    "NaN",
+    "nan",
+    "#N/A"
+  ],
+  "ingest_report": {
+    "dataset_id": "98ec688e7b2146fcef695267591c7bdfc44d28f80c4ef9333bc2c43353d5d1d6",
+    "rows": 80,
+    "columns": 2,
+    "source_size_bytes": 1166,
+    "size_bytes": 465,
+    "source_sha256": "3f4d107889897db15059c4e33af1060ec975651aaa597eaa0bc0669f361db605",
+    "schema_hash": "67b45228c4c3ee2d2fd4d2a7e3877a542475a2bc1539a1a7c8855c6970b3621a",
+    "dataset_hash": "98ec688e7b2146fcef695267591c7bdfc44d28f80c4ef9333bc2c43353d5d1d6",
+    "format": "csv",
+    "source_filename": "41373565026f4a41a3ab060a7e5d64cc.csv",
+    "null_tokens": [
+      "",
+      "NA",
+      "N/A",
+      "n/a",
+      "NULL",
+      "null",
+      "None",
+      "NaN",
+      "nan",
+      "#N/A"
+    ],
+    "footer_rows": 0,
+    "footer_examples": [],
+    "malformed_rows": 0,
+    "malformed_examples": [],
+    "decisions": [
+      {
+        "subject": "source_format",
+        "decision": "csv",
+        "reasons": [
+          "Input format detected from magic bytes"
+        ],
+        "evidence": {
+          "filename_extension_ignored": true
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      },
+      {
+        "subject": "csv_delimiter",
+        "decision": "comma",
+        "reasons": [
+          "A bounded sample had consistent field counts for this delimiter"
+        ],
+        "evidence": {
+          "delimiter": ",",
+          "sample_records": 81,
+          "field_count": 2,
+          "consistency": 1.0,
+          "normalized_to_comma": false
+        },
+        "confidence": 1.0,
+        "alternatives": [
+          "comma",
+          "semicolon",
+          "tab",
+          "pipe"
+        ],
+        "overridable": false
+      },
+      {
+        "subject": "null_tokens",
+        "decision": "configured",
+        "reasons": [
+          "CSV null strings were explicitly configured for conversion"
+        ],
+        "evidence": {
+          "effective": [
+            "",
+            "NA",
+            "N/A",
+            "n/a",
+            "NULL",
+            "null",
+            "None",
+            "NaN",
+            "nan",
+            "#N/A"
+          ]
+        },
+        "confidence": 1.0,
+        "alternatives": [],
+        "overridable": false
+      }
+    ],
+    "seconds": 0.10229870000330266
+  },
+  "created_at": "2026-10-20T17:06:58.128842+00:00"
+}

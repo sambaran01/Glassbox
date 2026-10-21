@@ -1,0 +1,3 @@
+schema_version: 1
+analyzers: [quality]
+memory_gb: .nan

@@ -1,0 +1,82 @@
+{
+  "estimator_class": "lightgbm.sklearn.LGBMClassifier",
+  "seconds": {
+    "load": 0.2081072999862954,
+    "fit_preprocessor": 0.15829969999322202,
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "transform": 0.10634500000742264,
+    "fit_model": 0.6562464000016917,
+    "predict_validation": 0.2648673000076087,
+    "total": 2.2848423999967054,
+    "hash_verification": 1.5999976312741637e-06,
+    "split_sample": 0.07030449999729171,
+    "write_outputs": 0.5686732999893138
+  },
+  "transformer_fit_seconds": {
+    "numeric_standard": 0.022141000008559786,
+    "categorical_high": 0.033547400002134964,
+    "datetime": 0.0107475999975577,
+    "gbdt_categorical": 0.0014024999982211739
+  },
+  "transformer_transform_seconds": {},
+  "preprocessing_fit_rows": 12000,
+  "object_sizes": {
+    "raw_train_frame_bytes": 3726100,
+    "train_matrix_bytes": 2210100,
+    "transform_batch_bytes": 2592000,
+    "train_matrix_dtype": "mixed",
+    "raw_valid_frame_bytes": 2510100,
+    "valid_matrix_bytes": 738100
+  },
+  "transformed_groups": {},
+  "peak_rss_bytes": 265109504,
+  "python": "3.12.10",
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "threads": 1,
+  "rows_used": 12000,
+  "model_input_features": 54,
+  "training_mode": "IN_MEMORY",
+  "split_fallback": null,
+  "hash_verified_by_runner": true,
+  "partition_identity": "30fa3319c18126db5b821ea77c1f3e2d48c4ab0f663097757a915025107a99a3",
+  "training_subset_identity": "ff58c2b962432b507f1196dbfdf3f8b2ee9c957309948c18f39faff8145cdfc3",
+  "partition_rows": {
+    "train": 12000,
+    "validation": 4000,
+    "test": 4000,
+    "omitted": 0
+  },
+  "date_parse_failures": {
+    "signup_date": {
+      "count": 0,
+      "share": 0.0,
+      "sample_size": 14382,
+      "format": null
+    },
+    "event_date": {
+      "count": 0,
+      "share": 0.0,
+      "sample_size": 13686,
+      "format": null
+    }
+  },
+  "hash_check": "skipped_by_runner",
+  "stage_seconds": {
+    "hash_verification": 1.5999976312741637e-06,
+    "target_load_and_split": 0.07030449999729171,
+    "feature_load": 0.2081072999862954,
+    "preprocessor_fit": 0.15829969999322202,
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "transform": 0.10634500000742264,
+    "model_fit": 0.6562464000016917,
+    "validation_prediction": 0.2648673000076087,
+    "write_outputs": 0.5686732999893138
+  }
+}

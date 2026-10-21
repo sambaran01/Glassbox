@@ -1,0 +1,943 @@
+{
+  "feature_importance": {
+    "entries": [
+      {
+        "feature": "normal_01",
+        "rank": 1,
+        "value": 0.869672417640686
+      },
+      {
+        "feature": "merchant_id__missing",
+        "rank": 2,
+        "value": 0.49829068779945374
+      },
+      {
+        "feature": "signup_date__missing",
+        "rank": 3,
+        "value": 0.4809459149837494
+      },
+      {
+        "feature": "normal_06__missing",
+        "rank": 4,
+        "value": 0.4325576424598694
+      },
+      {
+        "feature": "browser_nan",
+        "rank": 5,
+        "value": 0.39728108048439026
+      },
+      {
+        "feature": "email_domain_id__missing",
+        "rank": 6,
+        "value": 0.34897345304489136
+      },
+      {
+        "feature": "device_type_tablet",
+        "rank": 7,
+        "value": 0.3391481935977936
+      },
+      {
+        "feature": "normal_02",
+        "rank": 8,
+        "value": 0.3298555314540863
+      },
+      {
+        "feature": "filler_numeric_06__missing",
+        "rank": 9,
+        "value": 0.32527557015419006
+      },
+      {
+        "feature": "plan_type_nan",
+        "rank": 10,
+        "value": 0.2960105240345001
+      },
+      {
+        "feature": "plan_type__missing",
+        "rank": 11,
+        "value": 0.2960105240345001
+      },
+      {
+        "feature": "country_group_group_a",
+        "rank": 12,
+        "value": 0.2960026264190674
+      },
+      {
+        "feature": "language_other",
+        "rank": 13,
+        "value": 0.29462730884552
+      },
+      {
+        "feature": "normal_03",
+        "rank": 14,
+        "value": 0.2921891510486603
+      },
+      {
+        "feature": "lognormal_value__missing",
+        "rank": 15,
+        "value": 0.2900230288505554
+      },
+      {
+        "feature": "browser_firefox",
+        "rank": 16,
+        "value": 0.28564760088920593
+      },
+      {
+        "feature": "normal_04__missing",
+        "rank": 17,
+        "value": 0.28130486607551575
+      },
+      {
+        "feature": "visit_count__missing",
+        "rank": 18,
+        "value": 0.2781553268432617
+      },
+      {
+        "feature": "normal_11__missing",
+        "rank": 19,
+        "value": 0.273647278547287
+      },
+      {
+        "feature": "region_south",
+        "rank": 20,
+        "value": 0.26625463366508484
+      },
+      {
+        "feature": "country_group_group_b",
+        "rank": 21,
+        "value": 0.26098424196243286
+      },
+      {
+        "feature": "country_group_group_c",
+        "rank": 22,
+        "value": 0.2601451873779297
+      },
+      {
+        "feature": "device_type_web",
+        "rank": 23,
+        "value": 0.2369716614484787
+      },
+      {
+        "feature": "normal_07__missing",
+        "rank": 24,
+        "value": 0.23028580844402313
+      },
+      {
+        "feature": "days_since_signup__missing",
+        "rank": 25,
+        "value": 0.22956648468971252
+      },
+      {
+        "feature": "region_nan",
+        "rank": 26,
+        "value": 0.2247687727212906
+      },
+      {
+        "feature": "payment_method_wallet",
+        "rank": 27,
+        "value": 0.20552344620227814
+      },
+      {
+        "feature": "support_tier_none",
+        "rank": 28,
+        "value": 0.18939374387264252
+      },
+      {
+        "feature": "normal_12__missing",
+        "rank": 29,
+        "value": 0.18503375351428986
+      },
+      {
+        "feature": "language_es",
+        "rank": 30,
+        "value": 0.18332768976688385
+      },
+      {
+        "feature": "filler_numeric_04",
+        "rank": 31,
+        "value": 0.1827169954776764
+      },
+      {
+        "feature": "normal_16__missing",
+        "rank": 32,
+        "value": 0.1720578372478485
+      },
+      {
+        "feature": "plan_type_premium",
+        "rank": 33,
+        "value": 0.16870784759521484
+      },
+      {
+        "feature": "browser_other",
+        "rank": 34,
+        "value": 0.16643980145454407
+      },
+      {
+        "feature": "support_tier_nan",
+        "rank": 35,
+        "value": 0.1650499701499939
+      },
+      {
+        "feature": "support_tier__missing",
+        "rank": 36,
+        "value": 0.1650499701499939
+      },
+      {
+        "feature": "device_type_android",
+        "rank": 37,
+        "value": 0.16478341817855835
+      },
+      {
+        "feature": "filler_numeric_04__missing",
+        "rank": 38,
+        "value": 0.16073374450206757
+      },
+      {
+        "feature": "merchant_id__frequency",
+        "rank": 39,
+        "value": 0.15907931327819824
+      },
+      {
+        "feature": "event_date__weekday",
+        "rank": 40,
+        "value": 0.15882331132888794
+      },
+      {
+        "feature": "device_type_nan",
+        "rank": 41,
+        "value": 0.15875856578350067
+      },
+      {
+        "feature": "device_type__missing",
+        "rank": 42,
+        "value": 0.15875856578350067
+      },
+      {
+        "feature": "visit_count",
+        "rank": 43,
+        "value": 0.15153950452804565
+      },
+      {
+        "feature": "filler_numeric_05__missing",
+        "rank": 44,
+        "value": 0.14842122793197632
+      },
+      {
+        "feature": "payment_method_nan",
+        "rank": 45,
+        "value": 0.14724183082580566
+      },
+      {
+        "feature": "payment_method__missing",
+        "rank": 46,
+        "value": 0.14724183082580566
+      },
+      {
+        "feature": "support_tickets__missing",
+        "rank": 47,
+        "value": 0.14376866817474365
+      },
+      {
+        "feature": "normal_02__missing",
+        "rank": 48,
+        "value": 0.14364320039749146
+      },
+      {
+        "feature": "region_west",
+        "rank": 49,
+        "value": 0.1436273604631424
+      },
+      {
+        "feature": "filler_numeric_01__missing",
+        "rank": 50,
+        "value": 0.14092864096164703
+      },
+      {
+        "feature": "region_north",
+        "rank": 51,
+        "value": 0.14087027311325073
+      },
+      {
+        "feature": "normal_10__missing",
+        "rank": 52,
+        "value": 0.14061954617500305
+      },
+      {
+        "feature": "browser_chrome",
+        "rank": 53,
+        "value": 0.13576927781105042
+      },
+      {
+        "feature": "country_group_nan",
+        "rank": 54,
+        "value": 0.12689261138439178
+      },
+      {
+        "feature": "country_group__missing",
+        "rank": 55,
+        "value": 0.12689261138439178
+      },
+      {
+        "feature": "device_type_ios",
+        "rank": 56,
+        "value": 0.11960849165916443
+      },
+      {
+        "feature": "post_event_date__month",
+        "rank": 57,
+        "value": 0.11912058293819427
+      },
+      {
+        "feature": "zero_inflated_count__missing",
+        "rank": 58,
+        "value": 0.11832470446825027
+      },
+      {
+        "feature": "post_event_date__missing",
+        "rank": 59,
+        "value": 0.1163371354341507
+      },
+      {
+        "feature": "payment_method_bank",
+        "rank": 60,
+        "value": 0.10933328419923782
+      },
+      {
+        "feature": "filler_numeric_03__missing",
+        "rank": 61,
+        "value": 0.1066935583949089
+      },
+      {
+        "feature": "normal_09",
+        "rank": 62,
+        "value": 0.1014852225780487
+      },
+      {
+        "feature": "region_central",
+        "rank": 63,
+        "value": 0.09978599846363068
+      },
+      {
+        "feature": "normal_07",
+        "rank": 64,
+        "value": 0.09903521835803986
+      },
+      {
+        "feature": "normal_15__missing",
+        "rank": 65,
+        "value": 0.0969558134675026
+      },
+      {
+        "feature": "payment_method_card",
+        "rank": 66,
+        "value": 0.09536167234182358
+      },
+      {
+        "feature": "normal_12",
+        "rank": 67,
+        "value": 0.09484664350748062
+      },
+      {
+        "feature": "is_enterprise",
+        "rank": 68,
+        "value": 0.09401784837245941
+      },
+      {
+        "feature": "acquisition_channel_social",
+        "rank": 69,
+        "value": 0.09148162603378296
+      },
+      {
+        "feature": "normal_14__missing",
+        "rank": 70,
+        "value": 0.08870112895965576
+      },
+      {
+        "feature": "normal_03__missing",
+        "rank": 71,
+        "value": 0.08735384047031403
+      },
+      {
+        "feature": "country_group_group_d",
+        "rank": 72,
+        "value": 0.08682947605848312
+      },
+      {
+        "feature": "plan_type_plus",
+        "rank": 73,
+        "value": 0.08580483496189117
+      },
+      {
+        "feature": "filler_numeric_02",
+        "rank": 74,
+        "value": 0.08374378830194473
+      },
+      {
+        "feature": "normal_15",
+        "rank": 75,
+        "value": 0.08158645778894424
+      },
+      {
+        "feature": "acquisition_channel_referral",
+        "rank": 76,
+        "value": 0.07331657409667969
+      },
+      {
+        "feature": "signup_date__days_since_train_min",
+        "rank": 77,
+        "value": 0.07217272371053696
+      },
+      {
+        "feature": "language_nan",
+        "rank": 78,
+        "value": 0.07157773524522781
+      },
+      {
+        "feature": "language__missing",
+        "rank": 79,
+        "value": 0.07157773524522781
+      },
+      {
+        "feature": "browser_safari",
+        "rank": 80,
+        "value": 0.06955870240926743
+      },
+      {
+        "feature": "days_since_signup",
+        "rank": 81,
+        "value": 0.068260058760643
+      },
+      {
+        "feature": "region_east",
+        "rank": 82,
+        "value": 0.06695032119750977
+      },
+      {
+        "feature": "event_date__month",
+        "rank": 83,
+        "value": 0.06680542975664139
+      },
+      {
+        "feature": "filler_numeric_03",
+        "rank": 84,
+        "value": 0.0654367133975029
+      },
+      {
+        "feature": "language_en",
+        "rank": 85,
+        "value": 0.06444330513477325
+      },
+      {
+        "feature": "normal_08__missing",
+        "rank": 86,
+        "value": 0.06373782455921173
+      },
+      {
+        "feature": "heavy_outlier_value",
+        "rank": 87,
+        "value": 0.0634460523724556
+      },
+      {
+        "feature": "normal_14",
+        "rank": 88,
+        "value": 0.06174437701702118
+      },
+      {
+        "feature": "payment_method_invoice",
+        "rank": 89,
+        "value": 0.06085218861699104
+      },
+      {
+        "feature": "post_event_date__weekday",
+        "rank": 90,
+        "value": 0.05915867164731026
+      },
+      {
+        "feature": "support_tier_priority",
+        "rank": 91,
+        "value": 0.058352578431367874
+      },
+      {
+        "feature": "support_tickets",
+        "rank": 92,
+        "value": 0.05800550431013107
+      },
+      {
+        "feature": "post_event_date__days_since_train_min",
+        "rank": 93,
+        "value": 0.05515051633119583
+      },
+      {
+        "feature": "language_de",
+        "rank": 94,
+        "value": 0.055122312158346176
+      },
+      {
+        "feature": "heavy_outlier_value__missing",
+        "rank": 95,
+        "value": 0.05291216820478439
+      },
+      {
+        "feature": "filler_numeric_05",
+        "rank": 96,
+        "value": 0.05040736123919487
+      },
+      {
+        "feature": "plan_type_basic",
+        "rank": 97,
+        "value": 0.05033773183822632
+      },
+      {
+        "feature": "filler_numeric_06",
+        "rank": 98,
+        "value": 0.04989394545555115
+      },
+      {
+        "feature": "normal_05",
+        "rank": 99,
+        "value": 0.046481240540742874
+      },
+      {
+        "feature": "normal_06",
+        "rank": 100,
+        "value": 0.044519826769828796
+      }
+    ],
+    "feature_space": "transformed_features",
+    "inline_limit": 100,
+    "interpretation": "Importance describes model dependence under this estimator-specific method; it is not evidence of causality. Encoded names refer to the transformed feature schema.",
+    "method": "mean_absolute_coefficient_magnitude",
+    "reason": null,
+    "status": "available",
+    "total_features": 138,
+    "truncated_inline": true
+  },
+  "generalization": {
+    "accuracy_reference_threshold": null,
+    "assessment": "insufficient_evidence",
+    "baseline_validation": null,
+    "explanation": "The measured gap is shown, but Glassbox has no calibrated uncertainty rule for this selected metric and will not label it overfit or underfit.",
+    "generalization_gap": 0.20527687195473027,
+    "limitations": [
+      "The training value may be sampled; its sample size is recorded separately.",
+      "The held-out test partition is reported only after the existing final evaluation.",
+      "The comparison does not prove causal or leakage-free generalization."
+    ],
+    "metric": "average_precision",
+    "metric_direction": "maximize",
+    "recommendations": [],
+    "status": "insufficient_evidence",
+    "test_value": 0.2760299254121117,
+    "train_value": 0.4320367639034279,
+    "validation_value": 0.2267598919486976
+  },
+  "learning_curve": {
+    "reason": "This estimator execution did not expose persisted per-iteration evaluation history. Glassbox did not refit the model to create a curve.",
+    "series": [],
+    "status": "unavailable"
+  },
+  "partitions": {
+    "test": {
+      "classification": {
+        "accuracy": 0.15333333333333332,
+        "balanced_accuracy": 0.5,
+        "class_labels": [
+          "Charged Off",
+          "Fully Paid"
+        ],
+        "matrix": [
+          [
+            92,
+            0
+          ],
+          [
+            508,
+            0
+          ]
+        ],
+        "normalization": "none",
+        "partition_scope": "exact_partition",
+        "per_class": [
+          {
+            "f1": 0.2658959537572254,
+            "label": "Charged Off",
+            "precision": 0.15333333333333332,
+            "predicted_support": 600,
+            "recall": 1.0,
+            "support": 92
+          },
+          {
+            "f1": null,
+            "label": "Fully Paid",
+            "precision": null,
+            "predicted_support": 0,
+            "recall": 0.0,
+            "support": 508
+          }
+        ],
+        "rows": 600,
+        "source_partition_rows": 600,
+        "status": "available",
+        "support": [
+          92,
+          508
+        ]
+      },
+      "metrics": {
+        "accuracy": 0.15333333333333332,
+        "average_precision": 0.2760299254121117,
+        "bootstrap_ci": {
+          "average_precision": {
+            "confidence_level": 0.95,
+            "lower": 0.22671864526859378,
+            "undefined_repetitions": 0,
+            "upper": 0.3628134126927617,
+            "valid_repetitions": 10
+          },
+          "f1": {
+            "confidence_level": 0.95,
+            "lower": 0.26143585226200217,
+            "undefined_repetitions": 0,
+            "upper": 0.29810416212682506,
+            "valid_repetitions": 10
+          },
+          "precision": {
+            "confidence_level": 0.95,
+            "lower": 0.150375,
+            "undefined_repetitions": 0,
+            "upper": 0.17516666666666666,
+            "valid_repetitions": 10
+          },
+          "recall": {
+            "confidence_level": 0.95,
+            "lower": 1.0,
+            "undefined_repetitions": 0,
+            "upper": 1.0,
+            "valid_repetitions": 10
+          },
+          "roc_auc": {
+            "confidence_level": 0.95,
+            "lower": 0.6374879489513406,
+            "undefined_repetitions": 0,
+            "upper": 0.764704277150956,
+            "valid_repetitions": 10
+          }
+        },
+        "class_mapping": {
+          "0": "Charged Off",
+          "1": "Fully Paid"
+        },
+        "confusion_matrix": [
+          [
+            92,
+            0
+          ],
+          [
+            508,
+            0
+          ]
+        ],
+        "date_parse_failures": {
+          "event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 501,
+            "share": 0.0
+          },
+          "post_event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 542,
+            "share": 0.0
+          },
+          "signup_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 547,
+            "share": 0.0
+          }
+        },
+        "f1": 0.2658959537572254,
+        "log_loss": 1.9849683046340942,
+        "precision": 0.15333333333333332,
+        "recall": 1.0,
+        "roc_auc": 0.7040183156453269,
+        "threshold": 0.0017028450965881348
+      },
+      "regression": null,
+      "rows": 600,
+      "status": "exact"
+    },
+    "train": {
+      "classification": {
+        "accuracy": 0.15333333333333332,
+        "balanced_accuracy": 0.5,
+        "class_labels": [
+          "Charged Off",
+          "Fully Paid"
+        ],
+        "matrix": [
+          [
+            276,
+            0
+          ],
+          [
+            1524,
+            0
+          ]
+        ],
+        "normalization": "none",
+        "partition_scope": "exact_partition",
+        "per_class": [
+          {
+            "f1": 0.2658959537572254,
+            "label": "Charged Off",
+            "precision": 0.15333333333333332,
+            "predicted_support": 1800,
+            "recall": 1.0,
+            "support": 276
+          },
+          {
+            "f1": null,
+            "label": "Fully Paid",
+            "precision": null,
+            "predicted_support": 0,
+            "recall": 0.0,
+            "support": 1524
+          }
+        ],
+        "rows": 1800,
+        "source_partition_rows": 1800,
+        "status": "available",
+        "support": [
+          276,
+          1524
+        ]
+      },
+      "metrics": {
+        "accuracy": 0.15333333333333332,
+        "average_precision": 0.4320367639034279,
+        "confusion_matrix": [
+          [
+            276,
+            0
+          ],
+          [
+            1524,
+            0
+          ]
+        ],
+        "f1": 0.2658959537572254,
+        "log_loss": 0.3530549108982086,
+        "precision": 0.15333333333333332,
+        "recall": 1.0,
+        "roc_auc": 0.7884381300163567,
+        "threshold": 0.0017028450965881348
+      },
+      "regression": null,
+      "rows": 1800,
+      "sampling": "deterministic uniform sample without replacement",
+      "seed": 29,
+      "source_partition_rows": 1800,
+      "status": "sampled"
+    },
+    "validation": {
+      "classification": {
+        "accuracy": 0.15333333333333332,
+        "balanced_accuracy": 0.5,
+        "class_labels": [
+          "Charged Off",
+          "Fully Paid"
+        ],
+        "matrix": [
+          [
+            92,
+            0
+          ],
+          [
+            508,
+            0
+          ]
+        ],
+        "normalization": "none",
+        "partition_scope": "exact_partition",
+        "per_class": [
+          {
+            "f1": 0.2658959537572254,
+            "label": "Charged Off",
+            "precision": 0.15333333333333332,
+            "predicted_support": 600,
+            "recall": 1.0,
+            "support": 92
+          },
+          {
+            "f1": null,
+            "label": "Fully Paid",
+            "precision": null,
+            "predicted_support": 0,
+            "recall": 0.0,
+            "support": 508
+          }
+        ],
+        "rows": 600,
+        "source_partition_rows": 600,
+        "status": "available",
+        "support": [
+          92,
+          508
+        ]
+      },
+      "metrics": {
+        "accuracy": 0.15333333333333332,
+        "average_precision": 0.2267598919486976,
+        "bootstrap_ci": {
+          "average_precision": {
+            "confidence_level": 0.95,
+            "lower": 0.20495981403374983,
+            "undefined_repetitions": 0,
+            "upper": 0.33426293800323353,
+            "valid_repetitions": 10
+          },
+          "f1": {
+            "confidence_level": 0.95,
+            "lower": 0.24619029325137662,
+            "undefined_repetitions": 0,
+            "upper": 0.30716296527994996,
+            "valid_repetitions": 10
+          },
+          "precision": {
+            "confidence_level": 0.95,
+            "lower": 0.140375,
+            "undefined_repetitions": 0,
+            "upper": 0.18158333333333335,
+            "valid_repetitions": 10
+          },
+          "recall": {
+            "confidence_level": 0.95,
+            "lower": 1.0,
+            "undefined_repetitions": 0,
+            "upper": 1.0,
+            "valid_repetitions": 10
+          },
+          "roc_auc": {
+            "confidence_level": 0.95,
+            "lower": 0.60355590304518,
+            "undefined_repetitions": 0,
+            "upper": 0.703579370787009,
+            "valid_repetitions": 10
+          }
+        },
+        "class_mapping": {
+          "0": "Charged Off",
+          "1": "Fully Paid"
+        },
+        "confusion_matrix": [
+          [
+            92,
+            0
+          ],
+          [
+            508,
+            0
+          ]
+        ],
+        "converged": true,
+        "date_parse_failures": {
+          "event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 2010,
+            "share": 0.0
+          },
+          "post_event_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 2169,
+            "share": 0.0
+          },
+          "signup_date": {
+            "count": 0,
+            "format": null,
+            "sample_size": 2160,
+            "share": 0.0
+          }
+        },
+        "f1": 0.2658959537572254,
+        "log_loss": 1.8928344249725342,
+        "n_iter": 68,
+        "precision": 0.15333333333333332,
+        "recall": 1.0,
+        "roc_auc": 0.6167408421773366,
+        "threshold": 0.0017028450965881348,
+        "warnings": []
+      },
+      "regression": null,
+      "rows": 600,
+      "status": "exact"
+    }
+  },
+  "provenance": {
+    "approved_plan_identity": null,
+    "dataset_identity": "8243ce796e34d3a421d8d98926a52759971189eceb156b5a6bda0c021faf8339",
+    "experiment_identity": null,
+    "metric_definitions": {
+      "metric_direction": "maximize",
+      "primary_metric": "average_precision"
+    },
+    "model_configuration_sha256": "cfb0b161b61cf47f1f59548fb169f007bad6551d0c5d756d4c7981168b3d5304",
+    "model_identity": "logistic",
+    "schema_identity": "8fa8f33a081ca73959f385130c65753f0cc4a0cb8cbbf4bbe2f2efd644745fa1",
+    "task": "binary_classification",
+    "training_job_identity": null,
+    "training_mode": "IN_MEMORY"
+  },
+  "schema_version": 1,
+  "split": {
+    "class_distribution": {
+      "test": {
+        "Charged Off": 92,
+        "Fully Paid": 508
+      },
+      "train": {
+        "Charged Off": 276,
+        "Fully Paid": 1524
+      },
+      "validation": {
+        "Charged Off": 92,
+        "Fully Paid": 508
+      }
+    },
+    "counts": {
+      "eligible": 3000,
+      "excluded": 0,
+      "omitted": 0,
+      "original": 3000,
+      "test": 600,
+      "train": 1800,
+      "training_rows_used": 1800,
+      "validation": 600
+    },
+    "cross_validation": {
+      "reason": "This approved run used a single holdout split, not k-fold cross-validation.",
+      "status": "not_executed"
+    },
+    "identity": "85f03fe78d93662795174e6c5b76b26f323bbd73f559f69b2db6749bdeca38fb",
+    "leakage_checks": {
+      "reason": "The generated run does not perform row-overlap, group-leakage, or temporal-leakage audits.",
+      "status": "not_performed"
+    },
+    "percentages": {
+      "omitted": 0.0,
+      "test": 20.0,
+      "train": 60.0,
+      "validation": 20.0
+    },
+    "seed": 29,
+    "strategy": "stratified",
+    "stratification": {
+      "applied": true,
+      "fallback_reason": null,
+      "requested": true
+    }
+  },
+  "warnings": []
+}

@@ -1,0 +1,28 @@
+{
+  "canonical_ir_identity": null,
+  "dataset_fingerprint": "30b82366e67913ef044057488ba3d20b99f348cd7556b082652061fb4fd6ff88",
+  "filtering_identity": "e8de02a0ad738e3690a1919e5c481cc97a144c5afb17b4d6db8c8682b3c2754e",
+  "fit_row_count": 144,
+  "format": "glassbox-row-partitions-v1",
+  "partition_counts": {
+    "excluded": 0,
+    "omitted": 0,
+    "test": 48,
+    "train": 144,
+    "train_not_fitted": 0,
+    "validation": 48
+  },
+  "path": "metadata/split-assignments.bin",
+  "plan_identity": null,
+  "row_count": 240,
+  "row_identity": "registered_parquet_physical_ordinal",
+  "schema_fingerprint": "734e4a2d7af3c2a03fc93d9cbfea1ac947a0305c6c169366b318255bafefdc8f",
+  "schema_version": 1,
+  "sha256": "aeed6ef007e26dfc47f5a12681ad12314039e71500b19749734ee1e64b333dc9",
+  "size_bytes": 256,
+  "split_identity": "491d9c7ecdd7f1d4daed89f7ede98120e4ae6aba153893335810fcaef6ef3506",
+  "split_implementation": "glassbox.split_indices/1",
+  "split_strategy": "stratified",
+  "training_job_id": null,
+  "training_run_id": "standalone-generated-run"
+}

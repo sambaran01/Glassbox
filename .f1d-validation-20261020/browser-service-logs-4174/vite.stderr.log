@@ -1,0 +1,2 @@
+npm notice run glassbox-web@0.1.0 dev
+npm notice run vite --host 127.0.0.1 --host 127.0.0.1 --port 4174

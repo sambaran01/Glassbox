@@ -1,0 +1,5 @@
+schema_version: 1
+preset_id: bad
+kind: experiment
+description: x
+plugin_config: {path: '${HOME}/data'}

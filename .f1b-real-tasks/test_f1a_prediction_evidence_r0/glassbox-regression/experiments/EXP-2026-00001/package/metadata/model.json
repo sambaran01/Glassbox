@@ -1,0 +1,19 @@
+{
+  "candidate_identity": "logistic",
+  "display_name": "Ridge",
+  "estimator_class": "sklearn.linear_model._ridge.Ridge",
+  "lightgbm_sequence": null,
+  "name": "logistic",
+  "params": {
+    "C": 1.0,
+    "dataset_rows": 480,
+    "input_features": 2,
+    "max_iter": 2000,
+    "solver": "lbfgs",
+    "task": "regression",
+    "threads": 1
+  },
+  "task": "regression",
+  "training_mode": "IN_MEMORY",
+  "xgboost_external_memory": null
+}

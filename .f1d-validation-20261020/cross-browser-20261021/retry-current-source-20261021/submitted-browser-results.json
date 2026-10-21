@@ -1,0 +1,75 @@
+{
+  "browser": "155.0.8059.85",
+  "pageStatus": 200,
+  "selectedRuns": [
+    {
+      "id": "768432a2403f4c289f55fbfdb5f28841",
+      "experiment_id": "EXP-2026-00001"
+    },
+    {
+      "id": "ab9d9283f3de439284d7fade3799c81b",
+      "experiment_id": "EXP-2026-00001"
+    }
+  ],
+  "submitStatus": 202,
+  "idempotencyKey": "f1d-current-browser-acceptance-20261021",
+  "comparisonJobId": "88e6597d244a4aa78826cf3bf4f90e16",
+  "comparisonJobStatus": "SUCCEEDED",
+  "comparisonPosts": [
+    "http://127.0.0.1:4192/api/v1/experiments/EXP-2026-00001/model-comparisons"
+  ],
+  "reportStatus": 200,
+  "reportHash": "72a672b3fb2f153ee458498d554a5c60eaaf7bda49bd3cd5c1ff080581d3e090",
+  "compatibility": {
+    "outcome": "compatible_paired",
+    "reason_codes": [
+      "exact_validation_population"
+    ],
+    "explanations": [
+      "Both packages bind the same dataset, target semantics, task, and exact held-out rows."
+    ],
+    "baseline_only_rows": 0,
+    "candidate_only_rows": 0,
+    "aligned_rows": 800,
+    "disclosures": [
+      "Generated training source differs between the runs.",
+      "Both runs reference identical model artifact bytes."
+    ]
+  },
+  "alignmentSha256": "e84ef6ec7661a4c1e4d21ae66e1004b5814419c0e1fc41d2da4ad01f1f0f1231",
+  "rowIndexSha256": "c9f7eaa039deac33d1eb507b0e73011d1478f0427b5f6b769dfd56ee0c14eab5",
+  "segmentRows": 25,
+  "firstSegmentRow": "61\tnegative\tnegative\tnegative · 96.69%\tnegative\tnegative · 96.69%\tboth correct\t—",
+  "trainingJobsBefore": 2,
+  "trainingJobsAfter": 2,
+  "noRetraining": true,
+  "screenshots": [
+    {
+      "viewport": 375,
+      "document": 375,
+      "body": 375,
+      "screenshotPath": "./.f1d-validation-20261020/cross-browser-20261021/retry-current-source-20261021/submitted-375.png"
+    },
+    {
+      "viewport": 768,
+      "document": 768,
+      "body": 768,
+      "screenshotPath": "./.f1d-validation-20261020/cross-browser-20261021/retry-current-source-20261021/submitted-768.png"
+    },
+    {
+      "viewport": 1280,
+      "document": 1280,
+      "body": 1280,
+      "screenshotPath": "./.f1d-validation-20261020/cross-browser-20261021/retry-current-source-20261021/submitted-1280.png"
+    },
+    {
+      "viewport": 1536,
+      "document": 1536,
+      "body": 1536,
+      "screenshotPath": "./.f1d-validation-20261020/cross-browser-20261021/retry-current-source-20261021/submitted-1536.png"
+    }
+  ],
+  "consoleErrors": [],
+  "pageErrors": [],
+  "failedRequests": []
+}

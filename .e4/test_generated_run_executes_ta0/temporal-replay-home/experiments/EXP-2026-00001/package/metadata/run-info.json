@@ -1,0 +1,57 @@
+{
+  "date_parse_failures": {},
+  "estimator_class": "sklearn.dummy.DummyClassifier",
+  "hash_check": "skipped_by_runner",
+  "hash_verified_by_runner": true,
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.0.6",
+    "pyarrow": "25.0.1",
+    "scikit_learn": "1.9.1"
+  },
+  "model_input_features": 1,
+  "object_sizes": {},
+  "partition_identity": "c3fcb5772baabe26a2a54a327cf9ba9744b3dbda8fe4f6bb89a2587afb357485",
+  "partition_rows": {
+    "omitted": 0,
+    "test": 120,
+    "train": 360,
+    "validation": 120
+  },
+  "peak_rss_bytes": 177385472,
+  "preprocessing_fit_rows": 360,
+  "python": "3.12.10",
+  "rows_used": 360,
+  "seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "fit_model": 0.019944899991969578,
+    "fit_preprocessor": 6.999907782301307e-07,
+    "hash_verification": 1.6999983927235007e-06,
+    "load": 0.00044380000326782465,
+    "predict_validation": 0.0013383999903453514,
+    "split_sample": 0.057125599996652454,
+    "total": 0.15229969999927562,
+    "transform": 3.000008291564882e-06,
+    "write_outputs": 0.05551459999696817
+  },
+  "split_fallback": null,
+  "stage_seconds": {
+    "cleaning_fit": 0.0,
+    "cleaning_train_transform": 0.0,
+    "feature_load": 0.00044380000326782465,
+    "hash_verification": 1.6999983927235007e-06,
+    "model_fit": 0.019944899991969578,
+    "preprocessor_fit": 6.999907782301307e-07,
+    "target_load_and_split": 0.057125599996652454,
+    "transform": 3.000008291564882e-06,
+    "validation_prediction": 0.0013383999903453514,
+    "write_outputs": 0.05551459999696817
+  },
+  "threads": 1,
+  "training_mode": "IN_MEMORY",
+  "training_subset_identity": "94c621aca45e143e806441d4cd6f3013e6492f0d97d79b531cef070ed4603ca1",
+  "transformed_groups": {},
+  "transformer_fit_seconds": {},
+  "transformer_transform_seconds": {}
+}

@@ -1,0 +1,1 @@
+{"manifest_schema_version": 1, "files": {"source/training.py": {"sha256": "0046740ba19d59de7a0fe75348d5b44659e8a48e4c56d34415697449f22518a5", "size_bytes": 37}, "metadata/dataset.json": {"sha256": "98ffdb1903563e115c7cb080e6f5509b86bb22a110bfcbb9013b9afe20a74833", "size_bytes": 167}}}

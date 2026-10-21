@@ -1,0 +1,22 @@
+{
+  "entries": [
+    {
+      "feature": "signal",
+      "rank": 1,
+      "value": 3.8188347816467285
+    },
+    {
+      "feature": "context",
+      "rank": 2,
+      "value": 1.7425904273986816
+    }
+  ],
+  "feature_space": "transformed_features",
+  "inline_limit": 100,
+  "interpretation": "Importance describes model dependence under this estimator-specific method; it is not evidence of causality. Encoded names refer to the transformed feature schema.",
+  "method": "mean_absolute_coefficient_magnitude",
+  "reason": null,
+  "status": "available",
+  "total_features": 2,
+  "truncated_inline": false
+}

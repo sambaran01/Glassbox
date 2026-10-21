@@ -1,0 +1,158 @@
+{
+  "profile_schema_version": 1,
+  "profiler_version": "3",
+  "dataset_hash": "5aaf287f18e43c82df3d432e7aafb11cf53c9a1b69405d2b7168c417dc7640bd",
+  "schema_hash": "67b101185167d79cec22174b3b07d2a08bfa6f92cea29367474481a58d293315",
+  "rows": 4000,
+  "columns": 2,
+  "file_size_bytes": 31077,
+  "estimated_memory_bytes": 96000,
+  "missingness": {
+    "columns_with_nulls": 0,
+    "worst_columns": [],
+    "total_null_cells": 0
+  },
+  "duplicates": {
+    "full_row_duplicates": 0,
+    "full_row_duplicate_fraction": 0.0,
+    "duplicates_excluding_identifiers": null,
+    "duplicate_fraction_excluding_identifiers": null
+  },
+  "column_profiles": [
+    {
+      "name": "signal",
+      "dtype": "DOUBLE",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 3948,
+      "distinct_is_exact": false,
+      "unique_ratio": 0.987,
+      "min": 0.00907584,
+      "max": 99.99128415,
+      "mean": 49.83859697152507,
+      "std": 28.90250629667454,
+      "skewness": 0.00927403589303,
+      "kurtosis": -1.1899749224045089,
+      "zeros_pct": 0.0,
+      "negatives_pct": 0.0,
+      "quantiles": {
+        "0.01": 0.8842535674551577,
+        "0.05": 4.69521396852663,
+        "0.25": 24.650366177523345,
+        "0.5": 50.11358406066244,
+        "0.75": 74.44528007865704,
+        "0.95": 95.2751735998867,
+        "0.99": 99.11431779497104
+      },
+      "quantiles_approximate": true,
+      "min_length": null,
+      "max_length": null,
+      "avg_length": null,
+      "top_values": [],
+      "sample_values": [
+        "79.436512",
+        "83.33565213",
+        "76.30899163",
+        "26.99164431",
+        "66.49006734"
+      ]
+    },
+    {
+      "name": "target",
+      "dtype": "VARCHAR",
+      "status": "SUCCESS",
+      "failure_reason": null,
+      "null_count": 0,
+      "null_pct": 0.0,
+      "distinct_count": 2,
+      "distinct_is_exact": true,
+      "unique_ratio": 0.0005,
+      "min": "negative",
+      "max": "positive",
+      "mean": null,
+      "std": null,
+      "skewness": null,
+      "kurtosis": null,
+      "zeros_pct": null,
+      "negatives_pct": null,
+      "quantiles": {},
+      "quantiles_approximate": true,
+      "min_length": 8,
+      "max_length": 8,
+      "avg_length": 8.0,
+      "top_values": [
+        {
+          "value": "negative",
+          "count": 3016
+        },
+        {
+          "value": "positive",
+          "count": 984
+        }
+      ],
+      "sample_values": [
+        "negative",
+        "positive",
+        "negative",
+        "negative",
+        "negative"
+      ]
+    }
+  ],
+  "created_at": "2026-10-20T16:44:19.664266Z",
+  "seconds": 0.04628629999933764,
+  "analysis_status": {
+    "profile": "SUCCESS",
+    "aggregates": "SUCCESS",
+    "duplicates": "SUCCESS",
+    "cache": "SKIPPED"
+  },
+  "timings": {
+    "cache_read": {
+      "wall_seconds": 0.0014297999878181145,
+      "peak_rss_mb": 224.828125
+    },
+    "schema": {
+      "wall_seconds": 0.018656700005521998,
+      "peak_rss_mb": 226.421875
+    },
+    "row_count": {
+      "wall_seconds": 0.0019006000075023621,
+      "peak_rss_mb": 226.66015625
+    },
+    "sample": {
+      "wall_seconds": 0.003965700001572259,
+      "peak_rss_mb": 228.0390625
+    },
+    "aggregate_batch_numeric_1": {
+      "wall_seconds": 0.005539999998291023,
+      "peak_rss_mb": 229.16015625
+    },
+    "distinct_counts": {
+      "wall_seconds": 0.000513700011651963,
+      "peak_rss_mb": 229.53125
+    },
+    "quantiles": {
+      "wall_seconds": 0.0001914000022225082,
+      "peak_rss_mb": 229.16015625
+    },
+    "aggregate_batch_string_1": {
+      "wall_seconds": 0.00388329999987036,
+      "peak_rss_mb": 229.53125
+    },
+    "top_values": {
+      "wall_seconds": 0.0033559000003151596,
+      "peak_rss_mb": 229.93359375
+    },
+    "duplicates": {
+      "wall_seconds": 0.0038518000073963776,
+      "peak_rss_mb": 230.46875
+    },
+    "ledger_writing": {
+      "wall_seconds": 0.0034774999949149787,
+      "peak_rss_mb": 230.515625
+    }
+  }
+}

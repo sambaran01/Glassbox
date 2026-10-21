@@ -1,0 +1,1 @@
+{"analyzer":"target","version":"2","status":"SKIPPED","mode":"SKIP","columns":{},"findings":[],"timings":{"wall_seconds":0.000038300000596791506},"failure_reason":"Target analysis requires --target.","traceback":null,"started_at":"2026-10-20T07:07:41.376806Z","columns_analyzed":0,"columns_skipped":{}}
