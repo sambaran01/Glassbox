@@ -1,5 +1,0 @@
-{
-  "name": "logistic",
-  "task": "multiclass_classification",
-  "training_mode": "IN_MEMORY"
-}

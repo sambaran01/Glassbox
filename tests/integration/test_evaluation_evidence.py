@@ -21,7 +21,6 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
 from sklearn.linear_model import LogisticRegression, Ridge
-from tests.resource_requirements import require_generated_training_test_memory
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -38,6 +37,7 @@ from glassbox.reporting.failure_analysis import (
     analyze_model_failures,
 )
 from glassbox.storage.local import LocalDatasetStorage
+from tests.resource_requirements import require_generated_training_test_memory
 
 
 @pytest.mark.parametrize(
@@ -77,7 +77,7 @@ def test_f1a_prediction_evidence(tmp_path: Path, task: str) -> None:
         ),
         source,
     )
-    home = tmp_path / f"glassbox-{task}"
+    home = tmp_path / f"gb-{task}"
     environment = {
         "GLASSBOX_HOME": str(home),
         "GLASSBOX_MEMORY_GB": "2",

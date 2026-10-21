@@ -1,5 +1,0 @@
-Verification passed (requested=integrity, achieved=integrity)
-  passed: package.manifest
-  passed: package.required_files
-  passed: package.metadata_consistency
-Report: C:\Users\Lenovo\Desktop\Glassbox\.h3e10-m5-v2-local-20261020\integrity-report.json

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 import threading
 import time
@@ -11,6 +12,7 @@ import pytest
 
 from glassbox.core.budget import ResourceBudget
 from glassbox.core.errors import FailureReason
+from glassbox.orchestration import runner
 from glassbox.orchestration.runner import RunnerFailure, run_subprocess
 
 
@@ -217,3 +219,37 @@ def test_runner_maps_exit_codes(exit_code: int, reason: FailureReason) -> None:
             budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
         )
     assert captured.value.reason == reason
+
+
+def test_runner_handles_child_exit_before_process_monitor_attaches(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    real_popen = subprocess.Popen
+    real_process = runner.psutil.Process
+    child_pid: int | None = None
+
+    def popen_after_child_exit(*args: object, **kwargs: object) -> subprocess.Popen:
+        nonlocal child_pid
+        process = real_popen(*args, **kwargs)
+        child_pid = process.pid
+        process.wait(timeout=10)
+        return process
+
+    def process_for_pid(process_id: int | None = None, *args: object, **kwargs: object):
+        if process_id == child_pid:
+            raise runner.psutil.NoSuchProcess(process_id)
+        return real_process(process_id, *args, **kwargs)
+
+    monkeypatch.setattr(runner.subprocess, "Popen", popen_after_child_exit)
+    monkeypatch.setattr(runner.psutil, "Process", process_for_pid)
+
+    with pytest.raises(RunnerFailure) as captured:
+        run_subprocess(
+            [sys.executable, "-c", "raise SystemExit(1)"],
+            cwd=".",
+            env={},
+            timeout=10,
+            budget=ResourceBudget(memory_gb=2, threads=1, time_minutes=1),
+        )
+
+    assert captured.value.reason == FailureReason.TRAINER_ERROR

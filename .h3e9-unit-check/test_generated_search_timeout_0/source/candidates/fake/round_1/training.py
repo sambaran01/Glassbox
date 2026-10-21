@@ -1,1 +1,0 @@
-import subprocess,sys,time; subprocess.Popen([sys.executable, '-c', "import os,time; open('C:\\\\Users\\\\Lenovo\\\\Desktop\\\\Glassbox\\\\.h3e9-unit-check\\\\test_generated_search_timeout_0\\\\grandchild.pid', 'w').write(str(os.getpid())); time.sleep(30)"]); time.sleep(30)

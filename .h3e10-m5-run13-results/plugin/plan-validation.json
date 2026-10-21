@@ -1,1 +1,0 @@
-{"valid": true, "plan_identity": "0b8495f25f636dc63ade5b8b7499bca0333fd2d2560eeeff9156401e5e7dc11d", "approval_status": "pending", "approval_identity": null, "dataset_fingerprint": "208f1cf3d9d93de03198696fd3ec44a2fb5dcfe8898f901b711782e8296bea5c", "candidates": ["dummy", "example_tree"], "overrides": 0, "resource_validation": "trainer estimates rechecked before execution"}

@@ -1,1 +1,0 @@
-{"dataset": {"columns": ["age", "region", "customerEmail", "signal", "target", "record_id", "post_outcome"]}, "resolved_configurations": {"logistic": {"problem": {"target": "target"}, "preprocessing": {"included_columns": ["age", "region", "customerEmail", "signal", "target", "record_id", "post_outcome"], "excluded_columns": [{"name": "post_outcome"}]}}}}

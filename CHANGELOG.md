@@ -4,6 +4,18 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Started release hardening from the published F1 implementation on a separate
+  `release/glassbox-consolidation` branch. Removed 27,496 verified generated
+  test/run artifacts (451.1 MiB) from the release tree while retaining source,
+  tests, fixtures, docs, and frontend assets; added scoped ignores to prevent
+  hidden run-output roots from being tracked again. Fixed Ruff import ordering,
+  made duplicate test module names package-qualified for collection, handled
+  a child process exiting before psutil attaches, and shortened an integration
+  test's generated home-directory prefix for Windows path limits. Hosted
+  browser acceptance still fails with an unclassified `TRAINER_ERROR`; the
+  release is not merge-ready. See `docs/testing.md` and the artifact inventory.
+
 ### Added
 - Added the F1-R release-readiness record across `STATE.md`, `ROADMAP.md`,
   `docs/testing.md`, and `docs/benchmarks.md`. The broad integration suite

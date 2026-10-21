@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-from test_training_ir import _approved_plan
 
 from glassbox.modeling.trainers import default_registry
 from glassbox.plans.schema import validate_approved_plan
@@ -26,6 +25,7 @@ from glassbox.reporting.model_comparison import (
     ModelComparisonReport,
     ModelEvidenceIdentity,
 )
+from tests.unit.test_training_ir import _approved_plan
 
 
 def test_report_derived_target_ranges_do_not_become_feature_filters() -> None:

@@ -1,7 +1,0 @@
-Verification passed (requested=T2, achieved=T2)
-  passed: package.manifest
-  passed: package.required_files
-  passed: package.metadata_consistency
-  passed: comparison.validation_metrics
-  passed: comparison.validation_predictions
-Report: C:\Users\Lenovo\Desktop\Glassbox\.h3e10-m5-v2-local-20261020\t2-report.json

@@ -1,1 +1,0 @@
-{"available_bytes": 1150517248, "estimated_peak_bytes": 381195567, "event": "estimated_resource_admitted", "incremental_estimate_bytes": 381195567, "operation": "experiment training", "required_available_bytes": 649631023, "resident_baseline_bytes": 0, "timestamp_unix": 1792513740.9839935}

@@ -11,7 +11,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.resource_requirements import require_glassbox_cli_test_memory
 from typer.testing import CliRunner
 
 from glassbox.cli.main import app
@@ -21,6 +20,7 @@ from glassbox.engine.shards import write_parquet_shards
 from glassbox.engine.types import DatasetRef
 from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
 from glassbox.modeling.split import SplitSpec, make_split
+from tests.resource_requirements import require_glassbox_cli_test_memory
 
 
 def _dataset(path: Path, rows: int = 17) -> tuple[str, str]:

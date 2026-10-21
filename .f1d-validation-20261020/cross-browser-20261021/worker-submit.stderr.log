@@ -1,2 +1,0 @@
-{"job_id": "88e6597d244a4aa78826cf3bf4f90e16", "kind": "model_comparison", "attempt": 1, "event": "job claimed", "timestamp": "2026-10-20T19:24:24.182524Z", "level": "info"}
-{"job_id": "88e6597d244a4aa78826cf3bf4f90e16", "operation": "model_comparison", "event": "job completed", "timestamp": "2026-10-20T19:24:28.963606Z", "level": "info"}

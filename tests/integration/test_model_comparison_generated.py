@@ -10,12 +10,12 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.resource_requirements import require_generated_training_test_memory
 from typer.testing import CliRunner
 
 from glassbox.cli.main import app
 from glassbox.provenance.evaluation import verify_evaluation_evidence
 from glassbox.reporting.model_comparison import compare_verified_models
+from tests.resource_requirements import require_generated_training_test_memory
 
 
 @pytest.mark.parametrize(

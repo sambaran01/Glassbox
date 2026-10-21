@@ -1,8 +1,0 @@
-{
-  "problem": {
-    "target": "label",
-    "task": "binary_classification"
-  },
-  "seed": 17,
-  "validation_threshold": null
-}

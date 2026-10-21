@@ -8,7 +8,6 @@ from pathlib import Path
 import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
-from tests.resource_requirements import require_generated_training_test_memory
 from typer.testing import CliRunner
 
 from glassbox.cli.main import app
@@ -18,6 +17,7 @@ from glassbox.reporting.failure_analysis import (
     analyze_model_failures,
 )
 from glassbox.storage.local import LocalDatasetStorage
+from tests.resource_requirements import require_generated_training_test_memory
 
 
 def test_failure_analysis_finds_independently_known_numeric_failure_band(

@@ -15,10 +15,6 @@ import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.resource_requirements import (
-    require_lightgbm_sequence_test_memory,
-    require_model_execution_test_memory,
-)
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -30,6 +26,10 @@ from glassbox.modeling.preprocessing.spec import PreprocessingSpec
 from glassbox.plans import load_plan
 from glassbox.provenance.artifacts import verify_execution_event_file
 from glassbox.provenance.models import ExecutionProvenanceManifest
+from tests.resource_requirements import (
+    require_lightgbm_sequence_test_memory,
+    require_model_execution_test_memory,
+)
 
 
 @pytest.mark.parametrize("task", ["binary_classification", "regression"])

@@ -1,5 +1,0 @@
-Verification passed (requested=integrity, achieved=integrity)
-  passed: package.manifest
-  passed: package.required_files
-  passed: package.metadata_consistency
-Report: /home/runner/work/_temp/m5-canonical-bundle/integrity-report.json

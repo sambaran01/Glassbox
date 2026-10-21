@@ -1,7 +1,0 @@
-error when starting dev server:
-Error: Port 4174 is already in use
-    at httpServerStart (file:///C:/Users/Lenovo/Desktop/Glassbox/frontend/node_modules/vite/dist/node/chunks/node.js:14706:10)
-    at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
-    at async startServer (file:///C:/Users/Lenovo/Desktop/Glassbox/frontend/node_modules/vite/dist/node/chunks/node.js:25156:30)
-    at async Object.listen (file:///C:/Users/Lenovo/Desktop/Glassbox/frontend/node_modules/vite/dist/node/chunks/node.js:24962:4)
-    at async CAC.<anonymous> (file:///C:/Users/Lenovo/Desktop/Glassbox/frontend/node_modules/vite/dist/node/cli.js:725:3)

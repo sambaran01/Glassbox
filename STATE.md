@@ -3,7 +3,7 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-21
-**Current milestone:** F1-E locally complete within its verified SQLite/API/worker/browser scope. F1-R release verification is in progress: all 40 integration tests passed; the broad unit run used PyArrow 26.0.0 instead of the CI-pinned 25.0.1, and its EDA golden test passes when rerun with the pinned version. The full unit suite under pinned dependencies was interrupted and remains unverified. Focused PostgreSQL acceptance passed; hosted CI / full PostgreSQL F1-D job acceptance / H3-E M6 remain open. Git checkpoint and PR publication are blocked by read-only `.git` and unavailable GitHub API authentication. No F2 work has begun.
+**Current milestone:** F1-E remains locally complete within its verified SQLite/API/worker/browser scope. F1-R release cleanup is in progress on `release/glassbox-consolidation`, based on published F1 commit `f483eed297b43cf21f1c253257fc0433895a0e1f`. The branch removes 27,496 audited generated artifacts from its tree and contains fixes for Ruff, test collection, and Windows process-race failures. Ruff, format, mypy, focused Windows tests (39), and frontend checks (63 tests plus lint/typecheck/build) pass. The full local Python suite ran 820 passed, 19 skipped, 21 failed; 20 failures were strict memory preconditions and one Windows path-length issue has a test-path fix not yet rerun. Hosted browser acceptance still fails with `TRAINER_ERROR` and no candidate rows, so release readiness is blocked. PostgreSQL and hosted CI reruns are still required. No merge to `main` or deletion of existing branches is authorized in this release-cleanup phase; no F2 work has begun.
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
@@ -1218,3 +1218,19 @@ The feature branch remains `feature/f1-model-failure-lab` at
 `72b079b96171a74838f16eedb0d95ad33e0a1395`. See the F1-R acceptance section in
 [`docs/testing.md`](docs/testing.md#f1-r-release-hardening-2026-10-21) for
 exact commands, counts, and publication instructions. No F2 work has begun.
+
+## F1-R release cleanup update (2026-10-21)
+
+The published F1 branch was fetched at `f483eed297b43cf21f1c253257fc0433895a0e1f`;
+the independent `release/glassbox-consolidation` branch was created from that
+commit without changing the existing feature branch. Its staged cleanup
+removes 27,496 generated files (473,062,380 blob bytes) introduced by
+`72b079b9`; the per-directory inventory is in
+[`docs/audits/release-cleanup-artifact-inventory-2026-10-21.md`](docs/audits/release-cleanup-artifact-inventory-2026-10-21.md).
+No source, tests, fixtures, docs, or maintained frontend assets were in the
+removal set. Confirmed local causes fixed: repository Ruff checking traversed
+generated Python outputs; duplicate unit/integration test basenames collided
+during Python collection; and psutil attachment raced a short-lived Windows
+child process. Full verification and hosted browser trainer root cause remain
+open. The working tree is not yet committed or published, and `main` is
+unchanged.

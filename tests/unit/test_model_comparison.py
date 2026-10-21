@@ -661,13 +661,12 @@ def test_paired_segments_recompute_membership_and_improvement(tmp_path) -> None:
 def test_corrupted_f1a_prediction_package_is_rejected_before_comparison(
     tmp_path, monkeypatch
 ) -> None:
+    import glassbox.reporting.model_comparison as comparison
     from tests.unit.test_evaluation_evidence import (
         DATASET,
         SCHEMA,
         _build_package,
     )
-
-    import glassbox.reporting.model_comparison as comparison
 
     baseline_package = _build_package(
         tmp_path, task="binary_classification", probabilities=True, variant="base"

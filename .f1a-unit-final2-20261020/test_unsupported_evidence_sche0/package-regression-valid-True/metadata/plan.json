@@ -1,9 +1,0 @@
-{
-  "approval_status": "approved",
-  "plan_identity": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-  "problem": {
-    "classes": [],
-    "primary_metric": "rmse",
-    "task": "regression"
-  }
-}

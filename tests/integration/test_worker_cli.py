@@ -6,13 +6,13 @@ import hashlib
 import json
 from pathlib import Path
 
-from tests.resource_requirements import require_glassbox_cli_test_memory
 from typer.testing import CliRunner
 
 from glassbox.cli.main import app
 from glassbox.orchestration.jobs import JobStatus
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.sqlite_jobs import SQLiteJobQueue
+from tests.resource_requirements import require_glassbox_cli_test_memory
 
 
 def _write_payload(tmp_path: Path, name: str, payload: dict[str, object]) -> Path:

@@ -16,10 +16,12 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
-      - run: python -m pip install -r requirements-dev.txt
-      - run: python -m pip install -e .
-      - run: python -m pip install -r requirements-extras.txt
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-ci-constraints.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -e .
+      - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-extras.txt
       - name: Focused POSIX and out-of-core tests
         run: >-
           python -m pytest -q
@@ -92,8 +94,8 @@ jobs:
           cache-dependency-path: |
             requirements-dev.txt
             requirements-ci-constraints.txt
-      - run: python -m pip install -r requirements-dev.txt
-      - run: python -m pip install -e .
+      - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+      - run: python -m pip install -c requirements-ci-constraints.txt -e .
       - name: Verify atomic publication and runner cleanup on Windows
         run: >-
           python -m pytest -q
@@ -117,7 +119,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-ci-constraints.txt
       - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
       - run: python -m pip install -c requirements-ci-constraints.txt -e ".[service]"
       - run: python -m pip install -c requirements-ci-constraints.txt -r requirements-extras.txt

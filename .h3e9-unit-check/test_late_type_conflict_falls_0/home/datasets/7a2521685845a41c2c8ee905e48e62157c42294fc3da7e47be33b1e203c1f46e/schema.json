@@ -1,9 +1,0 @@
-{
-  "columns": [
-    {
-      "name": "value",
-      "logical_type": "string",
-      "nullable": true
-    }
-  ]
-}

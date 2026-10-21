@@ -191,7 +191,10 @@ def run_subprocess(
     current_stage = "startup"
     stage_peak_rss: dict[str, int] = {}
     known: dict[tuple[int, float], psutil.Process] = {}
-    root = psutil.Process(process.pid)
+    try:
+        root: psutil.Process | None = psutil.Process(process.pid)
+    except psutil.NoSuchProcess:
+        root = None
     max_rss = 0
     failure: tuple[FailureReason, str] | None = None
     watchdog_bytes = budget.watchdog_memory_gb() * 1024**3
@@ -221,7 +224,7 @@ def run_subprocess(
                             current_stage = stage_value
                         if on_progress is not None:
                             on_progress(parsed)
-            active = _tree(root, known)
+            active = _tree(root, known) if root is not None else []
             rss = 0
             for child_process in active:
                 try:

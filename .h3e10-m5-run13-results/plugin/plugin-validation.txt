@@ -1,1 +1,0 @@
-Plugin example_tree is valid (glassbox-example-plugins 0.1.0, API 1).

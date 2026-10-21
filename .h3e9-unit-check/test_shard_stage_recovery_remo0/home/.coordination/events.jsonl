@@ -1,2 +1,0 @@
-{"event": "staging_recovered", "operation_id": "abandoned", "path": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.h3e9-unit-check\\test_shard_stage_recovery_remo0\\external-output\\.glassbox-stage-abandoned-shards-lyqylkcl", "timestamp_unix": 1792480067.817712}
-{"event": "staging_recovery_completed", "kind": "shards", "path": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.h3e9-unit-check\\test_shard_stage_recovery_remo0\\external-output\\shards", "timestamp_unix": 1792480067.910006}

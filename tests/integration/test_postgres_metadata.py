@@ -9,7 +9,6 @@ from pathlib import Path
 
 import pytest
 from sqlalchemy.orm import Session
-from tests.integration import test_postgres_jobs
 
 from glassbox.ledger.ledger import Ledger
 from glassbox.orchestration.metadata.migration import (
@@ -23,6 +22,7 @@ from glassbox.orchestration.metadata.models import (
 )
 from glassbox.orchestration.metadata.postgres_store import PostgreSQLMetadataStore
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
+from tests.integration import test_postgres_jobs
 
 pytestmark = pytest.mark.postgresql
 postgres_url = test_postgres_jobs.postgres_url

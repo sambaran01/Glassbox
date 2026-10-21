@@ -1339,6 +1339,51 @@ working in an authorized writable environment, use the following sequence:
    branch through the user's authorized GitHub connection and open one PR
    against `main`. Do not force-push or merge automatically.
 
+## F1-R release cleanup and CI repair update (2026-10-21)
+
+The release branch `release/glassbox-consolidation` starts from published
+F1 commit `f483eed297b43cf21f1c253257fc0433895a0e1f`. Its cleanup removes
+27,496 generated artifacts totaling 473,062,380 blob bytes from the tracked
+tree; it retains project source, tests, fixtures, docs, and maintained
+frontend files. Per-directory counts, byte sizes, and inferred purpose are
+recorded in
+[`audits/release-cleanup-artifact-inventory-2026-10-21.md`](audits/release-cleanup-artifact-inventory-2026-10-21.md).
+`.gitignore` excludes root and frontend hidden run-output directories. This is
+a tree cleanup only; historical objects remain reachable and history was not
+rewritten.
+
+### Hosted failures and confirmed fixes
+
+| Check | Evidence and outcome |
+|---|---|
+| [CI run 39614399762](https://github.com/sambaran01/Glassbox/actions/runs/39614399762), `ruff check .` | Failed because repository-wide Ruff scanned generated `.py` files committed under hidden run-output roots. After removing those roots, local `ruff check .` passes; source import-order issues exposed by the clean scan were fixed. |
+| Same run, complete Python/PostgreSQL suite | Failed during collection because unit and integration directories contained identical test module basenames, causing import-file mismatch. Added package markers to `tests/unit` and `tests/integration` and corrected a helper import. Local collection now finds 860 tests; hosted PostgreSQL rerun is still needed. |
+| Same run, Windows atomic artifact publication | `test_runner_maps_exit_codes[1-TRAINER_ERROR]` failed because the child exited before `psutil.Process(pid)` attached, raising `NoSuchProcess`. The runner now treats this race as an already-exited child, with a deterministic regression test. The Windows-focused CI test set passes locally (39 passed). |
+| [Browser run 39614400123](https://github.com/sambaran01/Glassbox/actions/runs/39614400123), PostgreSQL and service/API regressions | Passed 9 PostgreSQL tests and 15 service/worker/API regression tests. |
+| Same browser run, acceptance | Failed: job `debedea15e4d4c819df287fda0ff8538` returned `TRAINER_ERROR` / exit 1 with empty stderr. Diagnostic metadata shows failed run `7709d0c3dfdf4b7f9aa3677a30bcf7e2`, experiment `EXP-2026-00001` still `created`, and no candidate rows. The exact worker/training cause is not present in the available artifact; no speculative fix was made. |
+
+### Local verification and limits
+
+| Check | Result |
+|---|---|
+| `ruff check .` | Passed after cleanup and import-order fixes. |
+| `ruff format --check .` | Passed (421 files). |
+| `mypy src/glassbox/core src/glassbox/engine` | Passed (15 files). |
+| Windows atomic-publication focused set | 39 passed, including the short-lived-child regression. |
+| `tests/unit/test_improvement_advice.py` | 6 passed. |
+| Full Python suite, strict resource tests enabled | 820 passed, 19 skipped, 21 failed. Twenty failures stopped at existing strict physical-memory preconditions (available memory below 1.25–1.69 GiB). The remaining failure was a Windows temp-path length issue; the generated test home prefix was shortened, but its post-fix rerun could not get past the strict memory gate. No resource thresholds or assertions were weakened. |
+| Python collection | 860 tests collected with package markers and helper import corrected. |
+| EDA golden with CI PyArrow pin | 1 passed under PyArrow 25.0.1. CI constraints pin PyArrow 25.0.1 / NumPy 2.5.3; the runtime hash lock separately pins PyArrow 26.0.0 / NumPy 2.5.4. CI workflows now apply CI constraints to relevant Python installs. |
+| Frontend | 63 passed (10 files); lint, typecheck, and production build passed. |
+| PostgreSQL/browser locally | Not run: Docker is unavailable, `GLASSBOX_TEST_POSTGRES_URL` is unset, and no unknown pre-existing database was used. |
+
+The release branch is **not ready to merge** until the hosted H3-E browser
+training failure is diagnosed and corrected, hosted CI reruns pass with the
+repaired collection and Windows race, and the required PostgreSQL-backed suite
+completes. The full local suite is not green under the machine's strict memory
+limits. Do not claim the browser failure, full local suite, or an unexecuted
+hosted rerun passed.
+
 No commit, push, or PR was created. GitHub contribution credit is not claimed;
 the existing history already shows the requested author identity, but the new
 work remains uncommitted and therefore cannot count as a new contribution.

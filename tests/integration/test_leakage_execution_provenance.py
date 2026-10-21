@@ -11,12 +11,6 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.integration import test_postgres_jobs
-from tests.resource_requirements import require_generated_training_test_memory
-from tests.unit.test_leakage_workspace_api import (
-    _register_generated_plan_job,
-    _request,
-)
 from typer.testing import CliRunner
 
 from glassbox.api.app import create_app
@@ -34,6 +28,12 @@ from glassbox.orchestration.worker import WorkerRuntime, validate_job_payload
 from glassbox.plans.schema import load_plan, plan_identity
 from glassbox.provenance.artifacts import verify_execution_provenance
 from glassbox.storage.local import LocalDatasetStorage
+from tests.integration import test_postgres_jobs
+from tests.resource_requirements import require_generated_training_test_memory
+from tests.unit.test_leakage_workspace_api import (
+    _register_generated_plan_job,
+    _request,
+)
 
 postgres_url = test_postgres_jobs.postgres_url
 

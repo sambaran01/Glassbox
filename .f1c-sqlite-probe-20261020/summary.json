@@ -1,8 +1,0 @@
-{
-  "timed_out": false,
-  "exit_code": 1,
-  "wall_seconds": 54.09,
-  "stdout": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.f1c-sqlite-probe-20261020\\pytest.stdout.log",
-  "stderr": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.f1c-sqlite-probe-20261020\\pytest.stderr.log",
-  "monitor": "C:\\Users\\Lenovo\\Desktop\\Glassbox\\.f1c-sqlite-probe-20261020\\monitor.jsonl"
-}

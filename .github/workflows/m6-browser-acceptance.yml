@@ -52,7 +52,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
-          cache-dependency-path: requirements-dev.txt
+          cache-dependency-path: |
+            requirements-dev.txt
+            requirements-ci-constraints.txt
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -60,8 +62,8 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - name: Install Python acceptance dependencies
         run: |
-          python -m pip install -r requirements-dev.txt
-          python -m pip install -e ".[service]"
+          python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+          python -m pip install -c requirements-ci-constraints.txt -e ".[service]"
       - name: Install frontend dependencies and Chromium
         working-directory: frontend
         run: |
