@@ -71,7 +71,11 @@ def test_preset_input_size_is_bounded_before_full_read(tmp_path: Path) -> None:
 def test_eda_preset_records_identity_and_explicit_analyzers_win(tmp_path: Path) -> None:
     dataset = tmp_path / "preset.parquet"
     generate(rows=300, cols=10, out=dataset, chunk_rows=100)
-    env = {"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_MEMORY_GB": "3"}
+    env = {
+        "GLASSBOX_HOME": str(tmp_path / "home"),
+        "GLASSBOX_MEMORY_GB": "3",
+        "GLASSBOX_THREADS": "1",
+    }
     ingest = CliRunner().invoke(app, ["ingest", str(dataset)], env=env)
     assert ingest.exit_code == 0, ingest.output + str(ingest.exception)
     prefix = json.loads(ingest.stdout)["dataset_hash"][:8]

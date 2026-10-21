@@ -1,0 +1,6 @@
+# Keep generated 20K goldens stable across CI and developer environments.
+# NumPy controls seeded synthetic values, PyArrow controls Parquet serialization,
+# and DuckDB controls query/profile results. Match DuckDB to the runtime lock.
+duckdb==1.5.6
+numpy==2.5.3
+pyarrow==25.0.1

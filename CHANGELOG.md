@@ -4,7 +4,122 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Started release hardening from the published F1 implementation on a separate
+  `release/glassbox-consolidation` branch. Removed 27,496 verified generated
+  test/run artifacts (451.1 MiB) from the release tree while retaining source,
+  tests, fixtures, docs, and frontend assets; added scoped ignores to prevent
+  hidden run-output roots from being tracked again. Fixed Ruff import ordering,
+  made duplicate test module names package-qualified for collection, handled
+  a child process exiting before psutil attaches, and shortened an integration
+  test's generated home-directory prefix for Windows path limits. Reproduced a
+  CI EDA golden failure under unpinned DuckDB 2.0.0 and pinned CI DuckDB to the
+  runtime lock's 1.5.6. Hosted browser acceptance still fails with an
+  unclassified `TRAINER_ERROR`; the release is not merge-ready. See
+  `docs/testing.md` and the artifact inventory.
+- Kept `glassbox run --quiet` failure messages on stderr so worker-runner errors
+  retain their cause in durable job diagnostics; added a CLI regression test.
+
 ### Added
+- Added the F1-R release-readiness record across `STATE.md`, `ROADMAP.md`,
+  `docs/testing.md`, and `docs/benchmarks.md`. The broad integration suite
+  passed 40 tests, frontend and focused static checks passed, and isolated
+  PostgreSQL 16 job/metadata acceptance passed 13 tests plus a real generated
+  regression-advice API/worker case. The broad unit run used PyArrow 26.0.0
+  instead of the CI-pinned 25.0.1 (816 passed, 2 skipped, 1 golden failure);
+  the golden passes under 25.0.1, while a full pinned-dependency rerun was
+  interrupted. Full PostgreSQL F1-D
+  comparison-job acceptance and H3-E M6 remain open. No commit or PR was
+  created because the Codex Cloud task mounts `.git` read-only and has no
+  working authenticated GitHub API connection.
+- Added the F1-E evidence-grounded improvement advisor. Its
+  versioned deterministic rule engine admits verified F1-A evidence and
+  optional hash-verified F1-B/D reports, rechecks server-owned eligible
+  features, and publishes bounded investigative proposals through the
+  existing SQLite durable worker and API. Proposals distinguish observations
+  from hypotheses, disclose trade-offs and validation criteria, and never
+  mutate approved plans or start training. The Failure Lab has a real-data
+  Improve view with provenance and insufficiency states. Real generated
+  binary, multiclass, regression, and clean-model cases have reached the
+  durable SQLite API/worker. Chromium loaded all task reports and the zero-
+  recommendation state; the 20K worker benchmark is recorded with report and
+  API timings. F1-E2 demonstrated a positive regression recommendation from a
+  real approved 8K-row Ridge run, passed persisted Chromium refresh at four
+  viewport widths, and rejected stale/corrupt F1-A/B/D evidence and blocked
+  feature bypasses through API/worker paths. Full selected-run F1-D identity
+  binding was strengthened after an adversarial rehashed-report probe. F1-E is
+  locally complete within SQLite/API/worker/browser scope. PostgreSQL 16,
+  hosted CI, the broad suite, and H3-E M6 remain separate gates. See
+  `docs/testing.md`, `docs/benchmarks.md`, and ADR-0020.
+- Added F1-A version-1 evaluation evidence for approved generated in-memory and
+  sampled training. Packages bind bounded held-out actual/predicted values and
+  optional model-produced probabilities to dataset/schema, approved plan,
+  winner/model artifact, generated source, split assignments, row identities,
+  and run identity. The export is capped at 20,000 deterministically selected
+  held-out rows and uses atomic Parquet publication. Run metadata and the HTML
+  report distinguish the approved candidate key from the actual fitted
+  estimator class. Historical
+  and out-of-core predictions remain unsupported. Local integrity, generated
+  training, and 20,000-row benchmark results are recorded in `docs/testing.md`;
+  the broad unit-suite Windows Proactor attempt was incomplete. F1-A is
+  complete locally.
+- Added the F1-B deterministic failure-analysis API over verified F1-A
+  evidence. It reports task-specific held-out metrics, class and regression
+  errors, probability confidence/calibration where available, bounded
+  approved-plan-filtered cohort associations, uncertainty and multiple-comparison
+  status, and source-row-linked representative failures. The strict version-1
+  report binds the full package/evidence identity and config in a repeatable
+  SHA-256. It does not modify the model package or recommend retraining. Real
+  generated task runs, an independently known failure-band fixture, focused
+  integrity tests, and a 20,000-row analysis benchmark passed locally; see
+  `docs/testing.md` and `docs/benchmarks.md`. Historical and out-of-core
+  evidence remain unsupported. Hosted acceptance and the broad Windows unit
+  suite remain unverified; H3-E M6 browser training remains a release blocker.
+- Added the F1-C experiment Failure Lab view over verified F1-B reports, with
+  global/class or residual metrics, confidence and calibration, cohort support
+  and uncertainty, held-out row references, and evidence provenance. Analysis
+  uses the existing durable worker and publishes a separate verified report
+  without retraining or mutating evidence. Server-owned eligibility derives
+  from the approved plan, blocks common sensitive/identifier name patterns and
+  operator-configured fields, and is rechecked when reports are read; browser
+  controls only narrow the eligible set. Cohort findings are explicitly
+  observed associations, not causes. The initial local acceptance attempt was
+  blocked by loopback restrictions and then by a valid `MEMORY_LIMIT` admission
+  rejection; those guards were not changed. The later 2026-10-20 recovery used
+  SQLite with sufficient available memory and passed real approved generated
+  binary, multiclass, regression, and deliberately underperforming training
+  through F1-A verification, durable F1-B analysis, API retrieval, and cached
+  Chromium. It saved four responsive screenshots per scenario, rejected a
+  target-feature request server-side, and did not retrain on report reads.
+  `tests/unit` passed 786 tests with 9 skipped; frontend tests, lint, typecheck,
+  build, and report-rendering browser tests passed. PostgreSQL 16, hosted F1-C,
+  multi-user authorization, and 20K service performance remain unverified.
+  The H3-E M6 browser `TRAINER_ERROR` remains a separate release blocker. See
+  `docs/testing.md` and `docs/benchmarks.md`.
+- Added the in-progress F1-D verified model comparison engine and Failure Lab
+  view. It verifies both F1-A packages, aligns only by stable held-out row IDs,
+  reports paired classification/regression changes with bounded uncertainty,
+  reuses eligible F1-B segments, and publishes immutable report and row-index
+  artifacts through the durable SQLite worker/API. A bounded global run list
+  and separate per-experiment evidence resolution let the UI select runs
+  without assuming both belong to the current experiment; reports remain
+  baseline-scoped and worker-verified. Comparison selection and report identity
+  survive refresh. Focused checks and real local binary SQLite/Chrome acceptance
+  passed, including current-source selector/report reads at all four viewport
+  widths. A current-source Chrome flow also submitted a durable comparison
+  through the UI, waited for worker success, inspected segment-filtered held-out
+  rows, and refreshed the report without retraining. A later Linux engine run
+  verified distinct generated LogisticRegression/RandomForest pairs for
+  binary, multiclass, and regression across separate experiments, including
+  20,000 exact paired binary rows. The repeatable generated-training
+  integration test passed for all three task types; results and report hashes
+  are recorded in `docs/testing.md` and `docs/benchmarks.md`. These varied pairs have not
+  passed through durable API submission or browser UI. PostgreSQL 16 and hosted
+  CI remain unverified. The broader Windows unit suite stalled at API
+  health/readiness and was interrupted; it is not counted as passing. F1-D is
+  not complete; H3-E M6 `TRAINER_ERROR` remains a separate release blocker. See
+  `docs/testing.md`, `docs/benchmarks.md`, and
+  ADR-0019.
 - Added the public Glassbox landing page, using original cinematic glass artwork,
   the supplied glass-cube logo and real workspace captures. Funnel Display,
   Geist and JetBrains Mono now define a shared navy/cyan brand system, and a
@@ -69,6 +184,65 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   passed in isolated UUID schemas.
 
 ### Fixed
+- H3-E10 local follow-up: normalized only DuckDB `SKEWNESS()` output to 14
+  decimal places (and bumped the profiler cache version) to absorb measured
+  platform-specific last-bit aggregation differences without replacing golden
+  fixtures with unnormalized platform output. M5 T2 now has an approved,
+  versioned binary-classification score policy (`rtol=4e-6`, `atol=1e-12`),
+  exact classification labels, finite-value rejection, and maximum-difference
+  evidence; package integrity and provenance checks remain strict. The M6
+  browser wait reports terminal worker failures immediately, and the hosted
+  failure path now queries durable training error details. Focused Python tests
+  passed (39 passed, 1 skipped); the local M5 v2 end-to-end replay passed with
+  exact predictions and metrics. Frontend tests (53), lint, typecheck, and
+  build passed. These changes and the reviewed H3-E11 commits were published on
+  `verification/h3-e-final` at `5c608e5828d73d345c3c1cf115ab70a48d0d7c19`.
+  CI #34 passed Linux OOC (63 tests, no skips, all four LightGBM lifecycle
+  variants), the PostgreSQL 16 full suite (753 passed, 1 skipped, 0 failed),
+  Windows publication (38 passed), and standard checks (717 passed, 15 skipped,
+  22 deselected). The skewness/profile goldens passed without fixture changes.
+  M5 clean-machine acceptance #15 passed T2 replay under
+  `glassbox.t2.binary-score.v1`, with exact labels and maximum score differences
+  of `1.1920928955078125e-7` absolute and `2.8569632765940425e-6` relative.
+  M6 PostgreSQL workers #9 passed 9 tests. M6 browser acceptance #10 reconnected
+  successfully, then failed during training with `TRAINER_ERROR`. The bounded
+  diagnostic shows a failed metadata run and a still-created experiment with no
+  candidate rows; the service error has an empty stderr, so the inner failure
+  and traceback remain unknown. Local frontend tests (53), lint, typecheck, and
+  build passed on this revision. H3-E remains incomplete; F1 has not started.
+- H3-E9 remediation (later published in the H3-E11 commits): the full Python and checks jobs
+  now constrain NumPy and PyArrow to the versions used by the checked-in EDA
+  goldens, leaving the fixtures unchanged. The M6 browser test pauses its
+  worker while the API is recreated, confirms a received SSE event ID is sent
+  in the reconnect header, then resumes training. M5 T2 verification failures
+  now print both the CLI summary and JSON report while preserving the command's
+  exit status. Focused local golden, acceptance-contract, and prediction
+  comparison tests passed; frontend tests, lint, typecheck, build, Ruff, format,
+  and core/engine mypy passed. At that checkpoint M5 still showed float32 score
+  drift up to `1.1920928955078125e-7` across hosted runner kernels. The approved
+  scoped binary-score policy and later hosted results are recorded in the
+  H3-E10/H3-E11 entry above; no resource or integrity guard was weakened.
+- H3-E8 hosted verification on published commit
+  `1b56e1d55f5004fa33e7e9b3de0781e713caa0dd` passed Linux OOC (63 tests,
+  including all four LightGBM lifecycle variants, no skips) and Windows
+  artifact publication (38 tests). PostgreSQL 16 full-suite execution reported
+  741 passed, 1 skipped, and 2 unresolved EDA/profile golden failures; the
+  standard checks job could not collect seven API modules because it omitted
+  the FastAPI `service` extra. Local commit `93d7c94` corrects that install
+  command and remains unpublished and unverified. M6 browser run #7 failed on
+  the SSE reconnect-header timeout, while M5 acceptance #12 failed during T2
+  replay without exposing its diagnostic. H3-E remains incomplete; see
+  [`docs/testing.md`](docs/testing.md) for run links and details.
+- Addressed confirmed failures from hosted H3-E8 run #29 at commit
+  `239f460cf12becdd3e8172748c23b4c50800a51b`: constrained affected test-only
+  CLI subprocesses to one thread on two-core runners, normalized POSIX staged
+  directory `ENOTEMPTY` to `FileExistsError`, corrected the M6 Playwright
+  native-select interaction, and wrapped the Ruff-reported brand-preparation
+  line. The 20 affected Python tests pass locally; Ruff, format, core/engine
+  mypy, 53 frontend tests, typecheck, lint, and production build pass. The
+  hosted full suite still has two unresolved golden-fixture mismatches, and
+  this remediation has not yet received fresh hosted verification. H3-E
+  remains incomplete.
 - Added measured, test-only memory preflights for the generated OOC, training
   mode, worker, shard, and leakage provenance workflows that previously began
   below the production admission floor. `GLASSBOX_REQUIRE_RESOURCE_TESTS=1`
@@ -802,6 +976,17 @@ the time of Part 2.
 - Repository skeleton, AGENTS.md, STATE.md, ROADMAP.md, DEMO.md
 # Unreleased
 
+- Include hash-pinned Ruff in the service runtime image because plan-aware
+  training formats generated source with Ruff; preserve formatter stderr in
+  failures so worker diagnostics identify setup errors.
+- Make the quiet-run failure regression use an explicit one-thread budget,
+  avoiding assumptions about the CI runner's CPU count.
+- Complete F1-D varied-model acceptance through durable SQLite API/worker jobs
+  and system-Chrome reports for binary, multiclass, and regression tasks;
+  verify exact row transitions, row pagination, provenance hashes, binary F1-B
+  segment navigation, and refresh without resubmission. Correct paired segment
+  membership ordering and percentage rounding found during live acceptance.
+- Render regression absolute-error quantiles as labeled percentile/value summaries in the Failure Lab.
 - Add strict, safe version-1 `quick`, `thorough`, and custom YAML EDA presets;
   preserve explicit CLI overrides and record resolved preset identity in
   AnalysisBundle metadata and the Decision Ledger.

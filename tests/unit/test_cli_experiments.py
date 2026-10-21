@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from importlib import import_module
 from pathlib import Path
+from unittest.mock import Mock
 
 from typer.testing import CliRunner
 
@@ -61,3 +63,22 @@ def test_models_and_experiment_cli(tmp_path: Path, monkeypatch) -> None:
     assert shown.exit_code == 0 and "average_precision" in shown.stdout
     missing = runner.invoke(app, ["experiments", "show", "EXP-2099-99999"])
     assert missing.exit_code == 2
+
+
+def test_quiet_run_reports_failures(tmp_path: Path, monkeypatch) -> None:
+    home = tmp_path / "glassbox"
+    monkeypatch.setenv("GLASSBOX_HOME", str(home))
+    run_experiment_module = import_module("glassbox.experiments.run_experiment")
+    monkeypatch.setattr(
+        run_experiment_module,
+        "run_experiment",
+        Mock(side_effect=RuntimeError("training setup failed")),
+    )
+
+    result = CliRunner().invoke(
+        app,
+        ["run", "dataset", "--target", "label", "--yes", "--quiet", "--threads", "1"],
+    )
+
+    assert result.exit_code == 1
+    assert "glassbox run failed: training setup failed" in result.output

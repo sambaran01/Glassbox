@@ -293,7 +293,7 @@ def test_cli_ingest_prints_dataset_summary(tmp_path: Path, small_parquet: Path) 
     result = runner.invoke(
         app,
         ["ingest", str(small_parquet)],
-        env={"GLASSBOX_HOME": str(tmp_path / "home")},
+        env={"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_THREADS": "1"},
     )
     assert result.exit_code == 0, result.output
     assert '"dataset_id"' in result.output

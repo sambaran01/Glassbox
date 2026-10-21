@@ -36,6 +36,9 @@ extend-exclude = ["benchmarks/results", ".pytest-tmp"]
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B"]
 
+[tool.ruff.lint.isort]
+known-first-party = ["glassbox", "tests"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 markers = [

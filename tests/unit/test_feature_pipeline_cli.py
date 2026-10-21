@@ -49,7 +49,7 @@ def test_transform_cli_fits_train_and_exports_heldout_partitions(
             "--output",
             str(output),
         ],
-        env={"GLASSBOX_HOME": str(tmp_path / "home")},
+        env={"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_THREADS": "1"},
     )
     assert result.exit_code == 0, result.output
     assert (output / "train.parquet").is_file()
@@ -122,7 +122,7 @@ def test_select_cli_uses_only_explicit_training_partition_and_records_ledger(
             "--output",
             str(output_path),
         ],
-        env={"GLASSBOX_HOME": str(tmp_path / "home")},
+        env={"GLASSBOX_HOME": str(tmp_path / "home"), "GLASSBOX_THREADS": "1"},
     )
     assert result.exit_code == 0, result.output
     artifact = json.loads(output_path.read_text(encoding="utf-8"))

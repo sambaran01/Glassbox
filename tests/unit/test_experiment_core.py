@@ -201,6 +201,7 @@ def test_generated_training_script_executes_on_tiny_parquet(tmp_path) -> None:
     assert result.returncode == 0, result.stderr
 
     assert (out / "model" / "model.joblib").is_file()
+    assert not (out / "evaluation-predictions.parquet").exists()
     assert json.loads((out / "metrics.json").read_text())["validation"]["accuracy"] >= 0
     rerun_out = tmp_path / "rerun"
     rerun = subprocess.run(

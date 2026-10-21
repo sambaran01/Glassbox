@@ -5,11 +5,14 @@ from __future__ import annotations
 import ast
 import hashlib
 import json
+import subprocess
+from unittest.mock import Mock
 
 import pytest
 
 from glassbox.artifacts.plan_aware_codegen import (
     PLAN_AWARE_GENERATOR_VERSION,
+    _format_generated_source,
     generate_approved_sources,
     resolve_generator,
 )
@@ -427,6 +430,35 @@ def test_plan_aware_generator_consumes_ir_and_removes_unselected_models() -> Non
         if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)
     }
     assert json.loads(config_json)["model"]["name"] == "logistic"
+
+
+def test_plan_aware_formatter_failure_preserves_ruff_stderr(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "glassbox.artifacts.plan_aware_codegen.subprocess.run",
+        Mock(
+            return_value=subprocess.CompletedProcess(
+                args=[], returncode=1, stdout="", stderr="No module named ruff"
+            )
+        ),
+    )
+
+    with pytest.raises(RuntimeError, match="No module named ruff"):
+        _format_generated_source("value = 1\n")
+
+
+@pytest.mark.parametrize("model_name", ["dummy", "logistic"])
+def test_plan_aware_serialization_keeps_dummy_finally_suite_valid(
+    model_name: str,
+) -> None:
+    ir = compile_training_ir(_approved_plan_for_model(model_name), model_name)
+    sources, _, _ = generate_approved_sources(ir, default_registry().get(model_name))
+    source = sources["training.py"]
+
+    compile(source, "training.py", "exec")
+    assert "finally:" in source
+    assert "for attribute_name, value in transient_timing_metadata:" in source
 
 
 @pytest.mark.parametrize(

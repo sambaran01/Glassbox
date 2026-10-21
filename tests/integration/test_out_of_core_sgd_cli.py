@@ -9,7 +9,6 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-from tests.resource_requirements import require_generated_training_test_memory
 from typer.testing import CliRunner
 
 from glassbox.artifacts.package import verify_manifest
@@ -21,6 +20,7 @@ from glassbox.provenance.models import (
     SplitArtifactReference,
 )
 from glassbox.provenance.runtime import verify_split_assignment_file
+from tests.resource_requirements import require_generated_training_test_memory
 
 
 def test_approved_sgd_plan_runs_generated_out_of_core_training(

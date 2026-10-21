@@ -18,7 +18,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Done |
-| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (local acceptance passed; hosted CI pending) |
+| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted PostgreSQL passed; browser training failure unresolved) |
 | M7 | Cloud and operations | 18-20 | Not started |
 
 ### M0 Foundations and benchmark harness
@@ -80,9 +80,15 @@ Exit criterion: the full flow works through the browser using the same core.
 Details and phased implementation: [M6 milestone](docs/milestones/M6.md).
 The original exit criterion, “the full flow works through the browser using the
 same core,” passed in local Phase 5 acceptance against Chromium, React, FastAPI,
-PostgreSQL 16, a separate worker, and existing Glassbox execution. M6 remains In
-progress until the hosted PostgreSQL and browser workflows run; the M6 commits
-have not been pushed. This is local acceptance, not hosted acceptance.
+PostgreSQL 16, a separate worker, and existing Glassbox execution. Hosted run
+[M6 PostgreSQL #8](https://github.com/sambaran01/Glassbox/actions/runs/39393266091)
+passed 9 tests. Hosted browser run
+[#9](https://github.com/sambaran01/Glassbox/actions/runs/39393266136) confirmed
+SSE reconnection after API recreation and passed its PostgreSQL and
+service/worker/API regression suites, but the final training job failed with
+`TRAINER_ERROR`; its persisted candidate-level failure details were not
+included. M6 remains in progress pending a successful hosted browser training
+flow. See [`docs/testing.md`](docs/testing.md) for H3-E11 evidence.
 
 The Leakage & Shortcut Detection Engine is tracked as staged work within the
 service layer. L1 evidence contracts, L2 detectors, L3-A durable scan jobs and
@@ -115,9 +121,13 @@ warnings. The 100K/1M/2M provenance helper benchmark measures artifact capture
 and verification primitives only; a paired training-overhead comparison,
 deliberately leaky generated execution, and full 2M split-bound detector run
 remain unverified. Historical runs without original evidence remain
-unsupported. Hosted CI remains pending. Model Failure Lab stages remain
-pending, and M6 remains In progress until hosted PostgreSQL and browser
-acceptance runs.
+unsupported. Hosted PostgreSQL worker acceptance passed in H3-E11, while the
+final browser training acceptance is still unresolved. F1 development is on
+`feature/f1-model-failure-lab`; F1-A and F1-B are complete locally, and F1-C is
+implemented locally with live browser/service acceptance pending. Current-source generated binary/multiclass/regression
+evidence and analysis, the deliberately underperforming model fixture, and the
+20K export/analysis benchmark passed. M6 remains In Progress until the hosted
+browser flow passes.
 
 H3-A documented the actual in-memory and out-of-core order and introduced
 strict, versioned contracts for compact assignments and runtime events. H3-B
@@ -188,6 +198,119 @@ incomplete environment-limited execution, not a pass. H3-E4 is still blocked
 pending a zero-failure full-suite run with PostgreSQL and all four LightGBM
 cases on a qualified, stable host. One LightGBM case was checked once and
 preflight-skipped at 1.55 GiB; the remaining three were not run.
+
+The published remediation at `1b56e1d55f5004fa33e7e9b3de0781e713caa0dd` ran as
+CI #30. Linux OOC passed (63 passed, no skips, including all four LightGBM
+lifecycle variants) and Windows publication passed (38 passed). The PostgreSQL
+16 full suite reported 741 passed, 1 skipped, and 2 unresolved golden failures.
+The general checks job failed to collect API tests because FastAPI was missing;
+local commit `93d7c94` added the `service` extra and was later published and
+hosted-verified in CI #34. M6 browser #7 timed out waiting for an SSE `Last-Event-ID`
+after API recreation, and M5 acceptance #12 failed during T2 replay with no
+diagnostic printed. H3-E remains incomplete; see [`docs/testing.md`](docs/testing.md).
+
+H3-E11's approved commits and diagnostic follow-up were published as
+`5c608e5828d73d345c3c1cf115ab70a48d0d7c19`. CI #34 passed Linux OOC (63 tests,
+no skips, including all four strict LightGBM lifecycle variants), the full
+PostgreSQL 16 suite (753 passed, 1 skipped, 0 failed), Windows artifact
+publication (38 passed), and standard checks (717 passed, 15 skipped, 22
+deselected). M5 clean-machine acceptance #15 passed canonical build, T2 replay,
+and plugin lifecycle under the v1 binary-score policy; M6 PostgreSQL #9 passed
+9 tests. M6 browser #10 reconnected successfully but training failed with
+`TRAINER_ERROR`. The bounded query found a failed metadata run, a still-created
+experiment, and no candidate rows; the inner failure remains unknown. Frontend
+tests, lint, typecheck, and build passed locally on this revision. H3-E remains
+incomplete. At this H3-E11 snapshot, F1-A local acceptance was complete and
+F1-B had not started. See
+[`docs/testing.md`](docs/testing.md) for
+run links and the remaining M6 diagnostic blocker.
+
+### F1 Model Failure Lab
+
+Status: **F1-A/B/C/D/E locally complete within documented SQLite/browser scopes**. PostgreSQL 16, hosted CI, broad Python suite, and H3-E M6 remain release gates. F1-C adds
+an experiment-scoped interactive view and durable read-only analysis job. The
+API derives feature eligibility from the verified package's approved plan,
+enforces server-owned sensitive/identifier rules and an operator blocklist at
+submission and report read, and prevents the browser from re-enabling excluded
+fields. Reports remain separate from immutable F1-A packages and display
+measurements as observed associations, never causes.
+
+Local acceptance passed through SQLite for real approved generated binary,
+multiclass, regression, and deliberately underperforming binary training. Each
+run reached verified F1-A evidence, durable F1-B work, report retrieval, and the
+React Failure Lab in cached Chromium. The underperforming fixture's independently
+measured held-out band and the engine's nearby cohort finding are recorded in
+[`docs/testing.md`](docs/testing.md). Browser checks covered cohort-to-row
+references, label order, residual metrics, server feature restrictions,
+refresh/no-retraining behavior, and 375/768/1280/1536 px layouts. The broad
+Windows unit suite passed (786 passed, 9 skipped); frontend tests, lint,
+typecheck, build, focused API tests, Ruff, formatting, and mypy passed.
+
+Docker/WSL and PostgreSQL 16 were unavailable; no hosted F1-C workflow ran.
+The API has no user/tenant authentication, and no 20K service/concurrent-load
+benchmark was run. Historical and out-of-core evidence remain unsupported.
+These limits do not invalidate the local SQLite/browser acceptance, but do not
+establish PostgreSQL, hosted, multi-user, or production-scale behavior. H3-E
+M6 browser training `TRAINER_ERROR` remains an independent release blocker.
+See [`docs/testing.md`](docs/testing.md), [`docs/benchmarks.md`](docs/benchmarks.md),
+and ADR-0018.
+
+F1-D adds the `glassbox.model-comparison/1` verifier/report, exact stable-row
+alignment, paired classification/regression metrics and bounded uncertainty,
+F1-B segment comparisons, immutable artifact and row-index publication,
+durable SQLite jobs/API, and the Compare Models view. Real generated
+LogisticRegression and RandomForest models were submitted through durable
+training and comparison jobs for binary, multiclass, and regression tasks.
+The API reports independently matched direct engine output, including paired
+transitions and row-index pagination. Chrome verified the varied-model reports
+for all three tasks; binary also verified F1-B segment navigation, responsive
+layouts, provenance, refresh without resubmission, and 20,000 paired rows.
+PostgreSQL 16, hosted CI, and the broad suite remain unverified release gates;
+focused backend/frontend checks, generated-training integration, mypy, lint,
+typecheck, and build passed. H3-E M6 `TRAINER_ERROR` remains a separate release
+blocker. See
+[the F1-D acceptance record](docs/testing.md#f1-d-verified-model-comparison-2026-10-21)
+and [ADR-0019](docs/adr/0019-verified-model-comparison.md).
+
+F1-E adds the deterministic `glassbox.improvement-advice/1` report over
+verified F1-A/B/D evidence, server-side F1-C eligible features, read-only
+investigative proposals, durable SQLite worker/API integration, and an Improve
+view in Failure Lab. No recommendation changes an approved plan or starts
+training. Real generated binary, multiclass, and regression API/worker paths
+have been exercised, including zero-recommendation insufficiency. Binary
+API/worker/browser acceptance and the 20K worker benchmark have passed. A real
+concentrated-residual regression recommendation and broader stale/corrupt/
+blocked-feature acceptance are now verified. F1-E2 used a real approved 8K-row
+nonlinear Ridge fixture; the 320-row supported upper-signal cohort measured
+MAE 10.3445 versus 5.3601 in its 1,280-row complement and produced four
+evidence-grounded investigative proposals. API/worker rejection covered
+corrupted/stale F1-A/B/D evidence, changed F1-D dataset/split identities,
+unapproved plans, and blocked-feature policy updates. Chromium rendered the
+persisted regression report and refresh retained one durable advice job. A
+mismatched F1-D identity probe found and fixed an incomplete full-run binding.
+No plan or training artifact changed from advice viewing. F1-E is locally
+complete within SQLite/API/worker/browser scope; PostgreSQL 16, hosted CI, the
+broad suite, and H3-E M6 remain release gates. See the [F1-E2 acceptance record](docs/testing.md#f1-e2-regression-evidence-and-security-acceptance-2026-10-21)
+and [ADR-0020](docs/adr/0020-evidence-grounded-improvement-advisor.md).
+
+### F1-R release verification (2026-10-21)
+
+Current-source frontend tests (63), lint, typecheck, and production build pass;
+Ruff, formatting, scoped mypy (19 files, with pinned `xgboost==3.1.1` installed),
+Python compilation, and dependency consistency pass. The full integration
+directory passes 40 tests, including a real isolated PostgreSQL 16 queue/API
+flow. A separate positive F1-E regression-advice flow passed with both metadata
+and durable job queue on PostgreSQL 16. The full unit suite reports 816 passed,
+2 skipped, and one failure: the EDA golden test's parquet-byte dataset hash
+differs on this Linux/PyArrow runtime while the generated EDA results match.
+F1-D comparison jobs have not been exercised against PostgreSQL, so full
+PostgreSQL F1-A–F1-E acceptance remains blocked. H3-E M6 still has a hosted
+`TRAINER_ERROR` with empty stderr and no candidate records; local generated
+training did not reproduce it. Hosted CI was not run on this uncommitted
+revision. No authenticated PR-creation tool is available in this task, and the
+workspace's `.git` metadata is read-only; no staging or commit was attempted.
+See the release matrix and exact evidence in [`STATE.md`](STATE.md) and
+[`docs/testing.md`](docs/testing.md#f1-r-release-hardening-2026-10-21).
 
 ### M7 Cloud and operations
 

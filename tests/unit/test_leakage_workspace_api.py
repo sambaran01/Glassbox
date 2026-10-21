@@ -7,7 +7,6 @@ from typing import Any
 
 import httpx
 from fastapi import FastAPI
-from tests.unit.test_leakage_decisions import _workflow
 
 from glassbox.api.app import create_app
 from glassbox.api.config import ServiceConfig
@@ -15,6 +14,7 @@ from glassbox.core.settings import Settings
 from glassbox.orchestration.jobs import JobQueue, JobStatus
 from glassbox.orchestration.worker import WorkerRuntime
 from glassbox.plans.schema import load_plan, plan_identity
+from tests.unit.test_leakage_decisions import _workflow
 
 
 def _request(app: FastAPI, method: str, path: str, **kwargs: Any) -> httpx.Response:

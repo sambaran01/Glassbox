@@ -96,7 +96,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.010382841266044177,
+          "skewness": -0.01038284126604,
           "std": 1046.443670871121,
           "zero_share": 0.00020138282875746796
         },
@@ -191,7 +191,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.0018198699109673578,
+          "skewness": 0.00181986991097,
           "std": 1.0016368066803416,
           "zero_share": 0.0
         },
@@ -286,7 +286,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.020923670516047287,
+          "skewness": 0.02092367051605,
           "std": 1.0037211346819679,
           "zero_share": 0.0
         },
@@ -381,7 +381,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.012588331843445426,
+          "skewness": -0.01258833184345,
           "std": 1.0005842203958055,
           "zero_share": 0.0
         },
@@ -476,7 +476,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.019020797206669635,
+          "skewness": 0.01902079720667,
           "std": 1.0037637266687074,
           "zero_share": 0.0
         },
@@ -571,7 +571,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.0016608211348068903,
+          "skewness": -0.00166082113481,
           "std": 0.9871913452000424,
           "zero_share": 0.0
         },
@@ -666,7 +666,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.0024218273712462235,
+          "skewness": 0.00242182737125,
           "std": 0.9997891036245954,
           "zero_share": 0.0
         },
@@ -761,7 +761,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "high",
-          "skewness": -2.170778734699448,
+          "skewness": -2.17077873469945,
           "std": 2.832642110510031,
           "zero_share": 0.0
         },
@@ -856,7 +856,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "high",
-          "skewness": 7.516728490680017,
+          "skewness": 7.51672849068002,
           "std": 2.243529773052596,
           "zero_share": 0.0
         },
@@ -951,7 +951,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.0003564174791336778,
+          "skewness": 0.00035641747913,
           "std": 0.9998804016888485,
           "zero_share": 0.0
         },
@@ -1046,7 +1046,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.013913089448317522,
+          "skewness": 0.01391308944832,
           "std": 1.0000132606600671,
           "zero_share": 0.0
         },
@@ -1141,7 +1141,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.004332109114464154,
+          "skewness": 0.00433210911446,
           "std": 1.0061276831359351,
           "zero_share": 0.0
         },
@@ -1236,7 +1236,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.019455240244594888,
+          "skewness": 0.01945524024459,
           "std": 1.0003821435640852,
           "zero_share": 0.0
         },
@@ -1331,7 +1331,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.008773106842533967,
+          "skewness": -0.00877310684253,
           "std": 1.0082645600395725,
           "zero_share": 0.0
         },
@@ -1426,7 +1426,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.005135530697778183,
+          "skewness": 0.00513553069778,
           "std": 1.004391811290695,
           "zero_share": 0.0
         },
@@ -1521,7 +1521,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.002019637112260525,
+          "skewness": -0.00201963711226,
           "std": 1.0082632963408327,
           "zero_share": 0.0
         },
@@ -1616,7 +1616,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.0019210696568735192,
+          "skewness": -0.00192106965687,
           "std": 0.9924146962464291,
           "zero_share": 0.0
         },
@@ -1711,7 +1711,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.018485932693063842,
+          "skewness": -0.01848593269306,
           "std": 1.0075854978280459,
           "zero_share": 0.0
         },
@@ -1806,7 +1806,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.010907729286134166,
+          "skewness": 0.01090772928613,
           "std": 1.004548253549804,
           "zero_share": 0.0
         },
@@ -1901,7 +1901,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.050455746612320544,
+          "skewness": 0.05045574661232,
           "std": 0.9969141896849665,
           "zero_share": 0.0
         },
@@ -1996,7 +1996,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.006217868383755295,
+          "skewness": 0.00621786838376,
           "std": 1.0062824413391023,
           "zero_share": 0.0
         },
@@ -2091,7 +2091,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.03295300315932949,
+          "skewness": -0.03295300315933,
           "std": 0.9997409793234502,
           "zero_share": 0.0
         },
@@ -2186,7 +2186,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.035842230922918335,
+          "skewness": -0.03584223092292,
           "std": 1.0125091593884021,
           "zero_share": 0.0
         },
@@ -2281,7 +2281,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": 0.019059658094025475,
+          "skewness": 0.01905965809403,
           "std": 1.0035005124375345,
           "zero_share": 0.0
         },
@@ -2376,7 +2376,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "symmetric",
-          "skewness": -0.030609665259726224,
+          "skewness": -0.03060966525973,
           "std": 1.0025171219180913,
           "zero_share": 0.0
         },
@@ -2471,7 +2471,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "moderate",
-          "skewness": 0.8503023715413137,
+          "skewness": 0.85030237154131,
           "std": 1.1763449811617575,
           "zero_share": 0.24864115363283418
         },
@@ -2566,7 +2566,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "moderate",
-          "skewness": 1.2155585501064101,
+          "skewness": 1.21555855010641,
           "std": 0.8408543785605381,
           "zero_share": 0.504064561734213
         },
@@ -2661,7 +2661,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "moderate",
-          "skewness": 0.5653308981653249,
+          "skewness": 0.56533089816532,
           "std": 1.7305443871850268,
           "zero_share": 0.05092421928484912
         },
@@ -2756,7 +2756,7 @@
           "robust_z_score_threshold": 3.5,
           "sample_rows": null,
           "skew_class": "high",
-          "skewness": 2.1726370654207385,
+          "skewness": 2.17263706542074,
           "std": 1.1955817627111844,
           "zero_share": 0.744419503678763
         }
@@ -2793,7 +2793,7 @@
             "zero_inflated_count"
           ],
           "evidence": {
-            "skewness": 2.1726370654207385
+            "skewness": 2.17263706542074
           },
           "message": "zero_inflated_count has absolute skew 2.17; log or power transform candidate.",
           "recommendation": "Investigate a log or power transform; source values are unchanged.",
@@ -2853,7 +2853,7 @@
             "heavy_outlier_value"
           ],
           "evidence": {
-            "skewness": -2.170778734699448
+            "skewness": -2.17077873469945
           },
           "message": "heavy_outlier_value has absolute skew 2.17; log or power transform candidate.",
           "recommendation": "Investigate a log or power transform; source values are unchanged.",
@@ -2889,7 +2889,7 @@
             "lognormal_value"
           ],
           "evidence": {
-            "skewness": 7.516728490680017
+            "skewness": 7.51672849068002
           },
           "message": "lognormal_value has absolute skew 7.52; log or power transform candidate.",
           "recommendation": "Investigate a log or power transform; source values are unchanged.",

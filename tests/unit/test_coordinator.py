@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import hashlib
 import json
 import os
@@ -93,6 +94,32 @@ def test_staged_directory_publication_never_replaces_destination(
 
     assert (destination / "artifact.txt").read_text(encoding="utf-8") == "existing"
     assert (source / "artifact.txt").read_text(encoding="utf-8") == "new"
+
+
+def test_staged_directory_publication_normalizes_nonempty_destination_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "stage"
+    source.mkdir()
+    (source / "artifact.txt").write_text("new", encoding="utf-8")
+    destination = tmp_path / "artifact"
+    destination.mkdir()
+    (destination / "artifact.txt").write_text("existing", encoding="utf-8")
+
+    def reject_existing_directory(*_args: object) -> None:
+        raise OSError(
+            errno.ENOTEMPTY,
+            "Directory not empty",
+            str(source),
+            str(destination),
+        )
+
+    monkeypatch.setattr(staging_module.os, "rename", reject_existing_directory)
+    with pytest.raises(FileExistsError):
+        rename_staged_directory(source, destination)
+
+    assert (source / "artifact.txt").read_text(encoding="utf-8") == "new"
+    assert (destination / "artifact.txt").read_text(encoding="utf-8") == "existing"
 
 
 def test_file_publication_survives_transient_permission_error_and_retry(

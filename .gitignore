@@ -37,3 +37,18 @@ frontend/node_modules/
 frontend/dist/
 frontend/playwright-report/
 frontend/test-results/
+
+# Local H3-E verification scratch outputs
+/.h/
+/.i/
+/.k/
+/.m/
+/.o/
+/.q/
+/.s/
+/.u/
+/.pytest-h3e-*/
+
+# Local test and acceptance output roots use hidden <letter><run-id> names.
+/.[a-z][0-9]*
+/frontend/.[a-z][0-9]*/

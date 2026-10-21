@@ -31,6 +31,14 @@ from glassbox.api.artifacts import (
     list_job_artifacts,
 )
 from glassbox.api.config import ServiceConfig
+from glassbox.api.failure_analysis import (
+    FailureAnalysisSubmission,
+    build_server_analysis_config,
+)
+from glassbox.api.model_comparison import (
+    ModelComparisonSubmission,
+    model_comparison_idempotency_key,
+)
 from glassbox.core.settings import Settings
 from glassbox.core.staging import publish_file_no_replace
 from glassbox.ingest.formats import detect_format
@@ -60,6 +68,28 @@ from glassbox.orchestration.metadata.protocol import MetadataStore
 from glassbox.orchestration.metadata.sqlalchemy_store import SQLAlchemyMetadataStore
 from glassbox.orchestration.queue_factory import QueueHandle, open_job_queue
 from glassbox.orchestration.worker import validate_job_payload
+from glassbox.provenance.evaluation import (
+    EvaluationEvidenceError,
+    canonical_json_bytes,
+    verify_evaluation_evidence,
+)
+from glassbox.reporting.failure_analysis import FailureAnalysisReport
+from glassbox.reporting.feature_eligibility import (
+    FAILURE_FEATURE_POLICY_VERSION,
+    ensure_report_features_eligible,
+    failure_analysis_eligibility,
+    report_source_feature_names,
+)
+from glassbox.reporting.improvement_advice import (
+    AdvisorConfig,
+    ImprovementAdviceError,
+    ImprovementAdviceReport,
+)
+from glassbox.reporting.model_comparison import (
+    ModelComparisonReport,
+    PairedRow,
+)
+from glassbox.storage.local import LocalDatasetStorage
 
 _JOB_ID = re.compile(r"^[0-9a-f]{32}$")
 _DATASET_ID = re.compile(r"^[0-9a-fA-F]{8,64}$")
@@ -74,6 +104,15 @@ _SAFE_RESULT_FIELDS = {
     "peak_rss_mb",
     "verification_status",
     "achieved_tier",
+    "compatibility_outcome",
+    "alignment_sha256",
+    "row_index_sha256",
+    "model_comparison_report_hash",
+    "model_comparison_rows",
+    "improvement_advice_report_hash",
+    "improvement_advice_report_sha256",
+    "improvement_advice_status",
+    "improvement_advice_recommendation_count",
 }
 _SAFE_SCHEMA_BYTES = 1024 * 1024
 
@@ -180,6 +219,16 @@ class PlanApprovalRequest(BaseModel):
     plan_identity: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
+class ImprovementAdviceSubmission(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+    schema_version: int = Field(default=1, ge=1, le=1)
+    training_job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    failure_analysis_job_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    model_comparison_job_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    analysis_config: AdvisorConfig = Field(default_factory=AdvisorConfig)
+
+
 class ProjectCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -263,6 +312,46 @@ def _job_document(job: Job) -> dict[str, object]:
         "failure_reason": job.failure_reason,
         "cancel_requested": job.cancel_requested,
     }
+
+
+def _read_model_comparison_row_index(
+    path: Path, expected_sha256: str, expected_rows: int
+) -> list[PairedRow]:
+    """Verify and load a bounded canonical paired-row index."""
+    maximum_bytes = 32 * 1024 * 1024
+    if (
+        path.is_symlink()
+        or not path.is_file()
+        or path.stat().st_size > maximum_bytes
+        or not re.fullmatch(r"[0-9a-f]{64}", expected_sha256)
+        or not 1 <= expected_rows <= 20_000
+    ):
+        raise ValueError("comparison row index is outside its verified bounds")
+    digest = hashlib.sha256()
+    rows: list[PairedRow] = []
+    previous_source_id = -1
+    with path.open("rb") as stream:
+        for line in stream:
+            digest.update(line)
+            if not line.endswith(b"\n") or len(line) > 16 * 1024:
+                raise ValueError("comparison row index line is invalid")
+            value = json.loads(line)
+            if not isinstance(value, dict):
+                raise ValueError("comparison row index entry is not an object")
+            if canonical_json_bytes(value) + b"\n" != line:
+                raise ValueError("comparison row index is not canonical")
+            row = PairedRow.model_validate(value)
+            if row.source_row_id <= previous_source_id:
+                raise ValueError(
+                    "comparison row identities are duplicated or unordered"
+                )
+            previous_source_id = row.source_row_id
+            rows.append(row)
+            if len(rows) > expected_rows:
+                raise ValueError("comparison row index contains excess entries")
+    if len(rows) != expected_rows or digest.hexdigest() != expected_sha256:
+        raise ValueError("comparison row index digest or row count mismatch")
+    return rows
 
 
 def _verified_project_scan(
@@ -809,6 +898,18 @@ def create_app(
             str | None, Header(alias="Idempotency-Key")
         ] = None,
     ) -> JSONResponse:
+        if body.kind in {
+            "failure_analysis",
+            "model_comparison",
+            "improvement_advice",
+        }:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_job_payload",
+                    "Failure Lab jobs must use their experiment-scoped endpoint.",
+                ),
+            )
         if (
             idempotency_header
             and body.idempotency_key
@@ -1044,6 +1145,9 @@ def create_app(
             "training": "training",
             "verification": "verification",
             "prediction": "prediction",
+            "failure-analysis": "failure_analysis",
+            "model-comparison": "model_comparison",
+            "improvement-advice": "improvement_advice",
         }.get(result_kind)
         if expected_kind is None or not _JOB_ID.fullmatch(job_id):
             raise HTTPException(
@@ -1074,6 +1178,9 @@ def create_app(
             "training": "package_path",
             "verification": "verification_report",
             "prediction": "prediction_path",
+            "failure-analysis": "failure_analysis_report",
+            "model-comparison": "model_comparison_report",
+            "improvement-advice": "improvement_advice_report",
         }[result_kind]
         raw_path = job.result.get(path_field)
         if isinstance(raw_path, str):
@@ -1113,6 +1220,563 @@ def create_app(
                     text = path.read_text(encoding="utf-8-sig")
                     rows = list(csv.DictReader(io.StringIO(text)))[:100]
                     artifact = {"rows": rows, "truncated": len(rows) == 100}
+                elif result_kind == "failure-analysis":
+                    if path.stat().st_size > 1024 * 1024:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=_error(
+                                "result_too_large",
+                                "Failure analysis report exceeds the response limit.",
+                            ),
+                        )
+                    report_bytes = path.read_bytes()
+                    expected_sha = job.result.get("failure_analysis_report_sha256")
+                    if (
+                        not isinstance(expected_sha, str)
+                        or hashlib.sha256(report_bytes).hexdigest() != expected_sha
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "failure_analysis_integrity_failure",
+                                "The persisted failure report failed integrity checks.",
+                            ),
+                        )
+                    parsed = FailureAnalysisReport.model_validate_json(report_bytes)
+                    if not parsed.verify_hash():
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "failure_analysis_integrity_failure",
+                                "The persisted failure report hash is invalid.",
+                            ),
+                        )
+                    report_experiment_id = job.payload.get("experiment_id")
+                    report_training_job_id = job.payload.get("training_job_id")
+                    expected_policy = job.result.get("eligibility_policy_version")
+                    if (
+                        not isinstance(report_experiment_id, str)
+                        or not isinstance(report_training_job_id, str)
+                        or expected_policy != FAILURE_FEATURE_POLICY_VERSION
+                        or parsed.evidence_identity.experiment_id
+                        != report_experiment_id
+                        or parsed.evidence_identity.package_manifest_sha256
+                        != job.payload.get("expected_package_manifest_sha256")
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "failure_analysis_provenance_mismatch",
+                                "The report does not match its selected evidence job.",
+                            ),
+                        )
+                    options, *_ = await run_in_threadpool(
+                        failure_analysis_options_for,
+                        report_experiment_id,
+                        report_training_job_id,
+                    )
+                    if (
+                        options.get("experiment_id") != report_experiment_id
+                        or options.get("training_job_id") != report_training_job_id
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "failure_analysis_provenance_mismatch",
+                                "The report does not match the verified training job.",
+                            ),
+                        )
+                    eligible = options.get("eligible_features")
+                    if not isinstance(eligible, list) or any(
+                        not isinstance(item, str) for item in eligible
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "failure_analysis_policy_unavailable",
+                                "Server feature eligibility could not be verified.",
+                            ),
+                        )
+                    try:
+                        ensure_report_features_eligible(
+                            report_source_feature_names(
+                                (
+                                    (dimension.feature, dimension.kind)
+                                    for finding in parsed.cohort_findings
+                                    for dimension in finding.dimensions
+                                ),
+                                task=parsed.task,
+                            ),
+                            eligible,
+                        )
+                    except ValueError as exc:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "failure_analysis_policy_mismatch",
+                                "The report includes a field blocked by current "
+                                "server policy.",
+                            ),
+                        ) from exc
+                    artifact = parsed.model_dump(mode="json")
+                elif result_kind == "model-comparison":
+                    if path.stat().st_size > 4 * 1024 * 1024:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=_error(
+                                "result_too_large",
+                                "Model comparison report exceeds the response limit.",
+                            ),
+                        )
+                    report_bytes = path.read_bytes()
+                    expected_sha = job.result.get("model_comparison_report_sha256")
+                    if (
+                        not isinstance(expected_sha, str)
+                        or hashlib.sha256(report_bytes).hexdigest() != expected_sha
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "model_comparison_integrity_failure",
+                                "The persisted comparison failed "
+                                "artifact verification.",
+                            ),
+                        )
+                    parsed_comparison = ModelComparisonReport.model_validate_json(
+                        report_bytes
+                    )
+                    if not parsed_comparison.verify_hash():
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "model_comparison_integrity_failure",
+                                "The persisted comparison content hash is invalid.",
+                            ),
+                        )
+                    baseline_experiment_id = job.payload.get("baseline_experiment_id")
+                    candidate_experiment_id = job.payload.get("candidate_experiment_id")
+                    baseline_job_id = job.payload.get("baseline_training_job_id")
+                    candidate_job_id = job.payload.get("candidate_training_job_id")
+                    if (
+                        not isinstance(baseline_experiment_id, str)
+                        or not isinstance(candidate_experiment_id, str)
+                        or not isinstance(baseline_job_id, str)
+                        or not isinstance(candidate_job_id, str)
+                        or parsed_comparison.baseline.experiment_id
+                        != baseline_experiment_id
+                        or parsed_comparison.candidate.experiment_id
+                        != candidate_experiment_id
+                        or parsed_comparison.baseline.training_job_id != baseline_job_id
+                        or parsed_comparison.candidate.training_job_id
+                        != candidate_job_id
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "model_comparison_provenance_mismatch",
+                                "The report does not match its selected training runs.",
+                            ),
+                        )
+                    (
+                        _,
+                        baseline_package,
+                        _,
+                        baseline_sha,
+                        baseline_experiment,
+                    ) = await run_in_threadpool(
+                        resolve_comparison_training_context, baseline_job_id
+                    )
+                    (
+                        _,
+                        candidate_package,
+                        _,
+                        candidate_sha,
+                        candidate_experiment,
+                    ) = await run_in_threadpool(
+                        resolve_comparison_training_context, candidate_job_id
+                    )
+                    if (
+                        baseline_experiment.get("id") != baseline_experiment_id
+                        or candidate_experiment.get("id") != candidate_experiment_id
+                        or parsed_comparison.baseline.package_manifest_sha256
+                        != baseline_sha
+                        or parsed_comparison.candidate.package_manifest_sha256
+                        != candidate_sha
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "model_comparison_provenance_mismatch",
+                                "The evidence packages changed since comparison.",
+                            ),
+                        )
+                    for package, package_sha, identity in (
+                        (baseline_package, baseline_sha, parsed_comparison.baseline),
+                        (
+                            candidate_package,
+                            candidate_sha,
+                            parsed_comparison.candidate,
+                        ),
+                    ):
+                        try:
+                            verified_evidence = await run_in_threadpool(
+                                verify_evaluation_evidence,
+                                package,
+                                expected_package_manifest_sha256=package_sha,
+                            )
+                        except (EvaluationEvidenceError, OSError, ValueError) as exc:
+                            raise HTTPException(
+                                status_code=409,
+                                detail=_error(
+                                    "model_comparison_evidence_integrity_failure",
+                                    "A selected F1-A evidence package no longer "
+                                    "verifies.",
+                                ),
+                            ) from exc
+                        manifest = verified_evidence.manifest
+                        if (
+                            verified_evidence.status != "available"
+                            or manifest is None
+                            or manifest.predictions is None
+                            or manifest.experiment_id != identity.experiment_id
+                            or manifest.training_job_id != identity.training_job_id
+                            or manifest.training_run_id != identity.training_run_id
+                            or manifest.dataset_fingerprint
+                            != identity.dataset_fingerprint
+                            or manifest.schema_fingerprint
+                            != identity.schema_fingerprint
+                            or manifest.model_sha256 != identity.model_sha256
+                            or manifest.approved_plan_identity
+                            != identity.approved_plan_identity
+                            or manifest.generated_source_sha256
+                            != identity.generated_source_sha256
+                            or manifest.approved_plan_sha256
+                            != identity.approved_plan_sha256
+                            or manifest.split_identity != identity.split_identity
+                            or manifest.split_assignments_sha256
+                            != identity.split_assignments_sha256
+                            or manifest.predictions.sha256 != identity.prediction_sha256
+                            or manifest.predictions.rows != identity.prediction_rows
+                            or manifest.estimator_class != identity.estimator_class
+                            or manifest.task != identity.task
+                            or manifest.class_labels != identity.class_labels
+                            or manifest.probability_class_labels
+                            != identity.probability_class_labels
+                        ):
+                            raise HTTPException(
+                                status_code=409,
+                                detail=_error(
+                                    "model_comparison_evidence_integrity_failure",
+                                    "A selected F1-A package no longer matches "
+                                    "the report provenance.",
+                                ),
+                            )
+                    if parsed_comparison.segments.get("status") == "available":
+                        eligible_features: set[str] | None = None
+                        for run_experiment_id, training_job_id in (
+                            (baseline_experiment_id, baseline_job_id),
+                            (candidate_experiment_id, candidate_job_id),
+                        ):
+                            options, *_ = await run_in_threadpool(
+                                failure_analysis_options_for,
+                                run_experiment_id,
+                                training_job_id,
+                            )
+                            eligible = options.get("eligible_features")
+                            if not isinstance(eligible, list) or any(
+                                not isinstance(item, str) for item in eligible
+                            ):
+                                raise HTTPException(
+                                    status_code=409,
+                                    detail=_error(
+                                        "model_comparison_policy_unavailable",
+                                        "Current feature eligibility could not "
+                                        "be verified.",
+                                    ),
+                                )
+                            current_eligible = set(eligible)
+                            eligible_features = (
+                                current_eligible
+                                if eligible_features is None
+                                else eligible_features & current_eligible
+                            )
+                        try:
+                            segment_dimensions = [
+                                dimension
+                                for item in parsed_comparison.segments.get("items", [])
+                                if isinstance(item, dict)
+                                for dimension in item.get("dimensions", [])
+                                if isinstance(dimension, dict)
+                                and isinstance(dimension.get("feature"), str)
+                                and isinstance(dimension.get("kind"), str)
+                            ]
+                            source_features = report_source_feature_names(
+                                (
+                                    (str(item["feature"]), str(item["kind"]))
+                                    for item in segment_dimensions
+                                ),
+                                task=parsed_comparison.task,
+                            )
+                            ensure_report_features_eligible(
+                                source_features, eligible_features or set()
+                            )
+                        except ValueError as exc:
+                            raise HTTPException(
+                                status_code=409,
+                                detail=_error(
+                                    "model_comparison_policy_mismatch",
+                                    "The report includes a field blocked by "
+                                    "current server policy.",
+                                ),
+                            ) from exc
+                    artifact = parsed_comparison.model_dump(mode="json")
+                elif result_kind == "improvement-advice":
+                    if path.stat().st_size > 4 * 1024 * 1024:
+                        raise HTTPException(
+                            status_code=413,
+                            detail=_error(
+                                "result_too_large",
+                                "Improvement advice report exceeds the response limit.",
+                            ),
+                        )
+                    content = path.read_bytes()
+                    expected_sha = job.result.get("improvement_advice_report_sha256")
+                    if (
+                        not isinstance(expected_sha, str)
+                        or hashlib.sha256(content).hexdigest() != expected_sha
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_integrity_failure",
+                                "The persisted improvement advice failed "
+                                "integrity checks.",
+                            ),
+                        )
+                    try:
+                        advice = ImprovementAdviceReport.model_validate_json(content)
+                    except ValueError as exc:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_schema_unsupported",
+                                "The persisted improvement advice schema is "
+                                "unsupported.",
+                            ),
+                        ) from exc
+                    if not advice.verify_hash():
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_integrity_failure",
+                                "The improvement advice report content hash "
+                                "is invalid.",
+                            ),
+                        )
+                    experiment_id = job.payload.get("experiment_id")
+                    training_job_id = job.payload.get("training_job_id")
+                    if (
+                        not isinstance(experiment_id, str)
+                        or not isinstance(training_job_id, str)
+                        or advice.evidence_identity.experiment_id != experiment_id
+                        or advice.evidence_identity.training_job_id != training_job_id
+                        or advice.report_sha256
+                        != job.result.get("improvement_advice_report_hash")
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_provenance_mismatch",
+                                "The advice report does not match its selected "
+                                "training job.",
+                            ),
+                        )
+                    (
+                        training_job,
+                        package,
+                        _dataset,
+                        package_sha,
+                        experiment,
+                    ) = await run_in_threadpool(
+                        resolve_failure_analysis_context,
+                        experiment_id,
+                        training_job_id,
+                    )
+                    evidence = await run_in_threadpool(
+                        verify_evaluation_evidence,
+                        package,
+                        expected_package_manifest_sha256=package_sha,
+                    )
+                    manifest = evidence.manifest
+                    evaluation_manifest_path = (
+                        package / "metadata" / "evaluation-evidence.json"
+                    )
+                    evaluation_manifest_sha = await run_in_threadpool(
+                        lambda: hashlib.sha256(
+                            evaluation_manifest_path.read_bytes()
+                        ).hexdigest()
+                    )
+                    if (
+                        evidence.status != "available"
+                        or manifest is None
+                        or manifest.predictions is None
+                        or package_sha
+                        != advice.evidence_identity.package_manifest_sha256
+                        or evaluation_manifest_sha
+                        != advice.evidence_identity.evaluation_manifest_sha256
+                        or manifest.model_sha256
+                        != advice.evidence_identity.model_sha256
+                        or manifest.approved_plan_identity
+                        != advice.approved_plan_identity
+                        or experiment.get("id") != experiment_id
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_stale_evidence",
+                                "The verified F1-A evidence changed since "
+                                "advice generation.",
+                            ),
+                        )
+                    plan_path_value = training_job.payload.get("plan_path")
+                    if not isinstance(plan_path_value, str):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_plan_unavailable",
+                                "The approved plan provenance is unavailable.",
+                            ),
+                        )
+                    plan_path = _safe_home_path(
+                        plan_path_value, config.home, field="approved_plan"
+                    )
+                    try:
+                        from glassbox.plans import load_plan, validate_approved_plan
+
+                        plan = await run_in_threadpool(load_plan, plan_path)
+                        approved_identity = await run_in_threadpool(
+                            validate_approved_plan, plan
+                        )
+                    except (OSError, ValueError) as exc:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_stale_plan",
+                                "The approved plan could not be reverified.",
+                            ),
+                        ) from exc
+                    if approved_identity != advice.approved_plan_identity:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_stale_plan",
+                                "The approved plan changed since advice generation.",
+                            ),
+                        )
+                    options, *_ = await run_in_threadpool(
+                        failure_analysis_options_for, experiment_id, training_job_id
+                    )
+                    eligible = options.get("eligible_features")
+                    if not isinstance(eligible, list) or any(
+                        not isinstance(item, str) for item in eligible
+                    ):
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_policy_unavailable",
+                                "Current feature eligibility could not be verified.",
+                            ),
+                        )
+                    advice_dimensions = [
+                        dimension
+                        for recommendation in advice.recommendations
+                        for observation in recommendation.observed_evidence
+                        for dimension in observation.get("dimensions", [])
+                        if isinstance(dimension, dict)
+                        and isinstance(dimension.get("feature"), str)
+                        and isinstance(dimension.get("kind"), str)
+                    ]
+                    advice_features = report_source_feature_names(
+                        (
+                            (str(dimension["feature"]), str(dimension["kind"]))
+                            for dimension in advice_dimensions
+                        ),
+                        task=advice.evidence_identity.task,
+                    )
+                    try:
+                        ensure_report_features_eligible(advice_features, eligible)
+                    except ValueError as exc:
+                        raise HTTPException(
+                            status_code=409,
+                            detail=_error(
+                                "improvement_advice_policy_mismatch",
+                                "The advice contains a feature blocked by "
+                                "current server policy.",
+                            ),
+                        ) from exc
+                    failure_source_id = job.payload.get("failure_analysis_job_id")
+                    if advice.evidence_identity.failure_report_sha256 is not None:
+                        if not isinstance(failure_source_id, str):
+                            raise HTTPException(
+                                status_code=409,
+                                detail=_error(
+                                    "improvement_advice_stale_evidence",
+                                    "The linked F1-B report identity is unavailable.",
+                                ),
+                            )
+                        _, _, current_failure = await run_in_threadpool(
+                            improvement_advice_source_report,
+                            failure_source_id,
+                            kind="failure_analysis",
+                            experiment_id=experiment_id,
+                            training_job_id=training_job_id,
+                            package_sha=package_sha,
+                        )
+                        if (
+                            not isinstance(current_failure, FailureAnalysisReport)
+                            or current_failure.report_hash
+                            != advice.evidence_identity.failure_report_sha256
+                        ):
+                            raise HTTPException(
+                                status_code=409,
+                                detail=_error(
+                                    "improvement_advice_stale_evidence",
+                                    "The linked F1-B report changed since "
+                                    "advice generation.",
+                                ),
+                            )
+                    comparison_source_id = job.payload.get("model_comparison_job_id")
+                    if advice.evidence_identity.comparison_report_sha256 is not None:
+                        if not isinstance(comparison_source_id, str):
+                            raise HTTPException(
+                                status_code=409,
+                                detail=_error(
+                                    "improvement_advice_stale_evidence",
+                                    "The linked F1-D report identity is unavailable.",
+                                ),
+                            )
+                        _, _, current_comparison = await run_in_threadpool(
+                            improvement_advice_source_report,
+                            comparison_source_id,
+                            kind="model_comparison",
+                            experiment_id=experiment_id,
+                            training_job_id=training_job_id,
+                            package_sha=package_sha,
+                        )
+                        if (
+                            not isinstance(current_comparison, ModelComparisonReport)
+                            or current_comparison.report_sha256
+                            != advice.evidence_identity.comparison_report_sha256
+                        ):
+                            raise HTTPException(
+                                status_code=409,
+                                detail=_error(
+                                    "improvement_advice_stale_evidence",
+                                    "The linked F1-D report changed since "
+                                    "advice generation.",
+                                ),
+                            )
+                    artifact = advice.model_dump(mode="json")
                 else:
                     if path.stat().st_size > 1024 * 1024:
                         raise HTTPException(
@@ -1134,6 +1798,172 @@ def create_app(
         result["job_id"] = job.id
         result["artifact"] = artifact
         return result
+
+    @app.get("/api/v1/results/model-comparison/{job_id}/rows")
+    async def model_comparison_rows(
+        job_id: str,
+        request: Request,
+        transition: str | None = None,
+        segment_id: str | None = None,
+        sort_by: str = "source_row_id",
+        direction: str = "asc",
+        offset: int = 0,
+        limit: int = 50,
+    ) -> dict[str, object]:
+        allowed_transitions = {
+            "both_correct",
+            "both_incorrect",
+            "baseline_correct_candidate_incorrect",
+            "baseline_incorrect_candidate_correct",
+            "improved",
+            "regressed",
+            "unchanged",
+        }
+        if (
+            (transition is not None and transition not in allowed_transitions)
+            or (
+                segment_id is not None
+                and re.fullmatch(r"[0-9a-f]{64}", segment_id) is None
+            )
+            or sort_by
+            not in {
+                "source_row_id",
+                "improvement",
+                "baseline_absolute_error",
+                "candidate_absolute_error",
+            }
+            or direction not in {"asc", "desc"}
+            or offset < 0
+            or not 1 <= limit <= 100
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_model_comparison_filter",
+                    "The comparison row filter or page bounds are invalid.",
+                ),
+            )
+        result_document = await typed_result("model-comparison", job_id, request)
+        report_raw = result_document.get("artifact")
+        if not isinstance(report_raw, dict):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "model_comparison_report_unavailable",
+                    "The verified comparison report is unavailable.",
+                ),
+            )
+        report = ModelComparisonReport.model_validate(report_raw)
+        if report.row_index_sha256 is None:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "model_comparison_rows_unsupported",
+                    "Paired row drill-down is unavailable for this "
+                    "compatibility outcome.",
+                ),
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, job_id)
+        if job is None or job.result is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("result_not_found", "Comparison result was not found."),
+            )
+        raw_index = job.result.get("model_comparison_rows")
+        index_sha = job.result.get("row_index_sha256")
+        if not isinstance(raw_index, str) or index_sha != report.row_index_sha256:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "model_comparison_rows_integrity_failure",
+                    "The comparison row index is unavailable or mismatched.",
+                ),
+            )
+        index_path = _safe_home_path(
+            raw_index, config.home, field="model_comparison_rows"
+        )
+        try:
+            all_rows = await run_in_threadpool(
+                _read_model_comparison_row_index,
+                index_path,
+                report.row_index_sha256,
+                report.row_index_rows,
+            )
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "model_comparison_rows_integrity_failure",
+                    "The comparison row index failed verification.",
+                ),
+            ) from exc
+        selected = [
+            item
+            for item in all_rows
+            if transition is None or item.transition == transition
+        ]
+        if segment_id is not None:
+            selected = [item for item in selected if segment_id in item.segment_ids]
+
+        def row_sort_key(item: PairedRow) -> int | float:
+            if sort_by == "source_row_id":
+                return item.source_row_id
+            if sort_by == "improvement":
+                return (
+                    item.improvement if item.improvement is not None else float("-inf")
+                )
+            if sort_by == "baseline_absolute_error":
+                return (
+                    item.baseline_absolute_error
+                    if item.baseline_absolute_error is not None
+                    else float("-inf")
+                )
+            return (
+                item.candidate_absolute_error
+                if item.candidate_absolute_error is not None
+                else float("-inf")
+            )
+
+        selected.sort(
+            key=lambda item: (row_sort_key(item), item.source_row_id),
+            reverse=direction == "desc",
+        )
+        return {
+            "job_id": job_id,
+            "report_sha256": report.report_sha256,
+            "transition": transition,
+            "segment_id": segment_id,
+            "sort_by": sort_by,
+            "direction": direction,
+            "offset": offset,
+            "limit": limit,
+            "total": len(selected),
+            "items": [
+                item.model_dump(mode="json")
+                for item in selected[offset : offset + limit]
+            ],
+        }
+
+    @app.get("/api/v1/results/model-comparison/{job_id}/segments")
+    async def model_comparison_segments(
+        job_id: str, request: Request
+    ) -> dict[str, object]:
+        result_document = await typed_result("model-comparison", job_id, request)
+        report_raw = result_document.get("artifact")
+        if not isinstance(report_raw, dict):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "model_comparison_report_unavailable",
+                    "The verified comparison report is unavailable.",
+                ),
+            )
+        report = ModelComparisonReport.model_validate(report_raw)
+        return {
+            "job_id": job_id,
+            "report_sha256": report.report_sha256,
+            **report.segments,
+        }
 
     @app.get("/api/v1/datasets")
     async def list_datasets(
@@ -2406,6 +3236,878 @@ def create_app(
         return await run_in_threadpool(
             _training_jobs_for_experiment, jobs, experiment_id, config.home
         )
+
+    def resolve_failure_analysis_context(
+        experiment_id: str, training_job_id: str
+    ) -> tuple[Job, Path, Path, str, dict[str, object]]:
+        if not _EXPERIMENT_ID.fullmatch(experiment_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        experiment = request_metadata.get_experiment(experiment_id)
+        if experiment is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error("experiment_not_found", "Experiment was not found."),
+            )
+        jobs = request_queue.list(limit=config.max_jobs_per_request)
+        approved_jobs = _training_jobs_for_experiment(jobs, experiment_id, config.home)
+        if not any(item.get("id") == training_job_id for item in approved_jobs):
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "training_evidence_unavailable",
+                    "No verified training package is linked to this experiment.",
+                ),
+            )
+        training_job = request_queue.get(training_job_id)
+        if training_job is None or training_job.result is None:
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "training_evidence_unavailable",
+                    "The selected training package is unavailable.",
+                ),
+            )
+        raw_package = training_job.result.get("package_path")
+        expected_package_sha = training_job.result.get("package_manifest_sha256")
+        if not isinstance(raw_package, str) or not isinstance(
+            expected_package_sha, str
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "training_evidence_unavailable",
+                    "The selected training job has no trusted package identity.",
+                ),
+            )
+        package = _safe_home_path(raw_package, config.home, field="package_path")
+        dataset_version_id = experiment.get("dataset_version_id")
+        versions = [
+            row
+            for row in request_metadata.list_datasets()
+            if row.get("id") == dataset_version_id
+        ]
+        if len(versions) != 1:
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "registered_dataset_unavailable",
+                    "The experiment's registered dataset is unavailable.",
+                ),
+            )
+        dataset_hash = versions[0].get("dataset_hash")
+        if not isinstance(dataset_hash, str) or not re.fullmatch(
+            r"[0-9a-f]{64}", dataset_hash
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "registered_dataset_unavailable",
+                    "The experiment's registered dataset identity is invalid.",
+                ),
+            )
+        storage = LocalDatasetStorage(config.home)
+        dataset = _safe_home_path(
+            str(storage.dataset_path(dataset_hash) / "data.parquet"),
+            config.home,
+            field="registered_dataset",
+        )
+        if not package.is_dir() or not dataset.is_file():
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "registered_evidence_unavailable",
+                    "The verified package or registered dataset file is unavailable.",
+                ),
+            )
+        return training_job, package, dataset, expected_package_sha, experiment
+
+    def failure_analysis_options_for(
+        experiment_id: str, training_job_id: str
+    ) -> tuple[dict[str, object], Job, Path, Path, str]:
+        training_job, package, dataset, expected_sha, _ = (
+            resolve_failure_analysis_context(experiment_id, training_job_id)
+        )
+        try:
+            options = failure_analysis_eligibility(
+                package,
+                expected_package_manifest_sha256=expected_sha,
+                server_blocked_features=(
+                    request_settings.failure_analysis_blocked_features
+                ),
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "failure_evidence_unsupported",
+                    "The package has no supported verified prediction evidence.",
+                ),
+            ) from exc
+        if (
+            options.get("experiment_id") != experiment_id
+            or options.get("training_job_id") != training_job_id
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "failure_evidence_mismatch",
+                    "The package does not match this experiment or training job.",
+                ),
+            )
+        return options, training_job, package, dataset, expected_sha
+
+    def resolve_comparison_training_context(
+        training_job_id: str,
+    ) -> tuple[Job, Path, Path, str, dict[str, object]]:
+        """Resolve one successful training job through its own experiment."""
+        if not _JOB_ID.fullmatch(training_job_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "training_evidence_unavailable", "Training run was not found."
+                ),
+            )
+        training_job = request_queue.get(training_job_id)
+        if (
+            training_job is None
+            or training_job.kind != "training"
+            or training_job.status is not JobStatus.SUCCEEDED
+            or training_job.result is None
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "training_evidence_unavailable",
+                    "A successful training run is required.",
+                ),
+            )
+        raw_package = training_job.result.get("package_path")
+        if not isinstance(raw_package, str):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "training_evidence_unavailable",
+                    "The selected training run has no trusted package.",
+                ),
+            )
+        package = _safe_home_path(raw_package, config.home, field="package_path")
+        experiment_record = _safe_home_path(
+            str(package / "metadata" / "experiment.json"),
+            config.home,
+            field="experiment metadata",
+        )
+        try:
+            document = json.loads(experiment_record.read_text(encoding="utf-8"))
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "training_evidence_unavailable",
+                    "The selected run's experiment identity is unavailable.",
+                ),
+            ) from exc
+        experiment_id = (
+            document.get("experiment_id") if isinstance(document, dict) else None
+        )
+        if not isinstance(experiment_id, str) or not _EXPERIMENT_ID.fullmatch(
+            experiment_id
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "training_evidence_unavailable",
+                    "The selected run's experiment identity is invalid.",
+                ),
+            )
+        return resolve_failure_analysis_context(experiment_id, training_job_id)
+
+    request_metadata = metadata
+    request_queue = queue
+    request_settings = config.settings
+
+    @app.get("/api/v1/experiments/{experiment_id}/failure-analysis/options")
+    async def get_failure_analysis_options(
+        experiment_id: str, training_job_id: str
+    ) -> dict[str, object]:
+        options, *_ = await run_in_threadpool(
+            failure_analysis_options_for, experiment_id, training_job_id
+        )
+        return {key: value for key, value in options.items() if not key.startswith("_")}
+
+    def comparison_run_documents(limit: int) -> dict[str, object]:
+        """List run IDs without eagerly scanning every F1-A prediction artifact."""
+        jobs = request_queue.list(limit=config.max_jobs_per_request)
+        items: list[dict[str, object]] = []
+        for training_job in jobs:
+            if (
+                training_job.kind != "training"
+                or training_job.status is not JobStatus.SUCCEEDED
+            ):
+                continue
+            try:
+                raw_package = (
+                    training_job.result.get("package_path")
+                    if training_job.result is not None
+                    else None
+                )
+                if not isinstance(raw_package, str):
+                    continue
+                package = _safe_home_path(
+                    raw_package, config.home, field="package_path"
+                )
+                experiment_record = _safe_home_path(
+                    str(package / "metadata" / "experiment.json"),
+                    config.home,
+                    field="experiment metadata",
+                )
+                if not package.is_dir() or experiment_record.stat().st_size > 64 * 1024:
+                    continue
+                document = json.loads(experiment_record.read_text(encoding="utf-8"))
+                experiment_id = (
+                    document.get("experiment_id")
+                    if isinstance(document, dict)
+                    else None
+                )
+                if (
+                    not isinstance(experiment_id, str)
+                    or not _EXPERIMENT_ID.fullmatch(experiment_id)
+                    or request_metadata.get_experiment(experiment_id) is None
+                ):
+                    continue
+                items.append(
+                    {**_job_document(training_job), "experiment_id": experiment_id}
+                )
+            except (HTTPException, ValueError, OSError, UnicodeError):
+                # This bounded listing exposes only job/experiment identity;
+                # selected packages are verified lazily by the options endpoint.
+                continue
+            if len(items) >= limit:
+                break
+        return {"items": items, "total": len(items)}
+
+    @app.get("/api/v1/model-comparison-runs")
+    async def list_model_comparison_runs(limit: int = 100) -> dict[str, object]:
+        """List successful training runs; selected evidence is verified on demand."""
+        if not 1 <= limit <= config.max_jobs_per_request:
+            raise HTTPException(
+                status_code=422,
+                detail=_error("invalid_limit", "limit is outside the supported range."),
+            )
+        return await run_in_threadpool(comparison_run_documents, limit)
+
+    @app.get("/api/v1/experiments/{experiment_id}/failure-analysis/jobs")
+    async def get_failure_analysis_jobs(
+        experiment_id: str, training_job_id: str
+    ) -> dict[str, object]:
+        options, *_ = await run_in_threadpool(
+            failure_analysis_options_for, experiment_id, training_job_id
+        )
+        jobs = await run_in_threadpool(
+            request_queue.list, limit=config.max_jobs_per_request
+        )
+        matching = [
+            _job_document(job)
+            for job in jobs
+            if job.kind == "failure_analysis"
+            and job.payload.get("experiment_id") == experiment_id
+            and job.payload.get("training_job_id") == training_job_id
+            and job.payload.get("expected_package_manifest_sha256")
+            == options.get("package_manifest_sha256")
+        ]
+        return {"items": matching, "total": len(matching)}
+
+    @app.post(
+        "/api/v1/experiments/{experiment_id}/failure-analysis",
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def submit_failure_analysis(
+        experiment_id: str,
+        body: FailureAnalysisSubmission,
+        request: Request,
+        idempotency_header: Annotated[
+            str | None, Header(alias="Idempotency-Key")
+        ] = None,
+    ) -> JSONResponse:
+        (
+            options,
+            _training_job,
+            package,
+            dataset,
+            expected_sha,
+        ) = await run_in_threadpool(
+            failure_analysis_options_for,
+            experiment_id,
+            body.training_job_id,
+        )
+        try:
+            analysis_config = build_server_analysis_config(options, body)
+            payload = validate_job_payload(
+                "failure_analysis",
+                {
+                    "schema_version": 1,
+                    "experiment_id": experiment_id,
+                    "training_job_id": body.training_job_id,
+                    "package_path": str(package),
+                    "dataset_path": str(dataset),
+                    "expected_package_manifest_sha256": expected_sha,
+                    "analysis_config": analysis_config.model_dump(mode="json"),
+                    "eligibility_policy_version": FAILURE_FEATURE_POLICY_VERSION,
+                    "eligible_feature_count": options["eligible_feature_count"],
+                },
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_failure_analysis_controls",
+                    "The selected features or analysis controls are invalid.",
+                ),
+            ) from exc
+        job = await enqueue(
+            request,
+            "failure_analysis",
+            payload,
+            idempotency_key=idempotency_header,
+            retry_safe=True,
+        )
+        document = _job_document(job)
+        document["status_url"] = f"/api/v1/jobs/{job.id}"
+        document["events_url"] = f"/api/v1/jobs/{job.id}/events"
+        document["report_url"] = f"/api/v1/results/failure-analysis/{job.id}"
+        return JSONResponse(status_code=202, content=document)
+
+    @app.get("/api/v1/experiments/{experiment_id}/model-comparisons")
+    async def list_model_comparisons(
+        experiment_id: str,
+        baseline_training_job_id: str,
+        candidate_training_job_id: str,
+        request: Request,
+    ) -> dict[str, object]:
+        if baseline_training_job_id == candidate_training_job_id:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_model_selection",
+                    "Choose two different successful training jobs.",
+                ),
+            )
+        await run_in_threadpool(
+            resolve_failure_analysis_context,
+            experiment_id,
+            baseline_training_job_id,
+        )
+        candidate_context = await run_in_threadpool(
+            resolve_comparison_training_context, candidate_training_job_id
+        )
+        candidate_experiment_id = str(candidate_context[4]["id"])
+        jobs = await run_in_threadpool(
+            request.app.state.queue.list, limit=config.max_jobs_per_request
+        )
+        matching = [
+            _job_document(job)
+            for job in jobs
+            if job.kind == "model_comparison"
+            and job.payload.get("baseline_experiment_id") == experiment_id
+            and job.payload.get("candidate_experiment_id") == candidate_experiment_id
+            and job.payload.get("baseline_training_job_id") == baseline_training_job_id
+            and job.payload.get("candidate_training_job_id")
+            == candidate_training_job_id
+        ]
+        return {"items": matching, "total": len(matching)}
+
+    @app.post(
+        "/api/v1/experiments/{experiment_id}/model-comparisons",
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def submit_model_comparison(
+        experiment_id: str,
+        body: ModelComparisonSubmission,
+        request: Request,
+        idempotency_header: Annotated[
+            str | None, Header(alias="Idempotency-Key")
+        ] = None,
+    ) -> JSONResponse:
+        try:
+            (
+                baseline_job,
+                baseline_package,
+                baseline_dataset,
+                baseline_package_sha,
+                _,
+            ) = await run_in_threadpool(
+                resolve_failure_analysis_context,
+                experiment_id,
+                body.baseline_training_job_id,
+            )
+            (
+                candidate_job,
+                candidate_package,
+                candidate_dataset,
+                candidate_package_sha,
+                candidate_experiment,
+            ) = await run_in_threadpool(
+                resolve_comparison_training_context,
+                body.candidate_training_job_id,
+            )
+            candidate_experiment_id = str(candidate_experiment["id"])
+            baseline_options, *_ = await run_in_threadpool(
+                failure_analysis_options_for,
+                experiment_id,
+                body.baseline_training_job_id,
+            )
+            candidate_options, *_ = await run_in_threadpool(
+                failure_analysis_options_for,
+                candidate_experiment_id,
+                body.candidate_training_job_id,
+            )
+        except HTTPException:
+            raise
+        except (ValueError, OSError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "model_comparison_evidence_unsupported",
+                    "Both runs need supported, verified F1-A evidence.",
+                ),
+            ) from exc
+        if (
+            baseline_options.get("experiment_id") != experiment_id
+            or candidate_options.get("experiment_id") != candidate_experiment_id
+            or baseline_options.get("package_manifest_sha256") != baseline_package_sha
+            or candidate_options.get("package_manifest_sha256") != candidate_package_sha
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "model_comparison_evidence_mismatch",
+                    "The selected runs do not match their verified F1-A evidence.",
+                ),
+            )
+
+        def latest_failure_report(
+            report_experiment_id: str, training_job_id: str, package_sha: str
+        ) -> tuple[str | None, str | None]:
+            jobs = request_queue.list(limit=config.max_jobs_per_request)
+            matching = sorted(
+                (
+                    job
+                    for job in jobs
+                    if job.kind == "failure_analysis"
+                    and job.status is JobStatus.SUCCEEDED
+                    and job.payload.get("experiment_id") == report_experiment_id
+                    and job.payload.get("training_job_id") == training_job_id
+                    and job.result is not None
+                    and job.result.get("evidence_package_manifest_sha256")
+                    == package_sha
+                    and job.result.get("eligibility_policy_version")
+                    == FAILURE_FEATURE_POLICY_VERSION
+                ),
+                key=lambda item: (item.created_at, item.id),
+                reverse=True,
+            )
+            for job in matching:
+                assert job.result is not None
+                raw_path = job.result.get("failure_analysis_report")
+                digest = job.result.get("failure_analysis_report_sha256")
+                if not isinstance(raw_path, str) or not isinstance(digest, str):
+                    continue
+                try:
+                    path = _safe_home_path(
+                        raw_path, config.home, field="failure_analysis_report"
+                    )
+                    if (
+                        path.is_file()
+                        and path.stat().st_size <= 4 * 1024 * 1024
+                        and hashlib.sha256(path.read_bytes()).hexdigest() == digest
+                    ):
+                        return str(path), digest
+                except (OSError, HTTPException):
+                    continue
+            return None, None
+
+        baseline_report_path, baseline_report_sha = await run_in_threadpool(
+            latest_failure_report,
+            experiment_id,
+            body.baseline_training_job_id,
+            baseline_package_sha,
+        )
+        candidate_report_path, candidate_report_sha = await run_in_threadpool(
+            latest_failure_report,
+            candidate_experiment_id,
+            body.candidate_training_job_id,
+            candidate_package_sha,
+        )
+        comparison_config = body.comparison_config
+        try:
+            payload = validate_job_payload(
+                "model_comparison",
+                {
+                    "schema_version": 1,
+                    "baseline_experiment_id": experiment_id,
+                    "candidate_experiment_id": candidate_experiment_id,
+                    "baseline_training_job_id": body.baseline_training_job_id,
+                    "candidate_training_job_id": body.candidate_training_job_id,
+                    "baseline_package_path": str(baseline_package),
+                    "candidate_package_path": str(candidate_package),
+                    "baseline_dataset_path": str(baseline_dataset),
+                    "candidate_dataset_path": str(candidate_dataset),
+                    "expected_baseline_package_manifest_sha256": baseline_package_sha,
+                    "expected_candidate_package_manifest_sha256": candidate_package_sha,
+                    "comparison_config": comparison_config.model_dump(mode="json"),
+                    "baseline_failure_report_path": baseline_report_path,
+                    "baseline_failure_report_sha256": baseline_report_sha,
+                    "candidate_failure_report_path": candidate_report_path,
+                    "candidate_failure_report_sha256": candidate_report_sha,
+                },
+            )
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_model_comparison_request",
+                    "The selected model comparison could not be queued.",
+                ),
+            ) from exc
+        default_key = model_comparison_idempotency_key(
+            body.baseline_training_job_id,
+            body.candidate_training_job_id,
+            baseline_package_sha,
+            candidate_package_sha,
+            comparison_config,
+        )
+        job = await enqueue(
+            request,
+            "model_comparison",
+            payload,
+            idempotency_key=idempotency_header or default_key,
+            max_attempts=2,
+            retry_safe=True,
+        )
+        document = _job_document(job)
+        document["status_url"] = f"/api/v1/jobs/{job.id}"
+        document["events_url"] = f"/api/v1/jobs/{job.id}/events"
+        document["report_url"] = f"/api/v1/results/model-comparison/{job.id}"
+        return JSONResponse(status_code=202, content=document)
+
+    def improvement_advice_source_report(
+        job_id: str,
+        *,
+        kind: str,
+        experiment_id: str,
+        training_job_id: str,
+        package_sha: str,
+    ) -> tuple[str, str, BaseModel]:
+        source = request_queue.get(job_id)
+        if (
+            source is None
+            or source.kind != kind
+            or source.status is not JobStatus.SUCCEEDED
+            or source.result is None
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail=_error(
+                    "advice_source_not_found",
+                    "A successful selected evidence report is required.",
+                ),
+            )
+        if kind == "failure_analysis":
+            if (
+                source.payload.get("experiment_id") != experiment_id
+                or source.payload.get("training_job_id") != training_job_id
+                or source.result.get("evidence_package_manifest_sha256") != package_sha
+                or source.result.get("eligibility_policy_version")
+                != FAILURE_FEATURE_POLICY_VERSION
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=_error(
+                        "advice_source_provenance_mismatch",
+                        "The selected F1-B report belongs to different evidence.",
+                    ),
+                )
+            path_field = "failure_analysis_report"
+            digest_field = "failure_analysis_report_sha256"
+            report_type: type[BaseModel] = FailureAnalysisReport
+        else:
+            selected_pair = (
+                ("baseline", "baseline_experiment_id", "baseline_training_job_id"),
+                ("candidate", "candidate_experiment_id", "candidate_training_job_id"),
+            )
+            selected_side = next(
+                (
+                    side
+                    for side, experiment_key, job_key in selected_pair
+                    if source.payload.get(experiment_key) == experiment_id
+                    and source.payload.get(job_key) == training_job_id
+                ),
+                None,
+            )
+            if selected_side is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail=_error(
+                        "advice_source_provenance_mismatch",
+                        "The selected F1-D report does not include this training run.",
+                    ),
+                )
+            selected_manifest_sha = source.payload.get(
+                f"{selected_side}_package_manifest_sha256"
+            )
+            if (
+                isinstance(selected_manifest_sha, str)
+                and selected_manifest_sha != package_sha
+            ):
+                raise HTTPException(
+                    status_code=409,
+                    detail=_error(
+                        "advice_source_provenance_mismatch",
+                        "The selected F1-D package manifest differs from this run.",
+                    ),
+                )
+            path_field = "model_comparison_report"
+            digest_field = "model_comparison_report_sha256"
+            report_type = ModelComparisonReport
+        raw_path = source.result.get(path_field)
+        expected_digest = source.result.get(digest_field)
+        if not isinstance(raw_path, str) or not isinstance(expected_digest, str):
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "advice_source_unavailable",
+                    "The selected evidence report is unavailable.",
+                ),
+            )
+        report_path = _safe_home_path(raw_path, config.home, field=path_field)
+        try:
+            if (
+                not report_path.is_file()
+                or report_path.stat().st_size > 4 * 1024 * 1024
+                or hashlib.sha256(report_path.read_bytes()).hexdigest()
+                != expected_digest
+            ):
+                raise ValueError("report artifact hash mismatch")
+            report = report_type.model_validate_json(report_path.read_bytes())
+            if not report.verify_hash():  # type: ignore[attr-defined]
+                raise ValueError("report content hash mismatch")
+        except (OSError, ValueError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "advice_source_integrity_failure",
+                    "The selected evidence report failed verification.",
+                ),
+            ) from exc
+        return str(report_path), expected_digest, report
+
+    @app.post(
+        "/api/v1/experiments/{experiment_id}/improvement-advice",
+        status_code=status.HTTP_202_ACCEPTED,
+    )
+    async def submit_improvement_advice(
+        experiment_id: str,
+        body: ImprovementAdviceSubmission,
+        request: Request,
+        idempotency_header: Annotated[
+            str | None, Header(alias="Idempotency-Key")
+        ] = None,
+    ) -> JSONResponse:
+        try:
+            (
+                training_job,
+                package,
+                _dataset,
+                package_sha,
+                _,
+            ) = await run_in_threadpool(
+                resolve_failure_analysis_context,
+                experiment_id,
+                body.training_job_id,
+            )
+            options, *_ = await run_in_threadpool(
+                failure_analysis_options_for, experiment_id, body.training_job_id
+            )
+            plan_path_value = training_job.payload.get("plan_path")
+            if not isinstance(plan_path_value, str):
+                raise ValueError("training job has no approved plan identity")
+            plan_path = _safe_home_path(
+                plan_path_value, config.home, field="approved_plan"
+            )
+            from glassbox.plans import load_plan, validate_approved_plan
+
+            plan = await run_in_threadpool(load_plan, plan_path)
+            approved_identity = await run_in_threadpool(validate_approved_plan, plan)
+            evidence = await run_in_threadpool(
+                verify_evaluation_evidence,
+                package,
+                expected_package_manifest_sha256=package_sha,
+            )
+            if (
+                evidence.status != "available"
+                or evidence.manifest is None
+                or evidence.manifest.approved_plan_identity != approved_identity
+                or evidence.manifest.training_job_id != body.training_job_id
+                or evidence.manifest.experiment_id != experiment_id
+            ):
+                raise ValueError("approved plan does not match F1-A evidence")
+            if body.failure_analysis_job_id is not None:
+                failure_path, failure_sha, failure_report = await run_in_threadpool(
+                    improvement_advice_source_report,
+                    body.failure_analysis_job_id,
+                    kind="failure_analysis",
+                    experiment_id=experiment_id,
+                    training_job_id=body.training_job_id,
+                    package_sha=package_sha,
+                )
+                assert isinstance(failure_report, FailureAnalysisReport)
+                eligible_features = options.get("eligible_features")
+                if not isinstance(eligible_features, list) or any(
+                    not isinstance(feature, str) for feature in eligible_features
+                ):
+                    raise ValueError("server feature eligibility is unavailable")
+                ensure_report_features_eligible(
+                    report_source_feature_names(
+                        (
+                            (dimension.feature, dimension.kind)
+                            for finding in failure_report.cohort_findings
+                            for dimension in finding.dimensions
+                        ),
+                        task=failure_report.task,
+                    ),
+                    eligible_features,
+                )
+            else:
+                failure_path = None
+                failure_sha = None
+            if body.model_comparison_job_id is not None:
+                (
+                    comparison_path,
+                    comparison_sha,
+                    comparison_report,
+                ) = await run_in_threadpool(
+                    improvement_advice_source_report,
+                    body.model_comparison_job_id,
+                    kind="model_comparison",
+                    experiment_id=experiment_id,
+                    training_job_id=body.training_job_id,
+                    package_sha=package_sha,
+                )
+                assert isinstance(comparison_report, ModelComparisonReport)
+                if comparison_report.compatibility.outcome != "compatible_paired":
+                    raise ValueError(
+                        "F1-D comparison is not compatible paired evidence"
+                    )
+            else:
+                comparison_path = None
+                comparison_sha = None
+        except HTTPException:
+            raise
+        except (ImprovementAdviceError, OSError, TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    "improvement_advice_evidence_invalid",
+                    "The selected verified evidence or approved plan is unavailable.",
+                ),
+            ) from exc
+        try:
+            payload = validate_job_payload(
+                "improvement_advice",
+                {
+                    "schema_version": 1,
+                    "experiment_id": experiment_id,
+                    "training_job_id": body.training_job_id,
+                    "package_path": str(package),
+                    "plan_path": str(plan_path),
+                    "expected_package_manifest_sha256": package_sha,
+                    "failure_analysis_job_id": body.failure_analysis_job_id,
+                    "model_comparison_job_id": body.model_comparison_job_id,
+                    "failure_report_path": failure_path,
+                    "failure_report_sha256": failure_sha,
+                    "comparison_report_path": comparison_path,
+                    "comparison_report_sha256": comparison_sha,
+                    "eligibility_policy_version": FAILURE_FEATURE_POLICY_VERSION,
+                    "blocked_features": list(
+                        config.settings.failure_analysis_blocked_features
+                    ),
+                    "analysis_config": body.analysis_config.model_dump(mode="json"),
+                },
+            )
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "invalid_improvement_advice_request",
+                    "The improvement advice request could not be queued.",
+                ),
+            ) from exc
+        identity_material = {
+            "training_job_id": body.training_job_id,
+            "package_manifest_sha256": package_sha,
+            "failure_report_sha256": failure_sha,
+            "comparison_report_sha256": comparison_sha,
+            "analysis_config": body.analysis_config.model_dump(mode="json"),
+        }
+        default_key = (
+            "improvement-advice-v1-"
+            + hashlib.sha256(canonical_json_bytes(identity_material)).hexdigest()
+        )
+        job = await enqueue(
+            request,
+            "improvement_advice",
+            payload,
+            idempotency_key=idempotency_header or default_key,
+            retry_safe=True,
+            max_attempts=2,
+        )
+        document = _job_document(job)
+        document["status_url"] = f"/api/v1/jobs/{job.id}"
+        document["events_url"] = f"/api/v1/jobs/{job.id}/events"
+        document["report_url"] = f"/api/v1/results/improvement-advice/{job.id}"
+        return JSONResponse(status_code=202, content=document)
+
+    @app.get("/api/v1/experiments/{experiment_id}/improvement-advice")
+    async def list_improvement_advice(
+        experiment_id: str, training_job_id: str
+    ) -> dict[str, object]:
+        await run_in_threadpool(
+            resolve_failure_analysis_context, experiment_id, training_job_id
+        )
+        jobs = await run_in_threadpool(
+            request_queue.list, limit=config.max_jobs_per_request
+        )
+        matching = [
+            _job_document(job)
+            for job in jobs
+            if job.kind == "improvement_advice"
+            and job.payload.get("experiment_id") == experiment_id
+            and job.payload.get("training_job_id") == training_job_id
+        ]
+        return {"items": matching, "total": len(matching)}
+
+    @app.get("/api/v1/experiments/{experiment_id}/improvement-advice/{report_id}")
+    async def get_improvement_advice(
+        experiment_id: str, report_id: str, request: Request
+    ) -> dict[str, object]:
+        if not _JOB_ID.fullmatch(report_id):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("result_not_found", "Improvement advice was not found."),
+            )
+        job = await run_in_threadpool(request.app.state.queue.get, report_id)
+        if (
+            job is None
+            or job.kind != "improvement_advice"
+            or job.payload.get("experiment_id") != experiment_id
+        ):
+            raise HTTPException(
+                status_code=404,
+                detail=_error("result_not_found", "Improvement advice was not found."),
+            )
+        return await typed_result("improvement-advice", report_id, request)
 
     @app.post("/api/v1/plans", status_code=status.HTTP_202_ACCEPTED)
     async def create_plan(

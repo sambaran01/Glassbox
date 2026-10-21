@@ -8,7 +8,6 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.unit.test_execution_provenance_artifacts import _package
 
 from glassbox.engine.fingerprints import dataset_hash, parquet_schema, schema_hash
 from glassbox.leakage.scan import scan_leakage
@@ -19,6 +18,7 @@ from glassbox.orchestration.leakage_job import (
     verify_training_job_execution,
 )
 from glassbox.provenance.artifacts import MappedPartitionLabels
+from tests.unit.test_execution_provenance_artifacts import _package
 
 _DATASET = "a" * 64
 _SCHEMA = "b" * 64

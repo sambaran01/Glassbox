@@ -66,7 +66,11 @@ def test_eda_export_then_feature_discovery_cli(tmp_path: Path) -> None:
         source,
     )
     home = tmp_path / "home"
-    env = {"GLASSBOX_HOME": str(home), "GLASSBOX_MEMORY_GB": "2"}
+    env = {
+        "GLASSBOX_HOME": str(home),
+        "GLASSBOX_MEMORY_GB": "2",
+        "GLASSBOX_THREADS": "1",
+    }
     runner = CliRunner()
     ingested = runner.invoke(app, ["ingest", str(source)], env=env)
     assert ingested.exit_code == 0, ingested.output + str(ingested.exception)

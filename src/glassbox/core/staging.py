@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import json
 import os
 import tempfile
@@ -51,6 +52,14 @@ def rename_staged_directory(
             ):
                 raise
             time.sleep(0.02 * (2**attempt))
+        except OSError as exc:
+            if exc.errno in {errno.EEXIST, errno.ENOTEMPTY}:
+                raise FileExistsError(
+                    exc.errno,
+                    exc.strerror,
+                    exc.filename,
+                ) from exc
+            raise
 
 
 def _atomic_json(path: Path, payload: dict[str, object]) -> None:

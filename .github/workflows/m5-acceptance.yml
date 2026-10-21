@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/m5-acceptance.yml"
       - "benchmarks/m5_acceptance_dataset.py"
-      - "benchmarks/specs/m5-acceptance-v1.json"
+      - "benchmarks/specs/m5-acceptance-v2.json"
       - "src/glassbox/**"
       - "examples/third_party_plugins/**"
       - "requirements.txt"
@@ -15,7 +15,7 @@ on:
     paths:
       - ".github/workflows/m5-acceptance.yml"
       - "benchmarks/m5_acceptance_dataset.py"
-      - "benchmarks/specs/m5-acceptance-v1.json"
+      - "benchmarks/specs/m5-acceptance-v2.json"
       - "src/glassbox/**"
       - "examples/third_party_plugins/**"
       - "requirements.txt"
@@ -75,7 +75,7 @@ jobs:
             exit "$training_status"
           fi
           "$RUNNER_TEMP/canonical-venv/bin/glassbox" verify "$bundle/canonical-package" --output "$bundle/integrity-report.json" > "$bundle/integrity-summary.txt"
-          cp benchmarks/specs/m5-acceptance-v1.json "$bundle/"
+          cp benchmarks/specs/m5-acceptance-v2.json "$bundle/"
           cp benchmarks/m5-acceptance-INSTRUCTIONS.md "$bundle/"
           cp requirements.txt "$bundle/"
           cp "$RUNNER_TEMP/wheels"/*.whl "$bundle/"
@@ -133,10 +133,33 @@ jobs:
           set -euo pipefail
           bundle="$RUNNER_TEMP/m5-independent-workspace/bundle"
           workspace="$RUNNER_TEMP/m5-independent-workspace"
+          verify_with_diagnostics() {
+            local report="$1"
+            local summary="$2"
+            local status=0
+            shift 2
+            if "$@" >"$summary" 2>&1; then
+              status=0
+            else
+              status=$?
+            fi
+            cat "$summary"
+            if [ -f "$report" ]; then
+              cat "$report"
+            else
+              printf 'glassbox verify did not create its report: %s\n' "$report" >&2
+            fi
+            return "$status"
+          }
           "$RUNNER_TEMP/replay-venv/bin/glassbox" ingest "$bundle/dataset.csv" > "$workspace/replay-ingest.json"
           dataset="$(python -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["dataset_hash"])' "$workspace/replay-ingest.json")"
           test "$dataset" = "$(cat "$bundle/dataset-prefix.txt")"
-          "$RUNNER_TEMP/replay-venv/bin/glassbox" verify "$bundle/canonical-package" --tier T2 --dataset "$dataset" --output "$workspace/t2-report.json" > "$workspace/t2-summary.txt"
+          verify_with_diagnostics \
+            "$workspace/t2-report.json" \
+            "$workspace/t2-summary.txt" \
+            "$RUNNER_TEMP/replay-venv/bin/glassbox" verify \
+            "$bundle/canonical-package" --tier T2 --dataset "$dataset" \
+            --output "$workspace/t2-report.json"
           "$RUNNER_TEMP/replay-venv/bin/python" -c 'import json,sys; r=json.load(open(sys.argv[1],encoding="utf-8")); assert r["status"] == "passed" and r["achieved_tier"] == "T2", r' "$workspace/t2-report.json"
       - name: Install external plugin and exercise trainer and analyzer lifecycle
         shell: bash
@@ -144,6 +167,24 @@ jobs:
           set -euo pipefail
           bundle="$RUNNER_TEMP/m5-independent-workspace/bundle"
           workspace="$RUNNER_TEMP/m5-independent-workspace/plugin"
+          verify_with_diagnostics() {
+            local report="$1"
+            local summary="$2"
+            local status=0
+            shift 2
+            if "$@" >"$summary" 2>&1; then
+              status=0
+            else
+              status=$?
+            fi
+            cat "$summary"
+            if [ -f "$report" ]; then
+              cat "$report"
+            else
+              printf 'glassbox verify did not create its report: %s\n' "$report" >&2
+            fi
+            return "$status"
+          }
           mkdir -p "$workspace"
           python -m venv "$RUNNER_TEMP/plugin-venv"
           "$RUNNER_TEMP/plugin-venv/bin/python" -m pip install -r "$bundle/requirements.txt"
@@ -162,7 +203,12 @@ jobs:
           "$RUNNER_TEMP/plugin-venv/bin/glassbox" run --plan "$workspace/plugin-plan.yaml" --out "$workspace/plugin-package" --yes > "$workspace/training.log" 2>&1
           "$RUNNER_TEMP/plugin-venv/bin/glassbox" predict "$workspace/plugin-package" --input "$bundle/dataset.csv" --output "$workspace/predictions.csv" > "$workspace/predict.log"
           "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify "$workspace/plugin-package" --output "$workspace/integrity.json" > "$workspace/integrity-summary.txt"
-          "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify "$workspace/plugin-package" --tier T2 --dataset "$dataset" --output "$workspace/plugin-t2.json" > "$workspace/plugin-t2-summary.txt"
+          verify_with_diagnostics \
+            "$workspace/plugin-t2.json" \
+            "$workspace/plugin-t2-summary.txt" \
+            "$RUNNER_TEMP/plugin-venv/bin/glassbox" verify \
+            "$workspace/plugin-package" --tier T2 --dataset "$dataset" \
+            --output "$workspace/plugin-t2.json"
           python - "$bundle/dataset.csv" "$workspace/analyzer-features.csv" <<'PY'
           import csv
           import sys

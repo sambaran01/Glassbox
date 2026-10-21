@@ -24,11 +24,11 @@ from benchmarks.split_scenarios import run_split_scenario
 from benchmarks.validate import _correlation_violations, validate_dataset
 from benchmarks.worker import SpillMonitor
 from scripts.schema_oracle import _reason, run_oracle
-from tests.resource_requirements import require_available_memory
 
 from glassbox.core.budget import ResourceBudget
 from glassbox.engine.duckdb_engine import DuckDBEngine
 from glassbox.engine.types import DatasetRef
+from tests.resource_requirements import require_available_memory
 
 _PROCESS_TREE_TEST_MEMORY = 768 * 1024**2
 

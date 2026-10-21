@@ -24,6 +24,11 @@ from glassbox.orchestration.metadata.factory import open_metadata_store_for_home
 from glassbox.orchestration.runner import RunnerFailure, run_subprocess
 from glassbox.storage.local import LocalDatasetStorage
 
+T2_BINARY_SCORE_POLICY_VERSION = "glassbox.t2.binary-score.v1"
+T2_BINARY_SCORE_RTOL = 4e-6
+T2_BINARY_SCORE_ATOL = 1e-12
+_CLASSIFICATION_TASKS = {"binary_classification", "multiclass_classification"}
+
 VerifyTier = Literal["T1", "T2", "T3"]
 VerifyStatus = Literal[
     "passed",
@@ -360,6 +365,7 @@ def reproduce_package(
     model_params = (
         model_config.get("params", {}) if isinstance(model_config, dict) else {}
     )
+    model_task = model_params.get("task") if isinstance(model_params, dict) else None
     plugin_binding = (
         model_params.get("__glassbox_plugin__")
         if isinstance(model_params, dict)
@@ -873,10 +879,18 @@ def reproduce_package(
                     reproduced_reference,
                     tolerance,
                     exact=tier == "T1",
+                    task=model_task if isinstance(model_task, str) else None,
+                    t2_binary_score=tier == "T2"
+                    and model_task == "binary_classification",
                 )
             else:
                 prediction_check = _compare_previews(
-                    preview_path, reproduced_reference, tolerance
+                    preview_path,
+                    reproduced_reference,
+                    tolerance,
+                    task=model_task if isinstance(model_task, str) else None,
+                    t2_binary_score=tier == "T2"
+                    and model_task == "binary_classification",
                 )
             checks.append(prediction_check)
             passed = _reproduction_comparisons_pass(metrics_passed, prediction_check)
@@ -915,7 +929,13 @@ def reproduce_package(
                 "elapsed_seconds": time.perf_counter() - started,
                 "peak_process_tree_rss_mb": run.peak_rss_mb,
                 "generated_script": "source/training.py",
-                "comparison_policy": {"absolute": 1e-12, "relative": tolerance},
+                "comparison_policy": _prediction_comparison_policy(
+                    tolerance=tolerance,
+                    exact=tier == "T1",
+                    task=model_task if isinstance(model_task, str) else None,
+                    t2_binary_score=tier == "T2"
+                    and model_task == "binary_classification",
+                ),
             },
             comparison={
                 "validation_metrics": comparisons,
@@ -966,7 +986,12 @@ def _compare_metrics(
 
 
 def _compare_previews(
-    expected_path: Path, actual_path: Path, tolerance: float
+    expected_path: Path,
+    actual_path: Path,
+    tolerance: float,
+    *,
+    task: str | None = None,
+    t2_binary_score: bool = False,
 ) -> dict[str, Any]:
     import numpy as np
     import pyarrow.parquet as pq
@@ -983,31 +1008,88 @@ def _compare_previews(
             "Prediction preview schemas or row counts differ",
         )
     max_difference = 0.0
+    max_relative_difference = 0.0
+    column_evidence: list[dict[str, Any]] = []
     for name in expected_table.column_names:
         left = expected_table[name].to_numpy(zero_copy_only=False)
         right = actual_table[name].to_numpy(zero_copy_only=False)
+        policy = _prediction_column_policy(
+            name,
+            tolerance=tolerance,
+            task=task,
+            exact=False,
+            t2_binary_score=t2_binary_score,
+        )
         try:
-            if not np.allclose(left, right, rtol=tolerance, atol=1e-12, equal_nan=True):
-                return {
-                    "id": "comparison.prediction_preview",
-                    "result": "failed",
-                    "evidence": {"column": name, "reason": "values differ"},
-                }
-            max_difference = max(
-                max_difference,
-                float(
-                    np.nanmax(
-                        np.abs(left.astype(float) - right.astype(float)), initial=0.0
-                    )
-                ),
-            )
+            finite = np.all(np.isfinite(left)) and np.all(np.isfinite(right))
         except (TypeError, ValueError):
             if not np.array_equal(left, right):
                 return {
                     "id": "comparison.prediction_preview",
                     "result": "failed",
-                    "evidence": {"column": name, "reason": "values differ"},
+                    "evidence": {
+                        "column": name,
+                        "reason": "values differ or use an unsupported dtype",
+                        "policy": policy,
+                    },
                 }
+            column_evidence.append(
+                {
+                    "column": name,
+                    "policy": policy,
+                    "maximum_absolute_difference": None,
+                    "maximum_relative_difference": None,
+                }
+            )
+            continue
+        if not finite:
+            return _check(
+                "comparison.prediction_preview",
+                "failed",
+                f"Prediction column {name!r} contains non-finite values",
+            )
+        matches = (
+            np.array_equal(left, right)
+            if policy["mode"] == "exact"
+            else np.allclose(
+                left,
+                right,
+                rtol=float(policy["rtol"]),
+                atol=float(policy["atol"]),
+                equal_nan=False,
+            )
+        )
+        if not matches:
+            return {
+                "id": "comparison.prediction_preview",
+                "result": "failed",
+                "evidence": {
+                    "column": name,
+                    "reason": "values differ",
+                    "policy": policy,
+                    "maximum_absolute_difference": _maximum_absolute_difference(
+                        left, right
+                    ),
+                    "maximum_relative_difference": _maximum_relative_difference(
+                        left, right, float(policy.get("atol", 1e-12))
+                    ),
+                },
+            }
+        maximum_absolute = _maximum_absolute_difference(left, right)
+        max_difference = max(max_difference, maximum_absolute or 0.0)
+        column_max_relative = _maximum_relative_difference(
+            left, right, float(policy.get("atol", 1e-12))
+        )
+        if column_max_relative is not None:
+            max_relative_difference = max(max_relative_difference, column_max_relative)
+        column_evidence.append(
+            {
+                "column": name,
+                "policy": policy,
+                "maximum_absolute_difference": maximum_absolute,
+                "maximum_relative_difference": column_max_relative,
+            }
+        )
     return {
         "id": "comparison.prediction_preview",
         "result": "passed",
@@ -1015,7 +1097,14 @@ def _compare_previews(
             "rows": expected_table.num_rows,
             "columns": expected_table.column_names,
             "maximum_absolute_difference": max_difference,
-            "tolerance_relative": tolerance,
+            "maximum_relative_difference": max_relative_difference,
+            "columns_checked": column_evidence,
+            "policy": _prediction_comparison_policy(
+                tolerance=tolerance,
+                exact=False,
+                task=task,
+                t2_binary_score=t2_binary_score,
+            ),
         },
     }
 
@@ -1026,6 +1115,8 @@ def _compare_prediction_files(
     tolerance: float,
     *,
     exact: bool,
+    task: str | None = None,
+    t2_binary_score: bool = False,
 ) -> dict[str, Any]:
     """Compare complete prediction artifacts one bounded Arrow batch at a time."""
     import numpy as np
@@ -1043,6 +1134,10 @@ def _compare_prediction_files(
             "Full prediction schemas or row counts differ",
         )
     maximum_difference = 0.0
+    maximum_relative_difference = 0.0
+    maximum_score_difference = 0.0
+    maximum_score_relative_difference = 0.0
+    column_evidence: dict[str, dict[str, Any]] = {}
     compared_rows = 0
     expected_batches = expected.iter_batches(batch_size=65_536)
     actual_batches = actual.iter_batches(batch_size=65_536)
@@ -1076,7 +1171,23 @@ def _compare_prediction_files(
         for name in expected_batch.schema.names:
             left = expected_batch.column(name).to_numpy(zero_copy_only=False)
             right = actual_batch.column(name).to_numpy(zero_copy_only=False)
-            if exact:
+            policy = _prediction_column_policy(
+                name,
+                tolerance=tolerance,
+                task=task,
+                exact=exact,
+                t2_binary_score=t2_binary_score,
+            )
+            try:
+                if not np.all(np.isfinite(left)) or not np.all(np.isfinite(right)):
+                    return _check(
+                        "comparison.validation_predictions",
+                        "failed",
+                        f"Prediction column {name!r} contains non-finite values",
+                    )
+            except (TypeError, ValueError):
+                pass
+            if policy["mode"] == "exact":
                 matches = np.array_equal(left, right)
             else:
                 try:
@@ -1084,9 +1195,9 @@ def _compare_prediction_files(
                         np.allclose(
                             left,
                             right,
-                            rtol=tolerance,
-                            atol=1e-12,
-                            equal_nan=True,
+                            rtol=float(policy["rtol"]),
+                            atol=float(policy["atol"]),
+                            equal_nan=False,
                         )
                     )
                 except (TypeError, ValueError):
@@ -1107,16 +1218,47 @@ def _compare_prediction_files(
                         "rows_compared": compared_rows,
                         "mismatch_batch_rows": expected_batch.num_rows,
                         "maximum_absolute_difference": mismatch_difference,
-                        "tolerance_relative": tolerance,
-                        "tolerance_absolute": 1e-12,
+                        "maximum_relative_difference": _maximum_relative_difference(
+                            left, right, float(policy.get("atol", 1e-12))
+                        ),
+                        "policy": policy,
                     },
                 }
             try:
                 difference = np.abs(left.astype(float) - right.astype(float))
-                maximum_difference = max(
-                    maximum_difference,
-                    float(np.nanmax(difference, initial=0.0)),
+                column_maximum = float(np.max(difference, initial=0.0))
+                column_relative = _maximum_relative_difference(
+                    left, right, float(policy.get("atol", 1e-12))
                 )
+                maximum_difference = max(maximum_difference, column_maximum)
+                if column_relative is not None:
+                    maximum_relative_difference = max(
+                        maximum_relative_difference, column_relative
+                    )
+                evidence = column_evidence.setdefault(
+                    name,
+                    {
+                        "policy": policy,
+                        "maximum_absolute_difference": 0.0,
+                        "maximum_relative_difference": 0.0,
+                    },
+                )
+                evidence["maximum_absolute_difference"] = max(
+                    float(evidence["maximum_absolute_difference"]), column_maximum
+                )
+                if column_relative is not None:
+                    evidence["maximum_relative_difference"] = max(
+                        float(evidence["maximum_relative_difference"]),
+                        column_relative,
+                    )
+                if name == "score" and t2_binary_score:
+                    maximum_score_difference = max(
+                        maximum_score_difference, column_maximum
+                    )
+                    if column_relative is not None:
+                        maximum_score_relative_difference = max(
+                            maximum_score_relative_difference, column_relative
+                        )
             except (TypeError, ValueError):
                 pass
         compared_rows += expected_batch.num_rows
@@ -1127,11 +1269,96 @@ def _compare_prediction_files(
             "rows": compared_rows,
             "columns": expected.schema_arrow.names,
             "maximum_absolute_difference": maximum_difference,
+            "maximum_relative_difference": maximum_relative_difference,
+            "maximum_score_absolute_difference": maximum_score_difference
+            if t2_binary_score
+            else None,
+            "maximum_score_relative_difference": maximum_score_relative_difference
+            if t2_binary_score
+            else None,
+            "columns_checked": column_evidence,
             "exact": exact,
-            "tolerance_relative": tolerance,
+            "policy": _prediction_comparison_policy(
+                tolerance=tolerance,
+                exact=exact,
+                task=task,
+                t2_binary_score=t2_binary_score,
+            ),
             "batch_rows": 65_536,
         },
     }
+
+
+def _prediction_column_policy(
+    name: str,
+    *,
+    tolerance: float,
+    task: str | None,
+    exact: bool,
+    t2_binary_score: bool,
+) -> dict[str, Any]:
+    if exact or (task in _CLASSIFICATION_TASKS and name in {"actual", "predicted"}):
+        return {"mode": "exact"}
+    if t2_binary_score and task == "binary_classification" and name == "score":
+        return {
+            "mode": "allclose",
+            "rtol": T2_BINARY_SCORE_RTOL,
+            "atol": T2_BINARY_SCORE_ATOL,
+            "policy_version": T2_BINARY_SCORE_POLICY_VERSION,
+        }
+    return {"mode": "allclose", "rtol": tolerance, "atol": 1e-12}
+
+
+def _prediction_comparison_policy(
+    *, tolerance: float, exact: bool, task: str | None, t2_binary_score: bool
+) -> dict[str, Any]:
+    binary_score_allowed = t2_binary_score and task == "binary_classification"
+    return {
+        "version": T2_BINARY_SCORE_POLICY_VERSION
+        if binary_score_allowed
+        else "glassbox.predictions.exact-v1"
+        if exact
+        else "glassbox.predictions.tolerance-v1",
+        "task": task,
+        "label_columns_exact": ["actual", "predicted"]
+        if task in _CLASSIFICATION_TASKS
+        else [],
+        "binary_score": {
+            "column": "score",
+            "rtol": T2_BINARY_SCORE_RTOL,
+            "atol": T2_BINARY_SCORE_ATOL,
+        }
+        if binary_score_allowed
+        else None,
+        "default_numeric": {
+            "rtol": 0.0 if exact else tolerance,
+            "atol": 0.0 if exact else 1e-12,
+        },
+    }
+
+
+def _maximum_absolute_difference(left: Any, right: Any) -> float | None:
+    import numpy as np
+
+    try:
+        difference = np.abs(left.astype(float) - right.astype(float))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return float(np.max(difference, initial=0.0))
+
+
+def _maximum_relative_difference(
+    left: Any, right: Any, absolute_floor: float
+) -> float | None:
+    import numpy as np
+
+    try:
+        expected = np.abs(left.astype(float))
+        difference = np.abs(left.astype(float) - right.astype(float))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    denominator = np.maximum(expected, absolute_floor)
+    return float(np.max(difference / denominator, initial=0.0))
 
 
 def _environment(recorded: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:

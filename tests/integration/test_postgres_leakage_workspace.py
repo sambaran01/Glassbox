@@ -4,9 +4,6 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
-from tests.integration import test_postgres_jobs
-from tests.unit.test_leakage_decisions import _workflow
-from tests.unit.test_leakage_workspace_api import _register_generated_plan_job
 
 from glassbox.api.app import create_app
 from glassbox.api.config import ServiceConfig
@@ -24,6 +21,9 @@ from glassbox.orchestration.metadata.migration import (
 from glassbox.orchestration.postgres_jobs import PostgreSQLJobQueue
 from glassbox.orchestration.worker import WorkerRuntime
 from glassbox.plans.schema import load_plan
+from tests.integration import test_postgres_jobs
+from tests.unit.test_leakage_decisions import _workflow
+from tests.unit.test_leakage_workspace_api import _register_generated_plan_job
 
 pytestmark = pytest.mark.postgresql
 _api_request = test_postgres_jobs._api_request

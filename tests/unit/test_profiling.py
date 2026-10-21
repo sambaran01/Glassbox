@@ -23,7 +23,7 @@ from glassbox.profiling import (
 )
 from glassbox.profiling.classifier import _arrow_sample_share
 from glassbox.profiling.ledgering import write_classification_ledger
-from glassbox.profiling.profiler import _profile_from_row
+from glassbox.profiling.profiler import _canonical_skewness, _profile_from_row
 from glassbox.storage.local import LocalDatasetStorage
 
 
@@ -344,6 +344,22 @@ def test_approximate_distinct_count_is_clamped_to_non_null_rows() -> None:
     assert profile.distinct_count == 10
     assert profile.distinct_is_exact is False
     assert profile.unique_ratio == 1.0
+
+
+def test_skewness_normalization_absorbs_measured_platform_roundoff() -> None:
+    linux_normal_01 = 0.0003564174791336892
+    windows_normal_01 = 0.0003564174791336778
+    linux_normal_02 = 0.013913089448317532
+    windows_normal_02 = 0.013913089448317522
+
+    assert _canonical_skewness(linux_normal_01) == _canonical_skewness(
+        windows_normal_01
+    )
+    assert _canonical_skewness(linux_normal_02) == _canonical_skewness(
+        windows_normal_02
+    )
+    assert _canonical_skewness(0.0139130894483) != _canonical_skewness(0.01391308945)
+    assert _canonical_skewness(float("nan")) is None
 
 
 def test_arrow_sample_mode_share_matches_exact_python_frequency() -> None:

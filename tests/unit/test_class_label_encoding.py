@@ -11,7 +11,6 @@ import numpy as np
 import pyarrow as pa
 import pyarrow.parquet as pq
 import pytest
-from tests.unit.test_experiment_core import _config
 
 from glassbox.artifacts.generator import generate_sources
 from glassbox.artifacts.package import build_package
@@ -19,6 +18,7 @@ from glassbox.ingest.hashing import dataset_hash, parquet_schema, schema_hash
 from glassbox.modeling.experiment import ModelSpec
 from glassbox.modeling.labels import decode_class_labels, encode_class_labels
 from glassbox.modeling.trainers import default_registry
+from tests.unit.test_experiment_core import _config
 
 
 def test_label_encoding_handles_varied_labels_and_hostile_data() -> None:

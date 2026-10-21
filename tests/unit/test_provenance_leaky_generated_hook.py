@@ -7,12 +7,11 @@ import hashlib
 import importlib.util
 from pathlib import Path
 
-from tests.unit.test_training_ir import _approved_plan
-
 from glassbox.artifacts import plan_aware_codegen
 from glassbox.artifacts.training_ir import compile_training_ir
 from glassbox.experiments import run_experiment
 from glassbox.modeling.trainers import default_registry
+from tests.unit.test_training_ir import _approved_plan
 
 
 def test_deliberate_leak_variant_is_a_hashed_generated_executable() -> None:
