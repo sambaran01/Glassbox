@@ -127,6 +127,27 @@ def write_split_assignments(
     return counts
 
 
+def write_parquet_atomic(table: Any, path: Path) -> None:
+    """Publish a Parquet artifact without exposing a partial destination.
+
+    The temporary file is kept beside the destination so replacement remains
+    atomic on the same filesystem. If writing or replacement fails, remove
+    only the temporary file and leave any existing destination untouched.
+    """
+    import pyarrow.parquet as pq
+
+    temporary = path.with_name(path.name + ".tmp")
+    try:
+        pq.write_table(table, temporary)
+        os.replace(temporary, path)
+    except BaseException:
+        try:
+            temporary.unlink(missing_ok=True)
+        except OSError:
+            pass
+        raise
+
+
 def assignment_codes(
     row_count: int,
     eligible_rows: np.ndarray[Any, Any],
@@ -161,6 +182,25 @@ def filtering_identity(
     digest.update(target.encode("utf-8"))
     digest.update(np.asarray(eligible_rows, dtype=np.int64).tobytes())
     return digest.hexdigest()
+
+
+def evaluation_row_identity(
+    dataset_fingerprint: str,
+    split_identity: str,
+    partition: str,
+    source_row_id: int,
+) -> str:
+    """Bind one evaluation identity to a dataset row and authenticated split."""
+    if len(dataset_fingerprint) != 64 or len(split_identity) != 64:
+        raise ValueError("evaluation row identity requires SHA-256 bindings")
+    if not partition or source_row_id < 0:
+        raise ValueError("evaluation partition and source row identity are invalid")
+    payload = json.dumps(
+        [dataset_fingerprint, split_identity, partition, int(source_row_id)],
+        ensure_ascii=False,
+        separators=(",", ":"),
+    ).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
 
 
 def compute_partition_identity(

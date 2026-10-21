@@ -38,6 +38,7 @@ export interface JobRecord {
   status_url?: string;
   events_url?: string;
   plan_url?: string;
+  report_url?: string;
 }
 
 export interface DatasetRecord {
@@ -360,6 +361,178 @@ export interface ResultRecord {
   dataset_message?: string;
 }
 
+export interface FailureAnalysisOptions {
+  schema_version: 1;
+  policy_version: string;
+  experiment_id: string;
+  training_job_id: string;
+  package_manifest_sha256: string;
+  model_name?: string;
+  estimator_class?: string | null;
+  task?: "binary_classification" | "multiclass_classification" | "regression";
+  target_name?: string;
+  dataset_fingerprint?: string;
+  schema_fingerprint?: string;
+  approved_plan_sha256?: string | null;
+  model_sha256?: string | null;
+  split_identity?: string | null;
+  split_assignments_sha256?: string | null;
+  evaluation_partition?: "validation";
+  prediction_rows?: number;
+  validation_partition_rows?: number;
+  eligible_features: string[];
+  eligible_feature_count: number;
+  excluded_feature_count: number;
+  feature_selection_limit: number;
+  supported: true;
+}
+
+export interface FailureAnalysisClassMetric {
+  label: JsonValue;
+  support: number;
+  predicted_count: number;
+  true_positive: number;
+  errors: number;
+  precision: number | null;
+  recall: number | null;
+  f1: number | null;
+}
+
+export interface FailureAnalysisCohort {
+  finding_id: string;
+  dimensions: {
+    feature: string;
+    kind: string;
+    value?: JsonValue;
+    lower?: number;
+    upper?: number;
+    upper_inclusive?: boolean;
+  }[];
+  metric: string;
+  cohort_rows: number;
+  evaluation_fraction: number;
+  performance: number;
+  complement_rows: number;
+  complement_performance: number;
+  overall_baseline: number;
+  absolute_difference: number;
+  relative_difference: number | null;
+  performance_interval_95: number[];
+  complement_interval_95: number[];
+  difference_interval_95: number[];
+  minimum_support_met: boolean;
+  p_value: number | null;
+  adjusted_p_value: number | null;
+  statistical_status: string;
+  evidence_kind: string;
+  description: string;
+  representative_evaluation_row_ids: string[];
+}
+
+export interface FailureAnalysisReport {
+  schema_version: 1;
+  evidence_identity: Record<string, JsonValue>;
+  analysis_config: Record<string, JsonValue>;
+  task: "binary_classification" | "multiclass_classification" | "regression";
+  global_metrics: Record<string, JsonValue>;
+  class_analysis: FailureAnalysisClassMetric[];
+  regression_analysis: Record<string, JsonValue> | null;
+  confidence_analysis: Record<string, JsonValue>;
+  cohort_findings: FailureAnalysisCohort[];
+  representative_failures: {
+    evaluation_row_id: string;
+    source_row_id: number;
+    evaluation_position: number;
+    actual: JsonValue;
+    predicted: JsonValue;
+    reason: string;
+    confidence: number | null;
+    absolute_error: number | null;
+    cohort_finding_id: string | null;
+  }[];
+  limitations: string[];
+  provenance: Record<string, JsonValue>;
+  report_hash: string;
+}
+
+export interface FailureAnalysisJobList {
+  items: JobRecord[];
+  total: number;
+}
+
+export interface ModelComparisonRow {
+  source_row_id: number;
+  baseline_evaluation_row_id: string;
+  candidate_evaluation_row_id: string;
+  baseline_evaluation_position: number;
+  candidate_evaluation_position: number;
+  actual: JsonValue;
+  baseline_prediction: JsonValue;
+  candidate_prediction: JsonValue;
+  transition: string;
+  baseline_probabilities: { label: JsonValue; probability: number }[] | null;
+  candidate_probabilities: { label: JsonValue; probability: number }[] | null;
+  baseline_absolute_error: number | null;
+  candidate_absolute_error: number | null;
+  improvement: number | null;
+  residual_delta_candidate_minus_baseline: number | null;
+  segment_ids: string[];
+}
+
+export interface ModelComparisonReport {
+  schema_version: 1;
+  version: "glassbox.model-comparison/1";
+  baseline: Record<string, JsonValue>;
+  candidate: Record<string, JsonValue>;
+  task: "binary_classification" | "multiclass_classification" | "regression" | "mixed";
+  compatibility: {
+    outcome: "compatible_paired" | "compatible_aggregate_only" | "incompatible" | "unsupported";
+    reason_codes: string[];
+    explanations: string[];
+    baseline_only_rows: number;
+    candidate_only_rows: number;
+    aligned_rows: number;
+    disclosures: string[];
+  };
+  aggregate_metrics: Record<string, JsonValue> | null;
+  classification: Record<string, JsonValue> | null;
+  regression: Record<string, JsonValue> | null;
+  segments: Record<string, JsonValue>;
+  metric_definitions: Record<string, string>;
+  rows: ModelComparisonRow[];
+  alignment_sha256: string | null;
+  row_index_sha256: string | null;
+  report_sha256: string;
+  limitations: string[];
+}
+
+export interface ModelComparisonJobList {
+  items: JobRecord[];
+  total: number;
+}
+
+export interface ModelComparisonRun extends JobRecord {
+  experiment_id: string;
+}
+
+export interface ModelComparisonRunList {
+  items: ModelComparisonRun[];
+  total: number;
+}
+
+export interface ModelComparisonRowsPage {
+  job_id: string;
+  report_sha256: string;
+  transition: string | null;
+  segment_id: string | null;
+  sort_by: string;
+  direction: "asc" | "desc";
+  offset: number;
+  limit: number;
+  total: number;
+  items: ModelComparisonRow[];
+}
+
 export interface IngestionResultDataset {
   id: string;
   dataset_hash: string;
@@ -518,6 +691,19 @@ export const api = {
   experiment: (id: string, signal?: AbortSignal) => request<ExperimentRecord>(`/api/v1/experiments/${encodeURIComponent(id)}`, { signal }),
   experimentRuns: (id: string, signal?: AbortSignal) => request<ExperimentRun[]>(`/api/v1/experiments/${encodeURIComponent(id)}/runs?limit=100`, { signal }),
   experimentJobs: (id: string, signal?: AbortSignal) => request<JobRecord[]>(`/api/v1/experiments/${encodeURIComponent(id)}/jobs`, { signal }),
+  failureAnalysisOptions: (experimentId: string, trainingJobId: string, signal?: AbortSignal) => request<FailureAnalysisOptions>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/failure-analysis/options?training_job_id=${encodeURIComponent(trainingJobId)}`, { signal }, 30_000),
+  modelComparisonRuns: (signal?: AbortSignal) => request<ModelComparisonRunList>("/api/v1/model-comparison-runs?limit=100", { signal }, 60_000),
+  failureAnalysisJobs: (experimentId: string, trainingJobId: string, signal?: AbortSignal) => request<FailureAnalysisJobList>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/failure-analysis/jobs?training_job_id=${encodeURIComponent(trainingJobId)}`, { signal }, 30_000),
+  submitFailureAnalysis: (experimentId: string, input: { training_job_id: string; selected_features: string[]; controls: { min_cohort_rows: number; max_findings: number; max_examples: number; max_numeric_bins: number; max_categorical_values: number; max_pairwise_intersections: number; confidence_threshold: number; significance_alpha: number } }, idempotencyKey: string) => request<JobRecord>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/failure-analysis`, { ...jsonBody(input), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } }),
+  modelComparisons: (experimentId: string, baselineId: string, candidateId: string, signal?: AbortSignal) => request<ModelComparisonJobList>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/model-comparisons?baseline_training_job_id=${encodeURIComponent(baselineId)}&candidate_training_job_id=${encodeURIComponent(candidateId)}`, { signal }, 30_000),
+  submitModelComparison: (experimentId: string, baselineId: string, candidateId: string) => request<JobRecord>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/model-comparisons`, jsonBody({ baseline_training_job_id: baselineId, candidate_training_job_id: candidateId }), 30_000),
+  modelComparisonRows: (id: string, input: { transition?: string; segment_id?: string; sort_by: string; direction: "asc" | "desc"; offset: number; limit: number }, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ sort_by: input.sort_by, direction: input.direction, offset: String(input.offset), limit: String(input.limit) });
+    if (input.transition) query.set("transition", input.transition);
+    if (input.segment_id) query.set("segment_id", input.segment_id);
+    return request<ModelComparisonRowsPage>(`/api/v1/results/model-comparison/${encodeURIComponent(id)}/rows?${query}`, { signal }, 30_000);
+  },
+  modelComparisonSegments: (id: string, signal?: AbortSignal) => request<Record<string, JsonValue>>(`/api/v1/results/model-comparison/${encodeURIComponent(id)}/segments`, { signal }, 30_000),
   createPlan: (datasetPrefix: string, target: string, excludeColumns: string[] = []) => request<JobRecord>("/api/v1/plans", jsonBody({ dataset_prefix: datasetPrefix, target, exclude_columns: excludeColumns })),
   plan: (id: string, signal?: AbortSignal) => request<PlanEnvelope>(`/api/v1/plans/${encodeURIComponent(id)}`, { signal }),
   validatePlan: (id: string) => request<JobRecord>(`/api/v1/plans/${encodeURIComponent(id)}/validate`, { method: "POST" }),
@@ -525,7 +711,7 @@ export const api = {
   train: (id: string) => request<JobRecord>(`/api/v1/plans/${encodeURIComponent(id)}/training`, { method: "POST" }),
   verify: (id: string, body: { tier?: "T1" | "T2" | "T3"; execute_generated_code?: boolean; dataset?: string }) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/verify`, jsonBody(body)),
   predict: (trainingJobId: string, uploadId: string) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(trainingJobId)}/predict`, { method: "POST", headers: { "X-Glassbox-Upload-ID": uploadId } }),
-  result: (kind: "eda" | "training" | "verification" | "prediction", id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/results/${kind}/${encodeURIComponent(id)}`, { signal }),
+  result: (kind: "eda" | "training" | "verification" | "prediction" | "failure-analysis" | "model-comparison", id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/results/${kind}/${encodeURIComponent(id)}`, { signal }, kind === "failure-analysis" || kind === "model-comparison" ? 30_000 : undefined),
   uploadDataset: (file: File, onProgress: (loaded: number, total: number) => void, signal?: AbortSignal) => uploadDataset(file, onProgress, signal),
 };
 

@@ -360,3 +360,35 @@ pending and is not inferred from local acceptance.
 - Training fails admission: inspect the job's structured failure details and
   worker logs. Do not lower Glassbox resource admission merely to get a job to
   run; the Compose worker container memory limit is a separate OS-level cap.
+
+## Model Failure Lab
+
+The experiment's **Failure Lab** tab reads server-derived feature eligibility
+from `GET /api/v1/experiments/{experiment_id}/failure-analysis/options`, lists
+prior analyses from the matching `/failure-analysis/jobs` endpoint, and queues
+a bounded read-only analysis with
+`POST /api/v1/experiments/{experiment_id}/failure-analysis`. The browser sends
+only a selected successful training-job ID, a subset of eligible features,
+and bounded controls. It cannot supply package or dataset paths, or re-enable
+server-excluded fields. The analysis runs as a durable worker job; its report
+is available through the existing job result API for
+`failure-analysis/{job_id}` after integrity and current policy checks.
+
+The policy is `glassbox.failure-feature-eligibility/1`. It starts with
+approved-plan inference features and excludes the target, approved-plan
+exclusions, built-in sensitive/identifier name patterns, and operator-configured
+names. To add server exclusions, set `GLASSBOX_FAILURE_ANALYSIS_BLOCKED_FEATURES`
+to a JSON array, for example `["protected_score","post_decision_flag"]`.
+Name checks cannot infer a field's meaning from its values; configure
+domain-specific sensitive or post-outcome columns on the server. Browser
+controls only narrow the set. Cohort associations are observed held-out
+patterns and do not establish feature causation. The report-derived
+`actual_class` grouping supports class-wise error summaries; it is not a
+source feature or a browser-selectable field.
+
+The locally authored browser acceptance test uses stubbed API responses and
+can load a real verified F1-B report. It is not live service acceptance. The
+2026-10-20 Windows environment could not launch the available Edge through
+Playwright, and the pinned Chromium download was blocked by DNS/network access;
+the live API/worker chain also needs an API-linked F1-A job package. See
+[`testing.md`](testing.md#f1-c-local-implementation-check-2026-10-20).

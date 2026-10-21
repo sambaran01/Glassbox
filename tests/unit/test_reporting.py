@@ -13,6 +13,7 @@ from glassbox.cli.main import app
 from glassbox.ledger.ledger import Ledger
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.reporting import evidence_from_payload, load_evidence, render_report
+from glassbox.reporting.view_model import build_view_model
 
 FIXTURE = Path("tests/fixtures/eda_bundle_20k_seed42.json")
 
@@ -29,6 +30,41 @@ def test_eda_report_is_deterministic_and_offline() -> None:
     assert "https://" not in first
     assert "<script src=" not in first
     assert "Highest recorded missingness" in first
+
+
+def test_regression_report_shows_ridge_and_preserves_candidate_identity() -> None:
+    evidence = evidence_from_payload(
+        {
+            "experiment": {"winner": "logistic"},
+            "model": {
+                "name": "logistic",
+                "candidate_identity": "logistic",
+                "display_name": "Ridge",
+                "estimator_class": "sklearn.linear_model._ridge.Ridge",
+                "task": "regression",
+            },
+            "comparison": {
+                "selected_model": "logistic",
+                "ranking": [{"model": "logistic", "rank": 1}],
+                "runs": [
+                    {
+                        "model": "logistic",
+                        "status": "succeeded",
+                        "validation_metrics": {"rmse": 0.25},
+                    }
+                ],
+            },
+            "metrics": {"validation": {"rmse": 0.25}},
+        },
+        kind="experiment",
+    )
+
+    report = build_view_model(evidence)
+    html = render_report(evidence)
+
+    assert report["overview"]["selected_model"] == "Ridge (candidate: logistic)"
+    assert report["models"][0]["model"] == "Ridge (candidate: logistic)"
+    assert "Ridge (candidate: logistic)" in html
 
 
 def test_html_and_json_script_escape_hostile_evidence() -> None:

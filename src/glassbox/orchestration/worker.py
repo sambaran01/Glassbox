@@ -26,6 +26,8 @@ from glassbox.orchestration.leakage_job import (
     validate_registered_scan,
 )
 from glassbox.orchestration.runner import RunnerFailure, RunnerResult, run_subprocess
+from glassbox.reporting.failure_analysis import FailureAnalysisConfig
+from glassbox.reporting.model_comparison import ModelComparisonConfig
 
 
 class _Payload(BaseModel):
@@ -75,6 +77,59 @@ class PredictionPayload(_Payload):
     output_path: str
 
 
+class FailureAnalysisPayload(_Payload):
+    """Server-resolved, read-only analysis of one verified training package."""
+
+    experiment_id: str = Field(pattern=r"^EXP-\d{4}-\d{5}$")
+    training_job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    package_path: str
+    dataset_path: str
+    expected_package_manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    analysis_config: FailureAnalysisConfig
+    eligibility_policy_version: str = Field(min_length=1, max_length=100)
+    eligible_feature_count: int = Field(ge=0, le=200)
+
+
+class ModelComparisonPayload(_Payload):
+    """Server-resolved inputs for a deterministic two-model comparison."""
+
+    baseline_experiment_id: str = Field(pattern=r"^EXP-\d{4}-\d{5}$")
+    candidate_experiment_id: str = Field(pattern=r"^EXP-\d{4}-\d{5}$")
+    baseline_training_job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    candidate_training_job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    baseline_package_path: str
+    candidate_package_path: str
+    baseline_dataset_path: str
+    candidate_dataset_path: str
+    expected_baseline_package_manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_candidate_package_manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    comparison_config: ModelComparisonConfig = Field(
+        default_factory=ModelComparisonConfig
+    )
+    baseline_failure_report_path: str | None = None
+    baseline_failure_report_sha256: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$"
+    )
+    candidate_failure_report_path: str | None = None
+    candidate_failure_report_sha256: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$"
+    )
+
+    @model_validator(mode="after")
+    def reports_have_digests(self) -> ModelComparisonPayload:
+        if (self.baseline_failure_report_path is None) != (
+            self.baseline_failure_report_sha256 is None
+        ):
+            raise ValueError("baseline F1-B report path and digest must be paired")
+        if (self.candidate_failure_report_path is None) != (
+            self.candidate_failure_report_sha256 is None
+        ):
+            raise ValueError("candidate F1-B report path and digest must be paired")
+        if self.baseline_training_job_id == self.candidate_training_job_id:
+            raise ValueError("baseline and candidate training jobs must differ")
+        return self
+
+
 class PlanPayload(_Payload):
     dataset_prefix: str = Field(pattern=r"^[0-9a-fA-F]{8,64}$")
     target: str = Field(min_length=1, max_length=256)
@@ -106,6 +161,8 @@ JobPayload: TypeAlias = Annotated[
     | TrainingPayload
     | VerificationPayload
     | PredictionPayload
+    | FailureAnalysisPayload
+    | ModelComparisonPayload
     | LeakageScanPayload,
     Field(discriminator="schema_version"),
 ]
@@ -115,6 +172,10 @@ _PAYLOAD_TYPES: dict[str, type[BaseModel]] = {
     "training": TrainingPayload,
     "verification": VerificationPayload,
     "prediction": PredictionPayload,
+    # This operation is submitted through the experiment-scoped API only; the
+    # generic public jobs endpoint explicitly rejects it.
+    "failure_analysis": FailureAnalysisPayload,
+    "model_comparison": ModelComparisonPayload,
     "plan": PlanPayload,
     "plan_validation": PlanValidationPayload,
     "plan_approval": PlanApprovalPayload,
@@ -504,6 +565,158 @@ class WorkerRuntime:
                 "--quiet",
             ]
             metadata["prediction_path"] = str(output_path)
+        elif isinstance(payload, FailureAnalysisPayload):
+            package_path = self._existing_directory(
+                payload.package_path, "package_path"
+            )
+            dataset_path = self._existing_file(payload.dataset_path, "dataset_path")
+            attempt = self._attempt_directory(job)
+            request_path = attempt / "failure-analysis-request.json"
+            report_path = attempt / "failure-analysis-report.json"
+            request_document = {
+                "schema_version": 1,
+                "experiment_id": payload.experiment_id,
+                "training_job_id": payload.training_job_id,
+                "package_path": str(package_path),
+                "dataset_path": str(dataset_path),
+                "expected_package_manifest_sha256": (
+                    payload.expected_package_manifest_sha256
+                ),
+                "analysis_config": payload.analysis_config.model_dump(mode="json"),
+                "report_path": str(report_path),
+            }
+            request_path.write_text(
+                json.dumps(
+                    request_document,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ),
+                encoding="utf-8",
+            )
+            budget = ResourceBudget(
+                memory_gb=max(2.0, payload.analysis_config.memory_bytes / 1024**3),
+                threads=1,
+                time_minutes=payload.analysis_config.max_runtime_seconds / 60,
+            )
+            command = [
+                sys.executable,
+                "-m",
+                "glassbox.orchestration.failure_analysis_job",
+                "--request",
+                str(request_path),
+            ]
+            metadata.update(
+                {
+                    "failure_analysis_report": str(report_path),
+                    "experiment_id": payload.experiment_id,
+                    "training_job_id": payload.training_job_id,
+                    "eligibility_policy_version": payload.eligibility_policy_version,
+                    "eligible_feature_count": payload.eligible_feature_count,
+                }
+            )
+        elif isinstance(payload, ModelComparisonPayload):
+            baseline_package = self._existing_directory(
+                payload.baseline_package_path, "baseline_package_path"
+            )
+            candidate_package = self._existing_directory(
+                payload.candidate_package_path, "candidate_package_path"
+            )
+            baseline_dataset_path = self._existing_file(
+                payload.baseline_dataset_path, "baseline_dataset_path"
+            )
+            candidate_dataset_path = self._existing_file(
+                payload.candidate_dataset_path, "candidate_dataset_path"
+            )
+            baseline_failure_report = (
+                self._existing_file(
+                    payload.baseline_failure_report_path,
+                    "baseline_failure_report_path",
+                )
+                if payload.baseline_failure_report_path is not None
+                else None
+            )
+            candidate_failure_report = (
+                self._existing_file(
+                    payload.candidate_failure_report_path,
+                    "candidate_failure_report_path",
+                )
+                if payload.candidate_failure_report_path is not None
+                else None
+            )
+            attempt = self._attempt_directory(job)
+            request_path = attempt / "model-comparison-request.json"
+            report_path = attempt / "model-comparison-report.json"
+            row_index_path = attempt / "model-comparison-rows.jsonl"
+            request_document = {
+                "schema_version": 1,
+                "baseline_experiment_id": payload.baseline_experiment_id,
+                "candidate_experiment_id": payload.candidate_experiment_id,
+                "baseline_training_job_id": payload.baseline_training_job_id,
+                "candidate_training_job_id": payload.candidate_training_job_id,
+                "baseline_package_path": str(baseline_package),
+                "candidate_package_path": str(candidate_package),
+                "baseline_dataset_path": str(baseline_dataset_path),
+                "candidate_dataset_path": str(candidate_dataset_path),
+                "expected_baseline_package_manifest_sha256": (
+                    payload.expected_baseline_package_manifest_sha256
+                ),
+                "expected_candidate_package_manifest_sha256": (
+                    payload.expected_candidate_package_manifest_sha256
+                ),
+                "comparison_config": payload.comparison_config.model_dump(mode="json"),
+                "baseline_failure_report_path": (
+                    str(baseline_failure_report)
+                    if baseline_failure_report is not None
+                    else None
+                ),
+                "baseline_failure_report_sha256": (
+                    payload.baseline_failure_report_sha256
+                ),
+                "candidate_failure_report_path": (
+                    str(candidate_failure_report)
+                    if candidate_failure_report is not None
+                    else None
+                ),
+                "candidate_failure_report_sha256": (
+                    payload.candidate_failure_report_sha256
+                ),
+                "report_path": str(report_path),
+                "row_index_path": str(row_index_path),
+            }
+            request_path.write_text(
+                json.dumps(
+                    request_document,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ),
+                encoding="utf-8",
+            )
+            budget = ResourceBudget(
+                memory_gb=max(2.0, payload.comparison_config.memory_bytes / 1024**3),
+                threads=1,
+                time_minutes=max(
+                    5.0, payload.comparison_config.max_runtime_seconds / 60
+                ),
+            )
+            command = [
+                sys.executable,
+                "-m",
+                "glassbox.orchestration.model_comparison_job",
+                "--request",
+                str(request_path),
+            ]
+            metadata.update(
+                {
+                    "model_comparison_report": str(report_path),
+                    "model_comparison_rows": str(row_index_path),
+                    "baseline_experiment_id": payload.baseline_experiment_id,
+                    "candidate_experiment_id": payload.candidate_experiment_id,
+                    "baseline_training_job_id": payload.baseline_training_job_id,
+                    "candidate_training_job_id": payload.candidate_training_job_id,
+                }
+            )
         elif isinstance(payload, PlanPayload):
             plan_directory = self.settings.home / "plans"
             plan_directory.mkdir(parents=True, exist_ok=True)
@@ -715,6 +928,66 @@ class WorkerRuntime:
             )
             result["training_job_id"] = job.id
             result["package_manifest_sha256"] = package_manifest_sha256
+        elif job.kind == "failure_analysis":
+            from glassbox.reporting.failure_analysis import FailureAnalysisReport
+
+            report_value = metadata.get("failure_analysis_report")
+            if not isinstance(report_value, str):
+                raise ValueError("failure analysis report path is missing")
+            report_path = self._existing_file(report_value, "failure_analysis_report")
+            if report_path.stat().st_size > 1024 * 1024:
+                raise ValueError(
+                    "failure analysis report exceeds the API artifact limit"
+                )
+            report = FailureAnalysisReport.model_validate_json(report_path.read_bytes())
+            if not report.verify_hash():
+                raise ValueError("failure analysis report hash verification failed")
+            result["failure_analysis_report_sha256"] = hashlib.sha256(
+                report_path.read_bytes()
+            ).hexdigest()
+            result["analysis_report_hash"] = report.report_hash
+            result["evidence_package_manifest_sha256"] = (
+                report.evidence_identity.package_manifest_sha256
+            )
+            result["analysis_engine_version"] = report.provenance.engine_version
+        elif job.kind == "model_comparison":
+            from glassbox.reporting.model_comparison import ModelComparisonReport
+
+            report_value = metadata.get("model_comparison_report")
+            if not isinstance(report_value, str):
+                raise ValueError("model comparison report path is missing")
+            report_path = self._existing_file(report_value, "model_comparison_report")
+            if report_path.stat().st_size > 4 * 1024 * 1024:
+                raise ValueError(
+                    "model comparison report exceeds the API artifact limit"
+                )
+            report_bytes = report_path.read_bytes()
+            report = ModelComparisonReport.model_validate_json(report_bytes)
+            if not report.verify_hash():
+                raise ValueError("model comparison report hash verification failed")
+            if (
+                report.baseline.training_job_id
+                != metadata.get("baseline_training_job_id")
+                or report.candidate.training_job_id
+                != metadata.get("candidate_training_job_id")
+                or report.baseline.experiment_id
+                != metadata.get("baseline_experiment_id")
+                or report.candidate.experiment_id
+                != metadata.get("candidate_experiment_id")
+            ):
+                raise ValueError("model comparison report run binding mismatch")
+            result["model_comparison_report_sha256"] = hashlib.sha256(
+                report_bytes
+            ).hexdigest()
+            result["model_comparison_report_hash"] = report.report_sha256
+            result["compatibility_outcome"] = report.compatibility.outcome
+            result["alignment_sha256"] = report.alignment_sha256
+            result["row_index_sha256"] = report.row_index_sha256
+            result["model_comparison_rows"] = (
+                str(metadata.get("model_comparison_rows"))
+                if report.row_index_sha256 is not None
+                else None
+            )
         return result
 
     def _record_failure(self, job: Job, reason: str, message: str) -> dict[str, object]:

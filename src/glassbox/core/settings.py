@@ -5,7 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,6 +26,21 @@ class Settings(BaseSettings):
     worker_poll_seconds: float = Field(default=1.0, ge=0.1, le=60.0)
     worker_lease_seconds: int = Field(default=90, ge=5, le=3600)
     worker_heartbeat_seconds: float = Field(default=20.0, ge=1.0, le=1200.0)
+    failure_analysis_blocked_features: list[str] = Field(
+        default_factory=list, max_length=200
+    )
+
+    @field_validator("failure_analysis_blocked_features")
+    @classmethod
+    def validate_failure_analysis_blocklist(cls, values: list[str]) -> list[str]:
+        normalized = [value.strip() for value in values]
+        if any(not value or len(value) > 256 for value in normalized):
+            raise ValueError(
+                "failure-analysis blocked feature names must be 1-256 chars"
+            )
+        if len({value.casefold() for value in normalized}) != len(normalized):
+            raise ValueError("failure-analysis blocked feature names must be unique")
+        return normalized
 
     @model_validator(mode="after")
     def validate_worker_timing(self) -> Settings:

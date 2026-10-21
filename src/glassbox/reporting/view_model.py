@@ -58,9 +58,10 @@ def build_view_model(evidence: ReportEvidence) -> dict[str, Any]:
     ledger = _list(payload.get("ledger"))
     runs = _list(payload.get("runs"))
     search_curve = _search_curve(search)
-    selected = _first(
+    selected_candidate = _first(
         comparison.get("selected_model"), experiment.get("winner"), model.get("name")
     )
+    selected = _candidate_display_name(selected_candidate, model)
     validation = _dict(metrics.get("validation"))
     test = _dict(metrics.get("test"))
     bootstrap = {
@@ -114,7 +115,7 @@ def build_view_model(evidence: ReportEvidence) -> dict[str, Any]:
         "findings": [],
         "analyzers": [],
         "decisions": _ordered_decisions(ledger),
-        "models": _model_rows(comparison, runs),
+        "models": _model_rows(comparison, runs, model),
         "search": search,
         "search_curve": search_curve,
         "bootstrap": bootstrap,
@@ -304,7 +305,23 @@ def _ordered_decisions(entries: list[Any]) -> list[dict[str, Any]]:
     )
 
 
-def _model_rows(comparison: dict[str, Any], runs: list[Any]) -> list[dict[str, Any]]:
+def _candidate_display_name(candidate: Any, model: dict[str, Any]) -> Any:
+    """Show the fitted estimator while retaining its approved candidate key."""
+    candidate_identity = model.get("candidate_identity", model.get("name"))
+    display_name = model.get("display_name")
+    if (
+        candidate == candidate_identity
+        and isinstance(display_name, str)
+        and display_name
+        and display_name != candidate
+    ):
+        return f"{display_name} (candidate: {candidate})"
+    return candidate
+
+
+def _model_rows(
+    comparison: dict[str, Any], runs: list[Any], model: dict[str, Any]
+) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     candidates = comparison.get("runs")
     ranking = _list(comparison.get("ranking"))
@@ -324,7 +341,9 @@ def _model_rows(comparison: dict[str, Any], runs: list[Any]) -> list[dict[str, A
                 rows.append(
                     {
                         "rank": row.get("rank", rank_info.get("rank")),
-                        "model": row.get("model", "Unknown"),
+                        "model": _candidate_display_name(
+                            row.get("model", "Unknown"), model
+                        ),
                         "status": row.get("status", "Recorded"),
                         "validation_metrics": _dict(row.get("validation_metrics")),
                         "rows_used": row.get(
@@ -353,7 +372,9 @@ def _model_rows(comparison: dict[str, Any], runs: list[Any]) -> list[dict[str, A
             rows.append(
                 {
                     "rank": rank_info.get("rank"),
-                    "model": run.get("model", "Unknown"),
+                    "model": _candidate_display_name(
+                        run.get("model", "Unknown"), model
+                    ),
                     "status": run.get("status", "Recorded"),
                     "validation_metrics": metrics
                     or _dict(rank_info.get("secondary_metrics")),

@@ -1,5 +1,110 @@
 # Benchmarks
 
+## F1-A bounded prediction export (2026-10-20)
+
+The generated integration built a 1,200,000-row binary classification dataset
+with 240,000 held-out rows and a 1,200,016-byte split-assignment artifact. The
+export selected exactly 20,000 distinct validation positions and source rows;
+the verifier confirmed each source row was assigned to validation. Three
+enabled exports had identical SHA-256
+`76cc54e6cdc7d1b64be8768491ad94226786e6d2ddcb104043624a88f8a238ba` and were
+1,823,529 bytes. The deterministic positions and prediction values matched
+the generated full validation output, and all six enabled/disabled model
+artifacts had the same SHA-256
+`987328a545b15bfd2d51acf47f26cc49e509f79b8aba8f5935f4c4daad859b6d`.
+
+This paired run included the no-plan guard, stable-model serialization fix,
+and estimator-class metadata. Current-source generated acceptance passed as
+recorded in `docs/testing.md`.
+
+The paired runs used the same dataset, approved plan, split, model parameters,
+one training thread, and Windows environment (Python 3.12.10, Intel 12-logical-
+CPU host, 8,301,043,712 bytes total memory). Available memory was
+2,377,224,192 bytes before this run; the unchanged generated-test threshold is
+1,342,177,280 bytes. Three repeats produced these medians:
+
+| Measurement | Evidence enabled | Evidence disabled | Difference |
+|---|---:|---:|---:|
+| Process wall time | 7.468484 s | 7.776149 s | -0.307665 s; noisy paired observation |
+| Generated training time | 3.887667 s | 3.869782 s | +0.017885 s |
+| `write_outputs` stage | 0.565368 s | 0.462994 s | +0.102374 s |
+| Training process peak RSS | 459,657,216 B maximum | — | Maximum across all six runs |
+| Repeated evidence verification | 0.318580 s median | — | 210,202,624 B maximum verifier peak RSS |
+
+The process-wall result does not resolve a measurable total-overhead change
+at this scale; `write_outputs` includes more than the evidence write. The
+three-run sample is a local Windows measurement and should not be generalized
+to other systems. No resource admission setting was changed. A 96-row
+generated fixture produced the complete validation partition; separate real
+binary, multiclass, and regression generated-training cases are recorded in
+[`docs/testing.md`](testing.md).
+
+## F1-B 20,000-row failure analysis (2026-10-20)
+
+The generated integration trained a binary LogisticRegression model on the
+1,200,000-row synthetic dataset. Its validation partition contained 240,000
+rows; F1-A exported 20,000 deterministic validation rows and the 1,200,016-byte
+split-assignment artifact. The prediction export was 1,823,529 bytes with SHA-256
+`76cc54e6cdc7d1b64be8768491ad94226786e6d2ddcb104043624a88f8a238ba`. Three
+evidence-enabled exports and all six enabled/disabled model artifacts had
+identical hashes.
+
+F1-B analyzed the actual 20,000-row package twice. The canonical report hash
+matched on both calls:
+`1397d1db458e2032c6a880cdcf446073e9646b63d590e94cdba457d9c1ba4941`.
+The report reconciled 18,091 correct predictions and 1,909 errors, with 1,104
+false positives and 805 false negatives. It considered two eligible and
+analyzed features, evaluated 55 single-feature/class/target cohorts and 25
+pair intersections, and returned the configured maximum of 20 findings. The
+canonical report was 40,114 bytes. A single analysis took 0.619146 seconds;
+10 ms sampled process RSS peaked at 325,201,920 bytes. Seven separate package
+verifications took a median 0.327808 seconds and peaked at 210,411,520 bytes.
+
+The report bound package manifest `00477ccab889c1d02af5c75e39eef096892b22e2fdf6a9af41709c1820ab70f1`,
+evaluation manifest `7f251659e220069b9b5d6053577d8b33afdcd6c53b150eb40cd4d73449c675b2`,
+prediction artifact `76cc54e6cdc7d1b64be8768491ad94226786e6d2ddcb104043624a88f8a238ba`,
+dataset `28caf23a0c4f2ec0f54770f0e733838a69b8914fe88b6e16cb72ec8185ac9073`,
+schema `ee9dd156a4a5d777175a2ccf409883dd7f766c8f37de7b9954724ab529cce7b6`,
+approved plan `30670fbbcbe2ce053c6724189cfd9858b9bdd6747b43d7de68c26d56de40877b`
+and plan bytes `e57adbbff4bb759aa4a8e50a282cf1cbd96aaaa94c67381b591133a9d3ade836`,
+model `987328a545b15bfd2d51acf47f26cc49e509f79b8aba8f5935f4c4daad859b6d`,
+generated source `d13622bef631cc76872e5dacd9b69e2155e0608d0fa155ee5a9b979874176bcb`,
+split `645dabc08b5f90ffbe200d2b975ceb43bfebc792ddb9371c0f3df473c20dc2f2` and
+assignments `a222290183e1cf161a3ec84efc02ace1d2d2dd35f97bd79da5da57f8479a206f`.
+
+The run used Python 3.12.10 on a Windows Intel host with 12 logical CPUs and
+8,301,043,712 bytes total memory. Available memory before the run was
+2,438,516,736 bytes, above the unchanged 1,342,177,280-byte generated-test
+precondition. The memory guard and production resource admission were not
+changed.
+
+The paired three-repeat training comparison used the same source data, plan,
+split, model parameters, and one-thread environment. All six model hashes
+matched at
+`987328a545b15bfd2d51acf47f26cc49e509f79b8aba8f5935f4c4daad859b6d`.
+
+| Measurement | Evidence export enabled | Disabled | Enabled minus disabled |
+|---|---:|---:|---:|
+| Process wall median | 7.596876 s | 7.541284 s | +0.055593 s |
+| Generated training median | 3.907808 s | 3.819632 s | +0.088176 s |
+| `write_outputs` median | 0.571809 s | 0.455838 s | +0.115971 s |
+| Training process peak RSS, maximum | 459,739,136 B | — | — |
+
+The wall-time delta is small relative to run variance and is not a precise
+total-overhead estimate. `write_outputs` includes other package work alongside
+the evidence export. The 0.619146-second failure-analysis stage is measured
+separately; the disabled path has no verified evidence to analyze. These local
+measurements are not extrapolated beyond the 20,000-row export.
+
+## F1-C presentation and worker overhead
+
+No F1-C performance benchmark is claimed. The existing F1-B 20,000-row
+analysis measurement above covers the analysis engine, not API admission,
+queue latency, artifact retrieval, or browser rendering. F1-C uses the existing
+durable worker and F1-B engine with fixed server admission bounds. Those
+service and UI timings require a live API-linked training job and were not
+measured in the local Windows acceptance attempt.
+
 ## H3 provenance capture primitives (2026-10-18)
 
 `benchmarks/provenance_capture.py` measures deterministic assignment-code
@@ -1831,3 +1936,135 @@ Ubuntu image, and test count could not be independently retrieved. The
 evidence provenance, plan and partition identities, metric differences, and
 limitations. M4 is Done for the documented scope; no general 2M guarantee is
 claimed for LightGBM/XGBoost.
+
+## F1-C local workflow measurements (2026-10-20)
+
+The acceptance workflow used Windows build 26300, CPython 3.12.10, SQLite,
+one worker thread, and the unchanged 2 GiB configured budget. The three
+task-smoke datasets each had 80 source rows and 16 held-out rows. The separate
+underperforming binary dataset had 4,000 source rows and 800 held-out rows.
+These fixtures exercise API, worker, artifact, and UI integration; they are
+not representative-scale service benchmarks.
+
+| Task | Training wall | Training sampled peak RSS | F1-B wall | F1-B sampled peak RSS | Persisted report bytes |
+|---|---:|---:|---:|---:|---:|
+| Binary | 17.194 s | 415.1 MiB | 4.021 s | 185.9 MiB | 9,471 |
+| Multiclass | 17.143 s | 415.1 MiB | 4.212 s | 185.1 MiB | 5,425 |
+| Regression | 17.001 s | 414.4 MiB | 4.371 s | 185.3 MiB | 12,861 |
+| Underperforming binary | 18.279 s | 418.2 MiB | 4.213 s | 186.8 MiB | 13,423 bytes |
+
+The underperforming package's complete 800-row prediction Parquet was 73,937
+bytes. Its independently measured held-out signal band `40 ≤ signal < 50` had
+47 errors in 86 rows (54.65%); the 714-row complement had zero errors. The
+verified report's adjacent quantile band had 43/80 errors (53.75%) versus
+4/720 (0.56%), with interval `[0.4290, 0.6425]`. It remains labeled
+`exploratory_low_expected_count` because of the multiple-comparison expected
+count guard.
+
+Cold report GETs from the live HTTP/browser acceptance were 106.3 ms (binary),
+108.8 ms (multiclass), 114.8 ms (regression), and 103.1 ms (underperforming).
+Report reads did not enqueue analyses or change training jobs. The four-view
+responsive browser run passed at 375, 768, 1280, and 1536 px per scenario.
+Browser first-render time, plan/EDA substage durations, report publication time
+separate from worker duration, cached-read latency, and concurrent API request
+timing were not separately measured. Exact job and artifact identities are in
+[testing.md](testing.md).
+
+No 20,000-row F1-C API/worker benchmark was run. The existing 20K F1-B analysis
+benchmark above is an engine measurement and does not establish service
+throughput, browser latency, PostgreSQL performance, or concurrent-job safety.
+Docker/WSL/PostgreSQL 16 and hosted workflow access were unavailable. These
+measurements support local functional acceptance only.
+
+## F1-D paired comparison baseline (2026-10-21)
+
+The only real paired comparison run so far used two approved generated
+LogisticRegression jobs with 800 exactly aligned validation rows. Both models
+and prediction artifacts were byte-identical, so this is a deterministic
+zero-delta control, not a model-improvement benchmark.
+
+| Measurement | Result |
+|---|---:|
+| SQLite comparison worker wall time | 3.836 s |
+| Worker sampled peak RSS | 192.836 MiB |
+| Aligned held-out rows | 800 |
+| Canonical comparison report | 113,205 bytes |
+| Paired row index | 662,143 bytes |
+| Report endpoint response | 113,892 bytes; 5-read median 588.48 ms |
+| 25-row endpoint response | 20,736 bytes; 5-read median 601.46 ms |
+| Segment endpoint response | 1,419 bytes; 5-read median 577.32 ms |
+
+The worker time includes evidence verification, bounded row alignment, paired
+analysis, F1-B segment membership, and atomic publication; it is not a
+comparison-kernel-only measurement. The API read samples include repeated
+integrity/provenance checks and local HTTP overhead. No 20K paired workload or
+1M comparison was measured, and the 20K F1-A export/F1-B analysis result above
+does not imply pair-comparison capacity. The two model and prediction hashes
+were identical; both accuracy values were 0.94125 with zero delta and zero
+discordant correctness transitions. This establishes stable identity and
+replay for one binary pair only. Real generated multiclass and regression
+pairs, meaningful changed predictions, concurrent API read latency, and
+PostgreSQL performance remain unmeasured. See the exact evidence identities and
+browser screenshots in [`testing.md`](testing.md#f1-d-verified-model-comparison-2026-10-21).
+
+### F1-D current-source API and browser follow-up (2026-10-21)
+
+The revised global run-list API and per-run evidence resolution were exercised
+through local SQLite Uvicorn, Vite, and system Chrome. Durable worker job
+`7dc0f44d071644ad820a91f76a527ca9` compared the same 800-row binary pair as the
+baseline above, but did not attach optional F1-B segment reports. The resulting
+report hash therefore differs from the segment-enabled comparison; no new
+training was run.
+
+| Measurement | Result |
+|---|---:|
+| Worker wall time | 4.718 s |
+| Worker sampled peak RSS | 190.266 MiB |
+| Aligned held-out rows | 800 |
+| Canonical report hash | `2be18f70a73a2fded89ee8e53820adf6a5d4519b63df6e8dc73dd43f28cf26e6` |
+| Report file | 108,873 bytes; SHA-256 `22727304bbe31406d0008e9107338db683f4e2d42b46e543c2c9e1de95e1b07c` |
+| Paired row index | 656,863 bytes; SHA-256 `9f2b86d429a16db50f12b46518c0fa34e3bb95e3e7a3099c4d6f2b46336f8add` |
+| Five direct API GETs | 0.950 s combined in the browser harness |
+| Page selection, report rendering, and four screenshots | 7.225 s |
+| Row page | 25 rows |
+
+The API interval includes the global run list, two evidence-option calls,
+comparison history, and report retrieval. It is an end-to-end local harness
+measurement, not per-route latency. The browser interval starts after those
+API reads and covers page navigation, run selection, report rendering, and
+four screenshots; it is not a browser first-paint measurement. Chrome rendered
+the verified report at 375/768/1280/1536 px after responsive transitions
+settled, with no document or body overflow and no console, page, or unexpected
+request errors. This remains an 800-row identity-control result, not a
+performance claim: no distinct cross-experiment pair, changed-model pattern,
+20K comparison, or million-row comparison was measured.
+
+The subsequent current-source UI submission flow reused a stable idempotency
+key and produced durable job `88e6597d244a4aa78826cf3bf4f90e16`:
+
+| Measurement | Result |
+|---|---:|
+| Worker wall time | 4.752 s |
+| Worker sampled peak RSS | 192.637 MiB |
+| Report file | 113,205 bytes; SHA-256 `e331dce03a9506650edcf1b4b0bd86b57b5e9e7f98f0144c945914bd8421dcee` |
+| Paired row index | 662,143 bytes; SHA-256 `c9f7eaa039deac33d1eb507b0e73011d1478f0427b5f6b769dfd56ee0c14eab5` |
+| Canonical report hash | `72a672b3fb2f153ee458498d554a5c60eaaf7bda49bd3cd5c1ff080581d3e090` |
+| Aligned rows / displayed segment rows | 800 / 25 |
+| Browser viewports | 375, 768, 1280, and 1536 px; no horizontal overflow |
+
+The UI request returned 202, the worker reached `SUCCEEDED`, and report
+retrieval and segment-filtered row retrieval completed. The browser refreshed
+the page without resubmitting a comparison and confirmed the training-job count
+remained two. These are local SQLite/small-fixture observations, not scale
+guarantees. Screenshots and machine-readable browser results are recorded in
+[`testing.md`](testing.md#f1-d-verified-model-comparison-2026-10-21).
+
+### F1-D7 resource preflight (2026-10-21)
+
+Before creating additional generated-training runs, the host reported
+674,070,528 bytes available of 8,301,043,712 total (91.9% used). This is below
+the existing 1,342,177,280-byte generated-training test precondition and the
+2 GiB configured resource budget. Training was not started and the admission
+guard was not modified. There is no new distinct-model or paired-20K timing,
+RSS, artifact-size, or hash measurement. This preflight is a blocker record,
+not a benchmark result; see [`testing.md`](testing.md#f1-d-verified-model-comparison-2026-10-21).

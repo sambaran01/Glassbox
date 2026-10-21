@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import importlib.metadata
 import json
+import os
 import platform
 import sys
 import time
@@ -36,11 +37,13 @@ from diagnostics import (
     validate_diagnostics_report,
 )
 from provenance_runtime import (
+    ExecutionEventWriter,
     assignment_codes,
     compute_partition_identity,
+    evaluation_row_identity,
     filtering_identity,
-    ExecutionEventWriter,
     sha256_file,
+    write_parquet_atomic,
     write_runtime_manifest,
     write_split_assignments,
 )
@@ -356,7 +359,8 @@ def main() -> int:
     training_subset_digest.update(np.asarray(train_selection, dtype=np.int64).tobytes())
     training_subset_identity = training_subset_digest.hexdigest()
     train_rows = non_null_rows[train_selection]
-    valid_rows = non_null_rows[valid_indices]
+    validation_selection = np.sort(valid_indices)
+    valid_rows = non_null_rows[validation_selection]
     split_seconds = time.perf_counter() - split_started
     _progress(
         "split_sample",
@@ -413,7 +417,7 @@ def main() -> int:
     is_dummy = config["model"]["name"] == "dummy"
     if is_dummy:
         y_train = pd.Series(labels[train_selection]).reset_index(drop=True)
-        y_valid = pd.Series(labels[valid_indices]).reset_index(drop=True)
+        y_valid = pd.Series(labels[validation_selection]).reset_index(drop=True)
         # Dummy estimators require one feature for sklearn's validation, but do
         # not inspect its values. The same one-column input is used at predict.
         X_train = np.zeros((len(y_train), 1), dtype=np.float32)
@@ -475,8 +479,7 @@ def main() -> int:
                 operations=[],
                 target=target_name,
                 excluded_columns=[
-                    str(item["name"])
-                    for item in preprocessing["excluded_columns"]
+                    str(item["name"]) for item in preprocessing["excluded_columns"]
                 ],
             )
         )
@@ -546,7 +549,9 @@ def main() -> int:
         feature_pipeline = FeaturePipeline(
             transform_spec,
             resource_budget=ResourceBudget(**config["budget"]),
-            input_dtypes={name: str(cleaned_train[name].dtype) for name in feature_sources},
+            input_dtypes={
+                name: str(cleaned_train[name].dtype) for name in feature_sources
+            },
         ).fit(cleaned_train.loc[:, feature_sources])
         event_writer.record(
             "preprocessing_fit_completed",
@@ -566,9 +571,9 @@ def main() -> int:
             if feature_config is None or feature_config.selection is None
             else feature_config.selection.retained_features
         )
-        max_matrix_bytes = int(
-            config["budget"]["memory_gb"] * 1024**3 * 0.70
-        ) - int(X_train.memory_usage(deep=True).sum())
+        max_matrix_bytes = int(config["budget"]["memory_gb"] * 1024**3 * 0.70) - int(
+            X_train.memory_usage(deep=True).sum()
+        )
         if max_matrix_bytes <= 0:
             raise MemoryError(
                 "raw training frame consumes the approved feature matrix allowance"
@@ -828,6 +833,8 @@ def main() -> int:
     timer = time.perf_counter()
     y_pred = predict_in_batches(pipeline, valid_matrix if is_dummy else X_valid, 50_000)
     y_score = None
+    y_probabilities = None
+    probability_class_labels = []
     threshold = None
     if problem["task"] == "binary_classification" and hasattr(
         pipeline, "predict_proba"
@@ -838,7 +845,9 @@ def main() -> int:
             50_000,
             method="predict_proba",
         )
+        y_probabilities = probabilities
         classes = np.asarray(pipeline.classes_)
+        probability_class_labels = [problem["classes"][int(value)] for value in classes]
         pos = positive_class_code(problem)
         pos_idx = int(np.flatnonzero(classes == pos)[0])
         positive_label = classes[pos_idx]
@@ -855,6 +864,10 @@ def main() -> int:
             50_000,
             method="predict_proba",
         )
+        y_probabilities = y_score
+        probability_class_labels = [
+            problem["classes"][int(value)] for value in np.asarray(pipeline.classes_)
+        ]
     predict_seconds = time.perf_counter() - timer
     if not is_dummy:
         del X_valid
@@ -914,7 +927,22 @@ def main() -> int:
         )
         metrics["warnings"] = warning_messages
     write_started = time.perf_counter()
-    joblib.dump(pipeline, out_dir / "model" / "model.joblib")
+    transient_timing_metadata = []
+    if transformer is not None:
+        for attribute_name in (
+            "_glassbox_group_fit_seconds",
+            "_glassbox_group_transform_seconds",
+        ):
+            if hasattr(transformer, attribute_name):
+                transient_timing_metadata.append(
+                    (attribute_name, getattr(transformer, attribute_name))
+                )
+                delattr(transformer, attribute_name)
+    try:
+        joblib.dump(pipeline, out_dir / "model" / "model.joblib")
+    finally:
+        for attribute_name, value in transient_timing_metadata:
+            setattr(transformer, attribute_name, value)
     (out_dir / "metrics.json").write_text(
         json.dumps({"validation": metrics}, allow_nan=False, indent=2), encoding="utf-8"
     )
@@ -1018,7 +1046,9 @@ def main() -> int:
     feature_importance_path = out_dir / "feature_importance.json"
     if feature_importance["status"] == "available":
         feature_importance_path.write_text(
-            json.dumps(feature_importance, ensure_ascii=False, indent=2, allow_nan=False)
+            json.dumps(
+                feature_importance, ensure_ascii=False, indent=2, allow_nan=False
+            )
             + "\n",
             encoding="utf-8",
         )
@@ -1136,18 +1166,14 @@ def main() -> int:
             baseline_validation=diagnostic_baseline_metrics,
         ),
         "feature_importance": {
-            key: value
-            for key, value in feature_importance.items()
-            if key != "entries"
+            key: value for key, value in feature_importance.items() if key != "entries"
         }
         | {"entries": feature_importance.get("entries", [])[:100]},
         "warnings": list(warning_messages),
     }
     validate_diagnostics_report(diagnostic_report)
     (out_dir / "diagnostics.json").write_text(
-        json.dumps(
-            diagnostic_report, ensure_ascii=False, indent=2, allow_nan=False
-        )
+        json.dumps(diagnostic_report, ensure_ascii=False, indent=2, allow_nan=False)
         + "\n",
         encoding="utf-8",
     )
@@ -1220,9 +1246,7 @@ def main() -> int:
                     **(
                         {
                             "class": str(
-                                problem["classes"][
-                                    int(index) // len(feature_names)
-                                ]
+                                problem["classes"][int(index) // len(feature_names)]
                             )
                         }
                         if coefficients.size > len(feature_names)
@@ -1264,7 +1288,55 @@ def main() -> int:
     pq.write_table(
         pa.Table.from_pydict(preview), out_dir / "predictions_validation_sample.parquet"
     )
+    if args.plan_identity is not None:
+        evaluation_positions = deterministic_sample_indices(
+            len(y_valid), maximum=20_000, seed=int(config["seed"])
+        )
+        evaluation_source_rows = valid_rows[evaluation_positions]
+        evaluation_row_ids = [
+            evaluation_row_identity(
+                str(config["dataset_hash"]),
+                partition_identity,
+                "validation",
+                int(source_row_id),
+            )
+            for source_row_id in evaluation_source_rows
+        ]
+        evaluation_predictions = {
+            "evaluation_position": evaluation_positions,
+            "evaluation_row_id": evaluation_row_ids,
+            "source_row_id": evaluation_source_rows,
+            "actual": preview_actual[evaluation_positions],
+            "predicted": preview_predicted[evaluation_positions],
+        }
+        if y_probabilities is not None:
+            if len(probability_class_labels) != y_probabilities.shape[1]:
+                raise ValueError(
+                    "probability output does not match the model class order"
+                )
+            for probability_index in range(y_probabilities.shape[1]):
+                evaluation_predictions[f"probability_{probability_index}"] = (
+                    y_probabilities[evaluation_positions, probability_index]
+                )
+        evaluation_table = pa.Table.from_pydict(evaluation_predictions)
+        evaluation_table = evaluation_table.replace_schema_metadata(
+            {
+                b"glassbox.source_partition_rows": str(len(y_valid)).encode("ascii"),
+                b"glassbox.sampling_seed": str(int(config["seed"])).encode("ascii"),
+                b"glassbox.row_identity_scheme": (
+                    b"sha256(dataset_fingerprint,split_identity,partition,source_row_id)/1"
+                ),
+                b"glassbox.probability_class_labels": json.dumps(
+                    probability_class_labels, ensure_ascii=False, separators=(",", ":")
+                ).encode("utf-8"),
+            }
+        )
+        evaluation_path = out_dir / "evaluation-predictions.parquet"
+        write_parquet_atomic(evaluation_table, evaluation_path)
     run_info = {
+        "estimator_class": (
+            f"{type(estimator).__module__}.{type(estimator).__qualname__}"
+        ),
         "seconds": {
             "load": load_seconds,
             "fit_preprocessor": fit_preprocessor_seconds,

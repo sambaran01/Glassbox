@@ -429,6 +429,19 @@ def test_plan_aware_generator_consumes_ir_and_removes_unselected_models() -> Non
     assert json.loads(config_json)["model"]["name"] == "logistic"
 
 
+@pytest.mark.parametrize("model_name", ["dummy", "logistic"])
+def test_plan_aware_serialization_keeps_dummy_finally_suite_valid(
+    model_name: str,
+) -> None:
+    ir = compile_training_ir(_approved_plan_for_model(model_name), model_name)
+    sources, _, _ = generate_approved_sources(ir, default_registry().get(model_name))
+    source = sources["training.py"]
+
+    compile(source, "training.py", "exec")
+    assert "finally:" in source
+    assert "for attribute_name, value in transient_timing_metadata:" in source
+
+
 @pytest.mark.parametrize(
     ("model_name", "expected_class", "unexpected_classes", "approved_parameter"),
     [

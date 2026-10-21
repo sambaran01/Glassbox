@@ -71,7 +71,7 @@ rejection should not require a resource precondition.
 | `windows-publication` | Atomic file/directory publication, no-replace races, retry and subprocess cleanup | Windows Server 2022 |
 | M6 browser workflow | Existing Compose, PostgreSQL and Playwright acceptance | `.github/workflows/m6-browser-acceptance.yml`; local screenshots do not substitute for hosted execution |
 
-### H3-E11 hosted verification on `cef20a9`
+### H3-E11 initial hosted verification on `cef20a9`
 
 All runs below used commit
 `cef20a9d32328ee0cfcb15736a8b5bf1157e9d59` on
@@ -95,13 +95,42 @@ changes, schema changes, and out-of-bound scores continue to fail verification.
 Frontend Vitest (53), lint, typecheck, and build passed in the prior local
 H3-E10 verification; no separate hosted frontend workflow is defined.
 
-The browser run did not retain the per-candidate `experiment_runs` failure
-records, including their `failure_reason` and bounded stdout/stderr tails. A
-local-only workflow change and contract regression now query those records by
-matching experiment start time to the failed training job interval. The query
-has not been run hosted yet, so it is diagnostic preparation, not a worker
-fix or acceptance pass. H3-E remains incomplete until the browser training
-flow succeeds on a verified revision.
+The first browser run did not retain the per-candidate `experiment_runs`
+failure records, including their `failure_reason` and bounded stdout/stderr
+tails. The diagnostic query and contract test were then published at
+`5c608e5828d73d345c3c1cf115ab70a48d0d7c19` and exercised in the fresh run below.
+
+### H3-E11 diagnostic follow-up on `5c608e5`
+
+All hosted runs below used
+`5c608e5828d73d345c3c1cf115ab70a48d0d7c19` on
+`verification/h3-e-final`.
+
+| Workflow/job | Result |
+|---|---|
+| [CI #34](https://github.com/sambaran01/Glassbox/actions/runs/39395809808), `linux-ooc` ([job](https://github.com/sambaran01/Glassbox/actions/runs/39395809808/job/118538138061)) | Passed: 63 tests, no skips, strict resource prerequisites. All four LightGBM lifecycle variants ran: direct generated training/prediction for binary classification and regression, and generated search/replay for both tasks. |
+| CI #34, `full-python-postgres` ([job](https://github.com/sambaran01/Glassbox/actions/runs/39395809808/job/118538137952)) | Passed on PostgreSQL 16: 753 passed, 1 skipped, 0 failed, 8 warnings in 926.66 s. |
+| CI #34, `windows-publication` ([job](https://github.com/sambaran01/Glassbox/actions/runs/39395809808/job/118538137633)) | Passed: 38 tests in 26.67 s; artifact upload succeeded. |
+| CI #34, `checks` ([job](https://github.com/sambaran01/Glassbox/actions/runs/39395809808/job/118538137777)) | Passed Ruff, formatting, strict mypy, and test collection; fast suite 717 passed, 15 skipped, 22 deselected (754 collected), 0 failures. The EDA and profiler golden tests passed without fixture changes. |
+| [M5 clean-machine acceptance #15](https://github.com/sambaran01/Glassbox/actions/runs/39396083714) | Passed canonical build, T2 replay, and plugin lifecycle. `glassbox.t2.binary-score.v1` recorded maximum score differences of `1.1920928955078125e-7` absolute and `2.8569632765940425e-6` relative (`rtol=4e-6`, `atol=1e-12`). `actual` and `predicted` labels were exact; package manifest, required files, metadata, metrics, schema, preprocessing, artifact, and provenance checks passed. |
+| [M6 PostgreSQL workers #9](https://github.com/sambaran01/Glassbox/actions/runs/39396176899) | Passed: 9 tests, 6 warnings. |
+| [M6 browser acceptance #10](https://github.com/sambaran01/Glassbox/actions/runs/39395809800) | Failed: PostgreSQL acceptance 9 passed/6 warnings; service, worker, API, and failure-path regressions 11 passed. SSE reconnect completed, but the single browser workflow then failed because training job `c22c75cb93a644cbbb4ab05d7c873d98` entered `TRAINER_ERROR`. |
+
+The new bounded diagnostic found the failed service job and linked metadata run
+`a756fa691e15419b8c6339688ccc9c75` to experiment `EXP-2026-00001`. The metadata
+run was `failed`, the experiment remained `created`, and no model, rung, or
+candidate rows existed; therefore the candidate failure reason and output tails
+were empty. The service error remains `Subprocess exited with code 1:` with
+empty stderr. This narrows the failure boundary to before candidate creation,
+but does not reveal the inner failing operation or traceback. The failure-log
+artifact is attached to the GitHub run; its downloaded content was not
+inspectable through the available authenticated browser session, and no
+workaround was attempted. No worker fix is justified yet, so M6 browser
+acceptance and H3-E remain incomplete.
+
+On this revision, local frontend checks passed: 53 Vitest tests, lint,
+typecheck, and production build. No separate hosted frontend workflow is
+defined.
 
 For a local full run, point the PostgreSQL variable at an isolated test database
 whose test user can create and drop UUID-named schemas, then use strict resource
@@ -189,3 +218,653 @@ is prior acceptance evidence and was not rerun by CI #30. H3-E remains
 incomplete: CI #30 was not green, the checks-job dependency fix is local only,
 and the M6 reconnect failure remains unresolved. No production resource guard
 or artifact verification was weakened.
+
+## F1-A local evidence verification (2026-10-20)
+
+F1 development runs on `feature/f1-model-failure-lab`, based on
+`5c608e5828d73d345c3c1cf115ab70a48d0d7c19`. No commit, push, or branch change
+was made.
+
+### Generated-training acceptance
+
+The final no-plan guard and explicit estimator-class metadata were followed by
+fresh approved-plan generated training using
+`GLASSBOX_REQUIRE_RESOURCE_TESTS=1`; the 1,342,177,280-byte integration
+precondition and production admission logic were unchanged. A short pytest
+basetemp avoids the Windows 260-character path limit. All three tasks passed:
+
+| Task | Dataset rows | Held-out / exported rows | Actual serialized estimator | Probabilities |
+|---|---:|---:|---|---|
+| Binary classification | 480 | 96 / 96 | `sklearn.linear_model._logistic.LogisticRegression` | Two model-produced columns, class order `no`, `yes` |
+| Multiclass classification | 480 | 96 / 96 | `sklearn.linear_model._logistic.LogisticRegression` | Three model-produced columns, class order `class_a`, `class_b`, `class_c` |
+| Regression | 480 | 96 / 96 | `sklearn.linear_model._ridge.Ridge` | None |
+
+All three compared actuals and predictions exactly with the generated full
+validation output and registered physical source rows; the 96-row fixtures
+covered evaluation positions 0 through 95. Tests checked the
+approved dataset/schema/plan/model/source/split bindings, row positions and
+identities, probability shapes/order/ranges/normalization, and repeatable
+verification. A preliminary long-basetemp run hit Windows path-length error
+206; the final short-basetemp run passed all four cases. This was an
+environment path issue, not a prediction failure.
+
+For traceability, the verified package hashes from those runs are:
+
+- Binary: dataset `00cb1230277d5b3aaa07cacf0d293aabd229e7bad8d042cd7195e6492b620e99`, schema `dba7b1095ecc242c6e73e206b8f32e1f2e371e8fe347ea78d0559ac711f0249d`, approved plan `bee708a56338c049486c59e10d9a0c62361146ae8577b3ef9dc9c30d91c42e93` / plan bytes `3086cbf35bd4fe5b4e177a75b31a6dee2f72daffe6fcd82bc7cbe520356b6ac4`, model `ca6bc6f4a731d4daf04fe080b65c559ddcacbaa2ccc893ed2f51efbabd208a60`, source `7e56b2ad7e2ca8ebf0ea7d9d4c9eca6e999ff09bd5ecce5f5be68212d21dc8d7`, split `46e0eb9a52051ddbc73fe8bfe6b7ea7188351c4c52438864c44572e1bbcc280b` / assignments `be6f93d8c4a6b5568210efaaf3cbecf8fb42fd720ce0ddb13eda3e5f4a447732`, predictions `d58f7818c990677c124677b8441615c57d67835e56cdeac534ce02b94a24881f`.
+- Multiclass: dataset `4933f74997009e8599915b8cf4365d2ca202a91d898d994c5e89db22eb728326`, schema `dba7b1095ecc242c6e73e206b8f32e1f2e371e8fe347ea78d0559ac711f0249d`, approved plan `9ac379311a731f1cda501e557e9198bf692c9df91d58691148d7411d125ecdbd` / plan bytes `976e221521e3f4d10bdd30b32606a3db256f0ab6c2117508bff2449dec0c6216`, model `490e756b197837a0a8ff67515df8d7cdba37cf9745cb5c447432849c27abeaf2`, source `7a6c6ffbf3fd352d1be18dd13c6d29b9246863518d6d5147d3269a35b2964d39`, split `0ed8f13963ff6f4699b8aa81fa2fd573a95b3e5963d3c7aa6667c73fc382d73` / assignments `43d72c9e268962d973c8fba28a78939dc9419165d5fc50de169785a5521151ae`, predictions `f882e83ab253ebae0a81fca562c8f97f45a68a76c5a253f7f6bd234f0d621367`.
+- Regression: dataset `0d0b7f93ba4de71667fb615761badaf2a91d13f7c3c049364689f5a2e558176e`, schema `d52ed0f352d451031c1fc015f7e84dbdb0496b553ab99c19ab3199b47806e3`, approved plan `fbdff22bdd641cc6cdf63f1d0c1707756b753300ce2257f4a31446017a9fc8a1` / plan bytes `0ce62bd1270d5717bb1cb630da9e376d62c166007c22c7684e0e677c70ddb252`, model `c20029a9033c51bc1682020989ec5d3e79099c78ea4f4969fd359696850b2ddb`, source `5e23712c6a01efb6f83e4e516fe88fe325da6a33923d8ca1a4d77e0fe6dbf5ac`, split `586eed0902a6d98f0024be7bce8dd328da98b3e5963d3c7aa6667c73fc382d73` / assignments `ab154419bfc16e129121e2d872ac8da8e03744a8bed24998342e861b10d4eccd`, predictions `72d9b28206d4924c1615566c267fc3ba69c13d1f81da5d28f7abf31863bd0b99`.
+
+The regression identity check found no incompatible estimator: the `logistic`
+value is the approved candidate key, while generated code and the serialized
+model use Ridge for regression. Run-info, `model.json`, and the evidence
+manifest carry the observed fully qualified estimator class; `display_name`
+is `Ridge`. This was checked against the serialized model in the fresh current-
+source integration.
+
+### Bounded export and failure coverage
+
+The current-source 1.2M-row/240K-held-out actual generated-training test exported exactly
+20,000 distinct validation positions, verified them against a 1,200,016-byte
+split assignment, and repeated the same export hash three times. Six paired
+enabled/disabled model artifact hashes were identical. Detailed measurements
+are in [`benchmarks.md`](benchmarks.md): export 1,823,529 bytes; enabled and
+disabled process-wall medians 7.468484 s and 7.776149 s; training-process peak
+RSS 459,657,216 bytes; median verification 0.318580 s and peak verifier RSS
+210,202,624 bytes.
+
+Focused evidence tests cover atomic write interruption and replace failure,
+corrupt Parquet, altered manifest, swapped model/source, altered model identity,
+invalid/duplicate row positions and identities, schema/label/class-order
+mismatch, invalid/nonfinite probabilities, stale plan approval, artifact
+corruption, and unsupported metadata. Historical and out-of-core evidence
+remain explicitly unsupported. No predictions are emitted without an
+approved plan.
+
+### Commands and limitations
+
+| Command/check | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_evaluation_evidence.py tests/unit/test_training_ir.py::test_plan_aware_generator_consumes_ir_and_removes_unselected_models tests/unit/test_training_ir.py::test_plan_aware_serialization_keeps_dummy_finally_suite_valid tests/unit/test_experiment_core.py::test_generated_training_script_executes_on_tiny_parquet -q --basetemp .f3unit --tb=short` | 36 passed in 142.28 s |
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_reporting.py -q --basetemp .f3report --tb=short` | 8 passed in 64.03 s; includes regression estimator display |
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_reporting.py::test_regression_report_shows_ridge_and_preserves_candidate_identity -q --basetemp .f3report2 --tb=short` | 1 passed; HTML report shows `Ridge (candidate: logistic)` |
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_training_ir.py tests/unit/test_evaluation_evidence.py tests/unit/test_experiment_core.py tests/unit/test_execution_provenance_artifacts.py tests/unit/test_execution_provenance_contracts.py -q --basetemp .f2unit --tb=short` | 103 passed, 1 warning in 144.50 s before estimator-class metadata was added |
+| `GLASSBOX_REQUIRE_RESOURCE_TESTS=1 python -m pytest tests/integration/test_evaluation_evidence.py -q --basetemp .f3i --tb=short` | 4 passed in 163.97 s on current source |
+| `GLASSBOX_REQUIRE_RESOURCE_TESTS=1 python -m pytest tests/integration/test_evaluation_evidence.py -q --basetemp .f3b -s --tb=short -k 20k` | 1 passed in 116.50 s |
+| `$env:GLASSBOX_REQUIRE_RESOURCE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest tests/unit/test_training_ir.py tests/unit/test_evaluation_evidence.py tests/unit/test_experiment_core.py tests/unit/test_execution_provenance_artifacts.py tests/unit/test_execution_provenance_contracts.py -q --basetemp .f3provenance-current --tb=short` | 104 passed, 1 warning in 335.33 s on current source |
+| `ruff check src/glassbox/provenance/evaluation.py src/glassbox/provenance/runtime.py src/glassbox/experiments/run_experiment.py tests/unit/test_evaluation_evidence.py tests/unit/test_training_ir.py tests/integration/test_evaluation_evidence.py` and corresponding `ruff format --check` | Passed |
+| `python -m mypy src/glassbox/provenance/evaluation.py src/glassbox/provenance/runtime.py src/glassbox/experiments/run_experiment.py` | Passed |
+| Rendered `training.py`: `ruff format --check` and `python -m py_compile` | Passed. Standalone Ruff reports the same 24 findings on the current package script and a retained pre-F1 package: 8 E402 conditional/late imports, 2 E501, 4 F811 duplicate imports, 9 F841 unused locals in disabled feature branches, 1 I001 import order; zero F821 undefined optional feature symbols. These findings are pre-existing and do not block generated execution. |
+| Broad `tests/unit` attempt | Incomplete: Python 3.12 Windows Proactor socket-pair setup stalled before the API health test's first request; no pass claim |
+
+The real-training commands and results were:
+
+```powershell
+$env:GLASSBOX_REQUIRE_RESOURCE_TESTS='1'
+.\.venv\Scripts\python.exe -m pytest tests/integration/test_evaluation_evidence.py -q --basetemp .f3i --tb=short
+# 4 passed in 163.97 s on current source; short basetemp avoids Windows path error 206.
+.\.venv\Scripts\python.exe -m pytest tests/integration/test_evaluation_evidence.py -q --basetemp .f3b -s --tb=short -k 20k
+# 1 passed, 3 deselected; emitted the current measurement report.
+```
+
+Docker is unavailable and no hosted F1/PostgreSQL/browser workflow was run.
+H3-E M6 browser training acceptance remains a release blocker, separate from
+F1-A development. The broad unit suite remains incomplete because the Windows
+Python 3.12 Proactor socket-pair setup stalled before the API health test's
+first request. No production guard was relaxed.
+
+## F1-B verified failure analysis (2026-10-20)
+
+The public Python entry point is `glassbox.reporting.analyze_model_failures`.
+It accepts an F1-A package directory, the registered immutable Parquet dataset,
+and an optional strict `FailureAnalysisConfig`. It reruns the existing F1-A
+verifier, checks dataset and schema fingerprints, joins held-out physical row
+ordinals, verifies source targets against exported actuals, and returns a
+canonical version-1 report. The report has a separate SHA-256 identity and
+does not modify the package. Historical, out-of-core, missing-plan, corrupt,
+and mismatched evidence are unsupported or rejected; no replay or training-row
+fallback is performed.
+
+### Commands and results
+
+| Command | Result |
+|---|---|
+| `.\.venv\Scripts\python.exe -m pytest tests/unit/test_failure_analysis.py tests/unit/test_evaluation_evidence.py -q --basetemp .f9aa --tb=short` | 45 passed in 11.67 s. Covers independent metric calculations, Wilson/Newcombe-Wilson intervals, Holm correction, confidence/Brier/ECE, cohort grouping and exclusions, bounded search, unsupported historical/out-of-core cases, artifact/model/plan corruption, dataset/schema/package digest mismatches, and hash tampering. |
+| `$env:GLASSBOX_REQUIRE_RESOURCE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest tests/integration/test_evaluation_evidence.py::test_f1a_prediction_evidence -q --basetemp .f9bb --tb=short` | 3 passed in 54.30 s. Actual generated binary, multiclass, and regression training; repeated report hashes matched; package and prediction artifact bytes stayed unchanged. |
+| `$env:GLASSBOX_REQUIRE_RESOURCE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest tests/integration/test_failure_analysis.py -q --basetemp .f9mb --tb=short` | 1 passed in 21.06 s. A real generated LogisticRegression fixture had an independently known failure band before analysis. |
+| `$env:GLASSBOX_REQUIRE_RESOURCE_TESTS='1'; .\.venv\Scripts\python.exe -m pytest tests/integration/test_evaluation_evidence.py::test_f1a_20k_export_is_bounded_deterministic_and_measured -q -s --basetemp .f9kk --tb=short` | 1 passed in 119.53 s. Actual 20,000-row export, repeated analysis, report-hash equality, and post-analysis package verification. Measurements are in [`benchmarks.md`](benchmarks.md). |
+| `.\.venv\Scripts\ruff.exe check src/glassbox/reporting/failure_analysis.py src/glassbox/reporting/__init__.py tests/unit/test_failure_analysis.py tests/unit/test_evaluation_evidence.py tests/integration/test_evaluation_evidence.py tests/integration/test_failure_analysis.py` | Passed. |
+| `.\.venv\Scripts\python.exe -m mypy src/glassbox/reporting/failure_analysis.py` | Passed: no issues. |
+| `.\.venv\Scripts\python.exe -m py_compile src/glassbox/reporting/failure_analysis.py src/glassbox/reporting/__init__.py tests/unit/test_failure_analysis.py tests/unit/test_evaluation_evidence.py tests/integration/test_evaluation_evidence.py tests/integration/test_failure_analysis.py` | Passed. |
+
+The unchanged generated-training prerequisite is 1,342,177,280 bytes of
+available memory. One early attempt was rejected before execution when only
+194–276 MB was available; later final runs passed with 2.08–2.44 GB available.
+No memory threshold or admission guard was changed. The complete `tests/unit`
+suite was not rerun because the known Windows Proactor socket-pair stall makes
+that suite incomplete; this is not reported as a pass. Hosted CI, Docker,
+PostgreSQL, and browser acceptance were not run for F1-B. The H3-E M6 browser
+training failure remains a release blocker.
+
+### Generated report identities
+
+Each entry below is the complete F1-A identity consumed by its F1-B report.
+All are approved generated `IN_MEMORY` runs with 96 held-out validation rows.
+
+```json
+[
+  {
+    "task": "binary_classification",
+    "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+    "report_hash": "9531a42c5c83b97cb0b77baa3a50c815eee1a0612635032c6563d7b13e25141d",
+    "evidence_identity": {
+      "package_manifest_sha256": "fd74153dfcceb976b9412c1202a0997eaff8506e18df3da4880fabb0a2a63864",
+      "evaluation_manifest_sha256": "6f58cf4086f9d00a4e1e51791e9158e06bbf5b5b248673dfdaea266397063178",
+      "prediction_sha256": "d58f7818c990677c124677b8441615c57d67835e56cdeac534ce02b94a24881f",
+      "dataset_fingerprint": "00cb1230277d5b3aaa07cacf0d293aabd229e7bad8d042cd7195e6492b620e99",
+      "schema_fingerprint": "dba7b1095ecc242c6e73e206b8f32e1f2e371e8fe347ea78d0559ac711f0249d",
+      "approved_plan_identity": "abcb28743571dae4bfee372cb7a43738588ce563018ae078eec9e4f4d2453278",
+      "approved_plan_sha256": "37cfd4691737c476ca99d51ec6f21baddfdae31c7bd72b96bde0155f7e39f3c7",
+      "model_sha256": "ca6bc6f4a731d4daf04fe080b65c559ddcacbaa2ccc893ed2f51efbabd208a60",
+      "generated_source_sha256": "9821082419fd975dd25ab8034be297cc2fcb42f0971ec003b70d2b4a9e675a6e",
+      "split_identity": "46e0eb9a52051ddbc73fe8bfe6b7ea7188351c4c52438864c44572e1bbcc280b",
+      "split_assignments_sha256": "be6f93d8c4a6b5568210efaaf3cbecf8fb42fd720ce0ddb13eda3e5f4a447732",
+      "experiment_id": "EXP-2026-00001",
+      "model_name": "logistic",
+      "training_mode": "IN_MEMORY",
+      "evaluation_partition": "validation"
+    }
+  },
+  {
+    "task": "multiclass_classification",
+    "estimator_class": "sklearn.linear_model._logistic.LogisticRegression",
+    "report_hash": "c4efec2763f658640911cd2a830705479463064abdbc0a3aa753e8fd0f56f38b",
+    "evidence_identity": {
+      "package_manifest_sha256": "a96e24af2f2c1d16f958891d50ca30db7b7eaee3bece1be464797cb46613eeb5",
+      "evaluation_manifest_sha256": "fb13a98e4ec9276924dbdc773c6ac04ecf1d163d40d29a855f11d23af24c7121",
+      "prediction_sha256": "f882e83ab253ebae0a81fca562c8f97f45a68a76c5a253f7f6bd234f0d621367",
+      "dataset_fingerprint": "4933f74997009e8599915b8cf4365d2ca202a91d898d994c5e89db22eb728326",
+      "schema_fingerprint": "dba7b1095ecc242c6e73e206b8f32e1f2e371e8fe347ea78d0559ac711f0249d",
+      "approved_plan_identity": "9d5497e6cfe0d1c993c7d81b0e78ea29fca9053dba39359bcdba70030faf56be",
+      "approved_plan_sha256": "779d04027d90d5e702d50398779a2ed7ac58fdd5aa05b4d6a2b17a83f1e54aff",
+      "model_sha256": "490e756b197837a0a8ff67515df8d7cdba37cf9745cb5c447432849c27abeaf2",
+      "generated_source_sha256": "3a7431e8b81b46818d6c7e6c8c2c3598ccfdfa7ce6d53e4547a0a7551c99aaa0",
+      "split_identity": "0ed8f13963ff6f4699b8aa81fa2fd573a95b3e5963d3c7aa6667c73fc382d73",
+      "split_assignments_sha256": "43d72c9e268962d973c8fba28a78939dc9419165d5fc50de169785a5521151ae",
+      "experiment_id": "EXP-2026-00001",
+      "model_name": "logistic",
+      "training_mode": "IN_MEMORY",
+      "evaluation_partition": "validation"
+    }
+  },
+  {
+    "task": "regression",
+    "estimator_class": "sklearn.linear_model._ridge.Ridge",
+    "report_hash": "799ebf26b80f3fd9f6bc51a0e77fd6d3f033e2816172b8552760b83a54d2c317",
+    "evidence_identity": {
+      "package_manifest_sha256": "40daadd059e88daba117c65aba6edb0e61694ebf87becdd5beefeb9b135a92a3",
+      "evaluation_manifest_sha256": "8387c338f14aff138d5fc20fbeba6efb36557f9111b22e0490e20cb020eb4266",
+      "prediction_sha256": "72d9b28206d4924c1615566c267fc3ba69c13d1f81da5d28f7abf31863bd0b99",
+      "dataset_fingerprint": "0d0b7f93ba4de71667fb615761badaf2a91d13f7c3c049364689f5a2e558176e",
+      "schema_fingerprint": "d52ed0f352d451031c1fc015f7e84dbdb0496b553ab99c19ab3199b47806e3",
+      "approved_plan_identity": "6d76b59dd602beb220d85c881e083d83f0222ed8098952396f028fe87b3aaa22",
+      "approved_plan_sha256": "44c593d5ae644cac6f862a86ea753a837602c71a7fddb3aed7d8091b8bc40eb8",
+      "model_sha256": "c20029a9033c51bc1682020989ec5d3e79099c78ea4f4969fd359696850b2ddb",
+      "generated_source_sha256": "b176c5477b44fdcaa27d9a8c41297642be305d9da9e91f98c0977521d9a6f3b6",
+      "split_identity": "586eed0902a6d98f0024be7bce8dd328da98b3e5963d3c7aa6667c73fc382d73",
+      "split_assignments_sha256": "ab154419bfc16e129121e2d872ac8da8e03744a8bed24998342e861b10d4eccd",
+      "experiment_id": "EXP-2026-00001",
+      "model_name": "logistic",
+      "training_mode": "IN_MEMORY",
+      "evaluation_partition": "validation"
+    }
+  }
+]
+```
+
+The regression run's approved candidate key is `logistic`; the bound fitted
+estimator is Ridge. Binary probabilities had two columns in verified label
+order `no`, `yes`; multiclass had three columns in order `class_a`, `class_b`,
+`class_c`; regression had no probability evidence. The measured aggregate
+results are documented in [`evaluation-evidence.md`](evaluation-evidence.md).
+
+The deliberately underperforming real training fixture used 4,000 source rows
+and 800 held-out rows. Before invoking F1-B, the independent fixed band
+`40 <= signal < 50` contained 76 held-out rows with 100% error; its complement
+had zero errors. The engine's quantile band `[41.0783, 50.9973)` contained 80
+rows with 85% errors versus 1.11% in the complement; its Newcombe-Wilson
+difference interval was `[0.7442, 0.9012]`. Report hash:
+`61a1cf7ee3b95250db9bbd2787ea6cbd46e0822051123cfa3a1daed97b65cf5f`.
+This confirms an observed cohort association, not a causal claim.
+
+The underperforming report's bound evidence identity was: package manifest
+`b7e220033d55a5c1923d911d9c01951478aa0dffc0c76cd052e1907c9677144c`,
+evaluation manifest
+`0860c81a164f95a32f6dfc439e85b06e84fd64959a3fa8ea83d7d94473165928`,
+predictions `873f51a912c486cfd463c637a9ba56ad3d5752f83dadc04233ace54ba84cffce`,
+dataset `4615e9cd2836de220982de6c920f7a704363ceeb0e7b723f477636002ae715f9`,
+schema `67b101185167d79cec22174b3b07d2a08bfa6f92cea29367474481a58d293315`,
+approved plan `630dd9c37f267e6a50ebbc1eba17861d9cfebbf608eb7f84b24a07a755d4e96b`
+with bytes `9ad3759667c77b13630305781e65cb6f4f57317dcab6bfd9b2c10965327998c6`,
+model `afb628b87cfe6aef6fa92a2e67f0d7bd0cddf46e5ccd10e28631d5cef26bad72`,
+generated source `92b95216e9cb58b61bf3b313c818d3f398cb86503ea9a967352956c0df5702b9`,
+split `62e2429ce89d75d7f6465b30eb45d763cf7858caf357c922b9911432c80df2ad`
+with assignments `c1a7cb23a6b57caaec6f291396ab976073b1d0d1512d0d992d0cce4281783873`.
+
+## F1-C initial implementation check (2026-10-20; superseded below)
+
+F1-C connects the existing F1-B report and verified F1-A package to the
+experiment UI and durable worker. The API selects package/dataset paths from a
+successful training job, derives cohort features from the approved plan, and
+applies built-in sensitive/identifier name rules plus the operator
+`GLASSBOX_FAILURE_ANALYSIS_BLOCKED_FEATURES` list. Stored report reads repeat
+the job/evidence binding and current feature-policy checks. The browser cannot
+re-enable blocked fields. The report-derived `actual_class` grouping is
+reserved for class-wise error summaries and is not a source feature. These
+name rules are not semantic data classification; operators must add
+domain-specific sensitive or post-outcome fields. The UI shows verified
+held-out metrics and row references without copying raw feature values and
+labels cohorts as observed associations, not causes.
+
+| Command | Result |
+|---|---|
+| `.venv\Scripts\python.exe -m pytest --basetemp .f1c-pytest-policy-final3-20261020 tests/unit/test_failure_analysis_api.py tests/unit/test_failure_analysis_job.py tests/unit/test_failure_analysis.py -q` | 31 passed in 5.65 s. |
+| `.venv\Scripts\ruff.exe check src/glassbox/api/failure_analysis.py src/glassbox/api/app.py src/glassbox/core/settings.py src/glassbox/orchestration/failure_analysis_job.py src/glassbox/orchestration/worker.py tests/unit/test_failure_analysis_api.py tests/unit/test_failure_analysis_job.py tests/integration/test_api_workflow.py` | Passed. |
+| `.venv\Scripts\python.exe -m mypy src/glassbox/api/failure_analysis.py src/glassbox/api/app.py src/glassbox/core/settings.py src/glassbox/orchestration/failure_analysis_job.py src/glassbox/orchestration/worker.py` | Passed: no issues in 5 source files. |
+| `.venv\Scripts\python.exe -m py_compile src/glassbox/api/failure_analysis.py src/glassbox/api/app.py src/glassbox/core/settings.py src/glassbox/orchestration/failure_analysis_job.py src/glassbox/orchestration/worker.py tests/unit/test_failure_analysis_api.py tests/unit/test_failure_analysis_job.py tests/integration/test_api_workflow.py` | Passed. |
+| `npm run typecheck; npm run lint; npm run test -- --run; npm run build` (from `frontend`) | Passed; 8 files / 56 Vitest tests, production build completed. |
+| `npm exec playwright test -- --list e2e/failure-lab.spec.ts` | Passed test discovery: 1 browser test. This lists the test; it does not launch a browser. |
+
+The real F1-B report prepared for the browser flow was revalidated and
+recomputed from the verified F1-A binary package. Both report hashes matched:
+`0cce7b5856d1ef084fd25b7c2903eb19ea4d924457cd816307b41ff64ecc0c72`. Its
+package manifest SHA-256 is
+`68a69f2b1794b3573fc4fe10c10d65a9a6438ae1e5440e6fbc2e4e6bb9575161`; it covers
+96 held-out rows, 5 cohort findings, and 7 representative failures. The
+reported source features `first` and `second` passed server eligibility; the
+fixed `actual_class` dimension is label-derived. This package came from the
+CLI and has no durable API training-job binding.
+
+The browser test loads that real report but stubs HTTP. Playwright's pinned
+Chromium was missing; installed Edge exited before page creation. A project-
+local Chromium install failed because DNS could not resolve
+`cdn.playwright.dev`. A real SQLite API/worker integration attempt was added
+to `test_api_workflow.py` but stalled before reporting a result and was
+interrupted. A separate isolated localhost service run uploaded and ingested
+the synthetic dataset, then its plan job failed with `MEMORY_LIMIT` when host
+availability fell to 339,804,160 bytes against the configured 2 GiB budget.
+That run did not reach approved training, F1-B analysis, or report retrieval;
+the API process was stopped afterward. The unchanged generated-training
+precondition was not lowered. No complete live API/worker workflow or browser
+session is claimed. The full Windows suite's known Proactor socket-pair stall
+remains incomplete, and no hosted F1-C, PostgreSQL, or browser acceptance ran.
+H3-E M6 browser training `TRAINER_ERROR` remains a separate release blocker.
+
+## F1-C acceptance recovery (2026-10-20)
+
+This section supersedes the earlier pending-browser and stalled-SQLite notes
+above. It records a local Windows run only; no hosted or PostgreSQL result is
+implied.
+
+### Host and service boundary
+
+The run used Windows build 26300, CPython 3.12.10, Node 26.10.0, npm 12.1.0,
+Playwright 1.64.1, and cached Chromium 156.0.8078.4 from
+`%LOCALAPPDATA%/ms-playwright/chromium-1248`. Visible memory was about 7.74 GiB;
+free physical memory varied during the session (1.47–2.15 GiB in samples).
+The app ran with its existing 2 GiB memory budget and one worker thread. Docker,
+WSL, and PostgreSQL 16 were unavailable, so the real worker acceptance used the
+supported SQLite backend. The Chromium download host could not be resolved;
+the locally cached browser required no download. No secret environment values
+were read or recorded.
+
+Unprivileged loopback/socket access was denied by the workspace sandbox. The
+same real SQLite integration passed with local networking permission, and an
+actual Uvicorn server plus Vite were then used by Chromium over loopback. The
+SQLite test uses HTTPX `ASGITransport`; the browser run separately exercised
+the actual HTTP server. Python stack snapshots during the broad suite showed
+long generated jobs and Arrow work, not an event-loop or SQLite deadlock. No
+Windows event-loop workaround or resource-budget change was made. This
+isolates the earlier stall to the restricted execution environment for the
+observed run; it does not establish Windows socket behavior in every sandbox.
+
+A controlled event-loop comparison confirmed the boundary. The default Windows
+policy binary case passed in 64.68 s (the earlier three-case parametrization
+had 2 deselections). Under the sandbox, forcing `WindowsSelectorEventLoopPolicy`
+produced a 30 s faulthandler stack in `socket.py:accept` while
+`asyncio.selector_events._make_self_pipe` created its wakeup pair, before the
+first request handler; no asyncio task had been dispatched. The same Selector
+case passed with local socket permission in **66.50 s**. This is a sandbox
+socket-pair restriction, not a SQLite or application event-loop deadlock.
+
+### Real API, worker, evidence, and report results
+
+`tests/integration/test_api_workflow.py::test_http_upload_to_approved_training_and_prediction`
+ran the upload → ingestion → plan → approval → generated training → F1-A
+verification → durable F1-B analysis → API report retrieval flow for three
+80-row CSV datasets, each with 16 held-out validation rows, plus a separate
+4,000-row underperforming binary dataset with 800 held-out validation rows.
+Every ingestion, training, and analysis job succeeded on its first attempt.
+Real estimators, verified report identities, and outcome summaries were:
+
+| Task | Training / analysis job IDs | Fitted estimator | F1-A package manifest | F1-B report hash | Held-out result |
+|---|---|---|---|---|---|
+| Binary | `23b498391e3d41d6af152747cc797e0f` / `f2997396cf034dc3b42a7e281a8d696d` | `sklearn.linear_model._logistic.LogisticRegression` | `2c75afd7d9589f5efef68a81bf6d9461afd6edfe5a914c57af5c301f52fc24bc` | `373df2efbe8c3a7be115fe0cf90e9854543e9760a84839b3cfc6fac0ebcf7592` | 5 errors, 2 cohorts |
+| Multiclass | `4c671d3e9e85441991a25d75d2857937` / `c25a81d174994343aaf7d2dd93d30ac2` | `sklearn.linear_model._logistic.LogisticRegression` | `d04a95de6c52e298e0c2602b1e444f1b30a7c5d1fe51e49e817aa81a205c3f9b` | `91eb0d1a406e64bfdc4b28c9dacd9efb2528f0b8d9287fddc765c3dd4d0d801e` | 0 errors; fixed label order `class_a`, `class_b`, `class_c`; no failure examples fabricated |
+| Regression | `d46e36354ff44f0a946a595138a39a57` / `c894c65860384eaeaed5a220ad76a866` | `sklearn.linear_model._ridge.Ridge` | `db1b3ae0802aa57f3c8dd4a3306685f6f3f287f51ef4bcfbeddc340de950b051` | `5ed7f1aea9a34014c27bfccccdac45d379d70369ad9427f6ed1ce118ee5d01f2` | MAE 0.066608, RMSE 0.077198, residual bias +0.025548; 3 cohorts |
+| Deliberately underperforming binary | `ab9d9283f3de439284d7fade3799c81b` / `9c6ad6b9fc3b4cd2afd316abcfa865d6` | `sklearn.linear_model._logistic.LogisticRegression` | `85199b8cba461896261c29ba9c66cde51849ad8ca965589b5cb31a52fcd6a6ab` | `b58a3a8f1067a7d50643e79cde2c8b14f94c1b0420791f32618da6d8b002a426` | 4,000 source / 800 held out; 47 errors; known band 47/86 errors (54.7%) vs. 0/714 outside; 3 cohorts |
+
+All four persisted reports passed their report-hash checks and remained bound
+to the corresponding approved experiment, plan, training job, and F1-A package.
+The full dataset, schema, plan, model, generated-source, split, prediction, and
+evaluation-manifest hashes are in the untracked acceptance record
+`.f1c-recovery-acceptance-20261020/api-acceptance-summary.json` and
+`underperforming-api-summary-concurrent.json`; the report
+manifests and source artifacts remain in the `.d3` and `.e9` test homes. API
+reads did not change the training/analysis job lists and did not retrain or
+modify the F1-A package. Four observed report GETs took 106–115 ms. Worker
+training wall time was 17.0–17.2 s with sampled peak RSS 414–415 MiB; F1-B
+analysis took 4.02–4.37 s with sampled peak RSS 185–186 MiB. These are 80-row
+acceptance measurements, not scale benchmarks; plan time and report-file
+publication time were not isolated from their enclosing jobs.
+
+The SQLite integration command completed **3 passed in 186.62 s**. After adding
+a cross-experiment isolation assertion, the binary case was rerun and completed
+**1 passed, 2 deselected in 64.68 s**. The wrong-experiment options request
+returned 404 `experiment_not_found` even when supplied a valid training job ID.
+The underperforming case completed **1 passed, 3 deselected in 70.80 s**. Its
+independently computed `40 ≤ signal < 50` held-out band contained 47 errors in
+86 rows (54.65%); the complement contained zero errors in 714 rows. F1-B found
+the nearby quantile band `[39.3464, 48.6687)` with 43/80 errors (53.75%) versus
+4/720 (0.56%), a 95% interval `[0.4290, 0.6425]`, and status
+`exploratory_low_expected_count`. This remains a measured association, not a
+causal claim. Two simultaneous F1-B submissions with the same idempotency key
+returned the same job ID and left one durable analysis job. Two simultaneous
+report GETs returned the same report hash without changing persisted bytes.
+Its training worker took 18.28 s at 418.2 MiB sampled peak RSS; F1-B took
+4.21 s at 186.8 MiB.
+The live browser also submitted `selected_features=["target"]` and received 422
+`invalid_failure_analysis_controls` for all four tasks. This application has no
+user/tenant authentication layer, so these checks establish experiment/job
+binding and feature admission, not authenticated multi-user authorization.
+
+### Browser acceptance
+
+Cached Chromium exercised the persisted reports through the real SQLite-backed
+API and Vite UI. The UI matched each report hash and estimator. Binary and
+multiclass confusion-matrix rows and columns retained the verified label
+ordering; confidence/calibration was displayed only for reports with verified
+probabilities. Regression displayed the recorded MAE, RMSE, and residual bias.
+Selecting a binary, regression, or underperforming cohort opened the associated
+held-out source-row references and matching actual/predicted values. Regression
+absolute-error quantiles render as labeled percentile/value tiles. The perfect
+multiclass fixture showed no cohort buttons or invented failures. Refresh restored each
+saved report without a training or analysis POST. The API denied the target as
+a cohort field. All four runs had no browser console/page errors and passed
+horizontal-overflow checks at 375, 768, 1280, and 1536 px.
+
+Each run saved four screenshots plus `acceptance-result.json` under
+`frontend/.f1c-recovery-acceptance-20261020/live-api-screenshots/`,
+`live-api-screenshots-multiclass/`, and
+`live-api-screenshots-regression/`, and
+`live-api-screenshots-underperforming/`. The separate Playwright report-rendering
+test passed once for each binary, multiclass, and regression report. After the
+quantile display adjustment, the real persisted regression report was rerendered
+in Playwright: **1 passed in 7.3 s**; screenshots are under
+`frontend/.f1c-recovery-acceptance-20261020/playwright-regression-quantiles-ui/`.
+`npm run test` passed all **56 tests
+in 8 files**. Frontend lint, typecheck, and production build passed.
+
+### Commands and broader checks
+
+| Command | Result |
+|---|---|
+| `.venv\\Scripts\\python.exe -m pytest tests/unit/test_failure_analysis.py tests/unit/test_failure_analysis_job.py tests/unit/test_failure_analysis_api.py tests/unit/test_api.py -q --basetemp .e1` | 43 passed in 7.69 s. |
+| `.venv\\Scripts\\python.exe -m pytest tests/unit -q --basetemp .e4 -o faulthandler_timeout=45` | 786 passed, 9 skipped, 2 warnings in 915.89 s. No failure. Periodic stack snapshots showed active 2M profiling and generated subprocess tests, which later completed. |
+| `.venv\\Scripts\\python.exe -m pytest tests/integration/test_api_workflow.py::test_http_upload_to_approved_training_and_prediction -q --basetemp .d3 -o faulthandler_timeout=45` | 3 passed in 186.62 s for binary, multiclass, and regression before the concurrency assertion was added. |
+| `.venv\\Scripts\\python.exe -m pytest tests/integration/test_api_workflow.py::test_http_upload_to_approved_training_and_prediction -q -k binary_classification --basetemp .e5` | 1 passed, 2 deselected in 64.68 s; verified wrong-experiment rejection. |
+| Selector-policy binary integration under permitted local socket access (`asyncio.WindowsSelectorEventLoopPolicy`, same pytest case) | 1 passed, 3 deselected in 66.50 s; sandboxed attempt captured `socket.accept` blocked during selector self-pipe creation before dispatch. |
+| `.venv\\Scripts\\python.exe -m pytest tests/integration/test_api_workflow.py::test_http_upload_to_approved_training_and_prediction -q -k underperforming_classification --basetemp .e9 -o faulthandler_timeout=60` | 1 passed, 3 deselected in 70.80 s; included concurrent idempotent submit and simultaneous report reads. |
+| `.venv\\Scripts\\ruff.exe check ...` and `ruff format --check ...` on touched backend/test files | Passed; eight files formatted. |
+| `mypy` on the four changed API/report/worker modules | Passed: no issues. |
+| `npm run lint`, `npm run typecheck`, `npm run build`, `npm run test` (`frontend`) | Passed; 56 Vitest tests and production build. |
+| `npm run test:e2e -- e2e/failure-lab.spec.ts --output .e3` with the generated regression report | 1 passed in 7.2 s. Binary and multiclass report-rendering cases also passed separately. |
+| `$env:GLASSBOX_FAILURE_REPORT_PATH='<saved regression report>'; npm run test:e2e -- e2e/failure-lab.spec.ts --output .f1c-recovery-acceptance-20261020/playwright-regression-quantiles-ui` | 1 passed in 7.3 s against the persisted regression report; viewport screenshots refreshed after percentile/value rendering change. |
+
+The actual API/worker workflow was not run on PostgreSQL 16, and no hosted CI
+or hosted browser workflow ran. The existing H3-E M6 browser
+`TRAINER_ERROR` and missing hosted acceptance remain release blockers. F1-C's
+local SQLite end-to-end acceptance is complete within the tested scope; this
+does not close H3-E or establish multi-user authorization, production-scale
+service performance, or PostgreSQL behavior.
+
+## F1-D verified model comparison (2026-10-21)
+
+F1-D implements the strict `glassbox.model-comparison/1` report, F1-A
+verification and stable evaluation-row alignment, paired metrics and bounded
+uncertainty, optional F1-B segment comparison, immutable report/row-index
+artifacts, durable SQLite jobs and typed API routes, and the React Compare
+Models view. The worker does not retrain. The UI persists baseline/candidate
+run IDs and the selected comparison job in the experiment URL so refresh
+restores the same report. Wide tables remain in their own scroll panes; long
+provenance hashes wrap.
+
+### Focused checks
+
+| Command | Result |
+|---|---|
+| `.venv\Scripts\python.exe -m pytest tests\unit\test_model_comparison.py tests\unit\test_model_comparison_api.py tests\unit\test_failure_analysis_api.py -q --basetemp .f1d-validation-20261020\pytest-final-20261021` | 35 passed in 6.56 s. This includes compatibility, stable-row alignment, exact metrics, uncertainty, segment eligibility, hash/corruption, API idempotency, and current F1-C feature-eligibility regressions. |
+| `.venv\Scripts\ruff.exe check` and `ruff format --check` on the eight touched Python/test files | Passed; all checks passed and files were already formatted. |
+| `.venv\Scripts\mypy.exe` on reporting/model-comparison, API/model-comparison, API/app, API/failure-analysis, orchestration/worker, and orchestration/model-comparison-job | Passed; no issues in six source files. |
+| `npm run typecheck`; `npm run lint`; `npm run test`; `npm run build` in `frontend` | Passed; 9 Vitest files, 61 tests; lint, typecheck, and production build passed. |
+
+### Real SQLite paired workflow
+
+The real accepted pair is binary only:
+
+| Side | Training job | Fitted estimator | Dataset fingerprint | Schema fingerprint | F1-A package manifest SHA-256 |
+|---|---|---|---|---|---|
+| Baseline | `768432a2403f4c289f55fbfdb5f28841` | `sklearn.linear_model._logistic.LogisticRegression` | `5aaf287f18e43c82df3d432e7aafb11cf53c9a1b69405d2b7168c417dc7640bd` | `67b101185167d79cec22174b3b07d2a08bfa6f92cea29367474481a58d293315` | `7fb1397ef50a7e5ae15b6ad4af6dbc11bd3ae8f3de4922465456129af7ded8a5` |
+| Candidate | `ab9d9283f3de439284d7fade3799c81b` | `sklearn.linear_model._logistic.LogisticRegression` | same | same | `85199b8cba461896261c29ba9c66cde51849ad8ca965589b5cb31a52fcd6a6ab` |
+
+Both are distinct successful generated-training jobs under approved plans.
+They have identical fitted-model bytes (`b241eab34d8dd5bcd09b4550d97854811e7ec9357dd214e86b8b622eafe96940`), prediction Parquet bytes (`9c0bb9589ce95146d0da029ca38cce94b12b5a76cfc4570d30b05c087c3ac624`), and 800 exact validation rows. Their plan and source identities differ and are disclosed; identical plan/source hashes are not required.
+
+Concurrent SQLite API submissions returned the same comparison job
+`12f0d556fb4543839cc115897198e3ae`; the worker reached `SUCCEEDED`, and report,
+row, and segment routes returned 200 after verification. The paired result is
+`compatible_paired`; accuracy was 0.94125 for both models (delta 0), with 753
+both-correct, 47 both-incorrect, and no discordant rows. McNemar is therefore
+undefined rather than assigned a p-value. Row membership aligned exactly;
+alignment SHA-256 is
+`e84ef6ec7661a4c1e4d21ae66e1004b5814419c0e1fc41d2da4ad01f1f0f1231`.
+Repeated analysis produced the same canonical report hash
+`72a672b3fb2f153ee458498d554a5c60eaaf7bda49bd3cd5c1ff080581d3e090`; the
+report JSON file SHA-256 is `e331dce03a9506650edcf1b4b0bd86b57b5e9e7f98f0144c945914bd8421cee`,
+and the row-index SHA-256 is
+`c9f7eaa039deac33d1eb507b0e73011d1478f0427b5f6b769dfd56ee0c14eab5`. Report
+and row-index sizes were 113,205 and 662,143 bytes. The worker recorded 3.836 s
+and 192.836 MiB sampled peak RSS for verification, alignment, analysis, and
+publication together.
+
+The shared exploratory F1-B segment has 80 rows (10% of evaluation), error
+rate 0.5375 for both models versus 0.00556 in the 720-row complement. Its paired
+loss interval is `[0, 0]`, with no improved/regressed rows. This is a repeated
+failure pattern, not evidence that either model is better.
+
+Five local API reads per endpoint had medians 588.48 ms for the 113,892-byte
+report response, 601.46 ms for a 25-row response, and 577.32 ms for the
+1,419-byte segment response. These timings include API verification work and
+local HTTP overhead; they are not cold/cached separation or a scale claim.
+
+### Real browser evidence
+
+System Chrome 155.0.8059.85 loaded the actual SQLite-backed React page from
+local Vite/Uvicorn, selected the two real jobs, submitted the idempotent
+comparison request, rendered the verified report, navigated from the segment
+to 25 verified rows (first source row `61`), and restored the report after
+refresh. The training-job count remained 2 before and after. At 375, 768, 1280,
+and 1536 px, document/body widths equaled the viewport. There were no browser
+console errors, uncaught page errors, or unexpected request failures. Seventeen
+`net::ERR_ABORTED` requests were normal React query cancellations during run
+selection and page refresh. Screenshots and the machine-readable result are
+preserved in
+`.f1d-validation-20261020/browser-f1d-acceptance-final3-20261021/`.
+
+### Global run selector and current-source browser follow-up (2026-10-21)
+
+The API lists successful training-run identities across experiments at
+`GET /api/v1/model-comparison-runs`; selected baseline and candidate evidence
+is resolved separately through each run's experiment-scoped options route.
+Comparison submission remains baseline-experiment scoped, while the worker
+request binds both experiment IDs and dataset paths. Focused API/UI tests cover
+a cross-experiment payload, but this SQLite workspace contains only the two
+binary jobs listed above, both in `EXP-2026-00001`; a real cross-experiment
+pair has not been executed.
+
+Current-source Uvicorn, Vite, and system Chrome acceptance used the existing
+SQLite scratch home and completed worker job
+`7dc0f44d071644ad820a91f76a527ca9`. Its SQLite job row records
+`SUCCEEDED`, one attempt, worker `f1d-cross-exp-worker-smoke`, and no error.
+The global run list returned two jobs
+(HTTP 200); both per-run evidence option calls, pair history, and report
+retrieval returned HTTP 200. The browser selected both real runs and displayed
+the persisted report and first 25 paired rows without submitting a training or
+comparison job. The report is `compatible_paired` with 800 aligned rows and
+alignment digest
+`e84ef6ec7661a4c1e4d21ae66e1004b5814419c0e1fc41d2da4ad01f1f0f1231`.
+Its canonical report hash is
+`2be18f70a73a2fded89ee8e53820adf6a5d4519b63df6e8dc73dd43f28cf26e6`; report
+file SHA-256 is
+`22727304bbe31406d0008e9107338db683f4e2d42b46e543c2c9e1de95e1b07c`, and
+the 656,863-byte row-index SHA-256 is
+`9f2b86d429a16db50f12b46518c0fa34e3bb95e3e7a3099c4d6f2b46336f8add`.
+
+Chrome 155.0.8059.85 captured 375, 768, 1280, and 1536 px screenshots after
+responsive CSS transitions settled. Document and body widths equaled each
+viewport. There were no console errors, uncaught page errors, or unexpected
+failed requests. Results and screenshots are under
+`.f1d-validation-20261020/cross-browser-20261021/`; the exact API/browser
+harness is `cross-run-browser-smoke.cjs`. The five direct API reads took 950 ms
+combined; page selection, report rendering, and four viewport screenshots took
+7.225 s after the API reads. This verifies the current global selector and
+persisted-report read path, not a real cross-experiment pair or a changed-model
+acceptance.
+
+A second current-source Chrome flow used the **Compare verified models** button
+with the same two real generated runs and an idempotency key. The POST returned
+202 and resolved to worker job `88e6597d244a4aa78826cf3bf4f90e16`; the worker
+reached `SUCCEEDED` in 4.752 s at a sampled peak RSS of 192.637 MiB. The page
+polled while the durable job was running, then displayed the verified report,
+selected an exploratory segment, and loaded its 25-row held-out page. The report
+hash is `72a672b3fb2f153ee458498d554a5c60eaaf7bda49bd3cd5c1ff080581d3e090`,
+alignment hash is
+`e84ef6ec7661a4c1e4d21ae66e1004b5814419c0e1fc41d2da4ad01f1f0f1231`, and row
+index SHA-256 is
+`c9f7eaa039deac33d1eb507b0e73011d1478f0427b5f6b769dfd56ee0c14eab5`. The
+report file is 113,205 bytes (SHA-256
+`e331dce03a9506650edcf1b4b0bd86b57b5e9e7f98f0144c945914bd8421dcee`); the row
+index is 662,143 bytes. After refresh, the same report remained visible. The
+training-job count stayed at two, confirming comparison navigation did not
+retrain either model. The flow captured all four viewport widths with equal
+document/body and viewport widths, no console or page errors, and no failed
+requests. Results and screenshots are under
+`.f1d-validation-20261020/cross-browser-20261021/retry-current-source-20261021/`.
+
+This report omits optional F1-B segment reports, unlike job
+`12f0d556fb4543839cc115897198e3ae`, which binds two F1-B report digests. They
+are distinct evidence inputs and report contents, so their canonical hashes
+(`2be18…` and `72a672…`) are not expected to match.
+
+### Remaining acceptance gaps
+
+No comparison of two real multiclass packages or two real regression packages
+has run. The only real pair is byte-identical and demonstrates deterministic
+zero-delta handling, not a genuine improvement/regression pattern. No real
+cross-experiment pair, paired 20,000-row comparison, or 1M-row comparison
+benchmark ran. The latest available-memory sample was 1.685 GiB of 7.731 GiB,
+below the unchanged 2 GiB generated-training admission requirement; no budget
+or guard was lowered. PostgreSQL 16
+and hosted CI were not run. The broader Python unit suite was attempted with
+`.venv\Scripts\python.exe -m pytest tests\unit -q --basetemp .f1d-validation-20261020\pytest-broad-20261021`;
+it stalled for over two minutes at API fixture `test_health_readiness_and_job_0`
+without a test result and was interrupted. No assertion failure was observed,
+but the suite is not counted as passing. The known Windows Proactor socket-pair
+restriction remains environmental; this F1-D browser/API run used approved
+local-only loopback access. H3-E M6 browser `TRAINER_ERROR` remains an
+independent release blocker.
+F1-D is **not locally complete** and F1-E has not started.
+
+### F1-D recovery attempt (2026-10-21)
+
+A follow-up resource check on Windows 11 / Python 3.12.10 found only
+424,923,136 bytes available (0.396 GiB), below the unchanged 1.25 GiB
+generated-training test prerequisite and 2 GiB training budget. A focused
+comparison/API pytest rerun was started, produced no test result for 30 seconds,
+and reduced available memory to 32,329,728 bytes. I interrupted that run; it is
+not a pass. Available memory recovered to 547,155,968 bytes after stopping it.
+No resource guard was changed and no training job was started.
+
+The alternate local environments were unavailable: Docker 29.8.2 client could
+not connect to `dockerDesktopLinuxEngine` because the named pipe was absent;
+WSL returned `Wsl/E_ACCESSDENIED`; no PostgreSQL connection variables were
+configured, and the service manager denied access. The compatible generated
+binary packages found in preserved scratch data remain repeatability controls
+with identical prediction-artifact hashes. Metadata inventory found no
+reverified compatible pair with different predictions, and no valid real
+multiclass or regression pair. PostgreSQL, hosted CI, varied-model training,
+and a real aligned 20,000-row comparison remain blocked. The existing F1-D
+local identical-model browser result is unchanged; no new browser claim is
+made. H3-E M6 `TRAINER_ERROR` remains a separate release blocker.
+
+F1-D7 rechecked local resources before attempting distinct-model acceptance.
+`psutil` reported 674,070,528 bytes available of 8,301,043,712 total (91.9%
+used), below the unchanged 1,342,177,280-byte generated-training test
+precondition and the configured 2 GiB budget. No plan or training job was
+started, and no resource guard was changed. Docker, WSL, `psql`, and GitHub CLI
+were unavailable, so PostgreSQL 16, hosted CI, and an alternative Linux runner
+could not be used. The previously accepted 800-row SQLite/Chrome run remains
+the only F1-D live comparison; it is not a varied-model acceptance.
+
+As a read-only check, the saved job `88e6597d244a4aa78826cf3bf4f90e16` report
+passed `ModelComparisonReport.verify_hash()`. An independent pass over its
+800-row worker output found 800 unique stable evaluation IDs and source-row IDs,
+identical baseline/candidate row identities, 0.94125 accuracy on both sides,
+and transitions of 753 both-correct, 47 both-incorrect, and zero discordant.
+The normalized confusion matrix `[[603, 0], [47, 150]]` and per-class metrics
+match the report. With zero discordant pairs, McNemar is correctly reported as
+undefined; the accuracy-difference interval is `[0, 0]`. This independently
+reconciles the identical-model control, but does not satisfy F1-D7's distinct
+binary, multiclass, regression, cohort-difference, or 20K paired requirements.
+
+### F1-D retry (2026-10-21)
+
+On Windows / Python 3.12.10, the available-memory sample was 994,603,008 bytes
+of 8,301,043,712, below the unchanged 1,342,177,280-byte generated-training
+prerequisite. The local PostgreSQL port accepted TCP connections, but
+`psql -w` failed with `fe_sendauth: no password supplied`; the server version
+and database were not verified. Docker Desktop's Linux engine was unavailable
+and its `docker-desktop` WSL distribution was stopped.
+
+The first focused test command used the global Python installation and failed
+collection because `glassbox` was not installed in that interpreter. Re-running
+with the repository environment passed:
+
+```powershell
+.venv\Scripts\python.exe -m pytest -vv -x tests/unit/test_model_comparison.py
+# 15 passed in 19.17s
+.venv\Scripts\python.exe -m pytest -vv -x tests/unit/test_model_comparison_api.py
+# 2 passed in 9.55s
+.venv\Scripts\ruff.exe check src/glassbox/reporting/model_comparison.py tests/unit/test_model_comparison.py
+.venv\Scripts\ruff.exe format --check src/glassbox/reporting/model_comparison.py tests/unit/test_model_comparison.py
+# All checks passed; 2 files already formatted
+```
+
+The two focused files therefore have 17 passing unit tests in this retry. These
+tests cover contracts and synthetic alignment cases, not the required real
+varied-model pairs. Test execution reduced available memory below the generated
+training prerequisite. No generated training, 20K paired benchmark, PostgreSQL
+comparison, or browser acceptance was run, and no source behavior or resource
+guard was changed. Two later idle samples fluctuated from 1,351,639,040 bytes
+free (only 9,461,760 bytes above the prerequisite) to 706,318,336 bytes 15
+seconds later. No generated-training command was started during this transient
+window. F1-D remains incomplete.

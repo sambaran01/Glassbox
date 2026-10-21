@@ -6,6 +6,7 @@ import { getRecentUploads, rememberUpload } from "../lib/uploads";
 import { useJob } from "../hooks/useJob";
 import { JobProgress } from "../components/JobProgress";
 import { ModelDiagnostics } from "../components/ModelDiagnostics";
+import { FailureLab } from "../components/FailureLab";
 import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { Button, Checkbox, DataTable, Dialog, DialogContent, DialogTitle, EmptyState, ErrorNotice, FormLabel, Input, JsonTree, Loading, PageHeading, Panel, Select, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger, Tooltip } from "../components/ui";
 import { formatDate, humanize } from "../lib/format";
@@ -642,7 +643,7 @@ export function ExperimentDetailPage() {
       <p className="provenance-note">This view shows durable dataset, experiment, and training job records. The queue stores the latest progress snapshot, not a complete historical event log; stages without persisted events are not reconstructed here.</p>
     </div>
     <Tabs defaultValue="overview" className="experiment-tabs" aria-label="Experiment sections">
-      <TabsList><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="data">Data & EDA</TabsTrigger><TabsTrigger value="decisions">Decisions</TabsTrigger><TabsTrigger value="features">Features</TabsTrigger><TabsTrigger value="training">Training</TabsTrigger><TabsTrigger value="evaluation">Evaluation</TabsTrigger><TabsTrigger value="diagnostics">Diagnostics</TabsTrigger><TabsTrigger value="artifacts">Artifacts</TabsTrigger><TabsTrigger value="history">History</TabsTrigger></TabsList>
+      <TabsList><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="data">Data & EDA</TabsTrigger><TabsTrigger value="decisions">Decisions</TabsTrigger><TabsTrigger value="features">Features</TabsTrigger><TabsTrigger value="training">Training</TabsTrigger><TabsTrigger value="evaluation">Evaluation</TabsTrigger><TabsTrigger value="diagnostics">Diagnostics</TabsTrigger><TabsTrigger value="failure-lab">Failure Lab</TabsTrigger><TabsTrigger value="artifacts">Artifacts</TabsTrigger><TabsTrigger value="history">History</TabsTrigger></TabsList>
       <TabsContent value="overview"><Panel title="Experiment record" action={trainingJobId ? <Link className="button button-secondary" to={`/jobs/${trainingJobId}`}>Open training job</Link> : undefined}><div className="metadata-grid">
         <Meta label="Task" value={humanize(experiment.data.task)} /><Meta label="Status" value={humanize(experiment.data.status)} /><Meta label="Dataset" value={dataset?.name ?? experiment.data.dataset_version_id} /><Meta label="Target" value={String(problem?.target ?? "Not present in summary")} /><Meta label="Model" value={String(model?.name ?? latestRun?.model ?? "Not present in summary")} /><Meta label="Training mode" value={String(config?.training_mode ?? objectRecord(config?.preprocessing)?.training_mode ?? "Not present in summary")} /><Meta label="Seed" value={String(experiment.data.seed)} /><Meta label="Configuration hash" value={experiment.data.config_hash} mono /><Meta label="Created" value={formatDate(experiment.data.created_at)} /><Meta label="Finished" value={formatDate(experiment.data.finished_at)} />
       </div>{latestRun && <div className="experiment-metric-preview"><span className="field-label">Latest recorded run metrics</span><JsonTree value={latestMetrics} /> </div>}</Panel></TabsContent>
@@ -656,6 +657,7 @@ export function ExperimentDetailPage() {
       <TabsContent value="training"><Panel title="Training execution"><div className="metadata-grid"><Meta label="Model" value={String(model?.name ?? latestRun?.model ?? "Not recorded")} /><Meta label="Training mode" value={String(config?.training_mode ?? preprocessingConfig?.training_mode ?? "Not recorded")} /><Meta label="Approved plan artifact" value={hasArtifact("approved-plan") ? "Present in verified package" : "Not available in linked package"} /><Meta label="Job" value={trainingJobId || "No linked training job"} mono /><Meta label="Execution duration" value={jobSummary.data?.wall_seconds == null ? "Not recorded" : `${jobSummary.data.wall_seconds.toFixed(2)} s`} /><Meta label="Peak sampled RSS" value={jobSummary.data?.peak_rss_mb == null ? "Not recorded" : `${jobSummary.data.peak_rss_mb.toFixed(1)} MiB`} /></div>{trainingResult.error && <QueryError error={trainingResult.error} retry={() => void trainingResult.refetch()} />}{trainingResult.data && <ResultView result={trainingResult.data} kind="training" />}</Panel></TabsContent>
       <TabsContent value="evaluation"><Panel title="Recorded model runs"><DataTable headers={["Model", "Status", "Run time", "Peak RSS", "Metrics"]} rows={runs.data ?? []} renderRow={(run) => <tr key={run.id}><td><strong>{humanize(run.model)}</strong></td><td>{humanize(run.status)}</td><td>{run.train_seconds == null ? "Not recorded" : `${run.train_seconds.toFixed(2)} s`}</td><td>{run.peak_rss_mb == null ? "Not recorded" : `${run.peak_rss_mb.toFixed(1)} MiB`}</td><td><JsonTree value={parseJson(run.metrics_json)} /></td></tr>} empty={<EmptyState title="No run records" description="No model run summary is available for this experiment." />} /></Panel></TabsContent>
       <TabsContent value="diagnostics"><ModelDiagnostics jobId={trainingJobId} available={hasArtifact("diagnostics")} query={diagnostics} /></TabsContent>
+      <TabsContent value="failure-lab"><FailureLab experimentId={experiment.data.id} trainingJobs={jobs.data ?? []} /></TabsContent>
       <TabsContent value="artifacts"><ArtifactsPanel jobId={trainingJobId} query={artifacts} /></TabsContent>
       <TabsContent value="history"><Panel title="Durable job history"><p className="panel-intro">This endpoint links completed training jobs by verified package identity. It does not provide earlier ingestion, EDA, plan, or approval job history for this experiment.</p><DataTable headers={["Job", "Type", "Status", "Attempts", "Created", "Updated", ""]} rows={jobs.data ?? []} renderRow={(item) => <tr key={item.id}><td><Link className="table-link mono" to={`/jobs/${item.id}`}>{item.id}</Link></td><td>{humanize(item.kind)}</td><td><StatusBadge status={item.status} /></td><td>{item.attempts}</td><td>{formatDate(item.created_at)}</td><td>{formatDate(item.updated_at)}</td><td><Link className="table-link" to={`/jobs/${item.id}`}>Open →</Link></td></tr>} empty={<EmptyState title="No training job linked" description="The recent durable job window contains no completed training package for this experiment." />} /></Panel></TabsContent>
     </Tabs>
@@ -755,7 +757,7 @@ export function JobPage() {
   const { jobId = "" } = useParams();
   const job = useJob(jobId);
   const succeeded = job.data?.status === "SUCCEEDED";
-  const supportedResults = ["eda", "training", "verification", "prediction"];
+  const supportedResults = ["eda", "training", "verification", "prediction", "failure_analysis"];
   const hasTypedResult = Boolean(job.data && supportedResults.includes(job.data.kind));
   const summary = useQuery({
     queryKey: ["job-result-summary", jobId],
@@ -765,7 +767,7 @@ export function JobPage() {
   });
   const result = useQuery({
     queryKey: ["result", job.data?.kind, jobId],
-    queryFn: ({ signal }) => api.result(job.data!.kind as "eda" | "training" | "verification" | "prediction", jobId, signal),
+    queryFn: ({ signal }) => api.result(job.data!.kind === "failure_analysis" ? "failure-analysis" : job.data!.kind as "eda" | "training" | "verification" | "prediction", jobId, signal),
     enabled: succeeded && hasTypedResult,
   });
   const artifacts = useQuery({

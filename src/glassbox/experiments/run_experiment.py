@@ -12,7 +12,7 @@ import sys
 import time
 from collections.abc import Callable
 from pathlib import Path
-from typing import Any, Protocol, cast
+from typing import Any, Literal, Protocol, cast
 
 import numpy as np
 
@@ -75,6 +75,12 @@ from glassbox.profiling import (
 )
 from glassbox.profiling.ledgering import write_classification_ledger
 from glassbox.provenance.artifacts import verify_execution_event_file
+from glassbox.provenance.evaluation import (
+    EvaluationEvidenceError,
+    create_evaluation_evidence_manifest,
+    package_metadata_sha256,
+    verify_evaluation_evidence,
+)
 from glassbox.provenance.models import ExecutionProvenanceManifest
 from glassbox.provenance.runtime import (
     assignment_codes,
@@ -2866,6 +2872,17 @@ def run_experiment(
         # optional null fields omitted by generate_sources; plan-aware scripts
         # bind their executable hash to that normalized runtime configuration.
         winner_config_json = (winner_source / "config.json").read_text(encoding="utf-8")
+        winner_run_info = json.loads(
+            (winner_output / "run_info.json").read_text(encoding="utf-8")
+        )
+        estimator_class = winner_run_info.get("estimator_class")
+        if estimator_class is not None and not isinstance(estimator_class, str):
+            raise DataError("generated run_info has an invalid estimator identity")
+        display_name = (
+            estimator_class.rsplit(".", maxsplit=1)[-1]
+            if estimator_class is not None
+            else winner_config.model.name
+        )
         metadata_files = {
             "dataset.json": {
                 "dataset_hash": dataset_hash,
@@ -2886,6 +2903,8 @@ def run_experiment(
             "model.json": {
                 "name": winner_config.model.name,
                 "candidate_identity": winner,
+                "display_name": display_name,
+                "estimator_class": estimator_class,
                 "params": winner_config.model.params,
                 "task": problem.task,
                 "training_mode": winner_config.training_mode,
@@ -2900,9 +2919,7 @@ def run_experiment(
                     else None
                 ),
             },
-            "run-info.json": json.loads(
-                (winner_output / "run_info.json").read_text(encoding="utf-8")
-            ),
+            "run-info.json": winner_run_info,
             "execution-provenance.json": execution_manifest.model_dump(mode="json"),
             "features.json": json.loads(
                 (winner_output / "features.json").read_text(encoding="utf-8")
@@ -2981,6 +2998,62 @@ def run_experiment(
             winner_generator_record = generator_records.get(winner)
             if winner_generator_record is not None:
                 metadata_files["generator.json"] = winner_generator_record
+        evaluation_predictions_path = winner_output / "evaluation-predictions.parquet"
+        model_artifact_path: Literal["model/model.joblib", "model/model.ubj"] = (
+            "model/model.ubj"
+            if winner_config.model.name == "xgboost"
+            else "model/model.joblib"
+        )
+        model_filename = model_artifact_path.removeprefix("model/")
+        unsupported_evaluation_reason: str | None = None
+        if plan_identity is None:
+            unsupported_evaluation_reason = (
+                "This generated run has no approved plan identity; prediction "
+                "evidence is not published without an approval binding."
+            )
+        elif winner_config.training_mode == "OUT_OF_CORE":
+            unsupported_evaluation_reason = (
+                "This out-of-core prediction path does not publish stable physical "
+                "row identities for its validation predictions."
+            )
+        try:
+            evaluation_evidence = create_evaluation_evidence_manifest(
+                experiment_id=experiment_id,
+                model_name=winner_config.model.name,
+                estimator_class=estimator_class,
+                metric=problem.primary_metric,
+                training_run_id=training_run_identity,
+                training_job_id=training_job_identity,
+                task=problem.task,
+                training_mode=winner_config.training_mode,
+                dataset_fingerprint=dataset_hash,
+                schema_fingerprint=schema_identity,
+                class_labels=(
+                    list(problem.classes) if problem.task != "regression" else []
+                ),
+                approved_plan_identity=plan_identity,
+                approved_plan_sha256=(
+                    package_metadata_sha256(metadata_files["plan.json"])
+                    if "plan.json" in metadata_files
+                    else None
+                ),
+                model_artifact_path=model_artifact_path,
+                model_path=winner_output / "model" / model_filename,
+                generated_source_path=winner_source / "training.py",
+                split_identity=split_identity_for_artifact,
+                split_assignments_path=assignment_file,
+                predictions_path=(
+                    evaluation_predictions_path
+                    if unsupported_evaluation_reason is None
+                    else None
+                ),
+                unsupported_reason=unsupported_evaluation_reason,
+            )
+        except EvaluationEvidenceError as exc:
+            raise DataError(f"Generated evaluation evidence is invalid: {exc}") from exc
+        metadata_files["evaluation-evidence.json"] = evaluation_evidence.model_dump(
+            mode="json"
+        )
         package_environment = {
             "threads": budget.threads,
             "seed": seed,
@@ -3059,11 +3132,24 @@ def run_experiment(
                             "metadata/pipeline-events.jsonl",
                             "pipeline-events.jsonl",
                         ),
+                        (
+                            "metadata/evaluation-predictions.parquet",
+                            "evaluation-predictions.parquet",
+                        ),
                     )
                     if (winner_output / output_name).is_file()
+                    and (
+                        output_name != "evaluation-predictions.parquet"
+                        or evaluation_evidence.status == "available"
+                    )
                 }
             ),
         )
+        evidence_result = verify_evaluation_evidence(package_dir)
+        if evidence_result.status != evaluation_evidence.status:
+            raise DataError(
+                "Packaged evaluation evidence status changed on verification"
+            )
         winner_generator = generator_records.get(winner)
         if winner_generator is not None:
             persisted_script = (winner_source / "training.py").read_bytes()
