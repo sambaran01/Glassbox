@@ -1464,3 +1464,25 @@ the four-thread default. The test now explicitly uses one thread; its focused
 rerun passes. The PostgreSQL-backed full suite also failed only that test (859
 passed, 1 skipped, 8 warnings). Browser acceptance on an image containing the
 Ruff lock fix is required before the release is merge-ready.
+
+### H3-E final hosted verification (2026-10-21)
+
+The results above are superseded by the runs on release commit
+`ffe759471809efdf00e871b6f2044f776b851a26`. Push CI
+[39633947763](https://github.com/sambaran01/Glassbox/actions/runs/39633947763)
+and PR CI
+[39633952503](https://github.com/sambaran01/Glassbox/actions/runs/39633952503)
+both passed. The full PostgreSQL-backed suite reported 862 passed, 1 skipped,
+and 8 warnings; the non-slow suite reported 822 passed, 15 skipped, 26
+deselected, and 1 warning. Linux POSIX/OOC passed 64 tests, Windows atomic
+publication passed 39, and Ruff, format, and mypy passed.
+
+M6 browser push run
+[39633947972](https://github.com/sambaran01/Glassbox/actions/runs/39633947972)
+and PR run
+[39633952398](https://github.com/sambaran01/Glassbox/actions/runs/39633952398)
+both passed PostgreSQL acceptance (9 passed, 6 warnings), service/API
+regressions (15 passed), and browser acceptance (1 passed). The service runtime
+lock now installs Ruff 0.16.10, resolving the generated-training
+`TRAINER_ERROR`. M6 PostgreSQL workers (9 passed, 6 warnings) and M5 clean-
+machine acceptance also passed. PR #1 remains draft; no merge was performed.

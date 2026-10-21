@@ -1281,3 +1281,30 @@ admission stopped it before the test's mocked error. The test now explicitly
 requests one thread, and the focused rerun passes. The browser rerun after
 adding Ruff remains required. Do not merge until a fresh hosted run passes all
 gates.
+
+## F1-R final hosted verification (2026-10-21)
+
+This supersedes the pending status above. Release commit
+`ffe759471809efdf00e871b6f2044f776b851a26` is published on
+`release/glassbox-consolidation`; PR [#1](https://github.com/sambaran01/Glassbox/pull/1)
+remains draft. Both its push and pull-request CI runs passed: full
+PostgreSQL-backed suite 862 passed, 1 skipped, 8 warnings; non-slow suite 822
+passed, 15 skipped, 26 deselected, 1 warning; Linux POSIX/OOC 64 passed;
+Windows atomic publication 39 passed. Ruff, formatting, and mypy passed.
+
+Both M6 browser runs passed PostgreSQL acceptance (9 passed, 6 warnings),
+service/worker/API regressions (15 passed), and independent browser acceptance
+(1 passed). M6 PostgreSQL workers passed 9 tests (6 warnings). Both M5
+clean-machine workflows passed bundle build, generated CLI training, T2 replay,
+and independent plugin acceptance. The browser's former `TRAINER_ERROR` root
+cause was missing Ruff in the hash-pinned service runtime lock; Ruff 0.16.10 is
+now installed, and the real browser training flow succeeds.
+
+F1 commit `f483eed297b43cf21f1c253257fc0433895a0e1f` is an ancestor of the
+release head. The cleanup removes 27,496 audited generated files, with no
+deletions under `src/`, `tests/`, `docs/`, maintained frontend assets, or
+`.github/`; `uv.lock` is not tracked. Local focused regression tests passed
+(30), Ruff/format and targeted mypy passed, and pip accepted the Ruff hashes.
+The worktree is clean. `main` remains at `9b24ad2c0e2bb550b953a6c6b1bd60b482674563`;
+no merge or branch deletion was performed. Release CI is green; the PR remains
+draft pending the user's decision to consolidate.
