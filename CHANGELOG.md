@@ -976,6 +976,11 @@ the time of Part 2.
 - Repository skeleton, AGENTS.md, STATE.md, ROADMAP.md, DEMO.md
 # Unreleased
 
+- Include hash-pinned Ruff in the service runtime image because plan-aware
+  training formats generated source with Ruff; preserve formatter stderr in
+  failures so worker diagnostics identify setup errors.
+- Make the quiet-run failure regression use an explicit one-thread budget,
+  avoiding assumptions about the CI runner's CPU count.
 - Complete F1-D varied-model acceptance through durable SQLite API/worker jobs
   and system-Chrome reports for binary, multiclass, and regression tasks;
   verify exact row transitions, row pagination, provenance hashes, binary F1-B

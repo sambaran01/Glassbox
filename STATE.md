@@ -1257,3 +1257,27 @@ message. That error-reporting bug now has a regression test and a local fix;
 the underlying application exception still requires a fresh hosted browser
 run. Do not mark M6 complete or merge this release until the cause is
 identified and all required checks pass.
+
+## F1-R hosted trainer diagnosis and runtime fix (2026-10-21)
+
+The browser run on diagnostic commit `e524453a38c4e8c55be6991c8eadd4cfa89d2b2b`
+surfaced the failure hidden by quiet mode: `Ruff could not format generated
+training.py: /.../python: No module named ruff`. The service Dockerfile installs
+the hash-pinned `docker/requirements-runtime.lock`, which did not include Ruff,
+even though plan-aware training invokes `python -m ruff format` at runtime.
+The CLI exits before any candidate row is created, explaining the previous
+`TRAINER_ERROR` with no candidate stdout/stderr.
+
+The pending release fix adds Ruff 0.16.10 with its PyPI wheel hashes to the
+runtime lock, retains bounded formatter stderr in raised diagnostics, and adds
+lock/diagnostic regression tests. Focused local tests pass (28 tests, plus 3
+cross-file regression cases); Ruff check and format pass for changed Python
+files. Hosted run `39631419367` passed Windows publication and Linux POSIX/OOC;
+Ruff, format, and mypy also passed. Both the non-slow suite (819 passed, 15
+skipped, 26 deselected) and PostgreSQL-backed full suite (859 passed, 1
+skipped, 8 warnings) had the same sole failure: `test_quiet_run_reports_failures`
+used the default four-thread budget on a two-logical-CPU runner, so resource
+admission stopped it before the test's mocked error. The test now explicitly
+requests one thread, and the focused rerun passes. The browser rerun after
+adding Ruff remains required. Do not merge until a fresh hosted run passes all
+gates.

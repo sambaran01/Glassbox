@@ -77,7 +77,7 @@ def test_quiet_run_reports_failures(tmp_path: Path, monkeypatch) -> None:
 
     result = CliRunner().invoke(
         app,
-        ["run", "dataset", "--target", "label", "--yes", "--quiet"],
+        ["run", "dataset", "--target", "label", "--yes", "--quiet", "--threads", "1"],
     )
 
     assert result.exit_code == 1

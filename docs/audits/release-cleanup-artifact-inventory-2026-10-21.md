@@ -164,4 +164,3 @@ Removed content includes generated Python package copies, JSON/JSONL run reports
 ## History note
 
 This commit removes the artifacts from the release branch's current tree but does not remove their blobs from Git history. A future history rewrite may be warranted if repository clone/storage costs or hosting limits justify it. Any rewrite requires an explicit migration plan, backups, and coordination because the published feature branch is retained; no history was rewritten here.
-

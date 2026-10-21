@@ -33,3 +33,21 @@ def test_m6_browser_failure_diagnostics_include_training_error_message() -> None
     assert "candidate_stdout_tail" in diagnostic["run"]
     assert "candidate_stderr_tail" in diagnostic["run"]
     assert "|| true" in diagnostic["run"]
+
+
+def test_container_runtime_lock_includes_generated_source_formatter() -> None:
+    root = Path(__file__).parents[2]
+    requirements = (root / "requirements.txt").read_text(encoding="utf-8")
+    runtime_lock = (root / "docker/requirements-runtime.lock").read_text(
+        encoding="utf-8"
+    )
+    dockerfile = (root / "docker/Dockerfile.service").read_text(encoding="utf-8")
+    formatter_requirement = next(
+        line for line in requirements.splitlines() if line.startswith("ruff==")
+    )
+
+    assert any(
+        line.startswith(formatter_requirement) for line in runtime_lock.splitlines()
+    )
+    assert "docker/requirements-runtime.lock" in dockerfile
+    assert "--require-hashes" in dockerfile

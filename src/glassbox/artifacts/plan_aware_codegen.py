@@ -180,7 +180,9 @@ def _format_generated_source(source: str) -> str:
     except (OSError, subprocess.SubprocessError) as exc:
         raise RuntimeError("plan-aware generation requires the Ruff formatter") from exc
     if result.returncode != 0:
-        raise RuntimeError("Ruff could not format generated training.py")
+        diagnostic = result.stderr.strip()
+        detail = f": {diagnostic[-1000:]}" if diagnostic else ""
+        raise RuntimeError(f"Ruff could not format generated training.py{detail}")
     return result.stdout.replace("\r\n", "\n").replace("\r", "\n")
 
 

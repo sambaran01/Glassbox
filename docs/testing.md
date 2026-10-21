@@ -1443,3 +1443,24 @@ stderr, covered by `tests/unit/test_cli_experiments.py` (2 passed total).
 Ruff check and format check for the changed files also pass. A new hosted
 browser run is needed to reveal the underlying exception; no ML behavior or
 assertions were changed, and release readiness remains blocked meanwhile.
+
+### H3-E runtime formatter diagnosis (2026-10-21)
+
+The fresh browser run [39631419071](https://github.com/sambaran01/Glassbox/actions/runs/39631419071)
+identified the failure after the quiet-mode fix: `python -m ruff format`
+exited with `No module named ruff`. Plan-aware generation uses Ruff at runtime,
+but the service Docker image installs the hash-pinned runtime lock, which had
+omitted Ruff. The CLI failed before creating candidate records. The release
+fix adds Ruff 0.16.10 and its hashes to the runtime lock and preserves bounded
+formatter stderr in its exception. A regression test guards the lock/source
+dependency contract and another guards surfaced stderr.
+
+The same commit's hosted run [39631419367](https://github.com/sambaran01/Glassbox/actions/runs/39631419367)
+passed Ruff, formatting, mypy, Windows atomic publication, and Linux POSIX/OOC.
+Its non-slow suite reported 819 passed, 15 skipped, 26 deselected, and one
+failed test: `test_quiet_run_reports_failures` was rejected at resource
+admission because the runner exposed two logical CPUs while the test inherited
+the four-thread default. The test now explicitly uses one thread; its focused
+rerun passes. The PostgreSQL-backed full suite also failed only that test (859
+passed, 1 skipped, 8 warnings). Browser acceptance on an image containing the
+Ruff lock fix is required before the release is merge-ready.
