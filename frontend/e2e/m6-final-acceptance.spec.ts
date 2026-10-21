@@ -729,7 +729,7 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("m6-acceptance-mobile.png"), fullPage: true });
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Datasets" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Datasets" })).toBeVisible();
 
   const composeEnabled = process.env.GLASSBOX_M6_RESTART_COMPOSE === "1";
   if (composeEnabled) {
