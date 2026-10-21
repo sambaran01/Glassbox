@@ -107,6 +107,12 @@ identities:
 - Curated live-service captures: [1440 dark](real-product/model-comparison-populated-1440-dark.png),
   [390 dark](real-product/model-comparison-populated-390-dark.png), and
   [1440 light](real-product/model-comparison-populated-1440-light.png).
+- Capture SHA-256: 1440 dark
+  `9e66905db145dcc467bd898250df5385440c52c8d87654d6fdf22bd9b027a719`,
+  390 dark
+  `95af6af7dad72a2a5a4bd2bb15de70ad824a4a38b9ede15bf217f72ddc7b1c37`,
+  and 1440 light
+  `a0b281bd6dc67cef769ff22b1a3a3b7d5dc0f20941d785555b4a73cbe098ae04`.
 
 ## Local Verification
 
@@ -164,8 +170,29 @@ Compose restart persistence. Evidence IDs: dataset
 experiment `EXP-2026-00007`, training job
 `2efca2d33f024f4b854e6dd1c9970062`, verification job
 `0b93d0639a87456280952cdf0cff7a83`, and prediction job
-`910ff201d16d4603968ff40405d67856`. The code fix requires fresh PR-head CI
-before acceptance is complete.
+`910ff201d16d4603968ff40405d67856`.
+
+The acceptance code and test fix were reviewed at commit
+`111368e73c5fa6a6837c47730aaff2e9e8258d6f`. Fresh checks passed on both
+trigger paths:
+
+- [PR CI run 39674918882](https://github.com/sambaran01/Glassbox/actions/runs/39674918882):
+  Python 3.12 checks passed (822 passed, 15 skipped, 26 deselected, 1 warning);
+  full Python/PostgreSQL passed (862 passed, 1 skipped, 8 warnings); Windows
+  atomic publication passed (39); Linux POSIX/out-of-core passed (64).
+- [Push CI run 39674913403](https://github.com/sambaran01/Glassbox/actions/runs/39674913403):
+  all four jobs passed with the same test counts.
+- [PR M6 run 39674918809](https://github.com/sambaran01/Glassbox/actions/runs/39674918809)
+  and [push M6 run 39674912884](https://github.com/sambaran01/Glassbox/actions/runs/39674912884):
+  both passed. Each ran 9 PostgreSQL acceptance tests, 15 service/worker/API
+  regressions, and 1 real browser acceptance test; the browser replay verified
+  Compose restart persistence. Failure-only log and trace upload steps were
+  skipped on success.
+- [M5 run 39674918810](https://github.com/sambaran01/Glassbox/actions/runs/39674918810):
+  canonical acceptance bundle build and T2 replay/plugin acceptance passed.
+
+The acceptance report update is documentation-only; its new PR-head checks
+must remain green before marking the draft ready.
 
 ## Remaining Limitations
 
