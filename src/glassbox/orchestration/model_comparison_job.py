@@ -177,6 +177,7 @@ def run_request(request_path: Path) -> dict[str, Any]:
             stream.flush()
             os.fsync(stream.fileno())
         publish_file_no_replace(temporary_name, output)
+        Path(temporary_name).unlink(missing_ok=True)
         temporary_name = None
     finally:
         if temporary_name is not None:

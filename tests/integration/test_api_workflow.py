@@ -63,6 +63,7 @@ def _request_concurrently(
         "binary_classification",
         "multiclass_classification",
         "regression",
+        "regression_advisor",
         "underperforming_classification",
     ],
 )
@@ -82,14 +83,21 @@ def test_http_upload_to_approved_training_and_prediction(
     jobs = SQLiteJobQueue(metadata.engine)
     app = create_app(ServiceConfig(settings=settings), queue=jobs, metadata=metadata)
     worker = WorkerRuntime(jobs, settings, worker_id="api-e2e-worker")
-    rows = 4_000 if task == "underperforming_classification" else 80
+    rows = (
+        8_000
+        if task == "regression_advisor"
+        else 4_000
+        if task == "underperforming_classification"
+        else 80
+    )
     csv_rows = ["signal,target\n"]
     known_signal: np.ndarray | None = None
     random_pocket_label: np.ndarray | None = None
-    if task == "underperforming_classification":
+    if task in {"underperforming_classification", "regression_advisor"}:
         rng = np.random.default_rng(41729)
         known_signal = rng.uniform(0.0, 100.0, size=rows)
-        random_pocket_label = rng.integers(0, 2, size=rows)
+        if task == "underperforming_classification":
+            random_pocket_label = rng.integers(0, 2, size=rows)
     for index in range(rows):
         signal = (
             float(known_signal[index]) if known_signal is not None else float(index % 5)
@@ -106,6 +114,12 @@ def test_http_upload_to_approved_training_and_prediction(
                 40.0 <= signal < 50.0 and bool(random_pocket_label[index])
             )
             target = "positive" if positive else "negative"
+        elif task == "regression_advisor":
+            # A linear relationship with a deterministic nonlinear region.
+            # Ridge cannot represent this step; the held-out upper signal
+            # cohort should therefore have concentrated absolute residuals.
+            noise = np.random.default_rng(9000 + index).normal(0.0, 0.5)
+            target = f"{0.5 * signal + (25.0 if signal >= 80.0 else 0.0) + noise:.8f}"
         else:
             target = f"{signal * 2.0 + (index % 3) * 0.1:.1f}"
         csv_rows.append(f"{signal:.8f},{target}\n")
@@ -248,7 +262,7 @@ def test_http_upload_to_approved_training_and_prediction(
     assert eligibility.json()["eligible_features"] == ["signal"]
     independent_band_error: float | None = None
     independent_complement_error: float | None = None
-    if task == "underperforming_classification":
+    if task in {"underperforming_classification", "regression_advisor"}:
         assert known_signal is not None
         training_record = jobs.get(training_job["id"])
         assert training_record is not None and training_record.result is not None
@@ -261,20 +275,36 @@ def test_http_upload_to_approved_training_and_prediction(
             prediction_table["source_row_id"].to_pylist(), dtype=np.int64
         )
         heldout_signal = known_signal[heldout_positions]
-        heldout_errors = np.asarray(
-            prediction_table["actual"].to_pylist()
-        ) != np.asarray(prediction_table["predicted"].to_pylist())
-        known_band = (heldout_signal >= 40.0) & (heldout_signal < 50.0)
-        assert int(known_band.sum()) >= 30
-        independent_band_error = float(heldout_errors[known_band].mean())
-        independent_complement_error = float(heldout_errors[~known_band].mean())
-        assert independent_band_error >= 0.3
-        assert independent_band_error > independent_complement_error + 0.2
+        if task == "underperforming_classification":
+            heldout_errors = np.asarray(
+                prediction_table["actual"].to_pylist()
+            ) != np.asarray(prediction_table["predicted"].to_pylist())
+            known_band = (heldout_signal >= 40.0) & (heldout_signal < 50.0)
+            assert int(known_band.sum()) >= 30
+            independent_band_error = float(heldout_errors[known_band].mean())
+            independent_complement_error = float(heldout_errors[~known_band].mean())
+            assert independent_band_error >= 0.3
+            assert independent_band_error > independent_complement_error + 0.2
+        else:
+            heldout_actual = np.asarray(prediction_table["actual"].to_pylist())
+            heldout_prediction = np.asarray(
+                prediction_table["predicted"].to_pylist(), dtype=float
+            )
+            heldout_ae = np.abs(heldout_actual - heldout_prediction)
+            known_band = heldout_signal >= 80.0
+            assert int(known_band.sum()) >= 30
+            independent_band_error = float(heldout_ae[known_band].mean())
+            independent_complement_error = float(heldout_ae[~known_band].mean())
+            assert independent_band_error > independent_complement_error + 2.0
     analysis_request = {
         "training_job_id": training_job["id"],
         "selected_features": ["signal"],
         "controls": {
-            "min_cohort_rows": (30 if task == "underperforming_classification" else 2),
+            "min_cohort_rows": (
+                30
+                if task in {"underperforming_classification", "regression_advisor"}
+                else 2
+            ),
             "max_findings": 5,
             "max_numeric_bins": (10 if task == "underperforming_classification" else 5),
             "max_pairwise_intersections": 0,
@@ -326,11 +356,14 @@ def test_http_upload_to_approved_training_and_prediction(
     assert training_record is not None and training_record.result is not None
     assert analysis_report.verify_hash()
     assert analysis_report.evidence_identity.experiment_id == experiment_id
-    expected_task = (
-        "binary_classification" if task == "underperforming_classification" else task
-    )
+    if task == "underperforming_classification":
+        expected_task = "binary_classification"
+    elif task == "regression_advisor":
+        expected_task = "regression"
+    else:
+        expected_task = task
     assert analysis_report.task == expected_task
-    if task == "regression":
+    if task in {"regression", "regression_advisor"}:
         assert analysis_report.evidence_identity.estimator_class.endswith(".Ridge")
     else:
         assert analysis_report.evidence_identity.estimator_class.endswith(
@@ -368,6 +401,63 @@ def test_http_upload_to_approved_training_and_prediction(
         assert band_findings[0].performance >= 0.3
         assert (
             band_findings[0].performance > band_findings[0].complement_performance + 0.2
+        )
+    if task == "regression_advisor":
+        assert independent_band_error is not None
+        assert independent_complement_error is not None
+        supported_signal_findings = [
+            finding
+            for finding in analysis_report.cohort_findings
+            if finding.metric == "mean_absolute_error"
+            and finding.minimum_support_met
+            and finding.statistical_status != "insufficient_support"
+            and any(
+                dimension.feature == "signal"
+                and dimension.kind == "numeric_range"
+                and dimension.lower is not None
+                and dimension.lower >= 75.0
+                for dimension in finding.dimensions
+            )
+        ]
+        assert supported_signal_findings
+        assert supported_signal_findings[0].cohort_rows >= 30
+        assert supported_signal_findings[0].absolute_difference > 2.0
+        advice_request = _request(
+            app,
+            "POST",
+            f"/api/v1/experiments/{experiment_id}/improvement-advice",
+            json={
+                "training_job_id": training_job["id"],
+                "failure_analysis_job_id": analysis_job_id,
+            },
+        )
+        assert advice_request.status_code == 202, advice_request.text
+        advice_job = advice_request.json()
+        assert worker.once()["status"] == JobStatus.SUCCEEDED.value
+        advice_job_status = _request(app, "GET", f"/api/v1/jobs/{advice_job['id']}")
+        assert advice_job_status.json()["status"] == "SUCCEEDED"
+        advice_response = _request(app, "GET", advice_job["report_url"])
+        assert advice_response.status_code == 200, advice_response.text
+        advice = advice_response.json()["artifact"]
+        assert advice["status"] == "available"
+        assert any(
+            recommendation["rule_id"] == "F1E-REGRESSION-001"
+            for recommendation in advice["recommendations"]
+        )
+        assert advice["evidence_identity"]["training_job_id"] == training_job["id"]
+        assert (
+            advice["evidence_identity"]["failure_report_sha256"]
+            == analysis_report.report_hash
+        )
+        assert (
+            advice["approved_plan_identity"]
+            == analysis_report.evidence_identity.approved_plan_identity
+        )
+        # Viewing advice has no training side effect; the plan remains approved.
+        assert jobs.get(training_job["id"]) is not None
+        assert (
+            _request(app, "GET", f"/api/v1/plans/{plan_id}").json()["approval_status"]
+            == "approved"
         )
     assert (
         analysis_report.evidence_identity.package_manifest_sha256

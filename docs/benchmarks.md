@@ -2068,3 +2068,137 @@ the existing 1,342,177,280-byte generated-training test precondition and the
 guard was not modified. There is no new distinct-model or paired-20K timing,
 RSS, artifact-size, or hash measurement. This preflight is a blocker record,
 not a benchmark result; see [`testing.md`](testing.md#f1-d-verified-model-comparison-2026-10-21).
+
+### F1-D generated varied-model comparison (2026-10-21)
+
+On the Linux cloud environment, the comparison engine consumed real verified
+F1-A evidence from separate generated LogisticRegression and RandomForest
+experiments. The 20,000-row binary pair had distinct model and prediction
+digests and used exact held-out row-ID alignment. End-to-end engine analysis
+including evidence verification and row-index publication took 2.951 s at a
+sampled process peak of 398.266 MiB; the row index was 15,888,225 bytes.
+Canonical report SHA-256:
+`424eb0ec891854e233e14f4692cc8fb201a8ab78faf2dfc92b2013bef57efd27`;
+serialized report file SHA-256:
+`55198a918d5229fd1a50770e514e55eafe87a772fc21e3963a94c80087ffc482`;
+alignment SHA-256:
+`f4c11997ba3abccbd0482e8b3ab59a5bb6b29041127382814f17c3e97f0381ff`.
+
+| Task | Aligned rows | Engine wall time | Sampled peak RSS | Canonical report SHA-256 |
+|---|---:|---:|---:|---|
+| Binary classification | 20,000 | 2.951 s | 398.266 MiB | `424eb0ec891854e233e14f4692cc8fb201a8ab78faf2dfc92b2013bef57efd27` |
+| Multiclass classification | 96 | 0.066 s | 294.250 MiB | `b4d4ba3f0203225d127bc331df850ced51bc7bea6912e45ab59a5d355799149a` |
+| Regression | 96 | 0.176 s | 296.531 MiB | `762146db5fd86ffa5eb58eb968298ec6d7286bf4eb22d21cebdab18649e612d7` |
+
+This measures the direct comparison engine, not durable job/API or browser
+latency. The process-RSS value includes its resident Python and ML stack; it is
+not incremental analysis memory. The 20K result does not establish 1M-row
+capacity, service throughput, concurrent-load behavior, or PostgreSQL
+performance. There is no 1M-row run. Exact model, prediction, report, and
+segment evidence is listed in [`testing.md`](testing.md#f1-d-generated-varied-model-follow-up-2026-10-21).
+
+### F1-D8 durable API and browser varied-model acceptance (2026-10-21)
+
+Three SQLite durable worker comparisons consumed real generated Logistic and
+RandomForest model packages. The binary pair aligned 20,000 rows; multiclass
+and regression each aligned 96. API output matched an independent engine run
+on the same API-owned F1-A packages and manifests. See `docs/testing.md` for
+training/comparison job IDs, report/alignment hashes, model/evidence digests,
+transition counts, and persisted report/index file checksums. The 20K binary
+accuracy delta reconciles from paired correctness transitions:
+`(6,177 - 767) / 20,000 = +0.2705`.
+
+Browser acceptance loaded all three persisted reports from Chrome through
+Vite and Uvicorn. It verified their metric values, row filters, provenance, and
+refresh without resubmission; binary also opened an F1-B-discovered segment
+with 4,000 matching aligned rows. No report-read latency or comparison-worker
+wall/RSS was collected in this acceptance harness, so the direct-engine
+measurements above remain the only performance measurements for the 20K
+comparison. The 15,888,225-byte binary row index and serialized report/index
+hashes are evidence sizes, not throughput claims. The binary page had no
+horizontal overflow at 375/768/1280/1536 px. Multiclass/regression segment data
+was unsupported in those reports because no F1-B discovery report was
+attached. No 1M-row capability, PostgreSQL performance, or hosted CI result is
+claimed.
+
+### F1-E SQLite API/worker and 20K report read (2026-10-21)
+
+The advisor consumed the real varied-model F1-D binary report aligned to
+20,000 rows, its verified F1-A packages, and F1-B failure report. No model
+training ran as part of advice generation. The current-code durable worker
+completed in 14.795 seconds with 250.59 MiB sampled peak process RSS, produced
+nine recommendations, and atomically published a 38,427-byte report. Five
+cached API reads measured 632–794 ms (699 ms median) and returned 38,900 bytes
+including the API result envelope. Canonical advice SHA-256 is
+`29d9c7e2ce4fb00438e6ac010b84c6e0fc333c7619aba058dba2df428ba3e397`; published
+file SHA-256 is
+`3456ba87231c733a2ffd3650b2997f6ee7581f80f61da3061b8439a171c28419`.
+
+| Task | Advice worker time | Sampled peak RSS | Recommendations | Report bytes | Cached API read median |
+|---|---:|---:|---:|---:|---:|
+| Binary, 20,000 aligned rows | 14.795 s | 250.59 MiB | 9 | 38,427 | 699 ms |
+| Multiclass, 96 aligned rows | 4.494 s | 223.12 MiB | 2 | 8,763 | 310 ms |
+| Regression, 96 aligned rows | 3.667 s | 223.45 MiB | 0 | 2,703 | 306 ms |
+
+A second regression configuration lowered advisor support to 10 while the
+verified F1-B cohorts remained explicitly `insufficient_support`; the advisor
+correctly returned zero recommendations. Its worker took 3.101 s at 223.15
+MiB sampled RSS and published another 2,703-byte report. The source findings
+had only 19–20 rows each. This case is an admission check, not evidence of a
+supported regression-cohort improvement hypothesis.
+
+Five API reads were collected per task. One browser run measured 3.280 s from
+selecting the Improve tab until the first persisted recommendation row
+rendered. This includes client query/fetch and browser scheduling, not an
+isolated React render duration. These service measurements include the
+resident application/ML process and do not establish incremental memory,
+production throughput, 1M-row capacity, concurrent-load performance, or
+PostgreSQL behavior. The binary concurrent same-key request returned one
+logical durable job. See exact evidence and browser records in
+[`testing.md`](testing.md#f1-e-evidence-grounded-model-improvement-advisor-2026-10-21).
+
+### F1-E2 supported regression-advice path (2026-10-21)
+
+This is a separate deterministic 8,000-row generated-training case, not an
+extrapolation from the 20K binary advisor benchmark.
+
+| Stage | Rows | Findings/cohorts | Time | Sampled peak RSS | Artifact size |
+|---|---:|---:|---:|---:|---:|
+| Generated Ridge training | 8,000 total / 1,600 validation | — | 16.454 s | 519.36 MiB | package is hash-bound; size not separately recorded |
+| F1-B regression analysis | 1,600 validation | 4 findings; 2 eligible-signal findings statistically supported | 4.668 s | 232.83 MiB | 18,878-byte report |
+| F1-E worker | 1,600 validation | 4 recommendations | 4.728 s | 235.22 MiB | 17,615-byte report |
+| F1-E rule generation, direct repeat | 1,600 validation | 4 recommendations | 4.0–5.1 ms each | incremental peak not isolated | same canonical hash |
+| Cached API report reads | 1,600 validation | 4 recommendations | 203.2 ms median of 5 (392.2 ms first) | service process not isolated | 18,088-byte response |
+
+The eligible upper-signal cohort had 320 rows (MAE 10.3445, residual
+`predicted - actual` mean -9.5044) against 1,280 complement rows (MAE 5.3601,
+residual mean +2.7386). Its F1-B MAE difference was 4.9844 with 95% interval
+[4.7316, 5.2372]. The UI loaded this persisted report in Chromium without
+resubmission and rendered at 375/768/1280/1536 px with no overflow. Exact
+artifact digests and browser evidence are listed in `docs/testing.md`.
+No 20K or million-row capability, PostgreSQL latency, or production throughput
+is inferred from this fixture.
+
+### F1-R broad validation and PostgreSQL 16 (2026-10-21)
+
+These are validation runtimes, not model-comparison throughput benchmarks.
+Resource-heavy generated-training tests ran serially under `docker-init -s`.
+
+| Measurement | Result |
+|---|---:|
+| Broad Python unit suite | 1,268.51 s; 816 passed, 2 skipped, 1 failed |
+| Broad Python integration suite | 1,647.10 s; 40 passed, 0 failed |
+| PostgreSQL job/metadata/leakage tests (included in integration total) | 52.71 s; 13 passed, 0 failed |
+| Positive regression advice API/worker with PostgreSQL metadata and queue | 168.96 s; 1 passed |
+| PostgreSQL isolated test-container RSS/artifact size | Not measured |
+
+The sole broad-suite failure was the existing 20K EDA golden fixture's
+serialized Parquet dataset hash. Under PyArrow 26.0.0, the observed hash was
+`c78c78ad24c908afa4a38104d695f71715e5d665db1695feff25914a4ee86ffb`; the
+fixture stores `7171a25eda47c956a336f4bab8b246297cde675275254cb0eb948ee149dd7d46`.
+The analysis values matched. The exact golden test passed under the repository's
+CI-pinned PyArrow 25.0.1 (21.07 s); the full unit suite under that version was
+interrupted and is unverified. No fixture was changed. No new F1-D comparison
+throughput, memory, or PostgreSQL row-query benchmark was measured. The full
+PostgreSQL release gate remains incomplete because a real F1-D comparison job
+was not exercised on PostgreSQL.

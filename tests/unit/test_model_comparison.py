@@ -412,6 +412,7 @@ def test_comparison_row_index_rejects_duplicate_or_unordered_source_ids(
     digest = _publish_row_index(
         path, [row, row.model_copy(update={"source_row_id": 5})]
     )
+    assert list(tmp_path.glob(".comparison-rows-*.tmp")) == []
     with pytest.raises(ValueError, match="duplicated or unordered"):
         _read_model_comparison_row_index(path, digest, 2)
 
@@ -569,6 +570,7 @@ def test_paired_segments_recompute_membership_and_improvement(tmp_path) -> None:
         pa.table(
             {
                 "weather": ["rain", "rain", "sun", "sun"],
+                "amount": [0.0, 1.0, 2.0, 3.0],
                 "target": ["yes", "yes", "no", "no"],
             }
         ),
@@ -576,8 +578,36 @@ def test_paired_segments_recompute_membership_and_improvement(tmp_path) -> None:
     )
     for evidence in (baseline, candidate):
         evidence.dataset_path = dataset
-        evidence.inference_features = frozenset({"weather"})
-    baseline_report = _failure_report_for_identity(baseline, performance=0.5)
+        evidence.inference_features = frozenset({"weather", "amount"})
+    rain_report = _failure_report_for_identity(baseline, performance=0.5)
+    rain_finding = rain_report.cohort_findings[0]
+    overlapping_finding = rain_finding.model_copy(
+        update={
+            "finding_id": "e" * 64,
+            "dimensions": [
+                CohortDimension(
+                    feature="amount",
+                    kind="numeric_range",
+                    lower=0.0,
+                    upper=2.0,
+                    upper_inclusive=True,
+                )
+            ],
+            "cohort_rows": 3,
+            "evaluation_fraction": 0.75,
+            "error_count": 1,
+            "performance": 1.0 / 3.0,
+            "complement_rows": 1,
+            "overall_baseline": 0.25,
+            "absolute_difference": 1.0 / 12.0,
+            "description": "Low amount range descriptive error rate.",
+        }
+    )
+    baseline_report = _rehash_failure_report(
+        rain_report.model_copy(
+            update={"cohort_findings": [rain_finding, overlapping_finding]}
+        )
+    )
     candidate_report = _rehash_failure_report(
         _failure_report_for_identity(candidate, performance=0.0).model_copy(
             update={"cohort_findings": []}
@@ -593,7 +623,11 @@ def test_paired_segments_recompute_membership_and_improvement(tmp_path) -> None:
     )
 
     assert report.segments["status"] == "available"
-    segment = report.segments["items"][0]
+    segment = next(
+        item
+        for item in report.segments["items"]
+        if item["dimensions"][0]["feature"] == "weather"
+    )
     assert segment["support"] == 2
     assert segment["complement_support"] == 2
     assert segment["baseline"] == 0.5
@@ -609,6 +643,8 @@ def test_paired_segments_recompute_membership_and_improvement(tmp_path) -> None:
     assert {
         row.source_row_id for row in report.rows if segment_id in row.segment_ids
     } == {0, 1}
+    assert any(len(row.segment_ids) > 1 for row in report.rows)
+    assert all(row.segment_ids == sorted(set(row.segment_ids)) for row in report.rows)
 
     candidate.inference_features = frozenset()
     blocked_report = _compare_admitted(

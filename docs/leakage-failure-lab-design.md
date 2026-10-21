@@ -325,3 +325,60 @@ the unchanged training precondition; no new model-pair training was attempted.
 The existing same-model binary report was independently rechecked, but real
 varied binary, multiclass, regression, cross-experiment, cohort-difference, and
 20K paired acceptance remain open.
+
+## F1-E evidence-grounded improvement advice
+
+F1-E adds a deterministic, versioned rule engine over verified F1-A evidence
+and optional, separately verified F1-B failure reports and F1-D paired
+comparison reports. The rule registry is `glassbox.improvement-advice-rules/1`;
+reports use `glassbox.improvement-advice/1`. Admission binds the selected
+training job, run, actual estimator class, dataset/schema, approved plan,
+generated source, split assignments, package, evaluation manifest, and
+prediction hashes. Supplied F1-B/D artifacts must match their embedded report
+hash and current source evidence. F1-D findings are admitted only when paired
+and bound to the selected run. Server-side F1-C feature eligibility is
+rechecked at generation and read time.
+
+The bounded rule taxonomy covers possible model-capacity limitations,
+class-specific errors, calibration, regression error, supported cohorts, and
+comparison follow-ups. These are hypotheses, not causal diagnoses. Rules use
+minimum support and observed metric thresholds, and evidence strength is
+categorized as strong descriptive, exploratory, or insufficient; the engine
+does not emit success probabilities. It can return zero recommendations with
+`INSUFFICIENT_EVIDENCE`. Identity and report SHA-256 bind exact evidence,
+configuration, and rule version using canonical JSON.
+
+Every current proposal is investigative and requires a separately reviewed
+approved plan. Suggestions are checked against registered trainer capabilities
+and estimator parameters, but F1-E does not generate a draft plan because the
+safe plan-diff and human approval path is not established here. There is no
+training, plan mutation, or model-artifact mutation on advice submission or
+retrieval. Proposals define a primary metric, guardrails, monitored cohorts,
+paired-comparison requirement, minimum meaningful change, regression
+tolerance, and uncertainty review. Repeated selection on the same validation
+sample can overfit it; without a demonstrably untouched final test set,
+follow-up conclusions remain exploratory.
+
+F1-E reports avoid raw feature values and only reference eligible feature
+dimensions. Historical or out-of-core evidence, missing predictions,
+mismatched/corrupt/stale reports, unsupported tasks, and unpaired comparisons
+fail closed. See [ADR-0020](adr/0020-evidence-grounded-improvement-advisor.md)
+and the F1-E record in [testing](testing.md).
+
+F1-E2 keeps F1-B's 30-row cohort support and demonstrates a positive regression
+rule from a real approved Ridge training job on an 8,000-row deterministic
+nonlinear fixture. The upper eligible signal cohort had 320 held-out rows and
+MAE 10.3445 versus 5.3601 in its 1,280-row complement. The advisor proposes a
+fixed-population comparison of registered estimators, with MAE/RMSE/R²,
+cohort support, paired per-row error changes, regression guardrails, and
+exploratory limitations. It does not claim a cause or expected gain.
+
+F1-E's selected F1-D side must now match F1-A across model/run, dataset and
+schema, target/task, approved plan, estimator/source, split identity and
+assignments, prediction digest/row identity, and label mapping. Stale/corrupt
+evidence fails through the durable worker without a successful report; persisted
+recommendations are rechecked against current eligibility policy on read.
+There is still no user-authentication boundary or comprehensive semantic
+sensitive-data classifier. Local SQLite/API/worker and browser acceptance is
+complete; PostgreSQL, hosted CI, the broad suite, and H3-E M6 remain separate
+release gates.

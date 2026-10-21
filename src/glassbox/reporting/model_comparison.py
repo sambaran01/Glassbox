@@ -1581,11 +1581,11 @@ def _compare_segments(
             }
         )
     row_memberships = {
-        source_id: [
+        source_id: sorted(
             segment_ids[segment_index]
             for segment_index in range(len(segment_ids))
             if membership[segment_index, paired_index]
-        ]
+        )
         for paired_index, source_id in enumerate(source_ids)
     }
     return (
@@ -1822,6 +1822,7 @@ def _publish_row_index(path: Path, rows: list[PairedRow]) -> str:
             stream.flush()
             os.fsync(stream.fileno())
         publish_file_no_replace(temporary, destination)
+        Path(temporary).unlink(missing_ok=True)
         temporary = None
     finally:
         if temporary is not None:

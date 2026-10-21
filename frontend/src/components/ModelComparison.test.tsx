@@ -141,6 +141,44 @@ describe("ModelComparison", () => {
     expect(screen.getByText(/candidate minus baseline/)).toBeInTheDocument();
   });
 
+  it("rounds accuracy percentages at decimal half-hundredths consistently", async () => {
+    vi.spyOn(api, "modelComparisonRuns").mockResolvedValue({ items: [trainingRun(baselineId), trainingRun(candidateId)], total: 2 });
+    vi.spyOn(api, "failureAnalysisOptions").mockImplementation(async (exp, id) => evidence(id, exp));
+    vi.spyOn(api, "modelComparisons").mockResolvedValue({ items: [completedComparison], total: 1 });
+    vi.spyOn(api, "job").mockResolvedValue(completedComparison);
+    vi.spyOn(api, "result").mockResolvedValue({
+      job_id: comparisonId,
+      artifact: {
+        ...report,
+        aggregate_metrics: {
+          baseline_accuracy: 0.64125,
+          candidate_accuracy: 0.91175,
+          accuracy_delta_candidate_minus_baseline: 0.2705,
+          aligned_rows: 20_000,
+        },
+      } as unknown as JsonValue,
+    });
+    vi.spyOn(api, "modelComparisonRows").mockResolvedValue({
+      job_id: comparisonId,
+      report_sha256: report.report_sha256,
+      transition: null,
+      segment_id: null,
+      sort_by: "source_row_id",
+      direction: "asc",
+      offset: 0,
+      limit: 25,
+      total: 0,
+      items: [],
+    });
+    vi.spyOn(api, "modelComparisonSegments").mockResolvedValue({ status: "unsupported", reason: "No shared segments." });
+
+    renderComparison();
+
+    expect(await screen.findByText("64.13%", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("91.18%", { selector: "strong" })).toBeInTheDocument();
+    expect(screen.getByText("27.05%", { selector: "strong" })).toBeInTheDocument();
+  });
+
   it("submits the selected runs through the durable API", async () => {
     vi.spyOn(api, "modelComparisonRuns").mockResolvedValue({ items: [trainingRun(baselineId), trainingRun(candidateId)], total: 2 });
     vi.spyOn(api, "failureAnalysisOptions").mockImplementation(async (exp, id) => evidence(id, exp));

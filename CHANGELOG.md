@@ -5,6 +5,36 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added the F1-R release-readiness record across `STATE.md`, `ROADMAP.md`,
+  `docs/testing.md`, and `docs/benchmarks.md`. The broad integration suite
+  passed 40 tests, frontend and focused static checks passed, and isolated
+  PostgreSQL 16 job/metadata acceptance passed 13 tests plus a real generated
+  regression-advice API/worker case. The broad unit run used PyArrow 26.0.0
+  instead of the CI-pinned 25.0.1 (816 passed, 2 skipped, 1 golden failure);
+  the golden passes under 25.0.1, while a full pinned-dependency rerun was
+  interrupted. Full PostgreSQL F1-D
+  comparison-job acceptance and H3-E M6 remain open. No commit or PR was
+  created because the Codex Cloud task mounts `.git` read-only and has no
+  working authenticated GitHub API connection.
+- Added the F1-E evidence-grounded improvement advisor. Its
+  versioned deterministic rule engine admits verified F1-A evidence and
+  optional hash-verified F1-B/D reports, rechecks server-owned eligible
+  features, and publishes bounded investigative proposals through the
+  existing SQLite durable worker and API. Proposals distinguish observations
+  from hypotheses, disclose trade-offs and validation criteria, and never
+  mutate approved plans or start training. The Failure Lab has a real-data
+  Improve view with provenance and insufficiency states. Real generated
+  binary, multiclass, regression, and clean-model cases have reached the
+  durable SQLite API/worker. Chromium loaded all task reports and the zero-
+  recommendation state; the 20K worker benchmark is recorded with report and
+  API timings. F1-E2 demonstrated a positive regression recommendation from a
+  real approved 8K-row Ridge run, passed persisted Chromium refresh at four
+  viewport widths, and rejected stale/corrupt F1-A/B/D evidence and blocked
+  feature bypasses through API/worker paths. Full selected-run F1-D identity
+  binding was strengthened after an adversarial rehashed-report probe. F1-E is
+  locally complete within SQLite/API/worker/browser scope. PostgreSQL 16,
+  hosted CI, the broad suite, and H3-E M6 remain separate gates. See
+  `docs/testing.md`, `docs/benchmarks.md`, and ADR-0020.
 - Added F1-A version-1 evaluation evidence for approved generated in-memory and
   sampled training. Packages bind bounded held-out actual/predicted values and
   optional model-produced probabilities to dataset/schema, approved plan,
@@ -62,16 +92,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   passed, including current-source selector/report reads at all four viewport
   widths. A current-source Chrome flow also submitted a durable comparison
   through the UI, waited for worker success, inspected segment-filtered held-out
-  rows, and refreshed the report without retraining. The only paired
-  generated-training acceptance so far compares two
-  byte-identical LogisticRegression models and therefore shows zero change; it
-  does not establish model improvement. No real cross-experiment pair, real
-  multiclass/regression pairs, 20K paired performance, PostgreSQL 16, or hosted
-  CI has been verified. The broader Windows unit suite stalled at API
+  rows, and refreshed the report without retraining. A later Linux engine run
+  verified distinct generated LogisticRegression/RandomForest pairs for
+  binary, multiclass, and regression across separate experiments, including
+  20,000 exact paired binary rows. The repeatable generated-training
+  integration test passed for all three task types; results and report hashes
+  are recorded in `docs/testing.md` and `docs/benchmarks.md`. These varied pairs have not
+  passed through durable API submission or browser UI. PostgreSQL 16 and hosted
+  CI remain unverified. The broader Windows unit suite stalled at API
   health/readiness and was interrupted; it is not counted as passing. F1-D is
-  not complete; H3-E M6 `TRAINER_ERROR` remains a
-  separate release blocker. The F1-D7 resource preflight found less than the
-  unchanged training budget; no additional model training was started. See
+  not complete; H3-E M6 `TRAINER_ERROR` remains a separate release blocker. See
   `docs/testing.md`, `docs/benchmarks.md`, and
   ADR-0019.
 - Added the public Glassbox landing page, using original cinematic glass artwork,
@@ -930,6 +960,11 @@ the time of Part 2.
 - Repository skeleton, AGENTS.md, STATE.md, ROADMAP.md, DEMO.md
 # Unreleased
 
+- Complete F1-D varied-model acceptance through durable SQLite API/worker jobs
+  and system-Chrome reports for binary, multiclass, and regression tasks;
+  verify exact row transitions, row pagination, provenance hashes, binary F1-B
+  segment navigation, and refresh without resubmission. Correct paired segment
+  membership ordering and percentage rounding found during live acceptance.
 - Render regression absolute-error quantiles as labeled percentile/value summaries in the Failure Lab.
 - Add strict, safe version-1 `quick`, `thorough`, and custom YAML EDA presets;
   preserve explicit CLI overrides and record resolved preset identity in

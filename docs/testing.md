@@ -791,8 +791,139 @@ without a test result and was interrupted. No assertion failure was observed,
 but the suite is not counted as passing. The known Windows Proactor socket-pair
 restriction remains environmental; this F1-D browser/API run used approved
 local-only loopback access. H3-E M6 browser `TRAINER_ERROR` remains an
-independent release blocker.
-F1-D is **not locally complete** and F1-E has not started.
+
+F1-E work has since started; the acceptance and completion status are recorded
+below.
+
+## F1-E evidence-grounded improvement advisor (2026-10-21)
+
+F1-E adds the deterministic `glassbox.improvement-advice/1` report and
+`glassbox.improvement-advice-rules/1` registry, with API operations under
+`/api/v1/experiments/{experiment_id}/improvement-advice` and persisted report
+retrieval under `/api/v1/results/improvement-advice/{job_id}`. All current
+proposals are investigative and require a separately reviewed approved plan.
+The advisor does not write a plan, start training, or mutate model/evidence
+artifacts. It can return zero recommendations. See [ADR-0020](adr/0020-evidence-grounded-improvement-advisor.md).
+
+Current-source generated-model acceptance ran binary, multiclass, and
+regression advice through the real SQLite API and durable workers. Reports
+matched verified F1-A/B/D identities and were retrieved after worker success.
+The binary case reused the 20K-row varied-model pair from F1-D8. Its displayed
+accuracy change is independently supported by the underlying transitions:
+baseline-only correct 767, candidate-only correct 6,177, both correct 12,058,
+both wrong 998; `(6,177 - 767) / 20,000 = +0.2705`. This is a measured F1-D
+evaluation difference, not an F1-E prediction of future gain.
+
+| Task | Advice job | Result | Rule IDs | Canonical advice SHA-256 | Published file SHA-256 |
+|---|---|---|---|---|---|
+| Binary, 20,000 aligned rows | `6a29cdefdd5040daad27008e2d919ff9` | 9 recommendations; worker 14.795 s, 250.59 MiB sampled peak RSS | `F1E-COMPARISON-003`, seven `F1E-COHORT-001`, `F1E-CLASS-001` | `29d9c7e2ce4fb00438e6ac010b84c6e0fc333c7619aba058dba2df428ba3e397` | `3456ba87231c733a2ffd3650b2997f6ee7581f80f61da3061b8439a171c28419` |
+| Multiclass, 96 aligned rows | `a5b324a5aa394b7a996f6a3cc1eeec57` | 2 recommendations; worker 4.494 s, 223.117 MiB sampled peak RSS | `F1E-COMPARISON-004`, `F1E-CALIBRATION-001` | `0f792decdc26bc500bd4d412a322491853f29449ce4dd3b72ce6a178cd0b969e` | `63feaae3785ccf8588aafc87092819312f65e302f77d8dbc42378e9182ba14dd` |
+| Regression, 96 aligned rows | `0a6d241f6d23423ca5dd936c20e00bea` | `INSUFFICIENT_EVIDENCE`, zero recommendations; worker 3.667 s, 223.449 MiB sampled peak RSS | none | `1d7a9cb27f30efb122ea55635520ecc3093d0bfa14cf03eae8510c590e594e48` | `02765289c03a4094bfa85e60154b9c3caf209e11d1c53ef3c885f90884f9fc4d` |
+
+The current binary advice identity binds training job
+`bdbfd167f6614d9dbc145f31a5d1ecbf`, approved plan
+`f26125ff26309c295d7987b2d8b419878940b87a3aa2d3835efc3a4e041b06cf`, model
+SHA-256 `00f8f667517306e8c495804cc1c89b0af929a1f5bd4292cd2817b6c090ef9772`,
+F1-A package `7630345db30197a36a93e65282f073928f2f139255fbaeab19058ef280e61f35`,
+evaluation manifest `6699cb420f1c15293bd65e6785ac3e7e7854e3138e7682e775c419996f44d552`,
+prediction artifact `16178a3677fd9ada7ef9cd0a5656009dd0c0705c6cd1bc6732acbf28bf554ee2`,
+F1-B report `9abaf9701609dff5abe1b0d3827c43a9289400927d89d75bded853c1aea77510`,
+F1-D report `a32034b218d815b1c28d60215b397f31769b7a0c22025e6dd8313a939479c485`,
+and row alignment `f689532999bb32ef5d265840e4c03bf98cbadfdbbca5849bad32b452980b78ff`.
+Its comparison follow-up is grounded in 13 bounded high-confidence candidate
+errors found among 200 stored paired examples at threshold 0.9; it does not
+claim that 13 is the population count. It also emits six supported F1-B cohort
+investigations. Outcome-selected cohorts remain exploratory and are not
+causal. The report explains that neither model should be selected from one
+aggregate metric alone.
+
+For the multiclass row, the F1-D report SHA-256 is
+`31a90a7635c9cf8b45bdfc63cb96d66bc94c3757b4150bb0987ce86545150256`; the
+baseline F1-A package is `a6662715b1ffe4b9544e77418d726ec06c0832a696ff787dfb50ca96aca68d76`.
+For regression, the F1-D report SHA-256 is
+`fa5adc41b86b363d3bc7f1f999507d53dbc4fbec8231f90f2b9a33ed1c79f5ad`; the
+baseline F1-A package is `74e0d5c0225debba29811fb31e1806e7f717b60280e4bd4cccf3885ef7b6a503`.
+The regression pair's MAE was 1.734009 versus 1.922660, with candidate-minus-
+baseline MAE +0.188651 and 46 improved/50 regressed rows. No regression advice
+rule met its configured evidence criteria, so the correct output was zero
+recommendations rather than a fabricated residual diagnosis. This acceptance
+does not satisfy a positive concentrated-residual regression case.
+
+The real regression F1-B report contained 13 residual cohorts, but every
+finding was labeled `insufficient_support` with 19–20 rows. An advisor request
+with `min_cohort_rows=10` still returned zero recommendations because lowering
+the advisor threshold cannot override F1-B's statistical-support decision.
+The durable job `9e39ba8b3d194e0794120b9023fff197` returned
+`INSUFFICIENT_EVIDENCE`, reason `NO_RULE_THRESHOLD_MET`, and report SHA-256
+`0ac6e8b71ce12bbf1b20d9713a6f22e14c9350bd6412be15848b6c2eeaf22b70` (published
+file SHA-256 `d08c7f607a193c4c08b55f17eb62b32a8f53a0b9cf4c05f59a5aba5b12d582b4`).
+Report readback verified, including regression target-range dimensions as
+monitoring strata rather than eligible input features.
+
+A separate clean generated binary run used a threshold-separable target and
+actual LogisticRegression training. Durable training job
+`abb9dd276059474f8bd3c15d0f22d276` produced 118/120 correct validation rows
+(98.33% accuracy) and two errors. API F1-B job
+`38517378397d41a192201e08e6cfea43` reported the verified evidence; API/worker
+F1-E job `b8910e4ae3d44aa183aff83487db88e7` returned zero recommendations with
+`INSUFFICIENT_EVIDENCE`. This report binds plan identity
+`9ae96c4045874b715933d77e5763077f81361b582df68850c975871f60d7d9c8`, F1-A
+package `4071f5e8cfaf9215baadbc4621494487be5ff0f4ed5324813ea1afdfadd41aa74`,
+F1-B report `968196a09995054409a78333b6957499427523830f1ea107a7b10d0fa03c5259`,
+and advice SHA-256
+`2144827a74ee0e7859d87cafad1f2f5639cba0de262809e7f6d86c59becd9014` (published
+file SHA-256 `32235e48ba3c093fb24dd273bb85b23d743bfcb412b0116fccc965082e07748f`).
+The clean-model report also records that no F1-D report was supplied.
+
+Two concurrent same-key submissions in the binary home returned the same
+logical job ID `9a3b457fb0a44610b6612c57c16c797d` and completed once. Report
+reads reverified the published artifact and source report bindings. The
+browser loaded nine binary recommendations from the persisted report,
+expanded provenance to verify the approved-plan and F1-D identities, refreshed
+without another submission, and captured screenshots at 375/768/1280/1536 px.
+Every viewport had document scroll width equal to viewport width; there were
+no browser console, page, or HTTP errors. Training-job counts remained 2 before
+and after the browser review. Machine-readable browser results are at
+`/tmp/f1e-final-browser-results-current.json`; final-code screenshots are at
+`/tmp/f1e-final-live-{375,768,1280,1536}.png`. The current report rendered nine
+recommendations before and after refresh, with SHA-256
+`29d9c7e2ce4fb00438e6ac010b84c6e0fc333c7619aba058dba2df428ba3e397`.
+
+System Chromium also loaded the persisted multiclass report with two
+recommendations and the regression report with `INSUFFICIENT_EVIDENCE`; both
+views survived refresh without errors. The clean generated binary report was
+also opened in the browser and showed the empty-result state after refresh.
+Results are recorded in `/tmp/f1e-multiclass-browser-results.json`,
+`/tmp/f1e-regression-browser-results.json`, and
+`/tmp/f1e-clean-browser-results.json`. These task-specific browser passes did
+not repeat the four-width sweep; that sweep was performed on the binary view.
+
+The final focused Python run passed 39 unit/API/job tests; the generated
+comparison integration passed three task cases in an earlier combined 40-test
+run before the final F1-E evidence-policy safeguards were added.
+Ruff passed, and mypy passed on six changed Python modules. An initial mypy
+run identified three untyped path/eligibility values; explicit runtime
+validation was added, after which mypy passed. Frontend typecheck and the
+serial suite passed (63 tests, 10 files); the initial parallel run timed out in
+four unrelated workspace tests and is not counted as passing. API/worker
+measurements on the current binary 20K case: report file 38,427 bytes; five
+cached report reads had 699 ms median latency (632–794 ms); the API response
+was 38,900 bytes including the result envelope.
+bytes. Multiclass and regression cached-report medians were 310 ms and 306 ms.
+The browser's advisor render after selecting the tab measured 3.280 s in one
+local run. These are single-host observations, not scale claims.
+
+F1-E remains **not locally complete**. A real binary API/worker/browser path,
+multiclass and regression API/worker paths, paired comparison trade-off, zero
+recommendation case, report integrity, concurrent idempotency, no-training
+side effect, and responsive browser checks have passed. An adequately
+supported positive regression-cohort recommendation, corruption/staleness and
+adversarial blocked-feature live API cases remain incomplete. The real
+clean-model training, API/worker/browser, and zero-recommendation case passes.
+PostgreSQL 16, hosted CI, broad Python suite, and H3-E M6 remain separate
+release gates. No F1-E result claims future model improvement.
+At this F1-D recovery checkpoint, F1-D was not locally complete and F1-E had
+not started.
 
 ### F1-D recovery attempt (2026-10-21)
 
@@ -868,3 +999,346 @@ guard was changed. Two later idle samples fluctuated from 1,351,639,040 bytes
 free (only 9,461,760 bytes above the prerequisite) to 706,318,336 bytes 15
 seconds later. No generated-training command was started during this transient
 window. F1-D remains incomplete.
+
+### F1-D generated varied-model follow-up (2026-10-21)
+
+On the Linux cloud environment, generated genuine LogisticRegression and
+RandomForest model packages from separate approved plans and experiments for
+binary classification, multiclass classification, and regression. Each pair
+used the same registered dataset and seed; the engine verified both F1-A
+evidence packages, then aligned their held-out predictions by stable row ID
+and checked ground truth before analysis. All three were
+`compatible_paired`; each used experiments `EXP-2026-00001` and
+`EXP-2026-00002`, distinct model hashes, and distinct prediction hashes. This
+was a direct engine acceptance of generated artifacts, not a durable API or
+browser run with these varied models.
+
+| Task | Paired rows | Observed comparison | Analysis time | Sampled process peak RSS |
+|---|---:|---|---:|---:|
+| Binary | 20,000 | Accuracy 0.64125 → 0.91175; candidate-minus-baseline +0.27050; 12,058 both correct, 998 both wrong, 767 baseline-only correct, 6,177 candidate-only correct | 2.951 s | 398.266 MiB |
+| Multiclass | 96 | Accuracy 0.90625 → 0.85417; delta -0.05208; exact McNemar p=0.22656; 95% paired interval [-0.12500, 0.01042] | 0.066 s | 294.250 MiB |
+| Regression | 96 | MAE 1.73401 → 1.92266 (delta +0.18865); RMSE delta +0.10050; R² delta -0.02067; 46 improved, 50 regressed, 0 unchanged | 0.176 s | 296.531 MiB |
+
+The binary accuracy-difference interval was [0.26345, 0.27730], with 6,944
+discordant pairs. The exact two-sided McNemar result underflowed to 0.0 at
+reported floating precision for this large discordance; this is an observed
+evaluation difference, not a causal claim. The multiclass interval includes
+zero and its exact test does not establish a difference. Regression used the
+report's paired percentile bootstrap (500 resamples, seed 1741); the small
+96-row sample limits inference. Repeated evaluation-based model selection can
+also bias these intervals.
+
+The 20K binary run took 2.951 seconds for verification, row alignment,
+analysis, and row-index publication, and sampled 398.266 MiB process peak RSS.
+Its row index was 15,888,225 bytes. The canonical report SHA-256 is
+`424eb0ec891854e233e14f4692cc8fb201a8ab78faf2dfc92b2013bef57efd27`; the
+serialized report file SHA-256 is
+`55198a918d5229fd1a50770e514e55eafe87a772fc21e3963a94c80087ffc482`; and
+the alignment SHA-256 is
+`f4c11997ba3abccbd0482e8b3ab59a5bb6b29041127382814f17c3e97f0381ff`. The
+multiclass and regression canonical report hashes are respectively
+`b4d4ba3f0203225d127bc331df850ced51bc7bea6912e45ab59a5d355799149a` and
+`762146db5fd86ffa5eb58eb968298ec6d7286bf4eb22d21cebdab18649e612d7`.
+Machine-readable records and generated artifacts are outside the checkout at
+`/workspace/.glassbox-onboarding/f1d-varied-pairs/`.
+
+The repeatable test `tests/integration/test_model_comparison_generated.py`
+retrained binary, multiclass, and regression model pairs and passed all three
+cases in 109.28 seconds. These test runs reverified both generated F1-A
+packages, asserted distinct experiment/model/prediction identities, compared
+96 held-out rows per task, and verified the report hash. Focused
+unit tests for the report/job cleanup and comparison API passed (18 tests in
+7.41 seconds). Ruff check and format validation passed for all five changed
+Python files. Mypy did not complete cleanly: the local environment lacks the
+optional `xgboost` package, which is imported through the comparison module's
+dependencies. The `--follow-imports=skip` diagnostic likewise lacked typed
+dependency information and is not counted as a passing mypy check.
+
+The follow-up also found that POSIX no-replace publication uses a hard link
+and leaves its temporary source unless explicitly unlinked. Report and row
+index publishers now remove their temporary source after publication; focused
+unit tests assert this cleanup. PostgreSQL and hosted CI remain unverified.
+The varied model pairs have not passed through durable API submission and the
+browser UI, so F1-D remains locally incomplete. No 1M-row capability is
+claimed. H3-E M6 `TRAINER_ERROR` remains a separate release blocker.
+
+### F1-D8 live varied-model API and browser acceptance (2026-10-21, Linux)
+
+The previously generated varied-model seed and approved plan setup was reused,
+but the saved evidence packages lacked durable `training_job_id` bindings. To
+exercise real API provenance, the same model/dataset configurations were
+trained through the SQLite durable worker; each model was a genuine generated
+LogisticRegression or RandomForest model. Comparison jobs were submitted over
+the API, transitioned from `QUEUED` to `SUCCEEDED`, and report output matched
+an independent `compare_verified_models(...)` execution on the exact API-owned
+evidence packages. The API's report and row-index files passed digest checks;
+row-page totals and transition/segment filters reconciled to report counts.
+
+| Task | Durable training pair | Compare job | Paired results | Canonical report SHA-256 | Alignment SHA-256 |
+|---|---|---|---|---|---|
+| Binary, 20,000 rows | `bdbfd167f6614d9dbc145f31a5d1ecbf` / `410c191795fa4de191b1e3d5b533e9f5` | `3170007ca56c43d9a0a15497286542cd` | Accuracy 0.64125 → 0.91175 (+0.27050); both correct 12,058, both wrong 998, baseline-only correct 767, candidate-only correct 6,177 | `3dca4d54ec569d09726457e32a13b6a5ea04180e5074c55243887f0298b7905e` | `f689532999bb32ef5d265840e4c03bf98cbadfdbbca5849bad32b452980b78ff` |
+| Multiclass, 96 rows | `9241fbd83fb2411a896e2d88b940a266` / `57708c6a5b2344b8a70789886cf46137` | `c92a01a58ba84b9ca54a6a44426e1e81` | Accuracy 0.90625 → 0.85417 (-0.05208); both correct 79, both wrong 6, baseline-only correct 8, candidate-only correct 3 | `31a90a7635c9cf8b45bdfc63cb96d66bc94c3757b4150bb0987ce86545150256` | `a15048434d39e4ed7910dcf23a012ecad1edb58c97ed3d8681c321363bf6f7cb` |
+| Regression, 96 rows | `dc6a39af515245149a9b4d1db65d764d` / `9c9f767e31a64a13b182d9c757cbae47` | `5cad1585f7344fe291b25be15d8f7654` | MAE 1.734009 → 1.922660 (candidate-minus-baseline +0.188651); RMSE delta +0.100495; R² delta -0.020671; improved 46, regressed 50, unchanged 0 | `fa5adc41b86b363d3bc7f1f999507d53dbc4fbec8231f90f2b9a33ed1c79f5ad` | `cddf342a44b1a0f28c12a66691d20b0d6fb5b0f91972e43e71996a30be06ff0c` |
+
+The 20K binary candidate-only and baseline-only correctness counts independently
+reconcile to the reported paired accuracy delta: `(6,177 - 767) / 20,000 =
+0.2705`. This acceptance therefore verifies the actual transitions rather than
+relying on the displayed aggregate. Binary row-index SHA-256 is
+`0bd50e8811b2dd959d601ad58ca51d5b2076c52e5242f46412ceb1d157c4e633` (15,888,225
+bytes); its serialized report file SHA-256 is
+`35a0f6c98cb1e02032284710a0abfaa637e90009a46267f7d30160b7b951829a`. The
+segment-enabled binary comparison used the same alignment hash and produced
+canonical report hash
+`a32034b218d815b1c28d60215b397f31769b7a0c22025e6dd8313a939479c485`, persisted
+report SHA-256 `d1057a8d2e07fc3668f859fd25bc9ed8250b2319acfb5706c6351c22a5019fec`,
+and row-index SHA-256
+`dac0dbdadb90bdd4c07ba2e9f24e390a1fc51a966728e480d55769368427ff16`. Its
+selected F1-C segment had support 4,000; the segment-filtered API page reported
+4,000 total matching rows while returning a bounded 25-row page.
+
+System Chromium 154.0.8037.57 on the live Vite + Uvicorn app loaded the persisted
+comparison by run/job IDs without submitting another comparison. Binary view
+checks included 64.13%, 91.18%, +27.05 percentage points, all four transition
+counts, a 6,177-row candidate-improved filter, the 4,000-row selected segment,
+report/alignment provenance, and refresh without resubmission. Multiclass
+rendered 90.63%, 85.42%, -5.21 points and filtered the two discordant groups to
+8 and 3 rows. Regression rendered MAE, RMSE, and R² deltas and filtered improved
+and regressed rows to 46 and 50. All three refreshes submitted zero new
+comparisons and had no browser console or page errors. Multiclass/regression
+segment status was correctly `unsupported` because no F1-B segment-discovery
+report was attached to those model pairs; binary exercised the supported
+segment navigation flow. Binary had no horizontal overflow at 375, 768, 1280,
+and 1536 px. Screenshots and raw browser records are external to the checkout
+under `/workspace/.glassbox-onboarding/f1d-live-api/browser/`.
+
+Live acceptance found two defects and added regressions for each: overlapping
+segment memberships were not sorted/unique in row evidence (now sorted before
+publication), and percentage display used floating-point rounding that rendered
+91.175% as 91.17% (now rounds basis points to 91.18%). The segment ordering
+unit test and frontend percentage test cover these cases.
+
+Verification for this follow-up: focused Python comparison/API/job tests passed
+(18 tests); generated-training comparison integration passed all three tasks
+in the prior checkpoint; frontend suite passed serially (62 tests in 37.02 s);
+frontend focused comparison tests passed (6 tests); typecheck, lint, and
+production build passed. Mypy passed for the comparison engine and worker with
+`xgboost==3.1.1` installed into an isolated temporary target. Ruff check,
+format validation, and `git diff --check` passed. The broad Python suite was
+not rerun. PostgreSQL 16 and hosted CI were not run; SQLite local acceptance
+is complete, while those remain release gates. No 1M-row capacity is claimed.
+F1-D is locally complete and F1-E has not started. H3-E M6 `TRAINER_ERROR`
+remains a separate release blocker.
+
+## F1-E2 regression evidence and security acceptance (2026-10-21)
+
+This acceptance supersedes the earlier F1-E checkpoint's local-incompletion
+status; the recorded earlier failures and their evidence remain unchanged.
+
+The earlier regression advisor returned zero recommendations for the correct
+reason: F1-B's thirteen residual cohorts had only 19–20 rows, below its
+unchanged 30-row minimum. No threshold was lowered. The new deterministic
+fixture has 8,000 rows, `signal ~ Uniform(0, 100)` from NumPy seed 41729, and
+`target = 0.5 * signal + 25 * I(signal >= 80) + N(0, 0.5)` with per-row seeds
+9000+row. A real approved in-memory Ridge run used the fixed random split
+recorded by the plan. Predictions were generated by the actual training job;
+the test independently joined them to the registered source rows using
+`source_row_id` before measuring the known nonlinear region.
+
+The validation partition contains 1,600 rows. The F1-B upper signal interval
+`[79.474732168, 99.96332844]` contains 320 rows; independently recomputed MAE
+is 10.344463712 versus 5.360070624 over its 1,280-row complement, a difference
+of 4.984393089 (F1-B 95% interval [4.731623307, 5.237162870]). The cohort's
+mean `predicted - actual` residual is -9.504383, consistent with
+underprediction in the nonlinear region; the complement mean residual is
+2.738619. The independently specified `signal >= 80` region has 309 held-out
+rows and MAE 10.277720. F1-B returned four supported findings overall; two
+use the eligible `signal` feature and two are target-value monitoring strata.
+The report's Holm-adjusted status is `statistically_supported` for the
+eligible signal interval. These remain evaluation-selected descriptive
+associations, not causes or a guarantee about another model.
+
+Real identities and report hashes:
+
+| Artifact | Identity |
+|---|---|
+| Experiment / training job / estimator | `EXP-2026-00001` / `73682d20b5494c889ab3e87a49aa6a2e` / `sklearn.linear_model._ridge.Ridge` |
+| Dataset / schema fingerprints | `258df0d05f77a05ce6220a17e14d7f75286bde06ebce60422a8b52cffe7645a1` / `c983cc00c27ac556a4e57c14ab6a4e745ba1eaa9f835ae576c6ec0c6ada986a3` |
+| Approved plan identity / file SHA-256 | `f7c37993b0830fb242078b0ef53428dd9c9889842f0245323ce55ad0274fb1bb` / `e7c881b99f80a0662d732a38597d77f8ceb03df344c2ee87fd814eb560845b99` |
+| Generated training source / fitted model SHA-256 | `4d81a23bbf0ef08ea9d88bff8ef77023e36cacc4f5e99d7ac97e38983f5ebcd7` / `f7e3c12965f1104b6a8a291f2ed61a548a43f468579bf805115c7c9ceb03e295` |
+| Split identity / split assignment SHA-256 | `7079b7b7e59e703534cf1c1a0a0ce258643a588bbf3a1ab1c861ff59b5ea7e17` / `0007eb847b354fe59b87e52c5c84e19f9cec95eae48d5078b79bc9a753337081` |
+| F1-A package / evaluation manifest / predictions SHA-256 | `df3ec431ea3c0fdaf64fa6f490c2e1bc167565123cfcf060a4cd80a5947c9e1b` / `3249fa5e5725ece1835cb8de666c1cc71baac1bda5fbf07b22271d52cb4e275f` / `7ec5afe35543676171d89142bbe98a2c87db0d81938fed199c89f8f75f5f7a2e` |
+| F1-B job / canonical report hash / published file SHA-256 | `6749adba59624a999f9521d3f1292c71` / `2ffdebc17e1648896ba5154ad881669ce0587282f78fe9509619aac913daa16d` / `e07e521c8955eca6b2f9ab3c05b67284a41bd1c4f5e99d7ac97e38983f5ebcd7` |
+| F1-E job / canonical report hash / published file SHA-256 | `72ae2c9791be41209983085d9a4fda02` / `3572eddaabd5abb574b7f9d33902cf3b0efc897f643a3c9afa1c99f2a6482ad6` / `1b197f2b3953b16a8fb60db11f7cd42dba24fe8b8a0db0a8d89632814c8422cd` |
+
+The API and durable worker completed each stage with `SUCCEEDED`. F1-E returned
+four recommendations, including the eligible-feature `F1E-REGRESSION-001`
+proposal to compare registered estimators on a fixed population. It specifies
+MAE/RMSE/R², cohort MAE/support, paired per-row absolute-error changes,
+trade-off guardrails, and exploratory limitations; all proposals remain
+investigative and the original plan stayed approved. Two direct generations
+from the same verified evidence and configuration returned identical report
+hash `3572eddaabd5abb574b7f9d33902cf3b0efc897f643a3c9afa1c99f2a6482ad6`.
+
+Live Uvicorn + Vite + system Chromium rendered the persisted report without
+submitting a second job. Four recommendation rows remained after refresh; the
+durable advice-job count stayed one. Screenshots and machine-readable results
+are in `/tmp/f1e2-regression-{375,768,1280,1536}.png` and
+`/tmp/f1e2-regression-browser-results.json`. All four viewport widths had
+equal document/client widths and there were no console, page, or HTTP errors.
+The report retrieval median was 203.2 ms over five reads (392.2 ms first read,
+18088-byte response body).
+
+The real API/worker security matrix rejected corrupted F1-A prediction
+Parquet, altered F1-A manifest, substituted model bytes, changed generated
+source, stale F1-B bytes, unsupported F1-B version, and an unapproved plan.
+Each queued worker job reached `FAILED`; result retrieval returned 409 and no
+successful advice report. The API rejected an F1-B report bound to another
+training run with 409, wrong report kind with 404, missing training identity
+with 404, and malformed analysis configuration with 422. A stale F1-D report
+failed in the worker. Self-consistent, rehashed F1-D reports with a changed
+dataset fingerprint or split identity also failed in the worker and returned
+409. That last probe exposed and fixed a provenance gap: F1-E now compares the
+selected F1-D side's dataset/schema/target/task, run, estimator, approved
+plan, generated source, split and assignment digests, prediction digest/row
+identity, and class labels against the exact F1-A manifest and approved plan.
+
+Target, excluded, identifier, leakage-named, post-outcome-named, sensitive-
+named, and unknown feature selections were rejected by the API. Those names
+except the real target were absent from this fixture; the F1-C unit fixtures
+also exercise present excluded, identifier, sensitive, and operator-blocked
+dimensions. A second live API process added `signal` to the operator blocklist:
+eligibility then returned no features and retrieval of the existing advice
+returned 409 `improvement_advice_policy_mismatch`. Name-based rules do not
+provide comprehensive semantic sensitive-data classification. No user
+authentication/authorization boundary exists, so user-level authorization
+coverage is not claimed; experiment-scoped resource lookups were checked.
+The machine-readable matrix at `/tmp/f1e2-security-results.json` records 22
+passing probes, zero failed probes, and one not-applicable authorization
+limitation.
+
+Regression resource measurements: training took 16.454 s with 519.36 MiB
+sampled peak RSS; F1-B took 4.668 s with 232.83 MiB; F1-E worker took 4.728 s
+with 235.22 MiB; direct rule evaluation took 4–5 ms. F1-B and F1-E reports
+were 18,878 and 17,615 bytes. These are 8K-row fixture results, not a 20K or
+production-scale extrapolation. The separate 20K binary benchmark remains
+recorded above.
+
+After the F1-D binding fix, the focused F1-A/B/C/D/E unit/API/job set passed
+90 tests. The positive generated regression API/worker integration passed
+1 test. Frontend Vitest passed 63 tests; typecheck, lint, and production build
+passed. Focused Ruff check/format, mypy for the changed advisor module, Python
+compilation, and `git diff --check` passed. A repository-wide `ruff check .`
+was also attempted but scanned existing generated artifacts under ignored
+scratch directories and reported 42,466 findings there; `ruff check src tests`
+and `ruff format --check src tests` passed (294 files format-clean). PostgreSQL
+16, hosted CI, and the broad Python suite
+were not run and remain release gates. H3-E M6 `TRAINER_ERROR` remains a
+separate blocker.
+
+## F1-R release hardening (2026-10-21)
+
+This release check was run from the uncommitted feature branch at
+`72b079b96171a74838f16eedb0d95ad33e0a1395`. Existing F1-A–F1-E source,
+documentation, and scratch evidence were preserved. The project virtual
+environment lacked `pip` and optional XGBoost, so the declared
+`xgboost==3.1.1` requirement was installed into `.venv` using `uv pip` and a
+cache under `/tmp`; no dependency manifest or lockfile was changed by setup.
+`uv pip check` then passed for 84 packages.
+
+| Check | Result |
+|---|---|
+| PostgreSQL adapter / metadata / leakage integration | 13 passed, 6 multiprocessing-fork deprecation warnings, 0 failed in 52.71 s on an isolated PostgreSQL 16 instance. Each test uses its own schema. |
+| Full unit suite, with the documented `docker-init -s` supervisor | 816 passed, 2 skipped, 1 failed in 1,268.51 s. The four process-tree cleanup tests and the 2M-row generated-training test passed. |
+| Full integration directory, with PostgreSQL URL configured and `docker-init -s` | 40 passed, 6 multiprocessing-fork deprecation warnings, 0 failed in 1,647.10 s. This includes real generated F1-A export, F1-B regression analysis, F1-D binary/multiclass/regression comparison-engine paths, F1-E positive regression advice through SQLite API/worker, and PostgreSQL queue, metadata, leakage, and worker tests. |
+| Additional F1-E positive regression API/worker on PostgreSQL | 1 passed in 168.96 s using a temporary copy of the integration test adapted to PostgreSQL metadata and queue. It exercised approved generated training, verified F1-A evidence, F1-B analysis, server feature eligibility, and positive F1-E advice. The temporary test file was kept under `/tmp`. |
+| Frontend | Vitest 63 passed (10 files); lint, typecheck, and production build passed. Build output was directed to `/tmp/glassbox-f1r-frontend-build`. |
+| Python static checks | Ruff `src tests` passed; format check passed for 294 files; mypy passed for 19 core/engine/advisor/API source files with XGBoost installed; `compileall` passed; `uv pip check` passed. |
+| Workspace diff | `git diff --check` passed; staged diff is empty. |
+
+The sole failure in the broad run was
+`tests/unit/test_eda_golden.py::test_eda_bundle_matches_20k_seed42_golden`.
+With PyArrow 26.0.0, the generated profile/analysis JSON matched, but the
+serialized-Parquet dataset fingerprint was
+`c78c78ad24c908afa4a38104d695f71715e5d665db1695feff25914a4ee86ffb` instead
+of the fixture's
+`7171a25eda47c956a336f4bab8b246297cde675275254cb0eb948ee149dd7d46`. The
+checked-in CI constraints pin PyArrow 25.0.1. Re-running this exact test with
+PyArrow 25.0.1 passed (1 passed in 21.07 s); changing back to 26.0.0 restored
+the original environment. This establishes a dependency-version mismatch as
+the cause for this test in the current environment. The full unit suite under
+the pinned version was started but interrupted before completion, so the
+overall broad-suite result under the intended constraints is not established.
+The fixture was not rewritten.
+
+The disposable PostgreSQL 16 service used a loopback-only port and tmpfs data
+directory without mounting or changing any existing database or Docker volume.
+The 13 adapter tests and separate F1-E path passed. The complete PostgreSQL
+release gate remains **BLOCKED** because F1-D comparison jobs were not run on
+PostgreSQL. F1-D varied-model API/browser acceptance remains on its previously
+recorded SQLite evidence. No hosted CI run was started for this uncommitted
+revision.
+
+### H3-E M6 failure investigation
+
+The historical hosted browser job in run
+[39395809800](https://github.com/sambaran01/Glassbox/actions/runs/39395809800)
+reached `TRAINER_ERROR` (exit 1); its saved error was only
+`Subprocess exited with code 1:` with an empty stderr tail. The follow-up
+diagnostic found a failed metadata run and a still-created experiment, with no
+model/candidate rows. The exact generated script path/hash, stdout tail,
+stderr, resource admission record, and inner failure are absent from the
+available artifacts, so the root cause cannot be assigned to generated code,
+the worker, subprocess handling, resource limits, or environment setup. This
+failure did not reproduce in the current local generated-training API/worker
+integration suite (40 passed); that does not resolve the distinct hosted M6
+browser failure. No speculative fix or memory-admission bypass was made.
+
+### Security and provenance review
+
+The previous F1-E2 live security matrix remains the evidence for 22 API/worker
+probes: corrupted/altered/stale F1-A/B/D evidence, changed comparison
+identities, unapproved plans, malformed/missing identity, and blocked-feature
+policy changes were rejected with structured errors and no successful advice
+report. Report reads do not retrain; advice viewing left approved plans and
+model artifacts unchanged. Experiment-scoped lookup checks are implemented.
+There is no user-level authentication/authorization model, so authorization
+coverage is not claimed and this service is not suitable for untrusted
+multi-user deployment. Name-based sensitive-column rules are not semantic
+classification. No raw sensitive values were copied into advice during the
+verified cases.
+
+### Git and publication status
+
+Branch `feature/f1-model-failure-lab` is at
+`72b079b96171a74838f16eedb0d95ad33e0a1395`; the remote feature ref points to
+the same commit and the remote default branch is `main`. No files are staged.
+The worktree contains the existing F1-A–F1-E implementation, tests, docs, and
+untracked advisor files listed by `git status --short`; ignored benchmark
+outputs, model artifacts, SQLite files, screenshots, and scratch directories
+were left untouched. `uv.lock` is untracked and was excluded from any proposed
+checkpoint because it is not part of the reviewed F1 changes.
+
+The cloud sandbox mounts `.git` read-only. No commit or push was attempted.
+Read-only `git ls-remote` succeeded, but GitHub API calls and PR inspection
+failed because the terminal `GH_TOKEN` is invalid. The available Codex app
+tools can list/attach an existing PR but expose no PR-creation operation; the
+artifact list is empty. No PR exists in this task's attachments, and an
+existing remote PR could not be inspected without API authentication. After
+working in an authorized writable environment, use the following sequence:
+
+1. Inspect `git status --short`, `git diff`, and the untracked source/test/doc
+   files. Keep ignored scratch data and `uv.lock` out of the checkpoint.
+2. Set and verify `git config user.name "Sambaran"` and
+   `git config user.email "sambarandas0@gmail.com"`; use no AI co-author
+   trailers. The user confirmed this is their author identity. Verify the
+   email association through the authorized GitHub account before committing.
+3. Stage the F1-A/B/C/D/E source, tests, ADR, and docs in reviewed logical
+   groups. Inspect `git diff --cached --stat` and `git diff --cached --check`
+   before each commit; do not stage the entire worktree.
+4. Inspect existing PRs for head `feature/f1-model-failure-lab`, then push the
+   branch through the user's authorized GitHub connection and open one PR
+   against `main`. Do not force-push or merge automatically.
+
+No commit, push, or PR was created. GitHub contribution credit is not claimed;
+the existing history already shows the requested author identity, but the new
+work remains uncommitted and therefore cannot count as a new contribution.

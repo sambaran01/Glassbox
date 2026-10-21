@@ -39,6 +39,7 @@ export interface JobRecord {
   events_url?: string;
   plan_url?: string;
   report_url?: string;
+  payload?: Record<string, JsonValue>;
 }
 
 export interface DatasetRecord {
@@ -692,6 +693,8 @@ export const api = {
   experimentRuns: (id: string, signal?: AbortSignal) => request<ExperimentRun[]>(`/api/v1/experiments/${encodeURIComponent(id)}/runs?limit=100`, { signal }),
   experimentJobs: (id: string, signal?: AbortSignal) => request<JobRecord[]>(`/api/v1/experiments/${encodeURIComponent(id)}/jobs`, { signal }),
   failureAnalysisOptions: (experimentId: string, trainingJobId: string, signal?: AbortSignal) => request<FailureAnalysisOptions>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/failure-analysis/options?training_job_id=${encodeURIComponent(trainingJobId)}`, { signal }, 30_000),
+  improvementAdviceJobs: (experimentId: string, trainingJobId: string, signal?: AbortSignal) => request<{ items: JobRecord[]; total: number }>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/improvement-advice?training_job_id=${encodeURIComponent(trainingJobId)}`, { signal }, 30_000),
+  submitImprovementAdvice: (experimentId: string, input: { training_job_id: string; failure_analysis_job_id?: string; model_comparison_job_id?: string }) => request<JobRecord>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/improvement-advice`, jsonBody(input), 30_000),
   modelComparisonRuns: (signal?: AbortSignal) => request<ModelComparisonRunList>("/api/v1/model-comparison-runs?limit=100", { signal }, 60_000),
   failureAnalysisJobs: (experimentId: string, trainingJobId: string, signal?: AbortSignal) => request<FailureAnalysisJobList>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/failure-analysis/jobs?training_job_id=${encodeURIComponent(trainingJobId)}`, { signal }, 30_000),
   submitFailureAnalysis: (experimentId: string, input: { training_job_id: string; selected_features: string[]; controls: { min_cohort_rows: number; max_findings: number; max_examples: number; max_numeric_bins: number; max_categorical_values: number; max_pairwise_intersections: number; confidence_threshold: number; significance_alpha: number } }, idempotencyKey: string) => request<JobRecord>(`/api/v1/experiments/${encodeURIComponent(experimentId)}/failure-analysis`, { ...jsonBody(input), headers: { "Content-Type": "application/json", "Idempotency-Key": idempotencyKey } }),
@@ -711,7 +714,7 @@ export const api = {
   train: (id: string) => request<JobRecord>(`/api/v1/plans/${encodeURIComponent(id)}/training`, { method: "POST" }),
   verify: (id: string, body: { tier?: "T1" | "T2" | "T3"; execute_generated_code?: boolean; dataset?: string }) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(id)}/verify`, jsonBody(body)),
   predict: (trainingJobId: string, uploadId: string) => request<JobRecord>(`/api/v1/jobs/${encodeURIComponent(trainingJobId)}/predict`, { method: "POST", headers: { "X-Glassbox-Upload-ID": uploadId } }),
-  result: (kind: "eda" | "training" | "verification" | "prediction" | "failure-analysis" | "model-comparison", id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/results/${kind}/${encodeURIComponent(id)}`, { signal }, kind === "failure-analysis" || kind === "model-comparison" ? 30_000 : undefined),
+  result: (kind: "eda" | "training" | "verification" | "prediction" | "failure-analysis" | "model-comparison" | "improvement-advice", id: string, signal?: AbortSignal) => request<ResultRecord>(`/api/v1/results/${kind}/${encodeURIComponent(id)}`, { signal }, kind === "failure-analysis" || kind === "model-comparison" || kind === "improvement-advice" ? 30_000 : undefined),
   uploadDataset: (file: File, onProgress: (loaded: number, total: number) => void, signal?: AbortSignal) => uploadDataset(file, onProgress, signal),
 };
 

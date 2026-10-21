@@ -4,6 +4,7 @@ import { ApiError, api, type FailureAnalysisCohort, type FailureAnalysisReport, 
 import { useJob } from "../hooks/useJob";
 import { Button, EmptyState, ErrorNotice, Loading, StatusBadge } from "./ui";
 import { ModelComparison } from "./ModelComparison";
+import { ImprovementAdvisor } from "./ImprovementAdvisor";
 import "./failure-lab.css";
 
 const DEFAULT_CONTROLS = {
@@ -239,6 +240,7 @@ export function FailureLab({ experimentId, trainingJobs }: { experimentId: strin
 
   return <div className="failure-lab">
     <ModelComparison experimentId={experimentId} trainingJobs={candidates} />
+    <ImprovementAdvisor experimentId={experimentId} trainingJobs={candidates} />
     <section className="failure-lab-controls" aria-labelledby="failure-lab-controls-title">
       <div className="failure-lab-control-heading"><div><span className="eyebrow">VERIFIED PREDICTIONS</span><h2 id="failure-lab-controls-title">Choose evidence and bounded controls</h2><p>Analysis uses the recorded validation predictions. It does not retrain the model or modify its package.</p></div>
         <label className="failure-control-field"><span>Training evidence</span><select aria-label="Training evidence" value={selectedTrainingJobId} onChange={(event) => { setTrainingJobId(event.target.value); setSelectedRun(null); setFeatureSelection(null); setSelectedCohortId(null); }}>

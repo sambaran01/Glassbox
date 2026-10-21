@@ -27,6 +27,7 @@ from glassbox.orchestration.leakage_job import (
 )
 from glassbox.orchestration.runner import RunnerFailure, RunnerResult, run_subprocess
 from glassbox.reporting.failure_analysis import FailureAnalysisConfig
+from glassbox.reporting.improvement_advice import AdvisorConfig
 from glassbox.reporting.model_comparison import ModelComparisonConfig
 
 
@@ -130,6 +131,37 @@ class ModelComparisonPayload(_Payload):
         return self
 
 
+class ImprovementAdvicePayload(_Payload):
+    """Server-resolved evidence pointers for a read-only advisor job."""
+
+    experiment_id: str = Field(pattern=r"^EXP-\d{4}-\d{5}$")
+    training_job_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    package_path: str
+    plan_path: str
+    expected_package_manifest_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    failure_analysis_job_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    model_comparison_job_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    failure_report_path: str | None = None
+    failure_report_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
+    comparison_report_path: str | None = None
+    comparison_report_sha256: str | None = Field(
+        default=None, pattern=r"^[0-9a-f]{64}$"
+    )
+    eligibility_policy_version: str = Field(min_length=1, max_length=100)
+    blocked_features: list[str] = Field(default_factory=list, max_length=1000)
+    analysis_config: AdvisorConfig = Field(default_factory=AdvisorConfig)
+
+    @model_validator(mode="after")
+    def report_paths_have_digests(self) -> ImprovementAdvicePayload:
+        if (self.failure_report_path is None) != (self.failure_report_sha256 is None):
+            raise ValueError("F1-B report path and digest must be paired")
+        if (self.comparison_report_path is None) != (
+            self.comparison_report_sha256 is None
+        ):
+            raise ValueError("F1-D report path and digest must be paired")
+        return self
+
+
 class PlanPayload(_Payload):
     dataset_prefix: str = Field(pattern=r"^[0-9a-fA-F]{8,64}$")
     target: str = Field(min_length=1, max_length=256)
@@ -163,6 +195,7 @@ JobPayload: TypeAlias = Annotated[
     | PredictionPayload
     | FailureAnalysisPayload
     | ModelComparisonPayload
+    | ImprovementAdvicePayload
     | LeakageScanPayload,
     Field(discriminator="schema_version"),
 ]
@@ -176,6 +209,7 @@ _PAYLOAD_TYPES: dict[str, type[BaseModel]] = {
     # generic public jobs endpoint explicitly rejects it.
     "failure_analysis": FailureAnalysisPayload,
     "model_comparison": ModelComparisonPayload,
+    "improvement_advice": ImprovementAdvicePayload,
     "plan": PlanPayload,
     "plan_validation": PlanValidationPayload,
     "plan_approval": PlanApprovalPayload,
@@ -717,6 +751,86 @@ class WorkerRuntime:
                     "candidate_training_job_id": payload.candidate_training_job_id,
                 }
             )
+        elif isinstance(payload, ImprovementAdvicePayload):
+            package_path = self._existing_directory(
+                payload.package_path, "package_path"
+            )
+            plan_path = self._existing_file(payload.plan_path, "plan_path")
+            failure_report = (
+                self._existing_file(payload.failure_report_path, "failure_report_path")
+                if payload.failure_report_path is not None
+                else None
+            )
+            comparison_report = (
+                self._existing_file(
+                    payload.comparison_report_path, "comparison_report_path"
+                )
+                if payload.comparison_report_path is not None
+                else None
+            )
+            attempt = self._attempt_directory(job)
+            request_path = attempt / "improvement-advice-request.json"
+            report_path = attempt / "improvement-advice-report.json"
+            request_document = {
+                "schema_version": 1,
+                "experiment_id": payload.experiment_id,
+                "training_job_id": payload.training_job_id,
+                "package_path": str(package_path),
+                "plan_path": str(plan_path),
+                "expected_package_manifest_sha256": (
+                    payload.expected_package_manifest_sha256
+                ),
+                "failure_report_path": (
+                    str(failure_report) if failure_report is not None else None
+                ),
+                "failure_report_sha256": payload.failure_report_sha256,
+                "comparison_report_path": (
+                    str(comparison_report) if comparison_report is not None else None
+                ),
+                "comparison_report_sha256": payload.comparison_report_sha256,
+                "eligibility_policy_version": payload.eligibility_policy_version,
+                "blocked_features": payload.blocked_features,
+                "analysis_config": payload.analysis_config.model_dump(mode="json"),
+                "report_path": str(report_path),
+            }
+            request_path.write_text(
+                json.dumps(
+                    request_document,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ),
+                encoding="utf-8",
+            )
+            command = [
+                sys.executable,
+                "-m",
+                "glassbox.orchestration.improvement_advice_job",
+                "--request",
+                str(request_path),
+            ]
+            budget = ResourceBudget(
+                memory_gb=self.settings.memory_gb,
+                threads=1,
+                time_minutes=self.settings.time_minutes,
+            )
+            metadata.update(
+                {
+                    "improvement_advice_report": str(report_path),
+                    "experiment_id": payload.experiment_id,
+                    "training_job_id": payload.training_job_id,
+                    "failure_analysis_job_id": payload.failure_analysis_job_id,
+                    "model_comparison_job_id": payload.model_comparison_job_id,
+                    "failure_report_path": (
+                        str(failure_report) if failure_report is not None else None
+                    ),
+                    "comparison_report_path": (
+                        str(comparison_report)
+                        if comparison_report is not None
+                        else None
+                    ),
+                }
+            )
         elif isinstance(payload, PlanPayload):
             plan_directory = self.settings.home / "plans"
             plan_directory.mkdir(parents=True, exist_ok=True)
@@ -987,6 +1101,73 @@ class WorkerRuntime:
                 str(metadata.get("model_comparison_rows"))
                 if report.row_index_sha256 is not None
                 else None
+            )
+        elif job.kind == "improvement_advice":
+            from glassbox.reporting.failure_analysis import FailureAnalysisReport
+            from glassbox.reporting.improvement_advice import (
+                ImprovementAdviceReport,
+            )
+            from glassbox.reporting.model_comparison import ModelComparisonReport
+
+            report_value = metadata.get("improvement_advice_report")
+            if not isinstance(report_value, str):
+                raise ValueError("improvement advice report path is missing")
+            report_path = self._existing_file(report_value, "improvement_advice_report")
+            if report_path.stat().st_size > 4 * 1024 * 1024:
+                raise ValueError("improvement advice report exceeds the API limit")
+            report_bytes = report_path.read_bytes()
+            report = ImprovementAdviceReport.model_validate_json(report_bytes)
+            if not report.verify_hash():
+                raise ValueError("improvement advice report hash verification failed")
+            if report.evidence_identity.experiment_id != metadata.get(
+                "experiment_id"
+            ) or report.evidence_identity.training_job_id != metadata.get(
+                "training_job_id"
+            ):
+                raise ValueError("improvement advice report run binding mismatch")
+            failure_path = metadata.get("failure_report_path")
+            comparison_path = metadata.get("comparison_report_path")
+            if failure_path is None:
+                if report.evidence_identity.failure_report_sha256 is not None:
+                    raise ValueError("improvement advice F1-B binding mismatch")
+            else:
+                if not isinstance(failure_path, str):
+                    raise ValueError("improvement advice F1-B path is invalid")
+                failure_report = FailureAnalysisReport.model_validate_json(
+                    self._existing_file(
+                        failure_path, "failure_report_path"
+                    ).read_bytes()
+                )
+                if (
+                    not failure_report.verify_hash()
+                    or report.evidence_identity.failure_report_sha256
+                    != failure_report.report_hash
+                ):
+                    raise ValueError("improvement advice F1-B binding mismatch")
+            if comparison_path is None:
+                if report.evidence_identity.comparison_report_sha256 is not None:
+                    raise ValueError("improvement advice F1-D binding mismatch")
+            else:
+                if not isinstance(comparison_path, str):
+                    raise ValueError("improvement advice F1-D path is invalid")
+                comparison_report = ModelComparisonReport.model_validate_json(
+                    self._existing_file(
+                        comparison_path, "comparison_report_path"
+                    ).read_bytes()
+                )
+                if (
+                    not comparison_report.verify_hash()
+                    or report.evidence_identity.comparison_report_sha256
+                    != comparison_report.report_sha256
+                ):
+                    raise ValueError("improvement advice F1-D binding mismatch")
+            result["improvement_advice_report_sha256"] = hashlib.sha256(
+                report_bytes
+            ).hexdigest()
+            result["improvement_advice_report_hash"] = report.report_sha256
+            result["improvement_advice_status"] = report.status
+            result["improvement_advice_recommendation_count"] = len(
+                report.recommendations
             )
         return result
 

@@ -19,7 +19,9 @@ function numeric(value: JsonValue | undefined): number | null {
 }
 
 function percent(value: number | null): string {
-  return value === null ? "—" : `${(value * 100).toFixed(2)}%`;
+  if (value === null) return "—";
+  const rounded = Math.sign(value) * Math.round(Math.abs(value) * 10_000) / 100;
+  return `${rounded.toFixed(2)}%`;
 }
 
 function predictionConfidence(value: ModelComparisonReport["rows"][number]["baseline_probabilities"]): string {

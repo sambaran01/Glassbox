@@ -203,3 +203,23 @@ The smoke-task identities and API/worker/browser run records are in
 historical and out-of-core evidence support remains unchanged. PostgreSQL 16
 and hosted acceptance were unavailable; H3-E M6 browser training remains an
 independent release blocker.
+
+## F1-E advice admission
+
+F1-E consumes the immutable version-1 F1-A package by exact manifest and
+prediction digests. It verifies the approved plan and binds any F1-B or F1-D
+input by both artifact digest and report identity; it never reconstructs
+missing predictions. Advice is a separate hash-verified report, not a mutation
+of the package or plan. Stale or unsupported evidence fails closed, and a
+valid evidence set may yield zero recommendations. See [ADR-0020](adr/0020-evidence-grounded-improvement-advisor.md)
+and the [F1-E design section](leakage-failure-lab-design.md#f1-e-evidence-grounded-improvement-advice).
+
+F1-E2 exercised this contract with a generated 8,000-row regression dataset
+and a real approved Ridge model. The prediction Parquet contained all 1,600
+validation rows; cohort calculations were independently joined by the verified
+`source_row_id`, not by table position. The report binds the package manifest,
+evaluation manifest, prediction artifact, model, approved plan, generated
+source, split identity/assignments, and exact F1-B report hashes. Mutated
+prediction bytes/manifests/model/source and stale analysis reports were rejected
+by the durable advisor worker. Details and identities are in the
+[F1-E2 acceptance record](testing.md#f1-e2-regression-evidence-and-security-acceptance-2026-10-21).
