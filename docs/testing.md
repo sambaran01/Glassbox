@@ -1373,7 +1373,7 @@ rewritten.
 | `tests/unit/test_improvement_advice.py` | 6 passed. |
 | Full Python suite, strict resource tests enabled | 820 passed, 19 skipped, 21 failed. Twenty failures stopped at existing strict physical-memory preconditions (available memory below 1.25–1.69 GiB). The remaining failure was a Windows temp-path length issue; the generated test home prefix was shortened, but its post-fix rerun could not get past the strict memory gate. No resource thresholds or assertions were weakened. |
 | Python collection | 860 tests collected with package markers and helper import corrected. |
-| EDA golden with CI PyArrow pin | 1 passed under PyArrow 25.0.1. CI constraints pin PyArrow 25.0.1 / NumPy 2.5.3; the runtime hash lock separately pins PyArrow 26.0.0 / NumPy 2.5.4. CI workflows now apply CI constraints to relevant Python installs. |
+| EDA golden with CI constraints | Both tests passed locally under DuckDB 1.5.6, NumPy 2.5.3, and PyArrow 25.0.1. The CI runner originally resolved unpinned DuckDB 2.0.0 and failed the 20K profile golden even with NumPy/PyArrow at their intended pins. Reproducing locally with DuckDB 2.0.0 failed the same test; restoring DuckDB 1.5.6 passed. `requirements-ci-constraints.txt` now pins 1.5.6, matching `docker/requirements-runtime.lock`. The container runtime still separately pins NumPy 2.5.4 / PyArrow 26.0.0; its serialized dataset fingerprint differs from the CI golden and is not claimed identical. |
 | Frontend | 63 passed (10 files); lint, typecheck, and production build passed. |
 | PostgreSQL/browser locally | Not run: Docker is unavailable, `GLASSBOX_TEST_POSTGRES_URL` is unset, and no unknown pre-existing database was used. |
 
@@ -1384,6 +1384,31 @@ completes. The full local suite is not green under the machine's strict memory
 limits. Do not claim the browser failure, full local suite, or an unexecuted
 hosted rerun passed.
 
-No commit, push, or PR was created. GitHub contribution credit is not claimed;
-the existing history already shows the requested author identity, but the new
-work remains uncommitted and therefore cannot count as a new contribution.
+### First hosted validation of the release commit
+
+Commit `ec92811e7b386e5eb2a5f271eb02fba12d1bfb32` was pushed to the release
+branch and opened as draft [PR #1](https://github.com/sambaran01/Glassbox/pull/1).
+The initial push and pull-request CI runs
+([39624961535](https://github.com/sambaran01/Glassbox/actions/runs/39624961535),
+[39625008880](https://github.com/sambaran01/Glassbox/actions/runs/39625008880))
+passed Ruff, formatting, mypy, Linux POSIX/OOC (64 passed), and Windows
+publication (39 passed). The non-slow Python check finished with 818 passed,
+15 skipped, 1 failed, and 26 deselected: the 20K EDA golden differed under
+DuckDB 2.0.0. The hosted install log confirms DuckDB 2.0.0 while PyArrow
+25.0.1 and NumPy 2.5.3 matched the constraints; local reproduction failed on
+DuckDB 2.0.0 and passed on 1.5.6. CI constraints and their workflow regression
+test now pin DuckDB to 1.5.6. A new hosted run for that pin is pending, so the
+first run's golden failure is fixed locally but not yet verified in CI.
+
+The M6 PostgreSQL worker run
+[39625009063](https://github.com/sambaran01/Glassbox/actions/runs/39625009063)
+passed, while browser acceptance
+[39625009064](https://github.com/sambaran01/Glassbox/actions/runs/39625009064)
+reproduced the original empty-stderr `TRAINER_ERROR` before candidate rows
+were recorded. The metadata run failed and experiment `EXP-2026-00001` remained
+created; uploaded browser diagnostics still do not expose the inner cause.
+The complete hosted PostgreSQL suite was still running at this update.
+
+The preceding no-publication notes describe the earlier `72b079b` audit
+checkpoint. They are superseded for this release-cleanup work by the published
+`release/glassbox-consolidation` branch and draft PR documented above.

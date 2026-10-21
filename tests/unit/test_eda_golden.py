@@ -120,11 +120,12 @@ def test_eda_bundle_matches_20k_seed42_golden(tmp_path: Path) -> None:
 def test_ci_golden_jobs_use_the_fixture_dependency_constraints() -> None:
     root = Path(__file__).parents[2]
     constraints = (root / "requirements-ci-constraints.txt").read_text(encoding="utf-8")
+    assert "duckdb==1.5.6" in constraints
     assert "numpy==2.5.3" in constraints
     assert "pyarrow==25.0.1" in constraints
 
     workflow = yaml.safe_load((root / ".github/workflows/ci.yml").read_text())
-    for job_name in ("full-python-postgres", "checks"):
+    for job_name in ("linux-ooc", "full-python-postgres", "checks"):
         install_commands = [
             step["run"]
             for step in workflow["jobs"][job_name]["steps"]

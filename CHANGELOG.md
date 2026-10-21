@@ -12,9 +12,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   hidden run-output roots from being tracked again. Fixed Ruff import ordering,
   made duplicate test module names package-qualified for collection, handled
   a child process exiting before psutil attaches, and shortened an integration
-  test's generated home-directory prefix for Windows path limits. Hosted
-  browser acceptance still fails with an unclassified `TRAINER_ERROR`; the
-  release is not merge-ready. See `docs/testing.md` and the artifact inventory.
+  test's generated home-directory prefix for Windows path limits. Reproduced a
+  CI EDA golden failure under unpinned DuckDB 2.0.0 and pinned CI DuckDB to the
+  runtime lock's 1.5.6. Hosted browser acceptance still fails with an
+  unclassified `TRAINER_ERROR`; the release is not merge-ready. See
+  `docs/testing.md` and the artifact inventory.
 
 ### Added
 - Added the F1-R release-readiness record across `STATE.md`, `ROADMAP.md`,
