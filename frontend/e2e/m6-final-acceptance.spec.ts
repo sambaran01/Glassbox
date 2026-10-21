@@ -74,7 +74,7 @@ interface ExperimentRecord {
   status: string;
 }
 
-const API = "http://127.0.0.1:8000/api/v1";
+const API = (process.env.GLASSBOX_M6_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
 const BASE_SEED = 20261016;
 const EXPECTED_ROWS = 256;
 const JOB_TIMEOUTS: Record<string, number> = {

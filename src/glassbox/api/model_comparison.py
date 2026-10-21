@@ -16,6 +16,9 @@ def model_comparison_idempotency_key(
     baseline_package_manifest_sha256: str,
     candidate_package_manifest_sha256: str,
     comparison_config: ModelComparisonConfig,
+    *,
+    baseline_failure_report_sha256: str | None = None,
+    candidate_failure_report_sha256: str | None = None,
 ) -> str:
     """Bind deduplication to both immutable runs and the complete config."""
     key_material = {
@@ -26,6 +29,12 @@ def model_comparison_idempotency_key(
         "candidate_package_manifest_sha256": candidate_package_manifest_sha256,
         "config": comparison_config.model_dump(mode="json"),
     }
+    if baseline_failure_report_sha256 is not None:
+        key_material["baseline_failure_report_sha256"] = baseline_failure_report_sha256
+    if candidate_failure_report_sha256 is not None:
+        key_material["candidate_failure_report_sha256"] = (
+            candidate_failure_report_sha256
+        )
     return (
         "model-comparison-v1:"
         + hashlib.sha256(canonical_json_bytes(key_material)).hexdigest()
