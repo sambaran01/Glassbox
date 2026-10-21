@@ -1,70 +1,128 @@
-/* Shared semantic design tokens: marketing and every workspace route. */
 :root {
-  --brand-navy: #070d18;
-  --brand-secondary: #0c1727;
-  --brand-elevated: #122238;
-  --brand-white: #edf5ff;
-  --brand-muted: #91a5be;
-  --brand-cyan: #52d6ed;
-  --brand-blue: #397bfa;
-  --brand-line: #273b53;
-  --font-heading: "Funnel Display Variable", "Geist Variable", sans-serif;
+  --brand-navy: #0d1117;
+  --brand-secondary: #151b24;
+  --brand-elevated: #1c2530;
+  --brand-white: #e9eff6;
+  --brand-muted: #a3b1c2;
+  --brand-accent: #5b9cff;
+  --brand-cyan: var(--brand-accent);
+  --brand-blue: #7cb1ff;
+  --brand-line: #2b3745;
+  --font-heading: "Geist Variable", "Segoe UI", sans-serif;
   --font-sans: "Geist Variable", "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono Variable", Consolas, monospace;
-  --space-1: .25rem; --space-2: .5rem; --space-3: .75rem; --space-4: 1rem;
-  --space-6: 1.5rem; --space-8: 2rem; --space-12: 3rem; --space-16: 4rem;
-  --text-small: .8125rem; --text-body: .9375rem;
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --text-small: .8125rem;
+  --text-body: .9375rem;
   --text-display: clamp(3.3rem, 7.4vw, 7.3rem);
   --text-section: clamp(2.4rem, 4.8vw, 4.8rem);
-  --radius: .375rem; --radius-control: .375rem;
-  --motion-fast: 160ms; --motion-reveal: 650ms;
-  --shadow-brand: 0 24px 80px rgb(0 0 0 / .28);
-  --primary: 214 75% 37%; --primary-foreground: 0 0% 100%;
-  --workspace-accent: #1763aa;
-  --background: 215 25% 98%; --foreground: 219 42% 11%;
-  --card: 0 0% 100%; --card-foreground: 219 42% 11%;
-  --popover: 0 0% 100%; --popover-foreground: 219 42% 11%;
-  --secondary: 213 26% 94%; --secondary-foreground: 219 36% 16%;
-  --muted: 213 24% 95%; --muted-foreground: 215 16% 42%;
-  --accent: 207 51% 94%; --accent-foreground: 210 72% 31%;
-  --border: 213 22% 87%; --input: 213 20% 81%; --ring: 210 75% 38%;
-  --workspace-surface: #fff; --workspace-raised: #f6f9fc;
-  --workspace-line: #dce5ee; --workspace-blue: #397bfa;
-  --workspace-mint: #177a82; --workspace-amber: #a56b16;
+  --radius: .375rem;
+  --radius-control: .375rem;
+  --motion-fast: 160ms;
+  --motion-reveal: 650ms;
+  --primary-hover: #1555bf;
+  --control-height: 40px;
+  --control-height-compact: 34px;
+  --shadow-brand: 0 12px 32px rgb(15 35 60 / .12);
+  --background: 214 36% 97%;
+  --foreground: 216 31% 15%;
+  --card: 0 0% 100%;
+  --card-foreground: 216 31% 15%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 216 31% 15%;
+  --primary: 218 76% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 214 24% 94%;
+  --secondary-foreground: 216 25% 19%;
+  --muted: 214 24% 95%;
+  --muted-foreground: 215 16% 40%;
+  --accent: 214 90% 95%;
+  --accent-foreground: 217 73% 34%;
+  --destructive: 357 58% 43%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 214 18% 87%;
+  --input: 214 18% 80%;
+  --ring: 218 76% 48%;
+  --ink: #182333;
+  --line: #d8e1eb;
+  --panel: #ffffff;
+  --blue: #1e63d7;
+  --blue-soft: #eaf2ff;
+  --green: #267348;
+  --green-dark: #1c5935;
+  --green-soft: #e8f6ee;
+  --amber: #805511;
+  --red: #a9363d;
+  --sidebar: #f0f4f8;
+  --shadow: 0 1px 2px rgb(20 38 60 / 5%);
+  --shadow-soft: 0 1px 2px rgb(20 38 60 / 5%);
+  --workspace-surface: #ffffff;
+  --workspace-raised: #edf2f7;
+  --workspace-line: #d8e1eb;
+  --workspace-accent: #1e63d7;
+  --workspace-blue: #2776d2;
+  --workspace-mint: #31744b;
+  --workspace-amber: #805511;
+  color-scheme: light;
 }
-.dark, .landing {
-  --background: 219 55% 6%; --foreground: 213 100% 96%;
-  --card: 215 53% 10%; --card-foreground: 213 100% 96%;
-  --popover: 215 51% 14%; --popover-foreground: 213 100% 96%;
-  --primary: 189 81% 63%; --primary-foreground: 219 55% 6%;
-  --secondary: 215 51% 14%; --secondary-foreground: 213 100% 96%;
-  --muted: 215 43% 14%; --muted-foreground: 213 26% 66%;
-  --accent: 210 48% 19%; --accent-foreground: 189 81% 73%;
-  --border: 213 36% 24%; --input: 213 30% 32%; --ring: 189 81% 63%;
-  --workspace-surface: var(--brand-secondary); --workspace-raised: var(--brand-elevated);
-  --workspace-line: var(--brand-line); --workspace-accent: var(--brand-cyan);
-  --workspace-blue: #79adff;
+
+.dark,
+.landing {
+  --brand-navy: #0d1117;
+  --brand-secondary: #151b24;
+  --brand-elevated: #1c2530;
+  --brand-white: #e9eff6;
+  --brand-muted: #a3b1c2;
+  --brand-accent: #5b9cff;
+  --brand-cyan: var(--brand-accent);
+  --brand-blue: #7cb1ff;
+  --brand-line: #2b3745;
+  --primary-hover: #7cb1ff;
+  --background: 215 28% 7%;
+  --foreground: 213 32% 94%;
+  --card: 215 25% 11%;
+  --card-foreground: 213 32% 94%;
+  --popover: 215 27% 12%;
+  --popover-foreground: 213 32% 94%;
+  --primary: 216 100% 68%;
+  --primary-foreground: 215 32% 8%;
+  --secondary: 215 22% 16%;
+  --secondary-foreground: 213 32% 93%;
+  --muted: 215 22% 16%;
+  --muted-foreground: 214 18% 70%;
+  --accent: 216 40% 19%;
+  --accent-foreground: 214 100% 81%;
+  --destructive: 357 67% 68%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 213 23% 22%;
+  --input: 213 23% 29%;
+  --ring: 216 100% 72%;
+  --ink: #e9eff6;
+  --line: #2b3745;
+  --panel: #151b24;
+  --blue: #7cb1ff;
+  --blue-soft: #182b45;
+  --green: #95d9b0;
+  --green-dark: #b7ebc9;
+  --green-soft: #16271d;
+  --amber: #f2c774;
+  --red: #f1a4a3;
+  --sidebar: #111923;
+  --shadow: 0 1px 2px rgb(0 0 0 / 20%);
+  --shadow-soft: 0 1px 2px rgb(0 0 0 / 20%);
+  --workspace-surface: #151b24;
+  --workspace-raised: #1c2530;
+  --workspace-line: #2b3745;
+  --workspace-accent: #5b9cff;
+  --workspace-blue: #7cb1ff;
+  --workspace-mint: #95d9b0;
+  --workspace-amber: #f2c774;
   color-scheme: dark;
-}
-.glassbox-logo { display: inline-flex; align-items: center; gap: 10px; flex-shrink: 0; color: inherit; }
-.glassbox-logo img { width: 42px; height: 40px; object-fit: contain; }
-.glassbox-logo > span { font: 650 16px/1 var(--font-sans); letter-spacing: .13em; }
-.glassbox-logo > span[hidden] { display: none; }
-.brand .glassbox-logo img { width: 34px; height: 34px; }
-.brand { gap: 8px; }
-.page-heading h1, .project-heading h1 { font-family: var(--font-heading); }
-.project-heading-actions .button-primary { color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); }
-.dark .main-nav a.active { color: hsl(var(--accent-foreground)); background: hsl(var(--accent)); }
-.dark .button-secondary { color: hsl(var(--foreground)); background: hsl(var(--secondary)); border-color: hsl(var(--border)); }
-.dark .insight-histogram span, .dark .best-model-importance i b { background: var(--brand-blue); }
-.dark .project-heading-actions .button-primary { color: var(--brand-navy); background: var(--brand-cyan); }
-.sidebar-quick-action { border-color: hsl(var(--border)); background: hsl(var(--accent)); color: hsl(var(--accent-foreground)); }
-.sidebar-quick-action:hover, .sidebar-quick-action.active { background: hsl(var(--secondary)); border-color: hsl(var(--primary) / .6); }
-.sidebar .icon-attribution { font-size: 10px; color: hsl(var(--muted-foreground)); }
-.sidebar-collapsed .icon-attribution { display: none; }
-.icon-attribution a { text-decoration: underline; text-underline-offset: 3px; }
-:focus-visible { outline: 2px solid hsl(var(--ring)); outline-offset: 4px; }
-@media (prefers-reduced-motion: reduce) {
-  html { scroll-behavior: auto !important; }
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }

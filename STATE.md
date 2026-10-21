@@ -1308,3 +1308,30 @@ deletions under `src/`, `tests/`, `docs/`, maintained frontend assets, or
 The worktree is clean. `main` remains at `9b24ad2c0e2bb550b953a6c6b1bd60b482674563`;
 no merge or branch deletion was performed. Release CI is green; the PR remains
 draft pending the user's decision to consolidate.
+
+## Precision Workstation UI implementation (2026-10-21)
+
+Applied the approved dark graphite-and-copper visual direction to the React
+workspace on `release/glassbox-consolidation`. The update consolidates theme
+tokens, groups navigation by workflow, and aligns shared evidence and status
+presentation with responsive and reduced-motion support. Frontend verification
+passed: 64 tests, lint, typecheck, and production build. Backend, API contracts,
+and ML behavior are unchanged. These changes are local and uncommitted; the
+workspace API was unavailable during browser spot-checking.
+
+## Precision Workstation blue refinement (2026-10-22)
+
+Restored the blue interactive accent over graphite and neutral light surfaces,
+standardized shared button and form-control states, and consolidated duplicate
+focus rules into the shared control system. The mobile navigation now hides
+off-canvas links from keyboard navigation and closes on Escape with focus
+returned to its trigger. Removed the unused Funnel Display dependency; Geist
+and JetBrains Mono remain the interface typefaces. Reviewed light upload layouts
+at desktop, tablet, and mobile widths plus dark upload and overview states at
+desktop; checked the mobile drawer, focus return, and disabled upload action.
+Browser verification shows the real API is unavailable (502), so populated
+service-backed workflows were not visually verified. Frontend tests passed
+(65), along with lint,
+typecheck, production build, and the responsive landing Playwright smoke (1).
+No backend, API contract, persistence, or ML behavior changed; these refinements
+remain local and uncommitted.

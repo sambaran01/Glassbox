@@ -20,7 +20,7 @@ test("public page is responsive, navigable, and loads real brand assets", async 
     await page.waitForTimeout(700);
     const layout = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth, font: getComputedStyle(document.querySelector("h1")!).fontFamily }));
     expect(layout.scroll).toBeLessThanOrEqual(width);
-    expect(layout.font).toContain("Funnel Display");
+    expect(layout.font).toContain("Geist Variable");
     await expect(page.getByRole("link", { name: "Launch Glassbox" })).toBeVisible();
     if ([375, 768, 1280, 1536].includes(width)) await page.screenshot({ path: resolve(output, `landing-${width}.png`), fullPage: true });
     measurements.push(layout);

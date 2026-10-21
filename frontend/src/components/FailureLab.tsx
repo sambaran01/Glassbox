@@ -120,7 +120,7 @@ function ConfidencePanel({ report }: { report: FailureAnalysisReport }) {
       <Metric label="Expected calibration error" value={display(confidence.expected_calibration_error)} />
       <Metric label="Mean true-class probability" value={display(confidence.true_class_probability_mean)} />
     </div>
-    {bins.length > 0 && <div className="failure-table-scroll"><table><caption>Fixed equal-width top-label confidence bins; descriptive on this validation sample.</caption><thead><tr><th>Confidence range</th><th>Rows</th><th>Mean confidence</th><th>Accuracy</th></tr></thead><tbody>{bins.map((bin, index) => <tr key={index}><td>{formatPercent(numberValue(bin.lower))}–{formatPercent(numberValue(bin.upper))}</td><td>{display(bin.rows)}</td><td>{formatPercent(numberValue(bin.mean_confidence))}</td><td>{formatPercent(numberValue(bin.accuracy))}</td></tr>)}</tbody></table></div>}
+    {bins.length > 0 && <div className="failure-table-scroll"><table className="failure-calibration-table"><caption>Fixed equal-width top-label confidence bins; descriptive on this validation sample.</caption><thead><tr><th>Confidence range</th><th>Rows</th><th>Mean confidence</th><th>Accuracy</th></tr></thead><tbody>{bins.map((bin, index) => <tr key={index}><td>{formatPercent(numberValue(bin.lower))}–{formatPercent(numberValue(bin.upper))}</td><td>{display(bin.rows)}</td><td>{formatPercent(numberValue(bin.mean_confidence))}</td><td>{formatPercent(numberValue(bin.accuracy))}</td></tr>)}</tbody></table></div>}
     <p className="failure-note">Calibration and confidence summarize verified probabilities; they do not establish that probabilities are calibrated in future data.</p>
   </>;
 }
