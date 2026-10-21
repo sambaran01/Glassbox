@@ -1335,3 +1335,41 @@ service-backed workflows were not visually verified. Frontend tests passed
 typecheck, production build, and the responsive landing Playwright smoke (1).
 No backend, API contract, persistence, or ML behavior changed; these refinements
 remain local and uncommitted.
+
+The note above records the initial blue-refinement checkpoint and is superseded
+by the live-service acceptance section below.
+
+## PR #2 final acceptance and stabilization (2026-10-22)
+
+The dedicated `design/blue-precision-workstation` branch is based on
+`origin/main` at `482d7c7abfee8d48aa75ea9c46121f4fd9533880`. Acceptance fixes
+were committed in `cf6bff1bc8dd11b2886b4c16f2946e1e8b2818aa`; the draft PR is
+[#2](https://github.com/sambaran01/Glassbox/pull/2). The implementation fixes
+the M6 replay's configurable API base, includes selected F1-B report hashes in
+comparison idempotency identity, and restores the responsive comparison metric
+grid. It does not change model training behavior or public API schemas.
+
+The isolated PostgreSQL-backed M6 workflow passed locally, including upload,
+target-aware EDA, plan approval, generated training, artifact verification,
+prediction, cancellation, and persistence across isolated Compose restarts.
+Real browser flow, Failure Lab, populated two-run comparison, Improvement
+Advisor, and artifact downloads also passed. The comparison used 51 compatible
+held-out rows and tied at 47.06% accuracy; it is not evidence of improvement.
+The Advisor returned two verified hypotheses and started no training.
+
+Frontend lint, typecheck, build, and 65 tests passed; 17 focused Python tests,
+Ruff check/format, and three Playwright tests passed. Populated comparison
+captures are maintained under `docs/design-review/real-product/`. Viewports
+390, 768, 1280, and 1440 had no document overflow; wide tables stayed within
+their local scroll containers, and mobile Escape restored navigation focus.
+
+GitHub CI passed on implementation commit `cf6bff1bc8dd11b2886b4c16f2946e1e8b2818aa`:
+the Python 3.12 job reported 822 passed, 15 skipped, and 26 deselected; the
+PostgreSQL suite reported 862 passed and 1 skipped; Windows publication passed
+39 tests; Linux POSIX/OOC passed 64; M6 PostgreSQL acceptance passed 9 tests,
+service regressions 15, and browser acceptance 1. M5 clean-machine bundle,
+T2 replay, and plugin acceptance also passed. Run IDs and warnings are in
+`docs/design-review/pr2-final-acceptance.md`. The documentation-only follow-up
+must be checked at the PR head before readiness is recommended. Keep PR #2
+draft until all current-head required checks pass. Do not merge main as part
+of this acceptance.
