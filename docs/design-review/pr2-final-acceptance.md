@@ -1,7 +1,7 @@
 # PR #2 Final Acceptance
 
-Reviewed implementation commit: `cf6bff1bc8dd11b2886b4c16f2946e1e8b2818aa`  
-Base: `main` at `482d7c7abfee8d48aa75ea9c46121f4fd9533880`  
+Reviewed implementation commit: `cf6bff1bc8dd11b2886b4c16f2946e1e8b2818aa`
+Base: `main` at `482d7c7abfee8d48aa75ea9c46121f4fd9533880`
 PR: [#2 — Polish blue Precision Workstation UI](https://github.com/sambaran01/Glassbox/pull/2), draft; not merged.
 
 ## Change scope
