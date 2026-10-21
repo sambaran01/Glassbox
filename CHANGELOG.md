@@ -17,6 +17,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   runtime lock's 1.5.6. Hosted browser acceptance still fails with an
   unclassified `TRAINER_ERROR`; the release is not merge-ready. See
   `docs/testing.md` and the artifact inventory.
+- Kept `glassbox run --quiet` failure messages on stderr so worker-runner errors
+  retain their cause in durable job diagnostics; added a CLI regression test.
 
 ### Added
 - Added the F1-R release-readiness record across `STATE.md`, `ROADMAP.md`,

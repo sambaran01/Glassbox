@@ -1622,7 +1622,7 @@ def run_command(
         safe_echo("run cancelled", err=True, quiet=quiet)
         raise typer.Exit(code=130) from exc
     except Exception as exc:
-        safe_echo(f"glassbox run failed: {exc}", err=True, quiet=quiet)
+        safe_echo(f"glassbox run failed: {exc}", err=True)
         raise typer.Exit(code=1) from exc
     if not quiet:
         safe_echo(

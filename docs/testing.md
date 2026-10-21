@@ -1397,8 +1397,8 @@ publication (39 passed). The non-slow Python check finished with 818 passed,
 DuckDB 2.0.0. The hosted install log confirms DuckDB 2.0.0 while PyArrow
 25.0.1 and NumPy 2.5.3 matched the constraints; local reproduction failed on
 DuckDB 2.0.0 and passed on 1.5.6. CI constraints and their workflow regression
-test now pin DuckDB to 1.5.6. A new hosted run for that pin is pending, so the
-first run's golden failure is fixed locally but not yet verified in CI.
+test now pin DuckDB to 1.5.6. The hosted reruns recorded below verify that the
+golden failure is resolved under the pinned environment.
 
 The M6 PostgreSQL worker run
 [39625009063](https://github.com/sambaran01/Glassbox/actions/runs/39625009063)
@@ -1412,3 +1412,34 @@ The complete hosted PostgreSQL suite was still running at this update.
 The preceding no-publication notes describe the earlier `72b079b` audit
 checkpoint. They are superseded for this release-cleanup work by the published
 `release/glassbox-consolidation` branch and draft PR documented above.
+
+### Diagnostic follow-up on `ca9cead46ff97a71225bffe932b307b18c8908b2`
+
+The hosted CI PR run [39627771478](https://github.com/sambaran01/Glassbox/actions/runs/39627771478)
+passed standard checks (819 passed, 15 skipped, 26 deselected), Linux POSIX/OOC
+(64 passed), Windows publication (39 passed), and the PostgreSQL-backed full
+suite (859 passed, 1 skipped, 8 warnings). The matching push run
+[39627760473](https://github.com/sambaran01/Glassbox/actions/runs/39627760473)
+also passed these same checks and test counts. M6 PostgreSQL workers
+[39627771458](https://github.com/sambaran01/Glassbox/actions/runs/39627771458)
+passed 9 tests with 6 warnings; M5 clean-machine acceptance
+[39627771479](https://github.com/sambaran01/Glassbox/actions/runs/39627771479)
+passed its bundle build, generated CLI training, T2 replay, and independent
+plugin acceptance.
+
+M6 browser acceptance
+[39627771923](https://github.com/sambaran01/Glassbox/actions/runs/39627771923)
+passed PostgreSQL integration (9 passed, 6 warnings) and service/worker/API
+regressions (15 passed), but its one browser test failed with
+`TRAINER_ERROR`. Job `e4151513c61245ffb3be71f5bd3e902f` exited 1; the associated
+metadata run failed and experiment `EXP-2026-00001` remained `created`, before
+candidate records existed. The uploaded Compose/browser artifact and workflow
+log show the API accepting the training request and the worker claiming it.
+The worker launched `glassbox run --plan ... --yes --quiet`; `run_command`
+suppressed its exception message in quiet mode, leaving stderr empty, so the
+worker's stored message was only `Subprocess exited with code 1:`. This
+diagnostic-loss bug is fixed locally: quiet runs now retain error text on
+stderr, covered by `tests/unit/test_cli_experiments.py` (2 passed total).
+Ruff check and format check for the changed files also pass. A new hosted
+browser run is needed to reveal the underlying exception; no ML behavior or
+assertions were changed, and release readiness remains blocked meanwhile.

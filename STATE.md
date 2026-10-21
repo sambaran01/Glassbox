@@ -3,7 +3,7 @@
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-21
-**Current milestone:** F1-E remains locally complete within its verified SQLite/API/worker/browser scope. F1-R release cleanup is on `release/glassbox-consolidation`, based on published F1 commit `f483eed297b43cf21f1c253257fc0433895a0e1f`; 27,496 audited generated artifacts have been removed from the release tree. Ruff, format, mypy, focused Windows tests (39), and frontend checks (63 tests plus lint/typecheck/build) pass. The full local Python suite ran 820 passed, 19 skipped, 21 failed; 20 failures were strict memory preconditions and one Windows path-length test fix could not be rerun past the memory gate. First hosted CI rerun exposed an unpinned DuckDB 2.0.0 EDA golden mismatch (818 passed, 15 skipped, 1 failed, 26 deselected); it was reproduced locally with 2.0.0 and passes with runtime-locked DuckDB 1.5.6, now added to CI constraints. A fresh hosted rerun is pending. Hosted browser acceptance still fails with `TRAINER_ERROR` and no candidate rows, so release readiness is blocked. No merge to `main` or deletion of existing branches is authorized in this phase; no F2 work has begun.
+**Current milestone:** F1-E remains locally complete within its verified SQLite/API/worker/browser scope. F1-R cleanup remains on `release/glassbox-consolidation`, based on F1 commit `f483eed297b43cf21f1c253257fc0433895a0e1f`; 27,496 audited generated artifacts are removed from the release tree. Both hosted CI runs for `ca9cead46ff97a71225bffe932b307b18c8908b2` passed Ruff, format, mypy, Linux OOC, Windows publication, standard checks (819 passed, 15 skipped, 26 deselected), and PostgreSQL full suite (859 passed, 1 skipped). The M6 PostgreSQL and M5 clean-machine acceptances also passed. M6 browser run `39627771923` still fails with `TRAINER_ERROR` before candidate rows; the exception was suppressed by `--quiet`. A regression fix now preserves quiet-mode errors for the next hosted diagnostic run. The release is not merge-ready; `main` is unchanged and no branches were deleted.
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 
 ## Summary
@@ -1236,5 +1236,24 @@ constraints now pin DuckDB to the runtime lock's 1.5.6, and both EDA golden
 tests pass locally. Hosted browser trainer root cause remains open. Commit
 `ec92811e7b386e5eb2a5f271eb02fba12d1bfb32` was pushed and is available as
 draft PR [#1](https://github.com/sambaran01/Glassbox/pull/1); `main` is
-unchanged. Its first CI checks run failed only the unpinned-DuckDB golden, so
-the revised constraints require another hosted run.
+unchanged. Its first CI checks run failed only the unpinned-DuckDB golden;
+subsequent push and PR reruns pass under the pinned DuckDB 1.5.6 constraints.
+
+## F1-R browser diagnostic follow-up (2026-10-21)
+
+The push and PR CI runs on `ca9cead46ff97a71225bffe932b307b18c8908b2`
+both completed successfully. Each full PostgreSQL-backed suite reported
+859 passed, 1 skipped, and 8 warnings; the standard suite reported 819 passed,
+15 skipped, and 26 deselected. Linux POSIX/OOC passed 64 tests and Windows
+publication passed 39. M6 PostgreSQL workers passed 9 tests (6 warnings), and
+M5 clean-machine acceptance passed.
+
+M6 browser acceptance `39627771923` passed its PostgreSQL and service/API
+groups (9 and 15 tests, respectively) but failed the single browser workflow:
+training job `e4151513c61245ffb3be71f5bd3e902f` exited 1 before candidate rows
+were written. The worker's stored error contained only an empty-stderr exit
+because the inner `glassbox run --quiet` command suppressed its exception
+message. That error-reporting bug now has a regression test and a local fix;
+the underlying application exception still requires a fresh hosted browser
+run. Do not mark M6 complete or merge this release until the cause is
+identified and all required checks pass.
