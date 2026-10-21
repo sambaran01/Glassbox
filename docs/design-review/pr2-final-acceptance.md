@@ -143,6 +143,30 @@ containing this acceptance record and curated screenshots is documentation and
 evidence only; its PR-head checks must also be confirmed before marking the
 draft ready.
 
+## Follow-up Replay and CI Checkpoint
+
+On documentation checkpoint `b6293889d813bc5f80a60d02bfa045cc51f5d5a3`,
+M5 passed (run `39672449646`). CI run `39672449743` reported Python 3.12,
+Windows atomic publication, and Linux POSIX/out-of-core as passing; its full
+Python/PostgreSQL job was still running at the time of inspection. The M6
+browser run `39672449660` failed only in independent browser acceptance after
+the Compose restart, when navigation received
+`net::ERR_SOCKET_NOT_CONNECTED` at `/jobs/<verification-job-id>`. The test
+waited for API readiness but navigated before the recreated web server was
+accepting connections.
+
+The acceptance harness now polls the configured web origin for HTTP 200 after
+recreation before navigating. The existing assertions are unchanged, and the
+M6 API override still defaults to port 8000. Local replay against the isolated
+review service (`API 8001`, `web 4174`) passed: 1 test in 2.8 minutes, including
+Compose restart persistence. Evidence IDs: dataset
+`0bd8823a6b27ea069844f411deb856e3fc889d8ed88c2526a574577ee9698367`,
+experiment `EXP-2026-00007`, training job
+`2efca2d33f024f4b854e6dd1c9970062`, verification job
+`0b93d0639a87456280952cdf0cff7a83`, and prediction job
+`910ff201d16d4603968ff40405d67856`. The code fix requires fresh PR-head CI
+before acceptance is complete.
+
 ## Remaining Limitations
 
 This is frontend/release-branch acceptance, not a claim of production

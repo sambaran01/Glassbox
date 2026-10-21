@@ -202,6 +202,25 @@ async function waitForApi(page: Page): Promise<void> {
     .toBe(200);
 }
 
+async function waitForWeb(page: Page): Promise<void> {
+  const origin = new URL(page.url()).origin;
+  await expect
+    .poll(
+      async () => {
+        try {
+          return (await page.request.get(origin)).status();
+        } catch {
+          return 0;
+        }
+      },
+      {
+        timeout: 120_000,
+        intervals: [500, 1000, 2000],
+      },
+    )
+    .toBe(200);
+}
+
 test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox workflow", async ({ page }) => {
   test.setTimeout(600_000);
   await page.addInitScript(() => {
@@ -744,6 +763,7 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
     compose("restart", "worker");
     compose("up", "-d", "--force-recreate", "postgres", "api", "worker", "web");
     await waitForApi(page);
+    await waitForWeb(page);
     await page.goto(`/jobs/${verificationJob.id}`);
     await expect(page.getByRole("heading", { name: "Verification result" })).toBeVisible();
     await page.goto(`/jobs/${predictionJob.id}`);
