@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Award, Box, Check, Database, FileCode2, FolderKanban, Package, Play, Save, ShieldAlert } from "../components/icons";
+import { ArrowRight, ArrowUpRight, Award, Box, Boxes, Check, Database, FileCode2, FolderKanban, ListTodo, Package, Play, Save, ShieldAlert } from "../components/icons";
 import { toast } from "sonner";
 import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { JobProgress } from "../components/JobProgress";
 import { MagicBentoCard } from "../components/effects/MagicBentoCard";
 import { useJob } from "../hooks/useJob";
-import { ApiError, api, type ExperimentRun, type JobRecord } from "../lib/api";
-import { formatDate, formatProjectDatasetName, formatProjectName, formatShortDate, humanize } from "../lib/format";
-import { projectWorkflowStatus } from "../lib/project-workflow";
+import { ApiError, api, type ExperimentRun, type JobRecord, type ProjectRecord } from "../lib/api";
+import { formatDate, formatProjectDatasetName, formatProjectName, formatProjectRowDate, humanize } from "../lib/format";
+import { projectWorkflowSummary, type ProjectWorkflowJobStatus, type ProjectWorkflowSummary } from "../lib/project-workflow";
 import { Button, DataTable, EmptyState, ErrorNotice, Input, Loading, StatusBadge, Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui";
 
 const ACTIVE = new Set<JobRecord["status"]>(["QUEUED", "RUNNING"]);
@@ -47,6 +47,50 @@ function WorkspaceCard({ title, eyebrow, action, children, className = "" }: {
   </MagicBentoCard>;
 }
 
+type ProjectFilter = "All" | "Draft" | "In review" | "Approved";
+type ProjectSort = "recent" | "name" | "rows";
+type ProjectRowRecord = ProjectRecord;
+
+function ProjectListSkeleton() {
+  return <div className="projects-index">
+    <div className="project-page-heading"><div><h1>Projects</h1><p>Dataset-anchored workspaces for reviewable ML experiments.</p></div></div>
+    <section className="project-card projects-list-card" aria-label="Loading projects" aria-busy="true">
+      <header className="project-card-header"><h2>Recent projects</h2></header>
+      <div className="project-card-body project-list-skeleton">{Array.from({ length: 5 }, (_, index) => <div className="project-skeleton-row" key={index}><i /><span><i /><i /></span><i /></div>)}</div>
+    </section>
+  </div>;
+}
+
+function ProjectProgress({ steps }: { steps: ProjectWorkflowSummary["steps"] }) {
+  const labels = ["EDA", "Plan", "Train"] as const;
+  return <span className="project-progress" role="img" aria-label={`Workflow: ${labels.map((label) => `${label} ${steps[label.toLowerCase() as keyof typeof steps]}`).join(", ")}`}>
+    {labels.map((label) => {
+      const state = steps[label.toLowerCase() as keyof typeof steps];
+      return <i key={label} className={`project-progress-step is-${state}`} title={`${label}: ${state}`} />;
+    })}
+  </span>;
+}
+
+function ProjectRow({ project, workflow }: { project: ProjectRowRecord; workflow: ProjectWorkflowSummary | "checking" | "unavailable" }) {
+  const status = workflow === "checking" ? "Checking workflow" : workflow === "unavailable" ? "Status unavailable" : workflow.status;
+  const steps = workflow === "checking" || workflow === "unavailable"
+    ? { eda: "pending", plan: "pending", training: "pending" } as const
+    : workflow.steps;
+  const initial = formatProjectName(project.name).trim().charAt(0).toUpperCase() || "P";
+  const statusClass = status.toLowerCase().replaceAll(" ", "-");
+  return <Link className="project-list-row" to={`/projects/${project.id}`}>
+    <span className={`project-list-icon project-list-icon-${statusClass}`} aria-hidden="true">{initial}</span>
+    <span className="project-list-main">
+      <span className="project-list-title">{formatProjectName(project.name)}</span>
+      <span className="project-list-meta" title={project.dataset_name}>{formatProjectDatasetName(project.dataset_name)} · {project.rows.toLocaleString()} rows · {project.columns} cols</span>
+    </span>
+    <span className="project-list-status"><span className={`project-workflow-badge project-workflow-${statusClass}`}>{status}</span><ProjectProgress steps={steps} /></span>
+    <span className="project-list-target"><span>Target</span><code className="project-target-value">{project.target ?? "Not set"}</code></span>
+    <time className="project-list-date" dateTime={project.updated_at}>{formatProjectRowDate(project.updated_at)}</time>
+    <ArrowRight className="project-list-arrow" size={16} aria-hidden="true" />
+  </Link>;
+}
+
 export function ProjectsPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -65,7 +109,9 @@ export function ProjectsPage() {
             })
             : Promise.resolve(null),
         ]);
-        const successfulEda = jobs.find((job) => job.kind === "eda" && job.status === "SUCCEEDED");
+        const newestFirst = [...jobs].sort((first, second) => second.updated_at.localeCompare(first.updated_at));
+        const newestOfKind = (kind: string) => newestFirst.find((job) => job.kind === kind);
+        const successfulEda = newestFirst.find((job) => job.kind === "eda" && job.status === "SUCCEEDED");
         const edaResult = successfulEda
           ? await api.result("eda", successfulEda.id, signal)
           : null;
@@ -74,12 +120,27 @@ export function ProjectsPage() {
           ? typeof edaArtifact.target === "string" ? edaArtifact.target : null
           : undefined;
         const selectedPlan = currentPlan?.selected ? currentPlan : null;
-        return projectWorkflowStatus({
+        const latestWorkflowJob = newestFirst.find((job) => ["eda", "plan", "training"].includes(job.kind));
+        const trainingJob = newestFirst.find((job) => job.kind === "training" && job.status === "SUCCEEDED");
+        const trainingIsVerifiedForCurrentPlan = Boolean(trainingJob?.artifact_trust?.status === "Verified"
+          && trainingJob.artifact_trust.eligible_for_analysis
+          && trainingJob.artifact_trust.events.some((event) => event.training_job_id === trainingJob.id
+            && event.status === "Verified"
+            && event.project_id === project.id
+            && event.dataset_fingerprint === project.dataset_hash
+            && event.plan_identity === project.current_plan_identity));
+        return projectWorkflowSummary({
           currentTarget: project.target,
           successfulEdaTarget: successfulEda ? edaTarget : undefined,
           currentPlanApproval: selectedPlan?.approval_status ?? null,
           currentPlanTarget: selectedPlan?.target ?? null,
           planIsCurrent: Boolean(selectedPlan && selectedPlan.plan_identity === project.current_plan_identity),
+          hasActiveWorkflowJob: jobs.some((job) => ["eda", "plan", "training"].includes(job.kind) && ACTIVE.has(job.status)),
+          latestWorkflowJobStatus: latestWorkflowJob?.status as ProjectWorkflowJobStatus | undefined,
+          edaJobStatus: newestOfKind("eda")?.status as ProjectWorkflowJobStatus | undefined,
+          planJobStatus: newestOfKind("plan")?.status as ProjectWorkflowJobStatus | undefined,
+          trainingJobStatus: newestOfKind("training")?.status as ProjectWorkflowJobStatus | undefined,
+          trainingIsVerifiedForCurrentPlan,
         });
       },
       enabled: projects.isSuccess,
@@ -88,6 +149,10 @@ export function ProjectsPage() {
   const [name, setName] = useState("");
   const [datasetHash, setDatasetHash] = useState("");
   const [target, setTarget] = useState("");
+  const [validationMessage, setValidationMessage] = useState("");
+  const [filter, setFilter] = useState<ProjectFilter>("All");
+  const [sort, setSort] = useState<ProjectSort>("recent");
+  const [view, setView] = useState<"list" | "grid">("list");
   const create = useMutation({
     mutationFn: () => api.createProject({ name: name.trim(), dataset_hash: datasetHash, ...(target.trim() ? { target: target.trim() } : {}) }),
     onSuccess: (project) => {
@@ -97,47 +162,59 @@ export function ProjectsPage() {
     },
   });
 
-  if (projects.isPending || datasets.isPending) return <Loading label="Loading projects and registered datasets…" />;
+  if (projects.isPending || datasets.isPending) return <ProjectListSkeleton />;
   if (projects.error || datasets.error) return <ErrorNotice message={(projects.error ?? datasets.error)?.message ?? "The workspace could not be loaded."} onRetry={() => { void projects.refetch(); void datasets.refetch(); }} />;
   const records = projects.data ?? [];
   const registeredDatasets = datasets.data ?? [];
+  const workflows = new Map(records.map((project, index) => [project.id, workflowStatuses[index]]));
+  const visibleProjects = records.filter((project) => {
+    const workflow = workflows.get(project.id);
+    const status = workflow?.data?.status ?? (workflow?.error ? "Status unavailable" : "Checking workflow");
+    if (filter === "Draft") return status === "Draft";
+    if (filter === "Approved") return status === "Plan approved";
+    if (filter === "In review") return status === "EDA reviewed" || status === "Running" || status === "Failed" || status === "Status unavailable";
+    return true;
+  }).sort((first, second) => sort === "name"
+    ? formatProjectName(first.name).localeCompare(formatProjectName(second.name))
+    : sort === "rows" ? second.rows - first.rows : second.updated_at.localeCompare(first.updated_at));
   return <div className="projects-index">
     <div className="project-page-heading">
-      <div><span className="project-eyebrow">Workspace</span><h1>Projects</h1><p>Dataset-anchored workspaces for reviewable ML experiments.</p></div>
-      <span className="project-count"><strong className="mono">{records.length.toLocaleString()}</strong> projects</span>
+      <div><h1>Projects</h1><p>Dataset-anchored workspaces for reviewable ML experiments.</p></div>
     </div>
     <div className="projects-index-grid">
-      <WorkspaceCard title="Recent projects" eyebrow="Project list" className="projects-list-card">
-        {records.length ? <div className="project-list">{records.map((project, index) => {
-          const workflow = workflowStatuses[index];
-          const status = workflow?.isPending ? "Checking workflow" : workflow?.error ? "Status unavailable" : workflow?.data ?? "Draft";
-          const statusClass = status.toLowerCase().replaceAll(" ", "-");
-          return <Link className="project-list-row" key={project.id} to={`/projects/${project.id}`}>
-            <span className="project-list-icon"><FolderKanban size={17} /></span>
-            <span className="project-list-main">
-              <span className="project-list-heading"><strong title={project.name}>{formatProjectName(project.name)}</strong><span className={`project-workflow-badge project-workflow-${statusClass}`} aria-label={`Workflow status: ${status}`}>{status}</span></span>
-              <small title={project.dataset_name}>{formatProjectDatasetName(project.dataset_name)} · {project.rows.toLocaleString()} rows · {project.columns} columns</small>
-              <small className="project-list-updated">Updated {formatShortDate(project.updated_at)}</small>
-              <small className="project-list-mobile-target">{project.target ? `Target ${project.target}` : "Target not set"}</small>
-            </span>
-            <span className="project-list-target"><span>Target</span><code>{project.target ?? "Not set"}</code></span>
-            <ArrowUpRight size={15} aria-hidden="true" />
-          </Link>;
-        })}</div> : <EmptyState title="No projects yet" description="Create a workspace from a registered dataset. Upload data first if your dataset list is empty." action={registeredDatasets.length === 0 ? <Link className="button button-primary" to="/datasets/upload">Upload dataset</Link> : undefined} />}
+      <WorkspaceCard title="Recent projects" action={<div className="project-list-toolbar">
+        <div className="project-filter-tabs" role="group" aria-label="Filter projects">{(["All", "Draft", "In review", "Approved"] as const).map((option) => <button key={option} type="button" className={filter === option ? "active" : ""} aria-pressed={filter === option} onClick={() => setFilter(option)}>{option}</button>)}</div>
+        <label className="project-sort-label"><span className="sr-only">Sort projects</span><select className="field-control project-sort" value={sort} onChange={(event) => setSort(event.target.value as ProjectSort)}><option value="recent">Recently updated</option><option value="name">Name A–Z</option><option value="rows">Most rows</option></select></label>
+        <div className="project-view-toggle" role="group" aria-label="Project layout"><button type="button" aria-label="List view" aria-pressed={view === "list"} className={view === "list" ? "active" : ""} onClick={() => setView("list")}><ListTodo size={15} /></button><button type="button" aria-label="Grid view" aria-pressed={view === "grid"} className={view === "grid" ? "active" : ""} onClick={() => setView("grid")}><Boxes size={15} /></button></div>
+      </div>} className={`projects-list-card project-view-${view}`}>
+        <div className="project-card-list-heading"><span className="project-count"><strong className="mono">{visibleProjects.length.toLocaleString()}</strong> of {records.length.toLocaleString()} projects</span></div>
+        {records.length ? visibleProjects.length ? <div className={`project-list project-list-${view}`}>{visibleProjects.map((project) => {
+          const workflow = workflows.get(project.id);
+          const result = workflow?.isPending ? "checking" as const : workflow?.error ? "unavailable" as const : workflow?.data ?? projectWorkflowSummary({ currentTarget: project.target });
+          return <ProjectRow project={project} workflow={result} key={project.id} />;
+        })}</div> : <EmptyState title="No projects match this view" description="Choose another status filter or clear the current sort to see your workspaces." action={<Button variant="secondary" onClick={() => setFilter("All")}>Show all projects</Button>} /> : <EmptyState title="Your project list is clear" description="Create a workspace from a registered dataset. The review steps and their evidence will appear here as you work." action={registeredDatasets.length === 0 ? <Link className="button button-primary" to="/datasets/upload">Upload dataset</Link> : undefined} />}
       </WorkspaceCard>
-      <WorkspaceCard title="New project" eyebrow="Start with registered data" className="project-create-card">
-        {registeredDatasets.length === 0 ? <div className="project-create-empty"><Database size={19} /><p>Projects start from a dataset that has completed ingestion.</p><Link className="text-link" to="/datasets/upload">Upload a CSV or Parquet file →</Link></div> : <form className="project-create-form" onSubmit={(event) => { event.preventDefault(); create.mutate(); }}>
+      <WorkspaceCard title="Create a project" className="project-create-card">
+        {registeredDatasets.length === 0 ? <div className="project-create-empty"><Database size={19} /><p>Projects start from a dataset that has completed ingestion.</p><Link className="text-link" to="/datasets/upload">Upload a CSV or Parquet file →</Link></div> : <form className="project-create-form" onSubmit={(event) => {
+          event.preventDefault();
+          if (!name.trim() || !datasetHash) {
+            setValidationMessage(!name.trim() ? "Enter a project name to continue." : "Choose a registered dataset to continue.");
+            return;
+          }
+          create.mutate();
+        }}>
           <label htmlFor="project-name">Project name</label>
-          <Input id="project-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Churn analysis" maxLength={200} required />
+          <Input id="project-name" value={name} onChange={(event) => { setName(event.target.value); setValidationMessage(""); }} placeholder="e.g. Churn analysis" maxLength={200} aria-invalid={Boolean(validationMessage && !name.trim())} />
           <label htmlFor="project-dataset">Registered dataset</label>
-          <select id="project-dataset" className="field-control" value={datasetHash} onChange={(event) => setDatasetHash(event.target.value)} required>
+          <select id="project-dataset" className="field-control" value={datasetHash} onChange={(event) => { setDatasetHash(event.target.value); setValidationMessage(""); }} aria-invalid={Boolean(validationMessage && !datasetHash)}>
             <option value="">Select a dataset…</option>
             {registeredDatasets.map((dataset) => <option value={dataset.dataset_hash} key={dataset.id}>{dataset.name} · {dataset.rows.toLocaleString()} rows</option>)}
           </select>
           <label htmlFor="project-target">Target column <span>optional</span></label>
           <Input id="project-target" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Choose after reviewing EDA" maxLength={256} />
           <p className="project-form-note">The dataset identity is immutable. Target-aware EDA and the approved plan remain separate review steps.</p>
-          <Button disabled={create.isPending || !name.trim() || !datasetHash}><FolderKanban size={15} />{create.isPending ? "Creating…" : "Create project"}</Button>
+          <Button disabled={create.isPending}><FolderKanban size={15} />{create.isPending ? "Creating…" : "Create project"}</Button>
+          {validationMessage && <p className="form-error" role="alert">{validationMessage}</p>}
           {create.error && <p className="form-error" role="alert">{create.error.message}</p>}
         </form>}
       </WorkspaceCard>

@@ -118,10 +118,10 @@
   --sidebar: #111923;
   --shadow: 0 1px 2px rgb(0 0 0 / 20%);
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 20%);
-  --workspace-canvas: #0d1117;
-  --workspace-surface: #151b24;
-  --workspace-raised: #1c2530;
-  --workspace-line: rgb(255 255 255 / 7%);
+  --workspace-canvas: #0b0f17;
+  --workspace-surface: #10151f;
+  --workspace-raised: #161c28;
+  --workspace-line: rgb(255 255 255 / 6%);
   --workspace-accent: #5b9cff;
   --workspace-blue: #7cb1ff;
   --workspace-mint: #95d9b0;

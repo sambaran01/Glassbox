@@ -5,16 +5,20 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added project status filters, name/row sorting, list/grid views, a responsive project skeleton and empty state, inline creation validation, and a compact EDA → Plan → Train indicator backed by current workflow evidence. The existing Ctrl/Cmd+K palette now searches projects and shows its ⌘K hint.
 - Added project workflow badges derived from persisted evidence: a matching successful EDA report, or a selected current plan with approved status.
 - Added durable, content-addressed `Verified`, `Superseded`, and `Invalidated` training-artifact trust history. Job history, comparison selection, Failure Lab, and package exports expose the evidence state without mutating immutable packages.
 - Added paired real-world ML benchmarks for UCI Adult Income, Bike Sharing, Bank Marketing, and Covertype. Raw measurements and the reproducible summary are in `docs/audits/real-world-ml-benchmarks-v1.0.md` and `.json`.
 - Added separate PowerShell commands for reviewing and confirming AWS deployment and teardown plans from the repository root.
 
 ### Verified
+- The expanded Projects browser acceptance test passed with five distinct fixtures covering Draft, EDA reviewed, Plan approved, Running, Failed, and a missing target. It also checked row height, responsive overflow at 375px, 768px, and 1280px, filters, grid/list views, keyboard project search, focus styling, and creation form controls.
+- All frontend checks passed after the workspace update: 77 Vitest tests, TypeScript typecheck, ESLint, and production build.
 - Frontend checks passed for 72 Vitest tests, workspace lint/build, and the Projects-page Playwright review at 375px, 768px, and 1280px. The browser test covers readable record labels and dates, evidence-backed badges, row hover, spacing, and select/button styling.
 - Hosted acceptance and CI passed on application source commit `794c17d6`: full PostgreSQL-backed Python suite (908 passed, 1 skipped), standard suite (868 passed, 15 skipped, 26 deselected), Linux out-of-core (64 passed), M5 replay/plugin, M6 PostgreSQL, and M6 browser workflows. Details and warning counts are in `docs/audits/release-verification-v1.0.md`.
 
 ### Changed
+- Compact project rows to a title and metadata line with aligned status, target, date, and navigation columns. Refined dark workspace surfaces to the three requested values and 6% borders; improved sidebar active state, section labels, demo identity, and collapse control. Existing project data was not edited.
 - Cleaned acceptance-run labels and generated dataset filenames in the project list, moved recorded update dates out of project names, and replaced list dividers with padded hover rows. Workspace surfaces now use a quieter three-tone palette, 8%-opacity borders, 150ms interaction transitions, clearer keyboard focus, a custom select arrow, and reduced-motion handling. Stored project records remain unchanged.
 - Refined the React workspace hierarchy with clearer page and panel headings, more readable project and dataset rows, larger form controls, sentence-case section labels, and calmer surfaces while preserving existing routes and workflows.
 - Reworked the public landing page around Glassbox's transparent AutoML workflow,

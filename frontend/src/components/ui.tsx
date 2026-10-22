@@ -9,7 +9,7 @@ import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, Databa
 import { Logo } from "./Logo";
 import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
 import { api, type DatasetRecord, type ExperimentRecord, type JobRecord, type JobStatus } from "../lib/api";
-import { formatDate, humanize } from "../lib/format";
+import { formatDate, formatProjectDatasetName, formatProjectName, humanize } from "../lib/format";
 import { cn } from "../lib/cn";
 
 const buttonStyles = {
@@ -303,7 +303,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
           <Logo wordmark={false} />
           <span className="brand-copy"><strong>GLASSBOX</strong><small>See the Data. Understand the Decisions.</small></span>
         </Link>
-        <Link className={`sidebar-quick-action${location.pathname.startsWith("/projects") ? " active" : ""}`} to="/projects" title={collapsed ? "New Project" : undefined} onClick={closeMobile}>
+        <Link className="sidebar-quick-action" to="/projects" title={collapsed ? "New Project" : undefined} onClick={closeMobile}>
           <FolderPlus size={16} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">New Project</span>
         </Link>
         <div className="nav-caption">Workspace</div>
@@ -336,10 +336,14 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
         <div className="sidebar-bottom">
           <NavLink to="/settings" title={collapsed ? "Settings" : undefined} onClick={closeMobile}><Settings2 size={16} aria-hidden="true" /><span className="nav-label">Settings</span></NavLink>
           <NavLink to="/documentation" title={collapsed ? "Documentation" : undefined} onClick={closeMobile}><BookOpen size={16} aria-hidden="true" /><span className="nav-label">Documentation</span></NavLink>
-          <div className="sidebar-tagline"><strong>Transparent ML</strong><span>for real data.</span></div>
-          <div className="local-note"><span className="online-dot" />Local service</div>
-          <span className="version-label">M6 · service preview</span>
           <span className="icon-attribution">Uicons by <a href="https://www.flaticon.com/uicons">Flaticon</a> · <Link to="/welcome">About Glassbox</Link></span>
+          <div className="sidebar-profile">
+            <span className="sidebar-avatar" aria-hidden="true">G</span>
+            <span className="sidebar-profile-copy"><strong>Demo workspace</strong><small>Single-user preview</small></span>
+            <Button variant="quiet" className="icon-button collapse-toggle" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} title={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((value) => !value)}>
+              {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+            </Button>
+          </div>
         </div>
       </aside>
       <div className="workspace">
@@ -347,9 +351,6 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
           <div className="topbar-leading">
             <Button variant="quiet" className="icon-button nav-toggle" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileOpen} aria-controls="workspace-navigation" onClick={() => setMobileOpen((open) => !open)}>
               {mobileOpen ? <X size={17} /> : <Menu size={17} />}
-            </Button>
-            <Button variant="quiet" className="icon-button collapse-toggle" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((value) => !value)}>
-              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
             </Button>
             <Breadcrumb items={crumbs} />
           </div>
@@ -365,6 +366,7 @@ function WorkspaceSearch() {
   const [open, setOpen] = React.useState(false);
   const [term, setTerm] = React.useState("");
   const datasets = useQuery({ queryKey: ["datasets"], queryFn: ({ signal }) => api.datasets(signal), enabled: open });
+  const projects = useQuery({ queryKey: ["projects"], queryFn: ({ signal }) => api.projects(signal), enabled: open });
   const experiments = useQuery({ queryKey: ["experiments"], queryFn: ({ signal }) => api.experiments(signal), enabled: open });
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => api.jobs(signal), enabled: open });
 
@@ -381,20 +383,21 @@ function WorkspaceSearch() {
 
   const normalized = term.trim().toLowerCase();
   const matches = [
+    ...(projects.data ?? []).map((item) => ({ label: formatProjectName(item.name), meta: `${formatProjectDatasetName(item.dataset_name)} · ${item.rows.toLocaleString()} rows · Project`, href: `/projects/${item.id}` })),
     ...(datasets.data ?? []).map((item: DatasetRecord) => ({ label: item.name || "Uploaded dataset", meta: `${item.rows.toLocaleString()} rows · ${item.dataset_hash.slice(0, 12)}…`, href: `/datasets/${item.dataset_hash}` })),
     ...(experiments.data ?? []).map((item: ExperimentRecord) => ({ label: item.id, meta: `${item.task} · ${item.status}`, href: `/experiments/${item.id}` })),
     ...(jobs.data ?? []).map((item: JobRecord) => ({ label: `${item.kind} · ${item.id.slice(0, 12)}…`, meta: item.status, href: `/jobs/${item.id}` })),
   ].filter((item) => !normalized || `${item.label} ${item.meta}`.toLowerCase().includes(normalized)).slice(0, 12);
 
   return <>
-    <Button variant="secondary" className="workspace-search-trigger" aria-label="Search datasets, experiments, and jobs" onClick={() => setOpen(true)}><Search size={14} /><span>Search records…</span><kbd>Ctrl K</kbd></Button>
+    <Button variant="secondary" className="workspace-search-trigger" aria-label="Search projects, datasets, experiments, and jobs" aria-keyshortcuts="Meta+K Control+K" onClick={() => setOpen(true)}><Search size={14} /><span>Search records…</span><kbd>⌘K</kbd></Button>
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogContent className="workspace-search-dialog" aria-describedby="workspace-search-help">
         <DialogTitle className="workspace-search-title"><Search size={16} />Search Glassbox records</DialogTitle>
-        <p id="workspace-search-help" className="workspace-search-help">Search the latest 100 datasets, experiments, and jobs returned by the service.</p>
-        <Input autoFocus value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Dataset name, experiment ID, job type…" aria-label="Search recent Glassbox records" />
+        <p id="workspace-search-help" className="workspace-search-help">Search recent projects, datasets, experiments, and jobs.</p>
+        <Input autoFocus value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Project, dataset, experiment ID, job type…" aria-label="Search recent Glassbox records" />
         <div className="workspace-search-results" aria-live="polite">
-          {datasets.isPending || experiments.isPending || jobs.isPending ? <p>Loading recent records…</p> : datasets.error || experiments.error || jobs.error ? <p role="alert">The service could not load records for search. Close this dialog and try again.</p> : matches.length ? matches.map((item) => <Link key={`${item.href}-${item.label}`} to={item.href} onClick={() => setOpen(false)}><span><strong>{item.label}</strong><small>{item.meta}</small></span><span aria-hidden="true">↗</span></Link>) : <p>No matching records in the recent service results.</p>}
+          {projects.isPending || datasets.isPending || experiments.isPending || jobs.isPending ? <p>Loading recent records…</p> : projects.error || datasets.error || experiments.error || jobs.error ? <p role="alert">The service could not load records for search. Close this dialog and try again.</p> : matches.length ? matches.map((item) => <Link key={`${item.href}-${item.label}`} to={item.href} onClick={() => setOpen(false)}><span><strong>{item.label}</strong><small>{item.meta}</small></span><span aria-hidden="true">↗</span></Link>) : <p>No matching records in the recent service results.</p>}
         </div>
       </DialogContent>
     </Dialog>

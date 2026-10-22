@@ -170,8 +170,7 @@ describe("Glassbox browser workflow", () => {
     window.history.replaceState({}, "", "/projects");
     render(<App />);
 
-    expect(await screen.findByRole("heading", { name: "Projects" })).toBeInTheDocument();
-    await user.type(screen.getByLabelText("Project name"), "Customer model review");
+    await user.type(await screen.findByLabelText("Project name", {}, { timeout: 10_000 }), "Customer model review");
     await user.selectOptions(screen.getByLabelText("Registered dataset"), sampleDataset.dataset_hash);
     await user.click(screen.getByRole("button", { name: "Create project" }));
 

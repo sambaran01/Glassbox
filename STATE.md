@@ -1,5 +1,22 @@
 # STATE.md
 
+## Projects workspace refinement (2026-10-23)
+
+The project index now uses compact two-line rows with aligned status, target,
+date, and arrow columns. Workflow summaries include EDA, plan, and training
+steps; training completion is shown only when a Verified trust event matches
+the project, dataset, and current plan. The list has status filters, sorting,
+list/grid views, a data-backed ⌘K project search, a loading skeleton, a useful
+empty state, inline create validation, and the existing create toast. The
+sidebar now has quieter project navigation, clearer section labels, a demo
+workspace identity, and an accessible collapse control.
+
+The browser fixture covers five distinct names and Draft, EDA reviewed, Plan
+approved, Running, Failed, and missing-target states. Frontend validation
+passed: 77 Vitest tests, typecheck, lint, production build, and the Projects
+Playwright acceptance at 375px, 768px, and 1280px. The persisted local
+acceptance project records were left untouched; realistic variety is in tests.
+
 ## Workspace review workflow polish (2026-10-23)
 
 Updated the Projects list to present generated acceptance names and hash-based
