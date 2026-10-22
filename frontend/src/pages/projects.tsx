@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowUpRight, Award, Box, Database, FileCode2, FolderKanban, Package, Play, Save, ShieldAlert } from "../components/icons";
+import { ArrowUpRight, Award, Box, Check, Database, FileCode2, FolderKanban, Package, Play, Save, ShieldAlert } from "../components/icons";
 import { toast } from "sonner";
 import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { JobProgress } from "../components/JobProgress";
@@ -69,11 +69,11 @@ export function ProjectsPage() {
   const registeredDatasets = datasets.data ?? [];
   return <div className="projects-index">
     <div className="project-page-heading">
-      <div><span className="project-eyebrow">GLASSBOX / WORKSPACE</span><h1>Projects</h1><p>Dataset-anchored workspaces for reviewable ML experiments.</p></div>
-      <span className="project-count mono">{records.length.toString().padStart(2, "0")} WORKSPACES</span>
+      <div><span className="project-eyebrow">Workspace</span><h1>Projects</h1><p>Dataset-anchored workspaces for reviewable ML experiments.</p></div>
+      <span className="project-count mono">{records.length.toLocaleString()} projects</span>
     </div>
     <div className="projects-index-grid">
-      <WorkspaceCard title="Recent projects" eyebrow="WORKSPACES" className="projects-list-card">
+      <WorkspaceCard title="Recent projects" eyebrow="Project list" className="projects-list-card">
         {records.length ? <div className="project-list">{records.map((project) => <Link className="project-list-row" key={project.id} to={`/projects/${project.id}`}>
           <span className="project-list-icon"><FolderKanban size={17} /></span>
           <span className="project-list-main"><strong>{project.name}</strong><small title={project.dataset_name}>{project.dataset_name} · {project.rows.toLocaleString()} rows · {project.columns} columns</small></span>
@@ -81,7 +81,7 @@ export function ProjectsPage() {
           <ArrowUpRight size={15} aria-hidden="true" />
         </Link>)}</div> : <EmptyState title="No projects yet" description="Create a workspace from a registered dataset. Upload data first if your dataset list is empty." action={registeredDatasets.length === 0 ? <Link className="button button-primary" to="/datasets/upload">Upload dataset</Link> : undefined} />}
       </WorkspaceCard>
-      <WorkspaceCard title="New project" eyebrow="START WITH REGISTERED DATA" className="project-create-card">
+      <WorkspaceCard title="New project" eyebrow="Start with registered data" className="project-create-card">
         {registeredDatasets.length === 0 ? <div className="project-create-empty"><Database size={19} /><p>Projects start from a dataset that has completed ingestion.</p><Link className="text-link" to="/datasets/upload">Upload a CSV or Parquet file →</Link></div> : <form className="project-create-form" onSubmit={(event) => { event.preventDefault(); create.mutate(); }}>
           <label htmlFor="project-name">Project name</label>
           <Input id="project-name" value={name} onChange={(event) => setName(event.target.value)} placeholder="e.g. Churn analysis" maxLength={200} required />
@@ -238,7 +238,7 @@ export function ProjectWorkspacePage() {
     <div className="project-workspace-heading">
       <div className="project-title-row">
         <span className="project-cube" aria-hidden="true"><Box size={25} strokeWidth={1.5} /></span>
-        <div><span className="project-eyebrow">PROJECT WORKSPACE</span><h1>{project.name}</h1><p>{project.dataset_name} · {taskLabel}</p></div>
+        <div><span className="project-eyebrow">Workspace</span><h1>{project.name}</h1><p>{project.dataset_name} · {taskLabel}</p></div>
       </div>
       <div className="project-heading-actions">
         <Link className="button button-secondary" to={`/projects/${project.id}/leakage`}><ShieldAlert size={15} />Leakage &amp; shortcuts</Link>
@@ -249,11 +249,11 @@ export function ProjectWorkspacePage() {
       </div>
     </div>
     <div className="project-identity-strip" aria-label="Project dataset identity">
-      <span><Database size={14} />{project.dataset_name}</span><span>{project.rows.toLocaleString()} rows</span><span>{project.columns.toLocaleString()} columns</span><span>{formatBytes(project.size_bytes)}</span><code title={project.dataset_hash}>{project.dataset_hash.slice(0, 16)}…</code>
+      <span><Database size={14} /><span className="project-identity-name">{project.dataset_name}</span></span><span>{project.rows.toLocaleString()} rows</span><span>{project.columns.toLocaleString()} columns</span><span>{formatBytes(project.size_bytes)}</span><code title={project.dataset_hash}>{project.dataset_hash.slice(0, 16)}…</code>
     </div>
     <div className="pipeline-track" aria-label="Pipeline stage status">
       {pipeline.map((stage, index) => <Link key={stage.name} to={stage.to ?? datasetUrl} className={`pipeline-stage pipeline-${stage.status}`} title={`${stage.name}: ${stage.detail}`}>
-        <span className="pipeline-marker">{stage.status === "completed" ? "✓" : stage.status === "failed" ? "!" : String(index + 1)}</span><span><strong>{stage.name}</strong><small>{stage.detail}</small></span>{index < pipeline.length - 1 && <i aria-hidden="true" />}
+        <span className="pipeline-marker">{stage.status === "completed" ? <Check size={13} strokeWidth={2} /> : stage.status === "failed" ? "!" : String(index + 1)}</span><span><strong>{stage.name}</strong><small>{stage.detail}</small></span>{index < pipeline.length - 1 && <i aria-hidden="true" />}
       </Link>)}
     </div>
     {targetContextMismatch && <aside className="project-target-warning" role="alert">
@@ -263,7 +263,7 @@ export function ProjectWorkspacePage() {
 
     <div className="project-dashboard-grid">
       <div className="project-primary-column">
-      <WorkspaceCard title="Dataset overview" eyebrow="REGISTERED INPUT" className="project-overview-card">
+      <WorkspaceCard title="Dataset overview" eyebrow="Registered dataset" className="project-overview-card">
         <div className="workspace-metric-strip">
           <Metric label="Rows" value={project.rows.toLocaleString()} /><Metric label="Columns" value={String(project.columns)} /><Metric label="Numeric" value={String(dataStats.numeric ?? "Not analyzed")} /><Metric label="Categorical" value={String(dataStats.categorical ?? "Not analyzed")} /><Metric label="Missing cells" value={dataStats.missing === null ? "Not analyzed" : dataStats.missing.toLocaleString()} />
         </div>
@@ -271,7 +271,7 @@ export function ProjectWorkspacePage() {
         {!edaArtifact && <p className="workspace-note">Column roles and missing-value totals appear after an EDA report is persisted.</p>}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Data insights" eyebrow="PERSISTED EDA" className="project-eda-card" action={latestEda && <Link className="project-card-link" to={`/jobs/${latestEda.id}`}>EDA job <ArrowUpRight size={13} /></Link>}>
+      <WorkspaceCard title="Data insights" eyebrow="Exploratory analysis" className="project-eda-card" action={latestEda && <Link className="project-card-link" to={`/jobs/${latestEda.id}`}>EDA job <ArrowUpRight size={13} /></Link>}>
         {edaTarget && <p className={`eda-target-provenance${edaMatchesTarget ? "" : " is-historical"}`}>Target-aware EDA recorded for <code>{edaTarget}</code>{edaMatchesTarget ? " · matches this project" : " · different from the current project target"}</p>}
         {latestEda && <div className="workspace-job-state"><StatusBadge status={latestEda.status} /><span>{latestEda.progress?.stage ? humanize(latestEda.progress.stage) : "Durable job snapshot"}</span>{latestEda.status !== "SUCCEEDED" && <Link className="text-link" to={`/jobs/${latestEda.id}`}>View execution</Link>}</div>}
         {edaResult.isPending && latestSuccessfulEda && <Loading label="Loading persisted EDA report…" />}
@@ -279,13 +279,13 @@ export function ProjectWorkspacePage() {
         {edaArtifact ? <EdaDashboard artifact={edaArtifact} /> : !latestEda ? <EmptyState title="EDA has not run" description="Run an analysis from the dataset view. Target-aware EDA records target, correlation, and leakage evidence." action={<Link className="button button-secondary" to={datasetUrl}>Review dataset</Link>} /> : latestEda.status === "FAILED" ? <p className="workspace-note">The latest EDA job failed. Open its job record to inspect the stable error category.</p> : latestEda.status !== "SUCCEEDED" ? <p className="workspace-note">EDA is {latestEda.status.toLowerCase()}. This panel will load its persisted report after the worker completes.</p> : <EmptyState title="EDA completed without a structured report" description="The job is successful, but no EDA report is available from its result endpoint." />}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Model comparison" eyebrow="RECORDED EXPERIMENT RUNS" className="project-model-card" action={relatedExperiments[0] && <Link className="project-card-link" to={`/experiments/${relatedExperiments[0].id}?tab=diagnostics`}>Diagnostics <ArrowUpRight size={13} /></Link>}>
+      <WorkspaceCard title="Model comparison" eyebrow="Experiment runs" className="project-model-card" action={relatedExperiments[0] && <Link className="project-card-link" to={`/experiments/${relatedExperiments[0].id}?tab=diagnostics`}>Diagnostics <ArrowUpRight size={13} /></Link>}>
         {successfulTraining && !trainingMatchesTarget ? <EmptyState title="Historical runs use another target" description={`The latest completed run is for ${trainingTarget ?? "an unrecorded target"}; scores from it are not compared with ${project.target ?? "the current project"}.`} action={activeExperiment && <Link className="text-link" to={`/experiments/${activeExperiment.id}?tab=diagnostics`}>Inspect historical run →</Link>} /> : runsQuery.isPending && Boolean(activeExperiment) ? <Loading label="Loading runs for the selected experiment…" /> : runsQuery.error ? <ErrorNotice message={runsQuery.error.message} onRetry={() => void runsQuery.refetch()} /> : successfulRuns.length && primaryMetric ? <RunComparison runs={successfulRuns} metric={primaryMetric} /> : activeExperiment ? <div className="workspace-note">No comparable successful run scores are recorded for the selected experiment. {runsQuery.data?.length ? "The run records do not expose the selected primary metric." : "Complete an approved training job to add run results."}</div> : <EmptyState title="No experiment for this target" description="Training metrics appear after an approved plan for the selected target has completed." action={<Link className="text-link" to={datasetUrl}>Review data and create a plan →</Link>} />}
         {trainingMatchesTarget && typeof selectedModel === "string" && <div className="selected-model-line"><span>Configured model</span><strong>{humanize(selectedModel)}</strong><span className="workspace-evidence-tag">approved configuration</span></div>}
         {relatedExperiments.length > 0 && <div className="experiment-links">{relatedExperiments.slice(0, 4).map((experiment) => <Link key={experiment.id} to={`/experiments/${experiment.id}`}><span className="mono">{experiment.id}</span><StatusBadge status={experiment.status} /></Link>)}</div>}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Best model" eyebrow={bestRun ? "RECORDED VALIDATION RESULT" : "APPROVED MODEL"} className="project-best-model-card">
+      <WorkspaceCard title="Best model" eyebrow={bestRun ? "Validation result" : "Approved model"} className="project-best-model-card">
         {successfulTraining && !trainingMatchesTarget ? <EmptyState title="No current-target model ranking" description="The available model and its metrics belong to a different target. Historical artifacts remain available in the execution record." /> : bestRun ? <>
           <div className="best-model-title"><span><Award size={19} /></span><div><strong>{humanize(bestRun.run.model)}</strong><small>Selected by recorded {humanize(primaryMetric ?? "metric")}</small></div></div>
           <div className="best-model-score"><span>{humanize(primaryMetric ?? "primary metric")}</span><strong>{bestRun.score.toPrecision(4)}</strong></div>
@@ -296,7 +296,7 @@ export function ProjectWorkspacePage() {
         {trainingMatchesTarget && diagnosticsQuery.data !== undefined && diagnosticsQuery.data !== null && <FeatureImportanceSummary value={diagnosticsQuery.data} />}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Execution console" eyebrow="DURABLE WORKER SNAPSHOT" className="project-console-card" action={currentTraining && <Link className="project-card-link" to={`/jobs/${currentTraining.id}`}>Job details <ArrowUpRight size={13} /></Link>}>
+      <WorkspaceCard title="Execution console" eyebrow="Worker status" className="project-console-card" action={currentTraining && <Link className="project-card-link" to={`/jobs/${currentTraining.id}`}>Job details <ArrowUpRight size={13} /></Link>}>
         {currentTraining ? <JobProgress job={currentTraining} live={activeJobState.streamConnected} /> : latestPlan ? <div className="workspace-job-state"><StatusBadge status={latestPlan.status} /><span>Plan generation {latestPlan.status.toLowerCase()}</span><Link className="text-link" to={`/plans/${latestPlan.id}`}>Review plan →</Link></div> : <EmptyState title="No execution recorded" description="Glassbox stores the latest worker progress snapshot; it does not reconstruct historical console output." />}
         {successfulTraining && !trainingMatchesTarget && <p className="project-history-note">This execution used target <code>{trainingTarget ?? recordedTarget ?? "not recorded"}</code>. It is shown as history and is not a result for the current project target.</p>}
         {trainingResult.isPending && successfulTraining && <Loading label="Loading persisted training result…" />}
@@ -306,7 +306,7 @@ export function ProjectWorkspacePage() {
         {preprocessingQuery.data !== undefined && <details className="project-result-details"><summary>Executed feature schema</summary><JsonTreeSafe value={preprocessingQuery.data} /></details>}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Generated training.py" eyebrow={trainingMatchesTarget ? "EXACT EXECUTED ARTIFACT" : `HISTORICAL ARTIFACT · ${trainingTarget ?? "TARGET NOT RECORDED"}`} className="project-script-card" action={modelJob && artifactIds.has("training-script") && <a className="project-card-link" href={api.artifactUrl(modelJob.id, "training-script")} download="training.py">Download <ArrowUpRight size={13} /></a>}>
+      <WorkspaceCard title="Generated training.py" eyebrow={trainingMatchesTarget ? "Executed artifact" : `Historical artifact · ${trainingTarget ?? "target not recorded"}`} className="project-script-card" action={modelJob && artifactIds.has("training-script") && <a className="project-card-link" href={api.artifactUrl(modelJob.id, "training-script")} download="training.py">Download <ArrowUpRight size={13} /></a>}>
         {successfulTraining && artifactsQuery.isPending ? <Loading label="Checking the package manifest for training.py…" /> : successfulTraining && artifactsQuery.error ? <ErrorNotice message={artifactsQuery.error.message} onRetry={() => void artifactsQuery.refetch()} /> : successfulTraining && artifactIds.has("training-script") ? <>
           <div className="script-toolbar"><span><FileCode2 size={14} /> training.py</span>{scriptQuery.data?.identitySha256 && <code title={scriptQuery.data.identitySha256}>{scriptQuery.data.identitySha256.slice(0, 12)}…</code>}<Button variant="quiet" className="script-toggle" onClick={() => setScriptOpen((open) => !open)}>{scriptOpen ? "Hide source" : "View source"}</Button></div>
           {scriptOpen && (scriptQuery.isPending ? <Loading label="Loading manifest-verified script…" /> : scriptQuery.error ? <ErrorNotice message={scriptQuery.error.message} onRetry={() => void scriptQuery.refetch()} /> : <pre className="training-source"><code>{scriptQuery.data?.text ?? "The generated script is unavailable."}</code></pre>)}
@@ -314,7 +314,7 @@ export function ProjectWorkspacePage() {
         </> : <EmptyState title="Training script not available" description="A completed, verified training package is required. Ingestion and EDA jobs do not produce training.py." />}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Model package" eyebrow={trainingMatchesTarget ? "PORTABLE ARTIFACT" : `HISTORICAL PACKAGE · ${trainingTarget ?? "TARGET NOT RECORDED"}`} className="project-package-card" action={successfulTraining && artifactIds.has("model-package") && <a className="project-card-link" href={api.artifactUrl(successfulTraining.id, "model-package")} download="glassbox-model-package.zip">Download package <ArrowUpRight size={13} /></a>}>
+      <WorkspaceCard title="Model package" eyebrow={trainingMatchesTarget ? "Portable artifact" : `Historical package · ${trainingTarget ?? "target not recorded"}`} className="project-package-card" action={successfulTraining && artifactIds.has("model-package") && <a className="project-card-link" href={api.artifactUrl(successfulTraining.id, "model-package")} download="glassbox-model-package.zip">Download package <ArrowUpRight size={13} /></a>}>
         {successfulTraining ? artifactsQuery.isPending ? <Loading label="Checking package manifest…" /> : artifactsQuery.error ? <ErrorNotice message={artifactsQuery.error.message} onRetry={() => void artifactsQuery.refetch()} /> : <>
           {!trainingMatchesTarget && <p className="project-history-note">This package is preserved from the <code>{trainingTarget ?? recordedTarget ?? "unrecorded"}</code> target run. It is not the current target’s model.</p>}
           <div className="package-result"><Package size={18} /><div><strong>{artifactsQuery.data?.artifacts.find((item) => item.id === "model-package")?.filename ?? "Portable package"}</strong><small>Manifest-backed package · {artifactsQuery.data?.artifacts.find((item) => item.id === "model-package")?.size_bytes.toLocaleString() ?? "—"} bytes</small></div></div>
@@ -326,7 +326,7 @@ export function ProjectWorkspacePage() {
         </> : <EmptyState title="No model package published" description="An approved training job must complete before a portable model package is available." />}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Project settings" eyebrow="PERSISTED WORKSPACE" className="project-settings-card">
+      <WorkspaceCard title="Project settings" eyebrow="Saved workspace" className="project-settings-card">
         <form className="project-settings-form" onSubmit={(event) => { event.preventDefault(); update.mutate(); }}>
           <label htmlFor="edit-project-name">Project name</label><Input id="edit-project-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required />
           <label htmlFor="edit-project-target">Target column</label><Input id="edit-project-target" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Not selected" maxLength={256} />
@@ -336,17 +336,17 @@ export function ProjectWorkspacePage() {
         <div className="project-provenance"><span>Created {formatDate(project.created_at)}</span><code title={project.id}>Project {project.id.slice(0, 12)}…</code></div>
       </WorkspaceCard>
 
-      <WorkspaceCard title="Execution history" eyebrow="RELATED DURABLE JOBS" className="project-history-card">
+      <WorkspaceCard title="Execution history" eyebrow="Related jobs" className="project-history-card">
         {jobsQuery.isPending ? <Loading label="Loading linked jobs…" /> : <DataTable headers={["Operation", "Job", "State", "Updated", ""]} rows={relatedJobs.slice(0, 8)} renderRow={(job) => <tr key={job.id}><td>{humanize(job.kind)}</td><td><Link className="mono" to={`/jobs/${job.id}`} title={job.id}>{job.id.slice(0, 12)}…</Link></td><td><StatusBadge status={job.status} /></td><td>{formatDate(job.updated_at)}</td><td><Link className="project-card-link" to={job.kind === "plan" ? `/plans/${job.id}` : `/jobs/${job.id}`}>Open</Link></td></tr>} empty={<EmptyState title="No linked jobs yet" description="EDA, plans, and approved training jobs for this dataset will appear here." />} />}
       </WorkspaceCard>
       </div>
 
       <aside className="project-context-column" aria-label="Decision and quality evidence">
-        <WorkspaceCard title="Decision Ledger" eyebrow={edaTarget ? `EDA EVIDENCE · TARGET ${edaTarget}` : "RECORDED EVIDENCE"} className="project-ledger-card" action={<Link className="project-card-link" to={activeExperiment ? `/experiments/${activeExperiment.id}#decisions` : datasetUrl}>Full record <ArrowUpRight size={13} /></Link>}>
+        <WorkspaceCard title="Decision Ledger" eyebrow={edaTarget ? `EDA target · ${edaTarget}` : "Recorded evidence"} className="project-ledger-card" action={<Link className="project-card-link" to={activeExperiment ? `/experiments/${activeExperiment.id}#decisions` : datasetUrl}>Full record <ArrowUpRight size={13} /></Link>}>
           {Array.isArray(metricsLedger) && metricsLedger.length > 0 ? <LedgerRecords value={metricsLedger} limit={6} prioritizeTarget={project.target} /> : ledgerQuery.isPending && (latestSuccessfulEda || successfulTraining) ? <Loading label="Loading persisted Decision Ledger…" /> : <EmptyState title="No ledger entries linked yet" description="Run target-aware EDA or generate a plan to record dataset and feature decisions." action={<Link className="text-link" to={datasetUrl}>Open data review →</Link>} />}
         </WorkspaceCard>
 
-        <WorkspaceCard title="Recorded findings" eyebrow="QUALITY & LEAKAGE EVIDENCE" className="project-findings-card" action={latestSuccessfulEda && <Link className="project-card-link" to={`/jobs/${latestSuccessfulEda.id}`}>Full EDA report <ArrowUpRight size={13} /></Link>}>
+        <WorkspaceCard title="Recorded findings" eyebrow="Quality and leakage" className="project-findings-card" action={latestSuccessfulEda && <Link className="project-card-link" to={`/jobs/${latestSuccessfulEda.id}`}>Full EDA report <ArrowUpRight size={13} /></Link>}>
           {edaArtifact ? <FindingSummary artifact={edaArtifact} /> : <EmptyState title="No findings recorded" description="Data quality and leakage findings appear here after Glassbox persists an EDA report." />}
         </WorkspaceCard>
       </aside>
@@ -371,7 +371,7 @@ export function ModelRegistryPage() {
     enabled: jobs.isSuccess && candidates.length > 0,
   });
   return <div className="projects-index">
-    <div className="project-page-heading"><div><span className="project-eyebrow">ARTIFACTS / VERIFIED PACKAGES</span><h1>Model Registry</h1><p>Completed training packages discoverable through the existing manifest-checked artifact API.</p></div></div>
+    <div className="project-page-heading"><div><span className="project-eyebrow">Verified packages</span><h1>Model Registry</h1><p>Completed training packages discoverable through the existing manifest-checked artifact API.</p></div></div>
     {jobs.isPending ? <Loading label="Loading completed training jobs…" /> : jobs.error ? <ErrorNotice message={jobs.error.message} onRetry={() => void jobs.refetch()} /> : packages.isPending && candidates.length > 0 ? <Loading label="Checking package manifests…" /> : packages.error ? <ErrorNotice message={packages.error.message} onRetry={() => void packages.refetch()} /> : <section className="registry-table-wrap">
       <DataTable headers={["Training job", "Package", "Manifest SHA-256", "Updated", ""]} rows={packages.data ?? []} renderRow={(entry) => <tr key={entry.job.id}>
         <td><Link className="mono" title={entry.job.id} to={`/jobs/${entry.job.id}`}>{entry.job.id.slice(0, 16)}…</Link></td>
@@ -389,7 +389,7 @@ export function ReportsPage() {
   const jobs = useQuery({ queryKey: ["jobs"], queryFn: ({ signal }) => api.jobs(signal) });
   const reportJobs = (jobs.data ?? []).filter((job) => ["eda", "training", "verification", "prediction"].includes(job.kind)).slice(0, 100);
   return <div className="projects-index">
-    <div className="project-page-heading"><div><span className="project-eyebrow">RECORDED OUTPUTS</span><h1>Reports</h1><p>EDA, training, verification, and prediction outputs linked to durable job results.</p></div></div>
+    <div className="project-page-heading"><div><span className="project-eyebrow">Recorded outputs</span><h1>Reports</h1><p>EDA, training, verification, and prediction outputs linked to durable job results.</p></div></div>
     {jobs.isPending ? <Loading label="Loading report-producing jobs…" /> : jobs.error ? <ErrorNotice message={jobs.error.message} onRetry={() => void jobs.refetch()} /> : <section className="registry-table-wrap">
       <DataTable headers={["Report type", "Job ID", "State", "Progress stage", "Updated", ""]} rows={reportJobs} renderRow={(job) => <tr key={job.id}><td>{humanize(job.kind)}</td><td><Link className="mono" title={job.id} to={`/jobs/${job.id}`}>{job.id.slice(0, 16)}…</Link></td><td><StatusBadge status={job.status} /></td><td>{job.progress?.stage ? humanize(job.progress.stage) : "No stage snapshot"}</td><td>{formatDate(job.updated_at)}</td><td><Link className="table-link" to={`/jobs/${job.id}#result`}>Open result →</Link></td></tr>} empty={<EmptyState title="No report-producing jobs" description="EDA and model workflow results will appear after their worker jobs complete." />} />
     </section>}
@@ -399,7 +399,7 @@ export function ReportsPage() {
 export function SettingsPage({ dark, onToggleTheme }: { dark: boolean; onToggleTheme: () => void }) {
   const ready = useQuery({ queryKey: ["ready"], queryFn: ({ signal }) => api.ready(signal), retry: false });
   return <div className="projects-index">
-    <div className="project-page-heading"><div><span className="project-eyebrow">WORKSPACE CONFIGURATION</span><h1>Settings</h1><p>Local interface preference and service readiness.</p></div></div>
+    <div className="project-page-heading"><div><span className="project-eyebrow">Workspace configuration</span><h1>Settings</h1><p>Local interface preference and service readiness.</p></div></div>
     <div className="settings-grid">
       <section className="settings-row"><div><strong>Appearance</strong><p>Choose the workspace color theme. Preference is saved in this browser.</p></div><Button variant="secondary" aria-pressed={dark} onClick={onToggleTheme}>{dark ? "Dark theme" : "Light theme"} · Switch</Button></section>
       <section className="settings-row"><div><strong>Job backend</strong><p>Readiness is reported by the configured Glassbox API. Database credentials are not exposed here.</p></div>{ready.isPending ? <span>Checking…</span> : ready.isSuccess ? <span className="workspace-ready">{ready.data.queue} · ready</span> : <span className="workspace-error">Unavailable</span>}</section>
@@ -414,7 +414,7 @@ export function DocumentationPage() {
     ["Durable jobs", "/docs/jobs.md", "Job types, progress snapshots, leases, and recovery."],
     ["Frontend and Compose", "/docs/frontend-and-compose.md", "Local UI, API, worker, and shared artifact storage."],
   ];
-  return <div className="projects-index"><div className="project-page-heading"><div><span className="project-eyebrow">GLASSBOX / REFERENCE</span><h1>Documentation</h1><p>Project documentation is maintained in the repository.</p></div></div><div className="documentation-list">{links.map(([title, path, description]) => <div key={path}><strong>{title}</strong><code>{path}</code><p>{description}</p></div>)}</div><p className="workspace-note">These paths are repository references and are not served by the local browser application.</p></div>;
+  return <div className="projects-index"><div className="project-page-heading"><div><span className="project-eyebrow">Reference</span><h1>Documentation</h1><p>Project documentation is maintained in the repository.</p></div></div><div className="documentation-list">{links.map(([title, path, description]) => <div key={path}><strong>{title}</strong><code>{path}</code><p>{description}</p></div>)}</div><p className="workspace-note">These paths are repository references and are not served by the local browser application.</p></div>;
 }
 
 function summarizeEda(artifact: Record<string, unknown> | null): { numeric: number | null; categorical: number | null; missing: number | null } {

@@ -306,7 +306,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
         <Link className={`sidebar-quick-action${location.pathname.startsWith("/projects") ? " active" : ""}`} to="/projects" title={collapsed ? "New Project" : undefined} onClick={closeMobile}>
           <FolderPlus size={16} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">New Project</span>
         </Link>
-        <div className="nav-caption">WORKSPACE</div>
+        <div className="nav-caption">Workspace</div>
         <nav aria-label="Workspace navigation" className="main-nav">
           {workspaceNavigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
@@ -315,7 +315,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
             </NavLink>
           ))}
         </nav>
-        <div className="nav-caption nav-caption-analysis">ANALYSIS</div>
+        <div className="nav-caption nav-caption-analysis">Analysis</div>
         <nav aria-label="Analysis navigation" className="main-nav main-nav-analysis">
           {analysisNavigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
@@ -324,7 +324,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
             </NavLink>
           ))}
         </nav>
-        <div className="nav-caption nav-caption-operations">EXECUTION</div>
+        <div className="nav-caption nav-caption-operations">Execution</div>
         <nav aria-label="Execution navigation" className="main-nav main-nav-operations">
           {operationsNavigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>

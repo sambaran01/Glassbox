@@ -1,5 +1,19 @@
 # STATE.md
 
+## Workspace UI polish (2026-10-23)
+
+Polished the shared React workspace presentation without changing routes or
+application behavior. Page titles, navigation groups, project cards, project
+rows, metrics, form controls, tables, and status badges now have clearer visual
+hierarchy and more comfortable reading sizes. Workspace eyebrow labels use
+sentence case; primary actions and panels use restrained, flat surfaces.
+
+Reviewed the Projects page and an existing Bike Sharing project in the local
+browser at desktop and mobile viewports. `npm run build` and `npm run lint`
+passed. Browser review used a database containing historical acceptance
+fixtures; their names are test records, not curated demo content. No backend,
+cloud infrastructure, or ML behavior changed.
+
 ## Current release verification (2026-10-22)
 
 Local `main` contains real-world benchmarks and persistent artifact-trust

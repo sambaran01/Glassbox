@@ -8,8 +8,9 @@ import "./brand.css";
 import "./design.css";
 import "./refinement.css";
 import "./diagnostics.css";
-import "./readability.css";
 import "./workstation.css";
+import "./readability.css";
+import "./workspace-polish.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

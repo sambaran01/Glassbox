@@ -85,7 +85,7 @@
 .button:active:not(:disabled):not([aria-disabled="true"]) { transform: translateY(1px); }
 .button:disabled, .button[aria-disabled="true"] { cursor: not-allowed; color: hsl(var(--muted-foreground)); border-color: hsl(var(--border)); background: hsl(var(--muted)); box-shadow: none; opacity: 1; }
 .button[aria-busy="true"] { cursor: progress; }
-.button-primary { border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); box-shadow: 0 1px 1px rgb(13 25 43 / 12%); font-weight: 620; }
+.button-primary { border-color: hsl(var(--primary)); color: hsl(var(--primary-foreground)); background: hsl(var(--primary)); box-shadow: none; font-weight: 620; }
 .button-primary:hover:not(:disabled):not([aria-disabled="true"]) { border-color: var(--primary-hover); color: hsl(var(--primary-foreground)); background: var(--primary-hover); }
 .button-secondary { border-color: hsl(var(--border)); color: hsl(var(--foreground)); background: hsl(var(--secondary)); }
 .button-secondary:hover:not(:disabled):not([aria-disabled="true"]) { border-color: hsl(var(--input)); color: hsl(var(--foreground)); background: hsl(var(--muted)); }

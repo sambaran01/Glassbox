@@ -13,6 +13,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Hosted acceptance and CI passed on application source commit `794c17d6`: full PostgreSQL-backed Python suite (908 passed, 1 skipped), standard suite (868 passed, 15 skipped, 26 deselected), Linux out-of-core (64 passed), M5 replay/plugin, M6 PostgreSQL, and M6 browser workflows. Details and warning counts are in `docs/audits/release-verification-v1.0.md`.
 
 ### Changed
+- Refined the React workspace hierarchy with clearer page and panel headings, more readable project and dataset rows, larger form controls, sentence-case section labels, and calmer surfaces while preserving existing routes and workflows.
 - Reworked the public landing page around Glassbox's transparent AutoML workflow,
   real product captures, evidence-backed benchmark context, and explicit hosted
   demo limits. The workspace and application behavior are unchanged.
