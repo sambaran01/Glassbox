@@ -1,5 +1,25 @@
 # STATE.md
 
+## Workspace review workflow polish (2026-10-23)
+
+Updated the Projects list to present generated acceptance names and hash-based
+upload filenames in a shorter readable form, with the recorded update date shown
+separately. Existing project records were not renamed or deleted. Workflow
+badges are derived from linked job evidence: EDA requires a successful report
+for the current target; approval requires the selected current plan to be
+approved for that target. Missing evidence stays Draft; failed evidence lookups
+are shown as unavailable rather than guessed. A stale plan is not current.
+
+Project, dataset, job, and table rows now have more padding and hover feedback
+without per-row dividers. The workspace uses canvas, panel, and raised surfaces
+with subtle borders, stronger primary actions, custom select arrows, visible
+focus rings, 150ms transitions, and reduced-motion support. Date/name helpers,
+workflow semantics, and the Projects view have regression coverage. Frontend
+validation passed 72 tests serially, lint, production build, and a Playwright
+review at 375px, 768px, and 1280px. A run that launched all checks concurrently
+had one transient App workflow assertion timeout; the test passed alone, and
+the complete serial suite passed after the concurrent processes stopped.
+
 ## Workspace UI polish (2026-10-23)
 
 Polished the shared React workspace presentation without changing routes or

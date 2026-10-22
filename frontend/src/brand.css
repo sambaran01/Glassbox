@@ -63,9 +63,10 @@
   --sidebar: #f0f4f8;
   --shadow: 0 1px 2px rgb(20 38 60 / 5%);
   --shadow-soft: 0 1px 2px rgb(20 38 60 / 5%);
+  --workspace-canvas: #f7f9fc;
   --workspace-surface: #ffffff;
   --workspace-raised: #edf2f7;
-  --workspace-line: #d8e1eb;
+  --workspace-line: rgb(31 45 61 / 8%);
   --workspace-accent: #1e63d7;
   --workspace-blue: #2776d2;
   --workspace-mint: #31744b;
@@ -117,9 +118,10 @@
   --sidebar: #111923;
   --shadow: 0 1px 2px rgb(0 0 0 / 20%);
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 20%);
+  --workspace-canvas: #0d1117;
   --workspace-surface: #151b24;
   --workspace-raised: #1c2530;
-  --workspace-line: #2b3745;
+  --workspace-line: rgb(255 255 255 / 7%);
   --workspace-accent: #5b9cff;
   --workspace-blue: #7cb1ff;
   --workspace-mint: #95d9b0;

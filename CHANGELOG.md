@@ -5,14 +5,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added project workflow badges derived from persisted evidence: a matching successful EDA report, or a selected current plan with approved status.
 - Added durable, content-addressed `Verified`, `Superseded`, and `Invalidated` training-artifact trust history. Job history, comparison selection, Failure Lab, and package exports expose the evidence state without mutating immutable packages.
 - Added paired real-world ML benchmarks for UCI Adult Income, Bike Sharing, Bank Marketing, and Covertype. Raw measurements and the reproducible summary are in `docs/audits/real-world-ml-benchmarks-v1.0.md` and `.json`.
 - Added separate PowerShell commands for reviewing and confirming AWS deployment and teardown plans from the repository root.
 
 ### Verified
+- Frontend checks passed for 72 Vitest tests, workspace lint/build, and the Projects-page Playwright review at 375px, 768px, and 1280px. The browser test covers readable record labels and dates, evidence-backed badges, row hover, spacing, and select/button styling.
 - Hosted acceptance and CI passed on application source commit `794c17d6`: full PostgreSQL-backed Python suite (908 passed, 1 skipped), standard suite (868 passed, 15 skipped, 26 deselected), Linux out-of-core (64 passed), M5 replay/plugin, M6 PostgreSQL, and M6 browser workflows. Details and warning counts are in `docs/audits/release-verification-v1.0.md`.
 
 ### Changed
+- Cleaned acceptance-run labels and generated dataset filenames in the project list, moved recorded update dates out of project names, and replaced list dividers with padded hover rows. Workspace surfaces now use a quieter three-tone palette, 8%-opacity borders, 150ms interaction transitions, clearer keyboard focus, a custom select arrow, and reduced-motion handling. Stored project records remain unchanged.
 - Refined the React workspace hierarchy with clearer page and panel headings, more readable project and dataset rows, larger form controls, sentence-case section labels, and calmer surfaces while preserving existing routes and workflows.
 - Reworked the public landing page around Glassbox's transparent AutoML workflow,
   real product captures, evidence-backed benchmark context, and explicit hosted

@@ -260,7 +260,7 @@ describe("Glassbox browser workflow", () => {
     expect(screen.getByText("Historical runs use another target")).toBeInTheDocument();
     expect(screen.getByText("No current-target model ranking")).toBeInTheDocument();
     expect(screen.queryByText("1.0000")).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Model package" })).toHaveTextContent("HISTORICAL PACKAGE");
+    expect(screen.getByRole("region", { name: "Model package" })).toHaveTextContent("Historical package");
     expect(screen.getByRole("region", { name: "Model package" })).toHaveTextContent("weekday");
     expect(apiMock.artifactJson).not.toHaveBeenCalledWith(trainingJob.id, "diagnostics", expect.any(AbortSignal));
   });
