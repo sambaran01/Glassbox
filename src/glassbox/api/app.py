@@ -39,6 +39,16 @@ from glassbox.api.model_comparison import (
     ModelComparisonSubmission,
     model_comparison_idempotency_key,
 )
+from glassbox.api.public_demo import (
+    PUBLIC_DEMO_ALLOWED_JOB_KINDS,
+    DatasetColumnLimitExceeded,
+    DatasetRowLimitExceeded,
+    InvalidDemoDataset,
+    PublicDemoMiddleware,
+    count_dataset_rows,
+    public_demo_eda_limits_are_safe,
+    public_demo_scan_limits_are_safe,
+)
 from glassbox.core.settings import Settings
 from glassbox.core.staging import publish_file_no_replace
 from glassbox.ingest.formats import detect_format
@@ -803,6 +813,12 @@ def create_app(
         request_limit=config.max_request_bytes,
         upload_limit=config.upload_limit_bytes,
     )
+    app.add_middleware(
+        PublicDemoMiddleware,
+        enabled=config.public_demo_mode,
+        requests_per_minute=config.public_demo_requests_per_minute,
+    )
+    public_demo_submission_lock = asyncio.Lock()
 
     async def enqueue(
         request: Request,
@@ -814,15 +830,47 @@ def create_app(
         retry_safe: bool = False,
     ) -> Job:
         try:
-            return await run_in_threadpool(
-                request.app.state.queue.submit,
-                kind,
-                payload,
-                idempotency_key=idempotency_key,
-                max_attempts=max_attempts,
-                retry_safe=retry_safe,
-                schema_version=1,
-            )
+
+            async def submit_to_queue() -> Job:
+                return await run_in_threadpool(
+                    request.app.state.queue.submit,
+                    kind,
+                    payload,
+                    idempotency_key=idempotency_key,
+                    max_attempts=max_attempts,
+                    retry_safe=retry_safe,
+                    schema_version=1,
+                )
+
+            if not config.public_demo_mode:
+                return await submit_to_queue()
+
+            async with public_demo_submission_lock:
+                recent_jobs = await run_in_threadpool(
+                    request.app.state.queue.list, limit=1000
+                )
+                duplicate_key = idempotency_key is not None and any(
+                    job.idempotency_key == idempotency_key for job in recent_jobs
+                )
+                active_jobs = sum(
+                    job.status in {JobStatus.QUEUED, JobStatus.RUNNING}
+                    for job in recent_jobs
+                )
+                if not duplicate_key and (
+                    len(recent_jobs) == 1000
+                    or active_jobs >= config.public_demo_max_active_jobs
+                ):
+                    raise HTTPException(
+                        status_code=429,
+                        detail=_error(
+                            "public_demo_queue_full",
+                            "The public demo is processing its allowed background job.",
+                        ),
+                        headers={"Retry-After": "60"},
+                    )
+                return await submit_to_queue()
+        except HTTPException:
+            raise
         except ValueError as exc:
             conflict = idempotency_key is not None and "idempotency" in str(exc).lower()
             raise HTTPException(
@@ -898,6 +946,14 @@ def create_app(
             str | None, Header(alias="Idempotency-Key")
         ] = None,
     ) -> JSONResponse:
+        if config.public_demo_mode and body.kind not in PUBLIC_DEMO_ALLOWED_JOB_KINDS:
+            raise HTTPException(
+                status_code=403,
+                detail=_error(
+                    "public_demo_execution_disabled",
+                    "This job type is disabled in the public demo.",
+                ),
+            )
         if body.kind in {
             "failure_analysis",
             "model_comparison",
@@ -931,6 +987,19 @@ def create_app(
                     str(exc),
                 ),
             ) from exc
+        if (
+            config.public_demo_mode
+            and body.kind == "eda"
+            and not public_demo_eda_limits_are_safe(payload)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "public_demo_resource_limit",
+                    "EDA is limited to 2 GiB, one thread, and 30 minutes in "
+                    "the public demo.",
+                ),
+            )
         for field in ("input_path", "output_path", "package_path", "plan_path"):
             value = payload.get(field)
             if value is not None:
@@ -2421,6 +2490,18 @@ def create_app(
         request: Request,
         idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     ) -> JSONResponse:
+        if config.public_demo_mode and (
+            body.training_job_id is not None
+            or not public_demo_scan_limits_are_safe(body.limits)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail=_error(
+                    "public_demo_resource_limit",
+                    "Public demo leakage scans use the bounded default limits "
+                    "and cannot inspect training runs.",
+                ),
+            )
         project = await require_project(project_id, request)
         current = current_project_plan(project_metadata(request), project_id)
         if current is None:
@@ -4469,6 +4550,39 @@ def create_app(
                         "File extension does not match its content.",
                     ),
                 )
+            if config.public_demo_mode:
+                try:
+                    await run_in_threadpool(
+                        count_dataset_rows,
+                        temporary,
+                        suffix,
+                        config.public_demo_max_dataset_rows,
+                        config.public_demo_max_dataset_columns,
+                    )
+                except DatasetColumnLimitExceeded as exc:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=_error(
+                            "dataset_columns_exceeded",
+                            "Dataset exceeds the public demo column limit.",
+                        ),
+                    ) from exc
+                except DatasetRowLimitExceeded as exc:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=_error(
+                            "dataset_rows_exceeded",
+                            "Dataset exceeds the public demo row limit.",
+                        ),
+                    ) from exc
+                except InvalidDemoDataset as exc:
+                    raise HTTPException(
+                        status_code=422,
+                        detail=_error(
+                            "invalid_upload_content",
+                            "Dataset rows could not be validated safely.",
+                        ),
+                    ) from exc
             if published.exists():
                 raise HTTPException(
                     status_code=409,
@@ -4609,6 +4723,24 @@ def app_from_environment() -> FastAPI:
                 ),
                 "sse_poll_seconds": float(
                     os.environ.get("GLASSBOX_API_SSE_POLL_SECONDS", "1.0")
+                ),
+                "public_demo_mode": os.environ.get(
+                    "GLASSBOX_API_PUBLIC_DEMO_MODE", "false"
+                ).lower()
+                in {"true", "1", "yes"},
+                "public_demo_requests_per_minute": int(
+                    os.environ.get(
+                        "GLASSBOX_API_PUBLIC_DEMO_REQUESTS_PER_MINUTE", "120"
+                    )
+                ),
+                "public_demo_max_dataset_rows": int(
+                    os.environ.get("GLASSBOX_API_PUBLIC_DEMO_MAX_ROWS", "10000")
+                ),
+                "public_demo_max_dataset_columns": int(
+                    os.environ.get("GLASSBOX_API_PUBLIC_DEMO_MAX_COLUMNS", "100")
+                ),
+                "public_demo_max_active_jobs": int(
+                    os.environ.get("GLASSBOX_API_PUBLIC_DEMO_MAX_ACTIVE_JOBS", "1")
                 ),
             }
         )

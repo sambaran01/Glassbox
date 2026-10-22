@@ -11,15 +11,24 @@ locals {
   release_bucket         = "${var.name_prefix}-${local.account_id}-${var.aws_region}"
   release_param_name     = "/${var.name_prefix}/app-release-ref"
   overlay_param_name     = "/${var.name_prefix}/compose-overlay-sha256"
+  domain_param_name      = "/${var.name_prefix}/domain-name"
   log_group_name         = "/${var.name_prefix}"
   release_object_key     = "releases/${var.app_release_ref}/glassbox-source.zip"
-  compose_overlay_sha256 = filesha256("${path.module}/compose.aws.yaml")
+  release_marker_path    = "${dirname(local.release_archive)}/GLASSBOX_RELEASE_COMMIT"
+  compose_overlay_path   = "${dirname(local.release_archive)}/compose.aws.yaml"
+  compose_overlay_sha256 = filesha256(local.compose_overlay_path)
   compose_overlay_key    = "deployment/${var.app_release_ref}/${local.compose_overlay_sha256}/compose.aws.yaml"
   release_archive        = startswith(var.app_release_archive, "/") || can(regex("^[A-Za-z]:", var.app_release_archive)) ? var.app_release_archive : "${path.root}/${var.app_release_archive}"
   ubuntu_ami_id          = var.ami_id == null ? data.aws_ssm_parameter.ubuntu_ami[0].value : var.ami_id
   release_ref_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.app_release_ref.name}"
   overlay_ref_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.compose_overlay_ref.name}"
+  domain_param_arn       = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.domain_name.name}"
   db_password_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${var.db_password_parameter_name}"
+  demo_auth_arn          = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${var.demo_auth_parameter_name}"
+}
+
+data "aws_kms_alias" "ssm" {
+  name = "alias/aws/ssm"
 }
 
 resource "aws_vpc" "demo" {
@@ -70,8 +79,19 @@ resource "aws_vpc_endpoint" "s3" {
 
 resource "aws_security_group" "instance" {
   name        = "${var.name_prefix}-instance"
-  description = "No inbound access; operator and service access use outbound TLS and SSM port forwarding."
+  description = "Only public HTTP/HTTPS when a domain is configured; all administration uses SSM."
   vpc_id      = aws_vpc.demo.id
+
+  dynamic "ingress" {
+    for_each = var.domain_name == "" ? [] : [80, 443]
+    content {
+      description = "Public Caddy HTTPS and ACME HTTP challenge."
+      from_port   = ingress.value
+      to_port     = ingress.value
+      protocol    = "tcp"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
+  }
 
   egress {
     description = "TLS to AWS SSM, CloudWatch Logs, Docker Hub, Ubuntu packages, and release sources."
@@ -132,7 +152,26 @@ resource "aws_iam_role_policy" "runtime" {
           local.db_password_arn,
           local.release_ref_arn,
           local.overlay_ref_arn,
+          local.domain_param_arn,
+          local.demo_auth_arn,
         ]
+      },
+      {
+        Sid      = "DecryptGlassboxDemoSecretsThroughParameterStore"
+        Effect   = "Allow"
+        Action   = ["kms:Decrypt"]
+        Resource = data.aws_kms_alias.ssm.target_key_arn
+        Condition = {
+          StringEquals = {
+            "kms:ViaService" = "ssm.${var.aws_region}.amazonaws.com"
+          }
+          ArnEquals = {
+            "kms:EncryptionContext:PARAMETER_ARN" = [
+              local.db_password_arn,
+              local.demo_auth_arn,
+            ]
+          }
+        }
       },
       {
         Sid      = "WriteContainerLogs"
@@ -260,6 +299,13 @@ resource "aws_s3_object" "release" {
   content_type = "application/zip"
   etag         = filemd5(local.release_archive)
 
+  lifecycle {
+    precondition {
+      condition     = try(trimspace(file(local.release_marker_path)) == var.app_release_ref, false)
+      error_message = "The release ZIP marker must match app_release_ref; recreate it with scripts/package-release.ps1 from that exact commit."
+    }
+  }
+
   depends_on = [
     aws_s3_bucket_public_access_block.release,
     aws_s3_bucket_ownership_controls.release,
@@ -272,10 +318,17 @@ resource "aws_s3_object" "release" {
 resource "aws_s3_object" "compose_overlay" {
   bucket       = aws_s3_bucket.release.id
   key          = local.compose_overlay_key
-  source       = "${path.module}/compose.aws.yaml"
-  source_hash  = filebase64sha256("${path.module}/compose.aws.yaml")
+  source       = local.compose_overlay_path
+  source_hash  = filebase64sha256(local.compose_overlay_path)
   content_type = "text/yaml"
-  etag         = filemd5("${path.module}/compose.aws.yaml")
+  etag         = filemd5(local.compose_overlay_path)
+
+  lifecycle {
+    precondition {
+      condition     = try(trimspace(file(local.release_marker_path)) == var.app_release_ref, false)
+      error_message = "The deployment overlay must be packaged from the same commit as app_release_ref."
+    }
+  }
 
   depends_on = [
     aws_s3_bucket_public_access_block.release,
@@ -316,6 +369,16 @@ resource "aws_ssm_parameter" "compose_overlay_ref" {
   ]
 }
 
+resource "aws_ssm_parameter" "domain_name" {
+  #checkov:skip=CKV2_AWS_34:This standard String stores a DNS hostname only, never a credential.
+  name        = local.domain_param_name
+  description = "Glassbox public hostname, or 127.0.0.1 for loopback-only SSM access."
+  type        = "String"
+  tier        = "Standard"
+  value       = var.domain_name == "" ? "127.0.0.1" : var.domain_name
+  overwrite   = true
+}
+
 resource "aws_cloudwatch_log_group" "containers" {
   #checkov:skip=CKV_AWS_158:Uses the CloudWatch Logs service-managed encryption key; a customer KMS key adds fixed monthly cost for this small demo log group.
   #checkov:skip=CKV_AWS_338:Fourteen-day retention bounds log storage cost for a restricted demonstration; longer retention is an explicit operator choice.
@@ -337,7 +400,7 @@ resource "aws_ebs_volume" "data" {
 }
 
 resource "aws_instance" "demo" {
-  #checkov:skip=CKV_AWS_88:An auto-assigned public IPv4 is required for low-cost host egress without NAT; the security group has no ingress rules and Compose binds only to loopback.
+  #checkov:skip=CKV_AWS_88:A public IPv4 is required for low-cost host egress without NAT; public ingress is gated on domain_name and limited to Caddy ports 80/443.
   #checkov:skip=CKV_AWS_126:Detailed per-instance monitoring adds recurring charges; basic metrics, Compose health checks, and CloudWatch application logs are sufficient for this demo.
   ami                         = local.ubuntu_ami_id
   instance_type               = var.instance_type
@@ -374,16 +437,20 @@ resource "aws_instance" "demo" {
 
   user_data = templatefile("${path.module}/templates/user_data.sh.tftpl", {
     aws_region                     = var.aws_region
+    aws_cli_public_key             = file("${path.module}/templates/aws-cli-signing-key.asc")
     release_bucket                 = aws_s3_bucket.release.bucket
     compose_overlay_parameter_name = aws_ssm_parameter.compose_overlay_ref.name
     db_password_parameter_name     = var.db_password_parameter_name
+    demo_auth_parameter_name       = var.demo_auth_parameter_name
+    domain_parameter_name          = aws_ssm_parameter.domain_name.name
     release_parameter_name         = aws_ssm_parameter.app_release_ref.name
     data_volume_id                 = aws_ebs_volume.data.id
     log_group                      = aws_cloudwatch_log_group.containers.name
   })
 
   tags = {
-    Name = "${var.name_prefix}-host"
+    Name    = "${var.name_prefix}-host"
+    Project = "Glassbox"
   }
 
   depends_on = [
@@ -393,6 +460,19 @@ resource "aws_instance" "demo" {
     aws_s3_object.compose_overlay,
     aws_vpc_endpoint.s3,
   ]
+}
+
+resource "aws_eip" "demo" {
+  domain = "vpc"
+
+  tags = {
+    Name = "${var.name_prefix}-public-ip"
+  }
+}
+
+resource "aws_eip_association" "demo" {
+  allocation_id = aws_eip.demo.id
+  instance_id   = aws_instance.demo.id
 }
 
 resource "aws_volume_attachment" "data" {

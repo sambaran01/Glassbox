@@ -5,10 +5,15 @@ instance_type               = "t3.large"
 root_volume_size_gib       = 30
 data_volume_size_gib       = 100
 ami_id                     = "ami-08ba72c10f98c925f"
-app_release_ref            = "cafe66aee9ace5465c7dc859e23e4b64ff2e2253"
+# Run scripts/package-release.ps1 and replace this sentinel with its exact SHA.
+app_release_ref            = "0000000000000000000000000000000000000000"
 app_release_archive        = ".build/glassbox-source.zip"
+domain_name                = ""
 db_password_parameter_name = "/glassbox-demo/postgres-password"
+demo_auth_parameter_name   = "/glassbox-demo/caddy-users"
 log_retention_days         = 14
 
 # This Ubuntu 24.04 amd64 AMI was resolved from Canonical's regional SSM
 # parameter in ap-south-2. Re-resolve and review it before recreating the host.
+# An empty domain_name keeps SG ingress closed and Caddy loopback-only; add a
+# real DNS hostname after the first plan/apply and point its A record at elastic_ip.

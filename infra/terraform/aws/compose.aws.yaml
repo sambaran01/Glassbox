@@ -1,8 +1,17 @@
 services:
   postgres:
+    cpus: 0.5
     mem_limit: 1g
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=64m
+      - /var/run/postgresql:rw,nosuid,nodev,noexec,size=16m
     security_opt:
       - no-new-privileges:true
+    networks:
+      - api_db
+      - worker_db
     logging:
       driver: awslogs
       options:
@@ -14,6 +23,7 @@ services:
         max-buffer-size: 4m
 
   artifact-init:
+    network_mode: none
     cap_drop:
       - ALL
     cap_add:
@@ -31,8 +41,26 @@ services:
         max-buffer-size: 4m
 
   api:
-    cap_drop:
-      - ALL
+    cpus: 0.75
+    mem_limit: 768m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=128m
+    networks:
+      - api_db
+      - api_proxy
+    environment:
+      GLASSBOX_API_PUBLIC_DEMO_MODE: "true"
+      GLASSBOX_API_PUBLIC_DEMO_REQUESTS_PER_MINUTE: "120"
+      GLASSBOX_API_PUBLIC_DEMO_MAX_ROWS: "10000"
+      GLASSBOX_API_PUBLIC_DEMO_MAX_COLUMNS: "100"
+      GLASSBOX_API_PUBLIC_DEMO_MAX_ACTIVE_JOBS: "1"
+      GLASSBOX_API_UPLOAD_LIMIT_BYTES: "10485760"
+      GLASSBOX_API_MAX_REQUEST_BYTES: "1048576"
+      GLASSBOX_MEMORY_GB: "1"
+      GLASSBOX_THREADS: "1"
+      GLASSBOX_TIME_MINUTES: "30"
     security_opt:
       - no-new-privileges:true
     logging:
@@ -46,10 +74,28 @@ services:
         max-buffer-size: 4m
 
   worker:
-    cap_drop:
-      - ALL
+    cpus: 1.0
+    mem_limit: 3g
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=256m
+    networks:
+      - worker_db
+    environment:
+      GLASSBOX_MEMORY_GB: "1"
+      GLASSBOX_THREADS: "1"
+      GLASSBOX_TIME_MINUTES: "30"
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - python -c 'import pathlib,sys; cmd=pathlib.Path("/proc/1/cmdline").read_bytes(); sys.exit(0 if b"worker" in cmd and b"run" in cmd else 1)'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     logging:
       driver: awslogs
       options:
@@ -61,11 +107,15 @@ services:
         max-buffer-size: 4m
 
   web:
+    cpus: 0.25
     mem_limit: 256m
-    cap_drop:
-      - ALL
-    security_opt:
-      - no-new-privileges:true
+    pids_limit: 64
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m
+      - /var/cache/nginx:rw,nosuid,nodev,noexec,size=32m,uid=101,gid=101
+    networks:
+      - frontend
     logging:
       driver: awslogs
       options:
@@ -76,9 +126,73 @@ services:
         mode: non-blocking
         max-buffer-size: 4m
 
+  caddy:
+    image: caddy:2.11.7-alpine@sha256:24ec7b05bc532c7bb57f727030c5056e257ff7138b4b50460306819ff79362bd
+    user: "10001:10001"
+    cpus: 0.25
+    mem_limit: 256m
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=16m
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "${GLASSBOX_CADDY_BIND_ADDRESS:?GLASSBOX_CADDY_BIND_ADDRESS must be set}:80:80/tcp"
+      - "${GLASSBOX_CADDY_BIND_ADDRESS:?GLASSBOX_CADDY_BIND_ADDRESS must be set}:443:443/tcp"
+    environment:
+      GLASSBOX_CADDY_SITE_ADDRESS: ${GLASSBOX_CADDY_SITE_ADDRESS:-}
+    volumes:
+      - ${GLASSBOX_CADDYFILE_PATH:?GLASSBOX_CADDYFILE_PATH must be set}:/etc/caddy/Caddyfile:ro
+      - ${GLASSBOX_SITE_CONFIG_PATH:?GLASSBOX_SITE_CONFIG_PATH must be set}:/etc/caddy/glassbox-site.caddy:ro
+      - ${GLASSBOX_CADDY_USERS_PATH:?GLASSBOX_CADDY_USERS_PATH must be set}:/etc/caddy/caddy-users.caddy:ro
+      - /mnt/glassbox/caddy/data:/data
+      - /mnt/glassbox/caddy/config:/config
+    networks:
+      - api_proxy
+      - frontend
+      - edge
+    depends_on:
+      api:
+        condition: service_healthy
+      web:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -q -O /dev/null http://127.0.0.1:2019/config/ || exit 1
+      interval: 20s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION must be set}
+        awslogs-group: ${GLASSBOX_LOG_GROUP:-/glassbox-demo}
+        awslogs-stream: caddy
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: 4m
+
 networks:
   default:
     internal: true
+  api_db:
+    internal: true
+  worker_db:
+    internal: true
+  api_proxy:
+    internal: true
+  frontend:
+    internal: true
+  edge:
+    driver: bridge
 
 volumes:
   postgres-data:

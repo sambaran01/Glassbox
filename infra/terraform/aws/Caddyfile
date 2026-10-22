@@ -1,0 +1,7 @@
+{
+	admin 127.0.0.1:2019
+}
+
+{$GLASSBOX_CADDY_SITE_ADDRESS} {
+	import /etc/caddy/glassbox-site.caddy
+}

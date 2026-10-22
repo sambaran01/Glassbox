@@ -1,0 +1,7 @@
+{
+	admin 127.0.0.1:2019
+}
+
+:80 {
+	import /etc/caddy/glassbox-site.caddy
+}

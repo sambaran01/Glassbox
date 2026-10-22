@@ -21,6 +21,11 @@ class ServiceConfig(BaseModel):
     max_request_bytes: int = Field(default=1024 * 1024, ge=1024)
     sse_poll_seconds: float = Field(default=1.0, ge=0.1, le=60)
     max_jobs_per_request: int = Field(default=100, ge=1, le=1000)
+    public_demo_mode: bool = False
+    public_demo_requests_per_minute: int = Field(default=120, ge=1, le=10_000)
+    public_demo_max_dataset_rows: int = Field(default=10_000, ge=1)
+    public_demo_max_dataset_columns: int = Field(default=100, ge=1, le=1000)
+    public_demo_max_active_jobs: int = Field(default=1, ge=1, le=10)
     host: str = "127.0.0.1"
     port: int = Field(default=8000, ge=1, le=65535)
 

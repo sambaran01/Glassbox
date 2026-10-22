@@ -19,6 +19,12 @@ from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.sqlite_jobs import SQLiteJobQueue
 from glassbox.orchestration.worker import validate_job_payload
 
+_PUBLIC_DEMO_HEADERS = {
+    "X-Glassbox-Authenticated-User": "invite-one",
+    "X-Glassbox-Expected-Origin": "https://glassbox.test",
+    "Origin": "https://glassbox.test",
+}
+
 
 @pytest.fixture
 def api_client(tmp_path: Path) -> Iterator[tuple[FastAPI, Path]]:
@@ -254,6 +260,275 @@ def test_parquet_upload_is_accepted_and_published(tmp_path: Path) -> None:
     files = list((settings.home / "uploads").glob("*.parquet"))
     assert len(files) == 1
     assert response.json()["ingestion_job"]["kind"] == "ingest"
+    metadata.close()
+
+
+def test_public_demo_requires_proxy_identity_and_keeps_health_private_mode_safe(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    queue = SQLiteJobQueue(metadata.engine)
+    app = create_app(
+        ServiceConfig(settings=settings, public_demo_mode=True),
+        queue=queue,
+        metadata=metadata,
+    )
+
+    assert _request(app, "GET", "/api/v1/health").status_code == 200
+    assert _request(app, "GET", "/api/v1/ready").status_code == 200
+    assert _request(app, "GET", "/api/v1/jobs").status_code == 401
+    assert (
+        _request(
+            app,
+            "GET",
+            "/api/v1/jobs",
+            headers=_PUBLIC_DEMO_HEADERS,
+        ).status_code
+        == 200
+    )
+    metadata.close()
+
+
+def test_public_demo_rejects_generated_execution_and_pickle_workflows(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    app = create_app(
+        ServiceConfig(settings=settings, public_demo_mode=True),
+        queue=SQLiteJobQueue(metadata.engine),
+        metadata=metadata,
+    )
+    headers = _PUBLIC_DEMO_HEADERS
+    blocked_requests = [
+        (
+            "POST",
+            "/api/v1/jobs",
+            {"json": {"kind": "training", "payload": {"schema_version": 1}}},
+        ),
+        ("POST", f"/api/v1/plans/{'a' * 32}/training", {}),
+        (
+            "POST",
+            f"/api/v1/jobs/{'b' * 32}/verify",
+            {"json": {"execute_generated_code": True}},
+        ),
+        ("POST", f"/api/v1/jobs/{'c' * 32}/predict", {}),
+        ("POST", "/api/v1/experiments/demo/failure-analysis/jobs", {}),
+    ]
+
+    for method, path, kwargs in blocked_requests:
+        response = _request(app, method, path, headers=headers, **kwargs)
+        assert response.status_code == 403, path
+        assert response.json()["error"]["code"] == "public_demo_execution_disabled"
+    metadata.close()
+
+
+def test_public_demo_denies_unlisted_write_endpoints(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    app = create_app(
+        ServiceConfig(settings=settings, public_demo_mode=True),
+        queue=SQLiteJobQueue(metadata.engine),
+        metadata=metadata,
+    )
+    headers = _PUBLIC_DEMO_HEADERS
+
+    for path in (
+        f"/api/v1/projects/{'a' * 32}/leakage/scans",
+        "/api/v1/experiments/demo/model-comparisons",
+        "/api/v1/experiments/demo/improvement-advice",
+    ):
+        response = _request(app, "POST", path, headers=headers, json={})
+        assert response.status_code == 403, path
+        assert response.json()["error"]["code"] == "public_demo_execution_disabled"
+    metadata.close()
+
+
+def test_public_demo_rejects_cross_origin_writes(tmp_path: Path) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    app = create_app(
+        ServiceConfig(settings=settings, public_demo_mode=True),
+        queue=SQLiteJobQueue(metadata.engine),
+        metadata=metadata,
+    )
+
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/projects",
+        headers={**_PUBLIC_DEMO_HEADERS, "Origin": "https://attacker.example"},
+        json={},
+    )
+
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "public_demo_origin_rejected"
+    metadata.close()
+
+
+def test_public_demo_rate_limits_requests_per_allowlisted_user(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    app = create_app(
+        ServiceConfig(
+            settings=settings,
+            public_demo_mode=True,
+            public_demo_requests_per_minute=2,
+        ),
+        queue=SQLiteJobQueue(metadata.engine),
+        metadata=metadata,
+    )
+    headers = _PUBLIC_DEMO_HEADERS
+
+    assert _request(app, "GET", "/api/v1/jobs", headers=headers).status_code == 200
+    assert _request(app, "GET", "/api/v1/jobs", headers=headers).status_code == 200
+    limited = _request(app, "GET", "/api/v1/jobs", headers=headers)
+    assert limited.status_code == 429
+    assert limited.headers["Retry-After"] == "60"
+    metadata.close()
+
+
+def test_public_demo_admits_only_one_active_background_job(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    queue = SQLiteJobQueue(metadata.engine)
+    app = create_app(
+        ServiceConfig(settings=settings, public_demo_mode=True),
+        queue=queue,
+        metadata=metadata,
+    )
+    headers = _PUBLIC_DEMO_HEADERS
+    first_path = settings.home / "uploads" / "first.csv"
+    second_path = settings.home / "uploads" / "second.csv"
+    first_path.write_text("x,y\n1,0\n", encoding="utf-8")
+    second_path.write_text("x,y\n2,1\n", encoding="utf-8")
+
+    first = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        headers=headers,
+        json={
+            "kind": "ingest",
+            "payload": {"schema_version": 1, "input_path": str(first_path)},
+        },
+    )
+    second = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        headers=headers,
+        json={
+            "kind": "ingest",
+            "payload": {"schema_version": 1, "input_path": str(second_path)},
+        },
+    )
+
+    assert first.status_code == 202
+    assert second.status_code == 429
+    assert len(queue.list(limit=10)) == 1
+    metadata.close()
+
+
+def test_public_demo_rejects_eda_budget_above_worker_limits(tmp_path: Path) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    app = create_app(
+        ServiceConfig(settings=settings, public_demo_mode=True),
+        queue=SQLiteJobQueue(metadata.engine),
+        metadata=metadata,
+    )
+
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/jobs",
+        headers=_PUBLIC_DEMO_HEADERS,
+        json={
+            "kind": "eda",
+            "payload": {
+                "schema_version": 1,
+                "dataset_prefix": "a" * 8,
+                "analyzers": ["numeric_univariate"],
+                "memory_gb": 8,
+                "threads": 8,
+                "time_minutes": 120,
+            },
+        },
+    )
+
+    assert response.status_code == 422
+    assert response.json()["error"]["code"] == "public_demo_resource_limit"
+    metadata.close()
+
+
+def test_public_demo_rejects_csv_above_row_limit_before_ingest(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    queue = SQLiteJobQueue(metadata.engine)
+    app = create_app(
+        ServiceConfig(
+            settings=settings,
+            public_demo_mode=True,
+            public_demo_max_dataset_rows=2,
+            upload_limit_bytes=1024,
+        ),
+        queue=queue,
+        metadata=metadata,
+    )
+
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        headers=_PUBLIC_DEMO_HEADERS,
+        files={"file": ("small.csv", b"x,y\n1,0\n2,1\n3,0\n", "text/csv")},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "dataset_rows_exceeded"
+    assert queue.list(limit=10) == []
+    assert list((settings.home / "uploads").iterdir()) == []
+    metadata.close()
+
+
+def test_public_demo_rejects_csv_above_column_limit_before_ingest(
+    tmp_path: Path,
+) -> None:
+    settings = Settings(home=tmp_path / "home")
+    metadata = SQLiteMetadataStore(settings.home / "glassbox.db")
+    queue = SQLiteJobQueue(metadata.engine)
+    app = create_app(
+        ServiceConfig(
+            settings=settings,
+            public_demo_mode=True,
+            public_demo_max_dataset_columns=2,
+        ),
+        queue=queue,
+        metadata=metadata,
+    )
+
+    response = _request(
+        app,
+        "POST",
+        "/api/v1/datasets/upload",
+        headers=_PUBLIC_DEMO_HEADERS,
+        files={"file": ("wide.csv", b"a,b,c\n1,2,3\n", "text/csv")},
+    )
+
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "dataset_columns_exceeded"
+    assert queue.list(limit=10) == []
+    assert list((settings.home / "uploads").iterdir()) == []
     metadata.close()
 
 

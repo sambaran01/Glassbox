@@ -4,15 +4,23 @@ on:
   pull_request:
     paths:
       - "infra/terraform/aws/**"
-      - "scripts/package-release.ps1"
-      - "scripts/create-aws-db-secret.ps1"
+      - "scripts/*.ps1"
+      - "scripts/*.sh"
+      - "scripts/validate-aws-bootstrap.py"
       - "scripts/smoke-test-aws.ps1"
+      - "scripts/recover-aws-bootstrap.*"
+      - "tests/unit/test_deployment_config.py"
+      - "tests/unit/test_api.py"
+      - "src/glassbox/api/**"
       - "compose.yaml"
       - "docker/Dockerfile.service"
       - "docker/Dockerfile.web"
       - "docker/nginx.conf"
       - "docs/deployment/aws.md"
       - "docs/adr/0021-single-host-aws-demo.md"
+      - "docs/adr/0023-public-invited-aws-demo.md"
+      - "CHANGELOG.md"
+      - "STATE.md"
       - ".github/workflows/terraform-aws.yml"
 
 permissions:
@@ -40,6 +48,30 @@ jobs:
         run: terraform init -backend=false -input=false -lockfile=readonly
       - name: Validate Terraform configuration
         run: terraform validate -no-color
+      - name: Check bootstrap and recovery shell syntax
+        run: |
+          python ../../scripts/validate-aws-bootstrap.py
+          bash -n ../../scripts/recover-aws-bootstrap.sh
+          bash -n ../../scripts/validate-aws-caddy.sh
+      - name: Parse PowerShell deployment helpers without executing them
+        run: |
+          pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Get-ChildItem ../../scripts/*.ps1 | ForEach-Object { $tokens = $null; $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null; if ($errors) { throw ($errors | Out-String) } }'
+      - name: Validate merged AWS Compose configuration
+        env:
+          AWS_REGION: ap-south-2
+          GLASSBOX_LOG_GROUP: /glassbox-demo
+          GLASSBOX_CADDY_BIND_ADDRESS: 127.0.0.1
+          GLASSBOX_CADDYFILE_PATH: ${{ github.workspace }}/infra/terraform/aws/Caddyfile.local
+          GLASSBOX_SITE_CONFIG_PATH: ${{ github.workspace }}/infra/terraform/aws/glassbox-site.caddy
+          GLASSBOX_CADDY_USERS_PATH: ${{ github.workspace }}/infra/terraform/aws/glassbox-site.caddy
+        run: docker compose --profile web -f ../../compose.yaml -f compose.aws.yaml config --quiet
+      - name: Validate public Caddy and loopback Caddy configurations
+        run: bash ../../scripts/validate-aws-caddy.sh
+      - name: Test public-demo access and resource policy
+        run: |
+          python -m pip install --disable-pip-version-check -c ../../requirements-ci-constraints.txt -r ../../requirements-dev.txt
+          python -m pip install --disable-pip-version-check -c ../../requirements-ci-constraints.txt -e ".[service]"
+          python -m pytest -q ../../tests/unit/test_api.py ../../tests/unit/test_deployment_config.py
       - name: Scan Terraform configuration with Checkov
         run: |
           python -m pip install --disable-pip-version-check checkov==3.3.30

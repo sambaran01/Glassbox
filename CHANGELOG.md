@@ -5,20 +5,23 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
-- Added a restricted single-host AWS Terraform deployment using the existing
-  Compose API, PostgreSQL, worker, and React services. The deployment stores
-  Compose persistence on encrypted EBS, keeps its source release and reviewed
-  Compose overlay in a private S3 bucket, uses SSM-only operator access, and
-  includes CloudWatch logs, deployment smoke tooling, cost/security
-  documentation, and PR-only
-  Terraform checks. No AWS resources were provisioned.
+- Added an invited-browser AWS deployment using the existing EC2, Docker
+  Compose, PostgreSQL, API, worker, and React services behind pinned Caddy.
+  Custom-domain HTTPS is gated by DNS and an explicit SSM auth allowlist;
+  without a domain, all inbound access remains closed and SSM port forwarding
+  is required. Public training, prediction, verification, and model-analysis
+  submissions stay disabled because generated code has no hardened sandbox.
+  Persistent services, datasets, jobs, artifacts, and Caddy state use encrypted
+  EBS; source releases are immutable and private in S3.
 
 ### Changed
 - Switched the restricted AWS demonstration defaults to Hyderabad
-  (`ap-south-2`) and the region-supported x86_64 `t3.large`, pinned the
-  current main release and Canonical Ubuntu 24.04 amd64 AMI, and recalculated
-  the regional cost estimate. The SSM secret helper now verifies the expected
-  account and refuses to overwrite an existing parameter.
+  (`ap-south-2`) and the region-supported x86_64 `t3.large`, and recalculated
+  the regional cost estimate. Release packaging now keeps the ZIP marker,
+  deployment overlay, and Terraform release SHA tied to one immutable commit.
+  The demo-auth helper verifies account and metadata, accepts secure prompted
+  passwords, stores only bcrypt hashes, and refuses replacement unless
+  explicitly confirmed.
 - Applied the Precision Workstation UI direction to the React workspace:
   consolidated semantic color tokens, restored a restrained blue accent,
   standardized shared control states, and aligned evidence presentation and
@@ -26,6 +29,17 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   data contracts, or ML behavior changed.
 
 ### Fixed
+- Replaced Ubuntu APT `awscli` installation with the HTTPS AWS CLI v2
+  installer and pinned signing-key verification. Bootstrap validates Docker
+  Compose, guards initialized EBS filesystems, waits for container health, and
+  orders Docker after the persistent mount on reboot. The previously failed
+  Terraform stack was reviewed and destroyed; its separate PostgreSQL
+  SecureString was preserved. No replacement public stack has been applied.
+- Restored explicit Docker named-volume bind mounts to the encrypted EBS data
+  directories for PostgreSQL and Glassbox home, and changed Caddy readiness to
+  use its private loopback admin API so HTTPS redirects cannot block startup.
+  Added rendered bootstrap/nested-helper syntax checks and regression coverage
+  for durable volumes and the Caddy health endpoint.
 - Fixed AWS release bootstrap so Compose's profiled frontend starts, Compose
   builds serialize on the 8 GiB host, CloudWatch log permissions use the
   correct ARN scope, and the app archive plus deployment overlay are pinned and

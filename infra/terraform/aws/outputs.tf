@@ -3,9 +3,9 @@ output "instance_id" {
   value       = aws_instance.demo.id
 }
 
-output "instance_public_ip" {
-  description = "Egress-only public IPv4 address; the security group has no ingress rules."
-  value       = aws_instance.demo.public_ip
+output "elastic_ip" {
+  description = "Stable public IPv4 for the optional DNS A record. Ingress is closed until domain_name is set."
+  value       = aws_eip.demo.public_ip
 }
 
 output "ami_id" {
@@ -23,9 +23,9 @@ output "persistent_volume_id" {
   value       = aws_ebs_volume.data.id
 }
 
-output "web_tunnel_url" {
-  description = "Open after starting an SSM port-forward session to local port 4173."
-  value       = "http://127.0.0.1:4173"
+output "application_access" {
+  description = "Public HTTPS when domain_name is configured; otherwise use the SSM-only local HTTP tunnel."
+  value       = var.domain_name != "" ? "https://${var.domain_name}" : "http://127.0.0.1:18080 (SSM port forward required)"
 }
 
 output "release_parameter_name" {
@@ -41,4 +41,9 @@ output "compose_overlay_parameter_name" {
 output "db_password_parameter_name" {
   description = "SSM SecureString parameter name; its value is never output by Terraform."
   value       = var.db_password_parameter_name
+}
+
+output "demo_auth_parameter_name" {
+  description = "SSM SecureString parameter name containing the Caddy invite allowlist; its value is never output by Terraform."
+  value       = var.demo_auth_parameter_name
 }

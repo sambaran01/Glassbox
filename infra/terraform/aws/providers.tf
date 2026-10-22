@@ -4,7 +4,7 @@ provider "aws" {
   default_tags {
     tags = {
       Project     = "Glassbox"
-      Environment = "restricted-demo"
+      Environment = "public-invited-demo"
       ManagedBy   = "Terraform"
     }
   }

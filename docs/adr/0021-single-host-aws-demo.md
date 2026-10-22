@@ -3,6 +3,10 @@
 - Status: Accepted
 - Date: 2026-10-22
 
+The private-only ingress and single-operator access decision recorded here is
+superseded by [ADR-0023](0023-public-invited-aws-demo.md). The one-host Compose
+topology and shared-storage constraints remain applicable.
+
 The single-host architecture decision remains current. The original `us-east-1`
 region, `t3a.large` instance, and cost details were superseded by
 [ADR-0022](0022-hyderabad-aws-demo-region.md).

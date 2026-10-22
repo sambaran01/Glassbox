@@ -1454,3 +1454,42 @@ T2 replay, and plugin acceptance also passed. Run IDs and warnings are in
 must be checked at the PR head before readiness is recommended. Keep PR #2
 draft until all current-head required checks pass. Do not merge main as part
 of this acceptance.
+
+## AWS public-demo implementation checkpoint (2026-10-22)
+
+The previously provisioned 27-resource Glassbox demo stack was inspected and
+destroyed using a reviewed provider-backed Terraform destroy plan. The empty
+100 GiB application volume had no filesystem/signature or application data.
+The separate `/glassbox-demo/postgres-password` SSM SecureString was preserved;
+the old EC2 instance, volumes, VPC, IAM resources, bucket, CloudWatch group,
+and Terraform-managed release parameters were verified absent. Local Terraform
+state and the audited destroy plan remain ignored and available.
+
+The public invited-demo implementation is complete on local `main`: Caddy
+HTTPS is gated on a real DNS hostname and an SSM bcrypt allowlist; with no
+domain configured, the security group has no ingress and Caddy is loopback-only
+for SSM tunneling. Public API writes are deny-by-default, same-origin checked,
+and rate-limited; uploads are limited to 10 MiB, 10,000 rows, and 100 columns;
+one bounded job can run at a time. Training, generated-code verification,
+prediction, Failure Lab, model comparison, and improvement-advice submissions
+remain disabled in public mode pending a hardened sandbox. Local/private app
+behavior and algorithms are unchanged. Compose's PostgreSQL and Glassbox-home
+volumes explicitly bind to the encrypted data EBS mount; the Caddy readiness
+check uses its container-loopback admin API and does not depend on DNS/TLS.
+
+Local checks pass: 28 focused API/deployment tests, Ruff check/format, Terraform
+fmt/init/validate, Checkov (52 passed, 0 failed, 14 documented skips), merged
+Compose resolution, public and loopback Caddy validation, rendered bootstrap
+and embedded helper Bash syntax, and PowerShell helper parsing. Local AWS SDK
+read-only checks verified account `876982715945`, region `ap-south-2`, the
+Canonical Ubuntu 24.04 x86_64 AMI, `t3.large` (2 vCPU/8 GiB) availability in
+`ap-south-2a`, and a 16-vCPU On-Demand Standard quota. The existing PostgreSQL
+SSM parameter was checked by metadata only and remains `SecureString`; the
+Caddy invite parameter is absent. AWS CLI v2 and Session Manager plugin are not
+installed on this workstation; AWS SDK identity and metadata calls succeeded.
+
+No new public AWS resources have been applied. No domain or Caddy auth
+SecureString has been created. A fresh provider-backed Terraform plan must be
+generated from the exact committed release package and reviewed before any
+separately approved apply. Do not claim public HTTPS or end-to-end cloud
+acceptance until the host is deployed and externally tested.

@@ -21,6 +21,25 @@ variable "availability_zone" {
   default     = "ap-south-2a"
 }
 
+variable "domain_name" {
+  description = "Optional DNS hostname for public HTTPS. When blank, Caddy binds to host loopback only and is reachable through an SSM port forward. Set an A record to the allocated Elastic IP before enabling public HTTPS."
+  type        = string
+  default     = ""
+
+  validation {
+    condition = var.domain_name == "" || (
+      length(var.domain_name) <= 253 &&
+      alltrue([
+        for label in split(".", var.domain_name) :
+        length(label) >= 1 &&
+        length(label) <= 63 &&
+        can(regex("^[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?$", label))
+      ])
+    )
+    error_message = "domain_name must be empty or a DNS hostname without a scheme, path, or trailing dot."
+  }
+}
+
 variable "instance_type" {
   description = "Single-host Compose instance. t3.large provides 2 x86_64 vCPU and 8 GiB RAM in ap-south-2; size up only after measuring the actual workload."
   type        = string
@@ -85,6 +104,17 @@ variable "db_password_parameter_name" {
   validation {
     condition     = can(regex("^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$", var.db_password_parameter_name))
     error_message = "db_password_parameter_name must be an absolute SSM parameter name."
+  }
+}
+
+variable "demo_auth_parameter_name" {
+  description = "Pre-created SSM SecureString containing up to ten Caddy Basic Auth usernames and bcrypt hashes. Terraform never reads its value."
+  type        = string
+  default     = "/glassbox-demo/caddy-users"
+
+  validation {
+    condition     = can(regex("^/[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)*$", var.demo_auth_parameter_name))
+    error_message = "demo_auth_parameter_name must be an absolute SSM parameter name."
   }
 }
 

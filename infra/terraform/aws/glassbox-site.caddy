@@ -1,0 +1,47 @@
+@localHealth {
+	path /_glassbox/health
+	remote_ip 127.0.0.1/32
+}
+
+log {
+	output stdout
+	format json
+}
+
+handle @localHealth {
+	respond "ok" 200
+}
+
+handle {
+	basic_auth {
+		import /etc/caddy/caddy-users.caddy
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "no-referrer"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	request_body {
+		max_size 11MB
+	}
+
+	@api path /api/*
+	handle @api {
+		reverse_proxy api:8000 {
+			header_up -X-Glassbox-Authenticated-User
+			header_up X-Glassbox-Authenticated-User {http.auth.user.id}
+			header_up -X-Glassbox-Expected-Origin
+			header_up X-Glassbox-Expected-Origin {http.request.scheme}://{http.request.host}
+		}
+	}
+
+	handle {
+		reverse_proxy web:8080
+	}
+
+}

@@ -10,6 +10,8 @@ $repositoryRoot = (Resolve-Path (Join-Path $scriptDirectory "..")).Path
 $archivePath = Join-Path $repositoryRoot "infra/terraform/aws/.build/glassbox-source.zip"
 $archiveDirectory = Split-Path -Parent $archivePath
 New-Item -ItemType Directory -Force -Path $archiveDirectory | Out-Null
+$overlayPath = Join-Path $archiveDirectory "compose.aws.yaml"
+$releaseMarkerPath = Join-Path $archiveDirectory "GLASSBOX_RELEASE_COMMIT"
 
 $resolvedCommit = (& git -C $repositoryRoot rev-parse --verify "$Commit^{commit}").Trim()
 if ($LASTEXITCODE -ne 0 -or $resolvedCommit -notmatch '^[0-9a-f]{40}$') {
@@ -32,6 +34,21 @@ if ($reservedPath) {
 if ($LASTEXITCODE -ne 0) {
     throw "git archive failed for $resolvedCommit."
 }
+
+$overlayText = (& git -C $repositoryRoot show "${resolvedCommit}:infra/terraform/aws/compose.aws.yaml") -join "`n"
+if ($LASTEXITCODE -ne 0 -or -not $overlayText) {
+    throw "Could not read the AWS Compose overlay from release commit $resolvedCommit."
+}
+[System.IO.File]::WriteAllText(
+    $overlayPath,
+    $overlayText.TrimEnd("`r", "`n") + "`n",
+    [System.Text.UTF8Encoding]::new($false)
+)
+[System.IO.File]::WriteAllText(
+    $releaseMarkerPath,
+    $resolvedCommit,
+    [System.Text.UTF8Encoding]::new($false)
+)
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = [System.IO.Compression.ZipFile]::Open(
@@ -67,4 +84,5 @@ finally {
 
 Write-Output "Commit:  $resolvedCommit"
 Write-Output "Archive: $archivePath"
+Write-Output "Overlay: $overlayPath"
 Write-Output "Set app_release_ref to the exact commit above before planning or applying."
