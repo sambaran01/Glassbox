@@ -1497,3 +1497,11 @@ and EIP were reviewed. The saved plan stays ignored under `.build/`. Repackage
 and regenerate the plan after any Git change before applying it. Do not claim
 public HTTPS or end-to-end cloud acceptance until the host is deployed and
 externally tested.
+
+### AWS release archive hygiene follow-up (2026-10-22)
+
+Final plan review found the Git release archive included tracked `.audit_tmp`
+test datasets and local database files. Added `.gitattributes` `export-ignore`
+for that generated directory. Repackage the resulting commit and verify the
+archive omits `.audit_tmp` before planning; keep the archive and plan under the
+ignored Terraform `.build/` directory. No AWS resources were provisioned.
