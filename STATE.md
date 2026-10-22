@@ -1489,7 +1489,11 @@ Caddy invite parameter is absent. AWS CLI v2 and Session Manager plugin are not
 installed on this workstation; AWS SDK identity and metadata calls succeeded.
 
 No new public AWS resources have been applied. No domain or Caddy auth
-SecureString has been created. A fresh provider-backed Terraform plan must be
-generated from the exact committed release package and reviewed before any
-separately approved apply. Do not claim public HTTPS or end-to-end cloud
-acceptance until the host is deployed and externally tested.
+SecureString has been created. The provider-backed public-stack plan contains
+30 creates, 0 changes, and 0 destroys; with the empty domain setting it has no
+ingress rules. The 100 GiB encrypted data volume, 30 GiB encrypted root,
+`t3.large`, Hyderabad AZ, private S3 release objects, IAM, logs, SSM references,
+and EIP were reviewed. The saved plan stays ignored under `.build/`. Repackage
+and regenerate the plan after any Git change before applying it. Do not claim
+public HTTPS or end-to-end cloud acceptance until the host is deployed and
+externally tested.
