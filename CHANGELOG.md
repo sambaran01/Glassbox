@@ -12,6 +12,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added separate PowerShell commands for reviewing and confirming AWS deployment and teardown plans from the repository root.
 
 ### Verified
+- The workspace header responsive check passed at 375px, 427px, 560px, 681px, 768px, and 1536px; it verifies breadcrumb/search spacing, search/theme separation, and that the theme control remains inside the viewport. Frontend typecheck, lint, and production build passed.
 - Project-detail UI verification passed on the current source: 79 Vitest tests, TypeScript typecheck, ESLint, production build, and the project-workspace Playwright review at 375, 768, 1024, 1280, 1440, and 1536px. The browser run recorded 14 successful API requests, no browser/API errors, and no horizontal page overflow.
 - The expanded Projects browser acceptance test passed with five distinct fixtures covering Draft, EDA reviewed, Plan approved, Running, Failed, and a missing target. It also checked row height, responsive overflow at 375px, 768px, and 1280px, filters, grid/list views, keyboard project search, focus styling, and creation form controls.
 - All frontend checks passed after the workspace update: 77 Vitest tests, TypeScript typecheck, ESLint, and production build.
@@ -30,6 +31,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Raised the invited AWS demo dataset row cap from 10,000 to 100,000 so the 45,211-row Bank Marketing CSV can be uploaded. The separate 10 MiB upload cap, one-job concurrency limit, and public training restriction remain.
 
 ### Fixed
+- Prevented long workspace breadcrumbs from crowding or pushing search/theme controls beyond the header by reserving a responsive action column and allowing the search label to shrink.
 - Corrected shared action-link layout so icons and labels stay aligned on one line, prevented the sidebar brand from collapsing into the New Project action, hid the collapsed-rail tagline card, and removed the pipeline strip's visible horizontal scrollbar while keeping smooth horizontal scrolling.
 - Corrected the AWS Compose API and worker resource budget to the application's 2 GiB minimum. The previous 1 GiB setting caused FastAPI startup validation to fail, leaving NGINX unstarted and CloudFront returning 504.
 - Added the loopback web health port expected by the existing EC2 bootstrap, while keeping CloudFront ingress on port 8080.

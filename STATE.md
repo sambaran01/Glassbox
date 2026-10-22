@@ -1,5 +1,14 @@
 # STATE.md
 
+## Responsive workspace header (2026-10-23)
+
+Reserved a bounded action column in the shared workspace header so long
+breadcrumbs cannot crowd the search and theme controls. The search label can
+shrink, while the theme control keeps a fixed hit area; mobile search remains
+icon-only. Playwright geometry checks cover 375, 427, 560, 681, 768, and
+1536px. The targeted browser check, frontend typecheck, lint, and production
+build passed.
+
 ## Project detail workspace redesign (2026-10-23)
 
 Refined the project detail view around a cleaned title/date header, one compact

@@ -11,7 +11,7 @@ test("project actions, brand spacing, and the wrapped pipeline stay readable", a
   await page.goto(`/projects/${projectId}`);
   await expect(page.getByTestId("project-workspace")).toBeVisible();
 
-  for (const width of [375, 768, 1536]) {
+  for (const width of [375, 427, 560, 681, 768, 1536]) {
     await page.setViewportSize({ width, height: 900 });
     const actionStyles = await page.locator(".project-heading-actions .button").evaluateAll((elements) => elements.map((element) => {
       const style = getComputedStyle(element);
@@ -26,18 +26,29 @@ test("project actions, brand spacing, and the wrapped pipeline stay readable", a
       const brand = document.querySelector<HTMLElement>(".sidebar .brand")!;
       const quickAction = document.querySelector<HTMLElement>(".sidebar-quick-action")!;
       const pipeline = document.querySelector<HTMLElement>(".pipeline-track")!;
+      const topbar = document.querySelector<HTMLElement>(".topbar")!;
+      const breadcrumb = document.querySelector<HTMLElement>(".breadcrumb-nav")!;
+      const search = document.querySelector<HTMLElement>(".workspace-search-trigger")!;
+      const theme = topbar.querySelector<HTMLElement>(".topbar-right > .icon-button")!;
+      const topbarPaddingRight = Number.parseFloat(getComputedStyle(topbar).paddingRight);
       return {
         brandBottom: brand.getBoundingClientRect().bottom,
         quickActionTop: quickAction.getBoundingClientRect().top,
         scrollbarWidth: getComputedStyle(pipeline).scrollbarWidth,
         pipelineOverflow: getComputedStyle(pipeline).overflowX,
         pipelineColumns: getComputedStyle(pipeline).gridTemplateColumns.split(/\s+/).length,
+        breadcrumbSearchGap: search.getBoundingClientRect().left - breadcrumb.getBoundingClientRect().right,
+        searchThemeGap: theme.getBoundingClientRect().left - search.getBoundingClientRect().right,
+        themeRightInset: topbar.getBoundingClientRect().right - topbarPaddingRight - theme.getBoundingClientRect().right,
       };
     });
     expect(layout.brandBottom, `brand overlaps the quick action at ${width}px`).toBeLessThanOrEqual(layout.quickActionTop);
     expect(layout.scrollbarWidth).toBe("none");
     expect(layout.pipelineOverflow).toBe("visible");
     expect(layout.pipelineColumns).toBe(width <= 620 ? 2 : width <= 1250 ? 4 : 7);
+    expect(layout.breadcrumbSearchGap, `breadcrumb crowds search at ${width}px`).toBeGreaterThanOrEqual(0);
+    expect(layout.searchThemeGap, `search overlaps theme control at ${width}px`).toBeGreaterThanOrEqual(8);
+    expect(layout.themeRightInset, `theme control is clipped by the viewport at ${width}px`).toBeGreaterThanOrEqual(-1);
   }
 
   await page.setViewportSize({ width: 1536, height: 900 });
