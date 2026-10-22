@@ -2,9 +2,48 @@
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-21
+**Last updated:** 2026-10-22
 **Current milestone:** F1-E remains locally complete within its verified SQLite/API/worker/browser scope. F1-R cleanup remains on `release/glassbox-consolidation`, based on F1 commit `f483eed297b43cf21f1c253257fc0433895a0e1f`; 27,496 audited generated artifacts are removed from the release tree. Both hosted CI runs for `ca9cead46ff97a71225bffe932b307b18c8908b2` passed Ruff, format, mypy, Linux OOC, Windows publication, standard checks (819 passed, 15 skipped, 26 deselected), and PostgreSQL full suite (859 passed, 1 skipped). The M6 PostgreSQL and M5 clean-machine acceptances also passed. M6 browser run `39627771923` still fails with `TRAINER_ERROR` before candidate rows; the exception was suppressed by `--quiet`. A regression fix now preserves quiet-mode errors for the next hosted diagnostic run. The release is not merge-ready; `main` is unchanged and no branches were deleted.
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
+
+## M7 AWS Terraform foundation (2026-10-22)
+
+The dedicated `infra/aws-terraform-deployment` branch adds Terraform for a
+restricted single-host AWS demonstration of the existing Compose runtime.
+This preserves the current PostgreSQL queue, same-host SQLite coordination,
+and shared Glassbox home rather than claiming ECS/multi-host compatibility.
+The proposed stack uses one `t3a.large`, an encrypted persistent gp3 data
+volume, a private S3 source archive plus the Terraform-reviewed Compose
+overlay, SSM-only operator access, and CloudWatch
+logs. The API has no authentication and generated code is not an OS sandbox;
+the deployment is unsuitable for public or multi-user use. Local Terraform
+format/init/validation passed with AWS provider 6.70.0. Checkov reported 49
+passed, 0 failed, and 12 documented cost/scope skips. A provider-backed,
+read-only plan in `us-east-1` resolved the current Ubuntu AMI and showed 26
+resources to add, 0 changes, and 0 destroys; it was not applied. No AWS
+resources were provisioned. Actual deployment, application acceptance,
+backup recovery, and cloud benchmarking remain open; M7 is In Progress.
+
+### M7 readiness review follow-up (2026-10-22)
+
+The PR #3 final review found and fixed three deployment defects: the EC2
+bootstrap did not activate Compose's `web` profile; CloudWatch
+`DescribeLogStreams` used a stream ARN instead of a log-group ARN; and a
+mutable overlay S3 key could pair a new app SHA with stale Compose settings on
+restart. Bootstrap now verifies an embedded source commit and a content-hashed
+overlay referenced by standard SSM parameters. Compose builds are serialized,
+and the Windows PowerShell secret helper explicitly requests a Standard
+parameter tier. Added ignores for Terraform state/plans and documented state
+handling plus short-lived deployment/rollback/teardown steps.
+
+Final local Terraform fmt, backend-free init, and validate passed in the
+isolated fresh worktree. A provider-backed read-only plan using the configured
+shared AWS profile contains 27 creates, no changes, and no destroys. The plan confirms
+zero SG ingress and only TCP 80/443 egress. Compose configuration, Windows
+PowerShell syntax, mocked secret-request generation, and deterministic package
+SHA verification passed. This revision must still pass its hosted Checkov and
+CI runs. No AWS resource was applied; real AWS service restart, restore, and
+application acceptance remain unverified, so M7 remains In Progress.
 
 ## Summary
 
