@@ -135,7 +135,7 @@ def test_public_aws_edge_requires_invite_and_origin_token() -> None:
     assert "GLASSBOX_WEB_BIND_ADDRESS=0.0.0.0" in bootstrap
     assert 'GLASSBOX_API_PUBLIC_DEMO_MODE: "true"' in compose_overlay
     assert "mem_limit: 3g" in compose_overlay
-    assert 'GLASSBOX_API_PUBLIC_DEMO_MAX_ROWS: "10000"' in compose_overlay
+    assert 'GLASSBOX_API_PUBLIC_DEMO_MAX_ROWS: "100000"' in compose_overlay
     assert 'GLASSBOX_API_PUBLIC_DEMO_MAX_COLUMNS: "100"' in compose_overlay
     assert compose_overlay.count('GLASSBOX_MEMORY_GB: "2"') == 2
     assert 'GLASSBOX_MEMORY_GB: "1"' not in compose_overlay

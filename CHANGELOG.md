@@ -4,6 +4,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+- Raised the invited AWS demo dataset row cap from 10,000 to 100,000 so the 45,211-row Bank Marketing CSV can be uploaded. The separate 10 MiB upload cap, one-job concurrency limit, and public training restriction remain.
+
 ### Fixed
 - Corrected the AWS Compose API and worker resource budget to the application's 2 GiB minimum. The previous 1 GiB setting caused FastAPI startup validation to fail, leaving NGINX unstarted and CloudFront returning 504.
 - Added the loopback web health port expected by the existing EC2 bootstrap, while keeping CloudFront ingress on port 8080.

@@ -1,5 +1,9 @@
 # STATE.md
 
+## AWS demo dataset limit (2026-10-22)
+
+The 45,211-row `bank-full.csv` was rejected with HTTP 413 by the explicit 10,000-row AWS demo cap, although its 4.6 MB size fit the 10 MiB upload limit. The AWS Compose overlay now requests a 100,000-row cap. The new pinned release must be deployed before this is effective on EC2; the upload size, column, concurrency, and public training restrictions remain in place.
+
 ## AWS first-deployment incident (2026-10-22)
 
 The first CloudFront deployment exposed a startup mismatch: AWS Compose set `GLASSBOX_MEMORY_GB=1` for API and worker, while `Settings` requires at least 2 GiB. PostgreSQL initialized, but the API restart loop blocked worker and NGINX startup, producing a CloudFront 504. The AWS overlay now uses 2 GiB for both services. A non-destructive host recovery and reviewed release update are required for the live instance; do not replace EC2 or delete the data volume.
