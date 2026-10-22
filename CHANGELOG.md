@@ -14,6 +14,11 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   Terraform checks. No AWS resources were provisioned.
 
 ### Changed
+- Switched the restricted AWS demonstration defaults to Hyderabad
+  (`ap-south-2`) and the region-supported x86_64 `t3.large`, pinned the
+  current main release and Canonical Ubuntu 24.04 amd64 AMI, and recalculated
+  the regional cost estimate. The SSM secret helper now verifies the expected
+  account and refuses to overwrite an existing parameter.
 - Applied the Precision Workstation UI direction to the React workspace:
   consolidated semantic color tokens, restored a restrained blue accent,
   standardized shared control states, and aligned evidence presentation and

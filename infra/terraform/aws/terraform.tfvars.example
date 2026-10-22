@@ -1,15 +1,14 @@
-aws_region                 = "us-east-1"
+aws_region                 = "ap-south-2"
 name_prefix                = "glassbox-demo"
-availability_zone          = "us-east-1a"
-instance_type              = "t3a.large"
+availability_zone          = "ap-south-2a"
+instance_type               = "t3.large"
 root_volume_size_gib       = 30
 data_volume_size_gib       = 100
-ami_id                     = "ami-02a9cdd4e98bc3c78"
-app_release_ref            = "6209765873d9cc86b4dc9557dc7d4e7c10bc386e"
+ami_id                     = "ami-08ba72c10f98c925f"
+app_release_ref            = "cafe66aee9ace5465c7dc859e23e4b64ff2e2253"
 app_release_archive        = ".build/glassbox-source.zip"
 db_password_parameter_name = "/glassbox-demo/postgres-password"
 log_retention_days         = 14
 
-# Pin a reviewed AMI in the deployment region for reproducible rebuilds. This
-# ID was resolved from Canonical's official us-east-1 parameter during the
-# provider-backed plan for this change. Resolve a region-specific ID if needed.
+# This Ubuntu 24.04 amd64 AMI was resolved from Canonical's regional SSM
+# parameter in ap-south-2. Re-resolve and review it before recreating the host.

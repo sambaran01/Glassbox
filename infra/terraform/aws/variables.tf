@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region for the single-AZ demonstration."
   type        = string
-  default     = "us-east-1"
+  default     = "ap-south-2"
 }
 
 variable "name_prefix" {
@@ -16,15 +16,15 @@ variable "name_prefix" {
 }
 
 variable "availability_zone" {
-  description = "Single-AZ placement. The default matches us-east-1; select an available AZ in any other region."
+  description = "Single-AZ placement for the Hyderabad demonstration. Select an available AZ in the selected account and region."
   type        = string
-  default     = "us-east-1a"
+  default     = "ap-south-2a"
 }
 
 variable "instance_type" {
-  description = "Single-host Compose instance. t3a.large provides 2 vCPU and 8 GiB RAM; size up only after measuring the actual workload."
+  description = "Single-host Compose instance. t3.large provides 2 x86_64 vCPU and 8 GiB RAM in ap-south-2; size up only after measuring the actual workload."
   type        = string
-  default     = "t3a.large"
+  default     = "t3.large"
 }
 
 variable "ami_id" {
