@@ -1,347 +1,824 @@
 # Glassbox
 
-**Transparent EDA and reproducible ML training for large tabular data.**
+**Transparent EDA and reproducible machine learning for large tabular data.**
 
-**v1.0 release verification:** local real-world ML benchmarks, artifact-trust
-regressions, PostgreSQL integration, frontend checks, and the full Compose
-browser acceptance have passed. Hosted clean-machine T2 replay, PostgreSQL
-workers, M6 browser acceptance, and all CI #78 jobs passed on source commit
-`794c17d6`. This release record was updated in a docs-only follow-up. No AWS
-deployment was run. See the [release verification record](docs/audits/release-verification-v1.0.md)
-and [M6 phase plan](docs/milestones/M6.md). Older M6 failure entries below are
-historical runs on prior commits.
+Glassbox ingests CSV and Parquet data, profiles it, runs explainable EDA,
+records planning decisions, and trains models through generated Python source.
+The exact generated `training.py` that ran is included in the resulting model
+package together with configuration, preprocessing state, evaluation evidence,
+reports, provenance, and a SHA-256 manifest.
 
-Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is Done within its documented scope: the 2M-row Windows SGD run passed against a full-scale in-memory equivalent, and the Ubuntu/POSIX integration success is user-reported. The configured watchdog is not an OS-enforced hard memory cap, and 2M-row behavior is not established for LightGBM/XGBoost. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
+The project is local-first. Its CLI and browser workflow use the same Python
+core. The optional API, durable job queue, separate worker, local Docker
+deployment, and AWS Terraform deployment sit around that core; the browser
+does not reimplement analysis or model training.
 
-> **Status:** M3 is complete within the locally verified Windows fixture scope. Explicitly selected discovery recommendations can be imported into a separate pending plan, reviewed, approved, and then executed by generated training/search scripts. Mode B training-time selection, automatic deduplication, full-record test overlap auditing, and sparse streaming export remain deferred or unsupported. M2 cloud/host validation, the Lending Club H3 model matrix, and the 33-row lineage discrepancy remain unresolved. The POSIX coordinator integration pass is user-reported; see [STATE.md](STATE.md) and the [final M3 acceptance audit](docs/audits/m3-final-acceptance.md) for evidence and limits.
+> **Release evidence:** real-world benchmark results and artifact-trust
+> changes are documented below and in `docs/audits/`. Local tests and hosted
+> CI, PostgreSQL, replay, and browser acceptance passed on the recorded
+> application source commit. The later README/status commits changed
+> documentation only. No live AWS deployment or provider-backed plan is
+> claimed. This repository's package metadata currently says version `0.0.1`;
+> the v1.0 labels identify the release-readiness evidence set, not a published
+> PyPI 1.0 package.
 
-M5 Part 1 adds `glassbox verify PACKAGE` for offline SHA-256 package integrity.
-Explicit `--tier T1|T2|T3` requests generated-script reproduction and requires
-the exact registered dataset. Reproduction tiers execute package code and
-should only be used with trusted packages; see
-[the tier and evidence contract](docs/reproducibility.md). M5 is complete
-against its clean-machine T2 and third-party trainer exit criterion; see the
-[final acceptance audit](docs/audits/m5-final-acceptance.md).
+## Contents
 
-M5 also provides installed trainer/analyzer plugins, versioned experiment
-presets, and explicit `.pkl` export with a non-deserializing SHA-256 sidecar
-check. The M5 final acceptance fixture and separate-runner Ubuntu workflow are
-documented in [the acceptance audit](docs/audits/m5-final-acceptance.md).
-Hosted Ubuntu run
-[38878005806](https://github.com/sambaran01/Glassbox/actions/runs/38878005806)
-passed both jobs, including clean-machine T2, the separately installed
-third-party trainer, and the analyzer smoke assertion. See the acceptance
-audit for complete evidence.
+- [Project goals and features](#project-goals-and-features)
+- [Real-world benchmark results](#real-world-benchmark-results)
+- [Architecture](#architecture)
+- [Installation](#installation)
+- [CLI workflow](#cli-workflow)
+- [Browser application with Docker Compose](#browser-application-with-docker-compose)
+- [Configuration](#configuration)
+- [API and worker operation](#api-and-worker-operation)
+- [AWS demonstration deployment](#aws-demonstration-deployment)
+- [Testing and quality checks](#testing-and-quality-checks)
+- [Security and data handling](#security-and-data-handling)
+- [Limitations](#limitations)
+- [Repository layout and further documentation](#repository-layout-and-further-documentation)
+- [Contributing](#contributing)
+- [License](#license)
 
-M4 Parts 1–6 provide deterministic Parquet shards, a manifest-verified Arrow
-`BatchSource`, and approved generated training with `SGDClassifier`,
-`SGDRegressor`, LightGBM `Sequence`, or optional XGBoost external memory. The
-XGBoost mode requires XGBoost 3.1.1 from `requirements-extras.txt` and uses the
-public `DataIter`/`ExtMemQuantileDMatrix` CPU path. LightGBM and XGBoost still
-allocate native Dataset and histogram memory; estimates are not hard memory
-bounds. The 2M-row acceptance evidence applies to SGD on the documented
-Windows configuration; it does not establish 2M-row behavior for LightGBM or
-XGBoost. See [M4 status](docs/milestones/M4.md).
+## Project goals and features
 
-M4 Part 7 adds approval-bound successive-halving search for binary
-classification and regression with out-of-core SGD, LightGBM, and XGBoost.
-Search uses fixed versioned parameter grids, at most four candidates and eight
-rungs, sequential isolated generated trials, and validation-only ranking.
-Native LightGBM/XGBoost allocations remain estimates rather than hard bounds.
+Glassbox is built around three ideas:
 
-## Why Glassbox
+1. **Decision Ledger.** Automated choices are recorded with their reasons,
+   evidence, confidence, alternatives, and any user override. Suspicious
+   columns are reported for review; they are not silently removed.
+2. **Generate, then execute.** Approved experiments generate a training
+   script, and Glassbox executes that same script. The package preserves the
+   source and inputs needed to inspect and verify the run.
+3. **Measured scale.** Data analysis and model execution use explicit resource
+   budgets and measured paths. Benchmarks state their dataset, machine, metric,
+   and limits instead of treating a row-count target as proof of capacity.
 
-1. **Decision Ledger.** Every automatic decision (column role, exclusion, encoding, split, model eligibility, training mode) is recorded with reasons, evidence, confidence and alternatives. You can override it, and overrides are recorded too.
-2. **Generate-then-execute.** Glassbox writes `training.py`, then runs that same file in a monitored subprocess. The artifact cannot differ from the experiment; subprocess monitoring is not a security sandbox.
-3. **Measured scale.** 1M and 2M row support is claimed only after the benchmark suite measures it. See [docs/benchmarks.md](docs/benchmarks.md).
+The current application includes:
 
-## What it does
+- CSV and Parquet ingestion, CSV-to-Parquet conversion, content hashes,
+  dataset versions, schema metadata, and derived datasets.
+- DuckDB, PyArrow, and Polars-based data access with projected reads and
+  bounded or streaming operations where supported.
+- Dataset and column profiles, data-quality summaries, numerical and
+  categorical analyses, datetime and target analysis, associations,
+  outlier review, and tiered leakage screening.
+- Target-aware analysis and train/validation/test split planning, including
+  stratified, temporal, group, and random strategies where eligible.
+- Non-destructive cleaning and feature discovery. Recommendations remain
+  advisory until explicitly selected, reviewed, validated, and approved.
+- Experiment planning with model eligibility explanations, resource
+  estimates, training mode, model configuration, exclusions, and a human
+  approval workflow.
+- Classification and regression using Dummy, logistic/linear models,
+  LightGBM, HistGradientBoosting, Random Forest, and optional XGBoost. Some
+  models and task types have narrower out-of-core support; see
+  [training-engine.md](docs/training-engine.md).
+- In-memory, sampled, and supported out-of-core training. Selected model
+  searches use bounded successive-halving schedules and validation-only
+  selection.
+- Evaluation with task-appropriate metrics, experiment comparison, recorded
+  diagnostics, model Failure Lab analysis, and an evidence-grounded
+  Improvement Advisor.
+- Portable model packages with generated scripts, preprocessing state,
+  evaluation and provenance metadata, diagnostics where supported, and an
+  integrity manifest.
+- CLI, FastAPI, a React browser workspace, durable asynchronous jobs, a
+  PostgreSQL queue option, and trainer/analyzer plugins.
 
-- Streams CSV to Parquet and registers datasets by content hash
-- Profiles datasets with DuckDB (exact, streaming and sampled operations)
-- Classifies columns beyond dtype (identifier, near-constant, high-cardinality, datetime ...)
-- Runs numerical, categorical, datetime, correlation, target, outlier, quality and leakage analysis
-- Cleans data non-destructively and exports a cleaned dataset
-- Recommends explainable feature transformations from saved EDA evidence; discovery is advisory and does not apply transformations
-- Trains Logistic/Linear, LightGBM, HistGradientBoosting, Random Forest and optional XGBoost
-  - Plans legacy in-memory/sampled runs and supports approval-bound `--training-mode auto|in_memory|out_of_core` for an explicitly selected trainer; generated plans freeze and execute the resolved mode
-- Compares experiments by a metric you choose, with bootstrap confidence intervals
-- Packages model, code, config, metadata, reports and a verifiable manifest
+Glassbox is for tabular supervised learning. It is not a general-purpose
+notebook, an unrestricted code execution service, or a multi-tenant SaaS
+platform.
 
-In the browser, completed job pages show stage-specific results and safe
-downloads for persisted artifacts. Ingestion opens the registered dataset;
-training exposes the exact generated script and manifest-verified model
-package. Glassbox does not automatically export pickle files. See
-[Frontend and Compose setup](docs/frontend-and-compose.md) and the
-[HTTP API artifact contract](docs/api.md#result-summaries-and-artifact-access).
+## Real-world benchmark results
 
-The browser EDA view organizes persisted analyzer evidence into dataset
-quality, column profiles, numeric and categorical summaries, findings, and the
-Decision Ledger. Experiment pages separate the approved configuration from
-the preprocessing metadata produced by execution; they do not reconstruct
-missing job history. See [the browser workspace guide](docs/frontend-and-compose.md#eda-and-experiment-evidence).
+The following paired comparison uses real UCI datasets and the same recorded
+train/validation/test rows for Dummy, scikit-learn, and Glassbox. Binary F1
+thresholds are selected on validation data; the test partition is evaluated
+once. Bike Sharing excludes the target-derived `casual` and `registered`
+columns, along with `instant` and source date fields. Bank Marketing's
+pre-call task excludes `duration`, which is only known after the call.
 
-The **Projects** workspace groups records for one immutable dataset version
-and exposes its persisted EDA, Decision Ledger, plan, experiment runs, worker
-snapshots, verified package downloads, verification, prediction, and job
-history. Create a project from a registered dataset after ingestion. Set a
-target after reviewing the schema; missing reports or metrics remain explicitly
-unavailable. See [Projects and browser evidence](docs/frontend-and-compose.md#eda-and-experiment-evidence).
+| Dataset | Rows | Test metric: Dummy / scikit-learn / Glassbox | Runtime seconds: Dummy / scikit-learn / Glassbox | Peak sampled RSS MiB: Dummy / scikit-learn / Glassbox |
+|---|---:|---|---:|---:|
+| Adult Income | 32,561 | F1: 0.388 / 0.684 / 0.671 | 3.341 / 3.785 / 52.543 | 192.44 / 211.86 / 479.48 |
+| Bike Sharing, hourly | 17,379 | RMSE: 243.764 / 187.281 / 187.281 | 3.389 / 3.529 / 59.123 | 176.67 / 180.92 / 451.99 |
+| Bank Marketing, pre-call | 45,211 | F1: 0.209 / 0.459 / 0.460 | 3.453 / 3.825 / 52.778 | 207.30 / 230.71 / 483.07 |
+| Covertype | 581,012 | Macro F1: 0.094 / 0.533 / 0.532 | 5.185 / 107.533 / 111.164 | 1,237.53 / 1,875.56 / 1,185.87 |
 
-Not included: text/NLP, time-series modeling, geospatial, images, neural networks.
+The runtimes are **not equivalent end-to-end scopes**: Glassbox time includes
+ingestion, sampled leakage EDA, planning, approval, and training; the baseline
+time includes data loading, fitting, validation threshold selection, and test
+scoring. The scikit-learn pipeline fits median/mode imputers, standard scaling
+for numeric columns, and one-hot encoding for categorical columns, then uses
+LogisticRegression for classification or Ridge for regression. Glassbox uses
+one approved LogisticRegression candidate (Ridge for Bike Sharing); this is a
+workflow comparison, not a broad model-search leaderboard. Dummy uses prior
+scores for classification and a training-mean prediction for regression, with
+F1 threshold selection on validation data. Peak process-tree RSS was sampled
+during the measured process and is not a hard memory bound. These are single
+runs on one recorded Windows host with one seed; they do not establish
+confidence intervals or production capacity. Glassbox's sampled leakage
+warnings are screening evidence, not proof of leakage. Adult's 14 supplied
+non-target census features and Covertype's 54 cartographic predictors were used
+as supplied; no post-outcome/target-derived source column was identified for
+those schemas.
 
-## Quickstart (planned interface)
+All four runs passed. The full metrics, row assignments, source hashes,
+resource samples, leakage policy, and failure fields are in the raw
+[benchmark JSON](docs/audits/real-world-ml-benchmarks-v1.0.json). The concise
+[benchmark report](docs/audits/real-world-ml-benchmarks-v1.0.md) contains the
+reproduction command and interpretation limits. Dataset files are not
+committed to the repository.
 
-```bash
-git clone https://github.com/<your-username>/Glassbox.git
-cd Glassbox
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-pip install -e .
+The separate synthetic scale suite includes a 2M-row Windows SGD acceptance
+against a full-scale in-memory equivalent. This is not a 2M-row real-world
+benchmark. The Covertype real-data benchmark reaches 581,012 rows; real-data
+performance at 1M or 2M rows is not established. The 2M synthetic result does
+not establish equivalent LightGBM/XGBoost behavior or a hard memory cap.
 
-glassbox run data.csv --target churn --preset balanced --budget 20min
+## Architecture
+
+### Runtime flow
+
+```mermaid
+flowchart LR
+    User[CLI user or browser user] --> CLI[Glassbox CLI]
+    User --> Browser[React browser workspace]
+    Browser -->|same-origin requests| Web[Nginx static web container]
+    Web -->|/api proxy| API[FastAPI service]
+    CLI --> Core[Glassbox Python core]
+    API --> Queue[Job queue: SQLite standalone, PostgreSQL in Compose]
+    API --> Home[(GLASSBOX_HOME: metadata, datasets, artifacts)]
+    Worker[Separate Glassbox worker] --> Queue
+    Worker --> Home
+    Worker --> Runner[Monitored subprocess runner]
+    Runner --> Generated[Approved generated training.py / search.py]
+    Generated --> Core
+    Core --> Engine[DuckDB / PyArrow / Polars data engine]
+    Core --> Ledger[Decision Ledger]
+    Generated --> Package[Model package + SHA-256 manifest]
+    Package --> Home
+    Queue -. local Compose service .-> Postgres[(PostgreSQL 16)]
 ```
 
-Full setup and commands: [docs/development.md](docs/development.md) and [docs/cli.md](docs/cli.md).
+The job queue stores job state and progress. It does not replace Glassbox's
+metadata and artifact home: dataset metadata, uploads, and model artifacts
+remain under `GLASSBOX_HOME`. In the Compose deployment, API and worker mount
+the same local volume and PostgreSQL is used for the queue. This is a
+single-host design; PostgreSQL does not make the shared filesystem or core
+metadata a multi-host storage system.
 
-For the optional HTTP API and PostgreSQL queue, install
-`python -m pip install -e ".[service]"`. Start `glassbox serve` and run
-`glassbox worker run` separately. The server binds to localhost by default.
-PostgreSQL is selected explicitly with `GLASSBOX_JOB_BACKEND=postgresql` and
-`GLASSBOX_DATABASE_URL`; SQLite remains available without configuring a
-database service. See [HTTP API](docs/api.md) and [job execution](docs/jobs.md)
-for routes, payloads, worker lifecycle, recovery, and multi-host limits.
+### Code layering
 
-For the browser workspace, run `docker compose --profile web up --build` and
-open `http://127.0.0.1:4173`. For frontend development with Vite hot reload,
-run `docker compose --profile dev up --build` and open
-`http://127.0.0.1:5173`. Both profiles start PostgreSQL, the API, and a separate
-worker and persist artifacts in the shared `glassbox-home` volume. This is a
-single-host local deployment with no API authentication; do not expose it to
-the public internet. See [frontend and Compose setup](docs/frontend-and-compose.md).
+```text
+core
+  <- engine / storage
+  <- ledger / ingest / profiling / EDA / leakage / cleaning / features
+  <- modeling / experiments / artifacts / reporting
+  <- orchestration
+  <- CLI / API
+```
 
-The independent M6 browser acceptance now passes locally against Chromium,
-PostgreSQL 16, the API, and a separate worker, including package integrity,
-raw-input prediction, SSE reconnect, queued cancellation, and persistent
-container recreation. **M6 locally accepted — hosted CI pending.** M6 remains
-In progress until the hosted PostgreSQL and browser workflows run. The M6
-commits are not yet on the remote branch, so hosted acceptance is not claimed.
-See the
-[M6 final acceptance fixture and evidence](docs/acceptance/m6-final-v1.md).
+Core algorithms do not import FastAPI, SQLAlchemy sessions, boto3, or Redis.
+Components communicate through protocols such as `DataEngine`, `DatasetStorage`,
+`ArtifactStorage`, `MetadataStore`, `Analyzer`, `Trainer`, and `JobQueue`. More
+detail is in [architecture.md](docs/architecture.md) and the
+[architecture decision records](docs/adr/).
 
-Real-world dataset campaign: 12 discovered files were inventoried and exercised
-through ingestion/EDA, with supervised workflows trained, integrity-verified,
-and predicted where the current plan contract allowed. See the [measured dataset
-report](docs/benchmarks/real-world-datasets.md) for per-file disposition,
-metrics, resource readings, defects fixed, and the host-memory caveat.
+## Installation
 
-## Documentation
+### Prerequisites
 
-Start at [docs/index.md](docs/index.md). Key documents:
-
-| Document | Purpose |
+| Use | Requirement |
 |---|---|
-| [docs/vision.md](docs/vision.md) | Core idea and scope |
-| [docs/architecture.md](docs/architecture.md) | Layers, modules, dependency rules |
-| [docs/code-generation.md](docs/code-generation.md) | Current generated-script audit and plan-aware IR migration status |
-| [docs/package-format.md](docs/package-format.md) | Package manifest and compatibility format |
-| [docs/frontend-and-compose.md](docs/frontend-and-compose.md) | Browser UI and single-host local deployment |
-| [docs/requirements.md](docs/requirements.md) | Functional and non-functional requirements |
-| [ROADMAP.md](ROADMAP.md) | Milestones and exit criteria |
-| [STATE.md](STATE.md) | Current status, next tasks, open questions |
-| [AGENTS.md](AGENTS.md) | Rules for AI coding agents and contributors |
-| [DEMO.md](DEMO.md) | Demo script |
+| Python CLI and tests | Python 3.11 or newer; Python 3.12 is the current CI/runtime target; Git |
+| Browser UI development | Node.js 22 or newer and npm |
+| Local full-stack browser app | Docker Desktop with Linux containers and Docker Compose v2 |
+| PostgreSQL queue outside Compose | PostgreSQL and the optional `service` extra |
+| AWS demonstration | AWS account access, AWS credentials, Terraform, PowerShell 7, and the separate requirements in `infra/terraform/aws/README.md` |
 
-## Repository layout
+Do not use Conda, Poetry, or uv for the documented development environment.
+Glassbox uses `venv` and the `requirements*.txt` files.
+
+### Clone the repository
+
+```bash
+git clone https://github.com/sambaran01/Glassbox.git
+cd Glassbox
+```
+
+This repository may require GitHub authentication depending on your account's
+access.
+
+### Install Python in Windows PowerShell
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+python -m pip install -e .
+glassbox version
+glassbox --help
+```
+
+If PowerShell blocks activation, use the Python executable directly for
+commands instead:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\glassbox.exe --help
+```
+
+### Install Python in Linux or macOS
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements-dev.txt
+python -m pip install -e .
+glassbox version
+glassbox --help
+```
+
+### Optional packages
+
+Install the PostgreSQL queue and HTTP service dependencies when running the
+API outside the Compose image:
+
+```powershell
+python -m pip install -e ".[service]"
+```
+
+Install the separately pinned optional XGBoost package for its supported
+in-memory and external-memory workflows:
+
+```powershell
+python -m pip install -r requirements-extras.txt
+```
+
+The optional packages are not needed for a basic SQLite-backed CLI workflow.
+XGBoost and third-party plugins execute native or installed Python code; use
+only dependencies you trust.
+
+## CLI workflow
+
+Glassbox's command-line interface is installed as `glassbox`. The examples
+below use placeholders such as `<dataset-prefix>`; obtain the prefix from
+`glassbox datasets list`.
+
+### Ingest, inspect, and analyze a dataset
+
+```powershell
+glassbox ingest .\data\customers.csv
+glassbox datasets list
+glassbox profile <dataset-prefix>
+glassbox eda <dataset-prefix> --target churn --analyzers all
+glassbox ledger show <dataset-prefix>
+```
+
+`ingest` validates and registers the source data. CSV is scanned and converted
+to the registered columnar storage format; it is not loaded wholesale through
+`pandas.read_csv`. EDA reports whether work was exact, streaming, sampled, or
+skipped. Findings are evidence for review and do not silently change the
+dataset or model plan.
+
+### Review and approve training
+
+The approved-plan path is the recommended workflow:
+
+```powershell
+glassbox plan <dataset-prefix> --target churn --model lightgbm `
+  --training-mode auto --memory-gb 2 --threads 1 --time-minutes 30 `
+  --output-yaml .\plan.yaml
+glassbox plan-validate .\plan.yaml
+glassbox plan-approve .\plan.yaml --actor analyst
+glassbox run --plan .\plan.yaml
+```
+
+Review `plan.yaml` and the Ledger before approval. Overrides invalidate a prior
+approval; changes to the approved data identity or executable settings make
+the approval stale. The approval hash is an integrity binding, not a digital
+signature or identity provider. The legacy `glassbox run PATH --target ...`
+workflow still exists and is not protected by the plan approval gate.
+
+### Inspect experiments, compare, verify, and predict
+
+```powershell
+glassbox experiments list
+glassbox experiments show EXP-2026-00001
+glassbox compare EXP-2026-00001 EXP-2026-00002 --metric f1
+glassbox verify .\experiment\package --output .\integrity-report.json
+glassbox verify .\experiment\package --tier T2 `
+  --dataset <dataset-prefix> --output .\replay-report.json
+glassbox predict .\experiment\package --input .\scoring.csv `
+  --output .\predictions.csv
+glassbox report --experiment EXP-2026-00001 `
+  --output .\experiment-report.html
+```
+
+Integrity-only verification checks the package manifest without executing
+generated code or deserializing model files. T1/T2/T3 requests have stronger,
+different evidence requirements; reproduction tiers execute trusted package
+code and may require the registered dataset. See
+[reproducibility.md](docs/reproducibility.md).
+
+### Other CLI groups
+
+| Command group | Purpose |
+|---|---|
+| `glassbox derive` | Filter or reshape a registered dataset while retaining lineage |
+| `glassbox clean` | Run explicitly selected non-destructive cleaning operations |
+| `glassbox features discover` | Create advisory recommendations from saved EDA evidence |
+| `glassbox features recommendations` | Review and import selected recommendations into a new pending plan |
+| `glassbox features transform`, `select`, `export`, `evaluate`, `audit-partitions` | Explicit transformation, selection, export, comparison, and split diagnostics workflows |
+| `glassbox data shard`, `glassbox data verify-shards` | Create and verify out-of-core Parquet shards |
+| `glassbox models list` | List installed model trainers |
+| `glassbox presets list/show/validate` | Inspect versioned EDA or experiment presets |
+| `glassbox plugins list/inspect/validate` | Inspect installed trainer and analyzer entry points |
+| `glassbox jobs submit/list/show/cancel` | Submit and inspect asynchronous jobs |
+| `glassbox worker once/run` | Execute queued work in the separate worker process |
+| `glassbox serve` | Start the FastAPI service; it does not start a worker |
+| `glassbox export-pkl`, `glassbox verify-pkl` | Explicit interoperability export and non-deserializing sidecar verification |
+
+Some options vary by trainer, task type, plan schema, and installed optional
+dependencies. The complete syntax, parameter descriptions, examples, and
+trust boundaries are in the [CLI reference](docs/cli.md).
+
+## Browser application with Docker Compose
+
+Docker Compose provides the simplest way to run the API, PostgreSQL job queue,
+worker, persistent data home, and browser UI together. The local profile binds
+published ports to loopback and is for a trusted development machine only.
+
+### Start the browser app
+
+In Windows PowerShell:
+
+```powershell
+Copy-Item .env.example .env
+docker compose --profile web config --quiet
+docker compose --profile web up --build --detach
+docker compose ps
+docker compose logs --follow --tail 200
+```
+
+Open [http://127.0.0.1:4173](http://127.0.0.1:4173). The example `.env` uses
+`glassbox-local-only` as a throwaway local PostgreSQL password. Change it if
+you retain the local database or use a non-disposable machine. Never reuse it
+for AWS or another network deployment.
+
+On Bash-compatible shells, the equivalent commands are:
+
+```bash
+cp .env.example .env
+docker compose --profile web config --quiet
+docker compose --profile web up --build --detach
+docker compose ps
+docker compose logs --follow --tail 200
+```
+
+### Start frontend development mode
+
+The Compose `dev` profile runs Vite with hot reload and also starts PostgreSQL,
+API, and worker dependencies:
+
+```powershell
+docker compose --profile dev up --build
+```
+
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). For host-based frontend
+development instead, use Node.js 22 or newer:
+
+```powershell
+Set-Location frontend
+npm ci
+npm run dev
+```
+
+The Vite proxy targets the local API. Set `GLASSBOX_API_URL` when the API is
+running at another development address.
+
+### Check, restart, and stop the Compose stack
+
+```powershell
+docker compose ps
+docker compose logs --follow --tail 200 api worker postgres web
+docker compose restart worker
+docker compose restart api
+```
+
+Health endpoints are available locally at `http://127.0.0.1:4173/healthz`,
+`http://127.0.0.1:8000/api/v1/health`, and
+`http://127.0.0.1:8000/api/v1/ready`. The API readiness check also verifies
+the configured queue and migrations. Compose does not claim that the worker
+is healthy merely because its container is running; inspect its logs and job
+state.
+
+Stop containers while keeping data:
+
+```powershell
+docker compose down
+```
+
+Start them again with `docker compose --profile web up --build --detach`.
+The named `postgres-data` and `glassbox-home` volumes survive container
+recreation and `docker compose down`. **This command deletes local databases,
+datasets, jobs, and artifacts permanently:**
+
+```powershell
+docker compose down --volumes --remove-orphans
+```
+
+Compose startup, volumes, resource settings, browser workflows, and
+troubleshooting are documented in
+[frontend-and-compose.md](docs/frontend-and-compose.md).
+
+### Run a local browser workflow
+
+The trusted local Compose deployment retains the full application workflow:
+
+1. Open the workspace at `http://127.0.0.1:4173` and upload a supported CSV or
+   Parquet dataset.
+2. Inspect the dataset profile, schema, quality findings, and Decision Ledger.
+3. Run EDA and review the analysis modes, leakage screening, and evidence.
+4. Create a plan, review model eligibility, resource estimates, feature
+   decisions, split strategy, and exclusions, then validate and approve it.
+5. Submit the approved plan. The separate worker executes the generated
+   experiment code and persists progress and results.
+6. Inspect evaluation and diagnostics; use prediction, Failure Lab, Model
+   Comparison, or Improvement Advisor where the selected artifact and workflow
+   support them.
+7. Export reports or model artifacts and verify package integrity. Treat
+   pickle/joblib exports as executable input when loading them.
+
+This local workflow is intended for the machine owner or a trusted private
+network. The AWS invitation page does not enable the training and generated
+execution steps while the public execution boundary remains insufficient.
+
+## Configuration
+
+### Local Compose settings
+
+Copy `.env.example` to `.env`. Compose reads these variables; the Python CLI
+also accepts `GLASSBOX_*` settings documented in the CLI and API guides.
+
+| Variable | Local example default | Purpose |
+|---|---:|---|
+| `POSTGRES_USER` | `glassbox` | PostgreSQL role for the local job queue |
+| `POSTGRES_PASSWORD` | `glassbox-local-only` | Disposable local-only database password |
+| `POSTGRES_DB` | `glassbox` | Local queue database name |
+| `POSTGRES_PORT` | `5432` | Host loopback port forwarded to PostgreSQL |
+| `GLASSBOX_DATABASE_URL` | PostgreSQL Compose URL | API and worker connection string |
+| `GLASSBOX_API_PORT` | `8000` | API host loopback port |
+| `GLASSBOX_WEB_PORT` | `4173` | Static browser application host port |
+| `GLASSBOX_DEV_WEB_PORT` | `5173` | Vite development host port |
+| `GLASSBOX_API_UPLOAD_LIMIT_BYTES` | `104857600` | Local API upload cap: 100 MiB |
+| `GLASSBOX_API_MAX_REQUEST_BYTES` | `1048576` | API request-body cap: 1 MiB |
+| `GLASSBOX_API_SSE_POLL_SECONDS` | `1.0` | Poll interval for persisted job-status snapshots |
+| `GLASSBOX_API_CORS_ORIGINS` | Empty | Explicit origins for cross-origin clients; same-origin local web needs none |
+| `GLASSBOX_MEMORY_GB` | `2` | Glassbox workload budget passed to the worker |
+| `GLASSBOX_THREADS` | `1` | Workload thread budget |
+| `GLASSBOX_TIME_MINUTES` | `30` | Workload time budget |
+| `GLASSBOX_API_CONTAINER_MEMORY` | `1g` | Docker memory limit for API container |
+| `GLASSBOX_WORKER_CONTAINER_MEMORY` | `4g` | Docker memory limit for worker container |
+
+`GLASSBOX_HOME` selects the local metadata and artifact home for CLI or
+standalone API/worker operation. Compose uses a shared named volume mounted at
+`/var/lib/glassbox`. PostgreSQL holds the durable job queue; it does not hold
+the dataset and model files. Resource limits are workload controls, not a
+security sandbox or a promise that every model will fit its configured budget.
+
+### Storage and persistence
+
+- `postgres-data` stores PostgreSQL queue state.
+- `glassbox-home` stores registered dataset metadata, source uploads, Parquet
+  data, EDA evidence, plans, Ledger records, jobs' application artifacts, and
+  model packages under `GLASSBOX_HOME`.
+- The API and worker must use the same application home. Compose shares one
+  host volume between them.
+- Container restart/recreation preserves named volumes. Removing the volumes
+  deletes their contents.
+- PostgreSQL queue state can be backed up with PostgreSQL tools. Preserve the
+  `glassbox-home` volume separately; a database dump alone does not back up
+  datasets and model packages.
+
+## API and worker operation
+
+The default local job queue is SQLite and does not require a database service.
+To run the optional API and worker processes directly, install the service
+extra and configure a writable `GLASSBOX_HOME`:
+
+```powershell
+python -m pip install -e ".[service]"
+$env:GLASSBOX_HOME = (Join-Path $PWD ".glassbox")
+glassbox serve --host 127.0.0.1 --port 8000
+```
+
+Start the worker in a second terminal using the same environment and
+`GLASSBOX_HOME`:
+
+```powershell
+$env:GLASSBOX_HOME = (Join-Path $PWD ".glassbox")
+glassbox worker run
+```
+
+`serve` starts only FastAPI; a running worker is required for queued EDA,
+training, and other asynchronous jobs. To select PostgreSQL instead of
+SQLite, set `GLASSBOX_JOB_BACKEND=postgresql` and `GLASSBOX_DATABASE_URL`,
+ensure the optional psycopg 3 driver is installed, and make PostgreSQL
+reachable. The URL contains a secret; do not commit it, print it, or paste it
+into issue logs. A PostgreSQL queue does not make separate API/worker machines
+safe to use with independent `GLASSBOX_HOME` directories.
+
+The API reference at [docs/api.md](docs/api.md) documents routes, upload
+limits, responses, failures, result summaries, and Server-Sent Events.
+[docs/jobs.md](docs/jobs.md) documents leases, cancellation, recovery,
+idempotency, and queue behavior.
+
+## AWS demonstration deployment
+
+The optional Terraform deployment is a restricted, single-host AWS demo in
+`ap-south-2`; it does not change the local installation path. It uses a
+`t3.large` EC2 instance, Docker Compose, CloudFront's generated HTTPS domain,
+NGINX for internal routing, encrypted EBS for the application home, private S3
+for release packages, IAM instance permissions, SSM administration, and
+CloudWatch container logs. PostgreSQL, API, worker, and Docker ports are not
+directly exposed to the Internet. CloudFront-to-origin traffic is HTTP with
+origin authentication, so this is **not end-to-end TLS**.
+
+The public demo uses a CloudFront Basic Authentication invitation gate. It is
+not user-account authentication or data tenancy: invited testers share one
+workspace. Because generated training code is not isolated by a hardened
+sandbox, the public policy currently disables model training, generated-code
+execution, prediction, Failure Lab, Model Comparison, and Improvement Advisor
+submissions. Local/private Compose retains the full workflow. Do not remove
+these restrictions or describe the public demo as unrestricted or
+multi-user-secure.
+
+To prepare an AWS deployment from PowerShell at the repository root:
+
+```powershell
+Copy-Item .\infra\terraform\aws\terraform.tfvars.example `
+  .\infra\terraform\aws\terraform.tfvars
+# Edit terraform.tfvars and verify the account, region, AMI, AZ, and release values.
+.\scripts\deploy-aws.ps1
+```
+
+The helper packages the exact committed `main` SHA, updates the ignored local
+tfvars release reference, formats/validates Terraform, shows a plan, and
+requires typed confirmation before apply. Terraform is account-restricted to
+`876982715945` and region `ap-south-2`. The separately created
+`/glassbox-demo/postgres-password` SSM SecureString must already exist; the
+deployment stack does not create, output, or delete it.
+
+After deployment, from the repository root:
+
+```powershell
+Push-Location .\infra\terraform\aws
+terraform output -raw public_url
+Pop-Location
+```
+
+The invite username is `glassbox`; obtain its password privately from the
+sensitive Terraform output and never paste it into the README, shell logs,
+screenshots, or source control. Terraform state also contains sensitive
+generated values. Keep `terraform.tfstate`, backups, plans, tfvars, and release
+archives encrypted and out of Git. The current scripts use local state; back
+it up securely and preserve it until a teardown has been verified.
+
+To remove the Terraform-managed deployment:
+
+```powershell
+.\scripts\destroy-aws.ps1
+```
+
+Destroy permanently deletes the EBS data volume containing PostgreSQL,
+datasets, jobs, and model artifacts, as well as the rest of the managed stack.
+Back up the EBS data and PostgreSQL first if it must be retained. The separate
+PostgreSQL password SecureString survives stack teardown. Do not delete
+Terraform state before verifying destroy. For manual plan/apply steps,
+preflight, exact outputs, backup, cost assumptions, and recovery commands, see
+[the AWS Terraform guide](infra/terraform/aws/README.md).
+
+The AWS guide's baseline cost estimate is about $81 per 730-hour month, or
+about $5.33 for 48 hours, based on its listed Hyderabad rates for `t3.large`,
+130 GiB of gp3 EBS, and one public IPv4 address. It excludes variable S3,
+CloudFront, CloudWatch, transfer, snapshot, and tax charges. This is an
+estimate, not a quote; AWS prices, free-tier eligibility, and usage vary.
+Recheck the [AWS Pricing Calculator](https://calculator.aws/) and regional
+assumptions before provisioning. AWS lists T3 as a burstable instance family
+([instance details](https://aws.amazon.com/ec2/instance-types/t3/)) and charges
+for public IPv4 addresses ([VPC pricing](https://aws.amazon.com/vpc/pricing/));
+sustained CPU work and traffic can add costs. This README update does not
+claim that a current AWS plan or live deployment was run.
+
+## Testing and quality checks
+
+Install `requirements-dev.txt` and the frontend dependencies before running
+the corresponding checks.
+
+### Python
+
+```powershell
+python -m pytest tests/unit -q
+python -m pytest -m "not slow"
+python -m pytest
+ruff check .
+ruff format --check .
+mypy src/glassbox/core src/glassbox/engine
+```
+
+The full suite includes integration and slow/resource-dependent tests. Tests
+must not disable production resource guards to force a pass. If a host lacks
+required available memory, the prerequisite is reported as a skip; CI sets
+`GLASSBOX_REQUIRE_RESOURCE_TESTS=1` for required resource-sensitive matrices
+so missing prerequisites fail there. A test skip is not evidence that the
+skipped behavior passed.
+
+For PostgreSQL integration, set `GLASSBOX_TEST_POSTGRES_URL` to an isolated
+test database and run:
+
+```powershell
+python -m pytest tests/integration/test_postgres_jobs.py `
+  tests/integration/test_postgres_metadata.py `
+  tests/integration/test_postgres_leakage_workspace.py -q
+```
+
+See [docs/testing.md](docs/testing.md) for the suite matrix, resource
+preconditions, PostgreSQL setup, fault-injection tests, and CI workflows.
+
+### Frontend and browser tests
+
+```powershell
+Push-Location frontend
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+Pop-Location
+```
+
+Vitest is a frontend unit/component suite. Playwright tests require the
+configured live local API, worker, and web endpoint; they do not pass simply
+because `npm run build` succeeds. The independent M6 acceptance additionally
+checks PostgreSQL workers, training, package integrity, browser prediction,
+restart, and persistence in an isolated Compose system.
+
+### Docker and Terraform configuration
+
+```powershell
+docker compose --profile web config --quiet
+docker compose --profile dev config --quiet
+terraform -chdir=infra/terraform/aws fmt -check -recursive
+terraform -chdir=infra/terraform/aws init -backend=false -input=false -lockfile=readonly
+terraform -chdir=infra/terraform/aws validate
+```
+
+Terraform static validation does not verify AWS credentials, quotas, live
+resource availability, costs, or successful deployment. No AWS apply or
+destroy should be run as part of routine tests. CI validates configuration;
+it does not deploy AWS infrastructure on each push.
+
+## Security and data handling
+
+- Validate file types and content, use generated storage names, apply upload
+  limits, and keep user-controlled paths inside the configured storage home.
+- Quote SQL identifiers and bind values. Escape data-derived report content.
+- Fit learned preprocessing only on training rows. Use validation data for
+  selection and evaluate the held-out test partition once.
+- Treat generated execution, plugin code, and model loading as code execution.
+  The worker uses an allowlisted CLI and a monitored subprocess runner, but
+  this is **not a hardened sandbox**. Process monitoring and Docker memory
+  limits alone are not a security boundary for hostile code.
+- Do not load untrusted pickle/joblib packages. `glassbox verify` checks
+  package integrity; a matching manifest proves file identity, not that the
+  model or code is safe.
+- The local API and Compose app have no authentication or per-user ownership
+  isolation. Local CORS settings are not authentication. Bind local ports to
+  loopback and do not expose the Compose deployment to the public Internet.
+- AWS uses an invitation gate and origin authentication, but testers share a
+  workspace. Training remains disabled in the public policy until there is a
+  defensible execution isolation boundary.
+- Do not commit datasets, model packages, `.env`, passwords, Terraform state,
+  saved plans, or generated release archives.
+
+See [security.md](docs/security.md),
+[artifact-trust.md](docs/artifact-trust.md),
+[reproducibility.md](docs/reproducibility.md), and
+[package-format.md](docs/package-format.md).
+
+## Limitations
+
+- The UCI benchmark uses one recorded Windows host and one seed; the measured
+  runtime comparison is not apples-to-apples because Glassbox includes
+  planning and EDA work that the sklearn baseline does not.
+- The largest real-world dataset in the published benchmark is 581,012 rows.
+  No 1M/2M real-world benchmark, repeated-run variability analysis, or
+  production capacity claim is established.
+- The 2M-row acceptance applies to the documented synthetic Windows SGD
+  scenario. It does not establish 2M-row LightGBM/XGBoost performance. Native
+  LightGBM/XGBoost allocations are estimated and may exceed the planner's
+  available-memory estimates.
+- The process-tree watchdog samples RSS and enforces execution time, but
+  sampling is not reservation and does not impose a universal hard OS memory
+  ceiling. Windows and Unix use different process controls.
+- The local service is single-user/trusted-network software. The AWS invite
+  gate is shared access, not tenant isolation or user accounts.
+- Public AWS model training and generated-code execution are disabled. The
+  AWS Terraform files have static checks, but no provider-backed plan or live
+  deployment verification is claimed in the release record.
+- Glassbox focuses on tabular supervised classification and regression. NLP,
+  image, deep-learning, and general time-series workflows are outside the
+  current scope.
+- Optional trainers, transforms, search modes, and export formats have
+  different task/resource support. Consult the relevant guide rather than
+  assuming every model can use every data or training mode.
+
+These limits are part of the current contract, not claims that the related
+work is complete. Current project status and unresolved milestone questions
+are recorded in [STATE.md](STATE.md) and [ROADMAP.md](ROADMAP.md).
+
+## Repository layout and further documentation
 
 ```text
 Glassbox/
-  src/glassbox/   core library and CLI
-  tests/          unit, integration, round-trip, fault-injection
-  benchmarks/     scale benchmarks (100K - 2M rows)
-  docs/           design documents and ADRs
-  configs/        default configuration and presets
-  scripts/        helper scripts
-  docker/         API/worker and web container build files
-  terraform/      infrastructure as code (later)
-  frontend/       React workspace and browser smoke test
-  examples/       sample plans and configs
+  .github/workflows/       CI and system acceptance workflows
+  benchmarks/              Synthetic and real-world benchmark runners
+  configs/                 Default configuration and presets
+  docker/                  Python service and frontend container builds
+  docs/                    Architecture, API, security, CLI, tests, ADRs
+  examples/                Example plans and independent plugin package
+  frontend/                React/TypeScript browser workspace and tests
+  infra/terraform/aws/     Terraform-managed EC2/CloudFront demo
+  scripts/                 Release, AWS, validation, and analysis helpers
+  src/glassbox/            Python library, CLI, API, and worker
+  tests/                   Unit, integration, round-trip, and fault-injection tests
 ```
 
-## Offline reports
+| Read this | For |
+|---|---|
+| [Vision](docs/vision.md) | Problem statement and scope |
+| [Architecture](docs/architecture.md) | Layers, protocols, process model, and design constraints |
+| [CLI reference](docs/cli.md) | All CLI commands and options |
+| [API](docs/api.md) | HTTP routes, requests, responses, and limits |
+| [Frontend and Compose](docs/frontend-and-compose.md) | Browser workflows, local volumes, and Docker operation |
+| [Requirements](docs/requirements.md) | Functional and non-functional requirements |
+| [Data engine](docs/data-engine.md) | Scans, projections, and data handling |
+| [EDA](docs/eda.md) | Analysis modes, target handling, and report evidence |
+| [Leakage engine](docs/leakage-engine.md) | Leakage screening tiers and limits |
+| [Feature engineering](docs/feature-engineering.md) | Advisory discovery and approved transforms |
+| [Training engine](docs/training-engine.md) | Models, budgets, splits, and training modes |
+| [Jobs](docs/jobs.md) | Queue, progress, cancellation, and recovery |
+| [Artifacts](docs/artifacts.md) | Package outputs and integrity |
+| [Artifact trust](docs/artifact-trust.md) | Persistent Verified/Superseded/Invalidated evidence |
+| [Reproducibility](docs/reproducibility.md) | T1/T2/T3 evidence tiers |
+| [Plugins](docs/plugins.md) | Trainer/analyzer extension contract and trust |
+| [Testing](docs/testing.md) | Test matrix, skips, and CI policy |
+| [Benchmarks](docs/benchmarks.md) | Synthetic scale and benchmark methodology |
+| [AWS deployment](infra/terraform/aws/README.md) | Terraform preflight, deploy, backup, and destroy |
+| [Release verification](docs/audits/release-verification-v1.0.md) | Current benchmark, artifact-trust, and acceptance evidence |
+| [Roadmap](ROADMAP.md) and [State](STATE.md) | Milestones, status, and open questions |
 
-Save recorded analyzer output and render a self-contained report without
-re-running EDA or training:
+## Contributing
 
-```text
-glassbox eda <dataset-hash-prefix> --target churn --analyzers all \
-  --save-evidence eda-evidence.json
-glassbox report --evidence eda-evidence.json --output report.html
-glassbox report --experiment EXP-2026-00001 --output experiment-report.html
+Read [AGENTS.md](AGENTS.md), [STATE.md](STATE.md), [ROADMAP.md](ROADMAP.md),
+the active milestone, and any relevant ADR before making structural changes.
+Keep changes small, preserve resource guards, add regression tests for behavior
+changes, and record decisions in the Ledger where automatic decisions are
+involved.
+
+Typical local checks are:
+
+```powershell
+python -m pytest
+ruff check .
+ruff format --check .
+mypy src/glassbox/core src/glassbox/engine
+Push-Location frontend
+npm run typecheck
+npm run lint
+npm test
+npm run build
+Pop-Location
 ```
 
-An existing output file is protected; use `--force` to replace it. See
-[docs/eda.md](docs/eda.md#offline-html-reports) for report contents, evidence
-limits and the no-dataset/no-training boundary.
-
-## Reusable EDA presets
-
-Glassbox provides bounded `quick` and `thorough` analyzer presets and accepts
-strict versioned YAML configurations:
-
-```text
-glassbox eda DATASET_PREFIX --preset quick
-glassbox eda DATASET_PREFIX --preset thorough --target churn
-glassbox eda DATASET_PREFIX --preset custom-eda.yaml --memory-gb 2
-```
-
-Explicit CLI options override preset defaults and are retained in the resolved
-AnalysisBundle metadata and Decision Ledger. Presets use the existing resource
-planner and never approve or launch training. See [docs/eda.md](docs/eda.md).
-
-M5 also provides versioned experiment presets as inputs to the normal approved
-plan workflow. For example, `glassbox presets list`, `glassbox presets show
-fast-classification`, and `glassbox plan DATASET --target churn --preset
-fast-classification --output-yaml plan.yaml`. Explicit CLI options override
-preset values; validation, resource planning, and approval remain required. The
-canonical package stays the reproducibility artifact. Compatible packages can
-be explicitly exported with `glassbox export-pkl PACKAGE --output model.pkl`
-and checked without deserialization using `glassbox verify-pkl model.pkl`.
-Pickle files are executable on load and must only be loaded from trusted
-sources. See [experiment presets and pickle exports](docs/presets-and-pickle.md).
-
-## Explainable feature discovery
-
-Run EDA once, save its evidence, then generate a versioned recommendation
-artifact without rescanning data or training a model:
-
-```text
-glassbox eda DATASET_PREFIX --target churn --analyzers all \
-  --save-evidence eda-evidence.json
-glassbox features discover DATASET_PREFIX \
-  --evidence eda-evidence.json --output feature_recommendations.json
-```
-
-Candidates remain advisory, include their evidence/cost/leakage rationale, and
-are recorded in the Decision Ledger. No approved plan is edited. See
-[docs/feature-engineering.md](docs/feature-engineering.md).
-
-Review selected recommendations and import only chosen IDs into a new pending
-plan. Glassbox does not approve or execute the draft during import:
-
-```text
-glassbox features recommendations list --recommendations feature_recommendations.json \
-  --evidence eda-evidence.json --plan plan.yaml
-glassbox features recommendations import --recommendations feature_recommendations.json \
-  --evidence eda-evidence.json --plan plan.yaml --select FR-... \
-  --output plan.draft.yaml
-glassbox plan-approve plan.draft.yaml
-glassbox run --plan plan.draft.yaml
-```
-
-See [recommendation import](docs/feature-engineering.md#importing-discovery-recommendations-into-a-plan) for mapping, integrity checks, and unsupported candidates.
-
-M3 Part 2 also provides an explicit, train-only transform utility for
-versioned specs. It applies transformations to separately supplied Parquet
-partitions but does not yet alter generated model-training preprocessing:
-
-```text
-glassbox features transform --spec transforms.json --train train.parquet \
-  --validation validation.parquet --output transformed/
-```
-
-Fitted parameters and feature lineage are stored in a safe JSON state file;
-see [docs/feature-engineering.md](docs/feature-engineering.md).
-
-## Review and approve a training plan
-
-Export the planner's frozen candidate configurations to a pending YAML file,
-validate and review it, then explicitly approve and execute that file:
-
-```text
-glassbox plan DATASET_PREFIX --target churn --family linear --output-yaml plan.yaml
-glassbox plan-validate plan.yaml
-glassbox plan-approve plan.yaml
-glassbox run --plan plan.yaml
-```
-
-`plan-override` accepts explicit JSON-valued edits and invalidates any previous
-approval. The approval hash binds the executable configuration and dataset
-fingerprints; it is an integrity check, not a digital signature. Existing
-`glassbox run DATASET --target ...` remains a legacy ungated workflow. See
-[docs/cli.md](docs/cli.md#planyaml-human-approval-gate) for the supported fields
-and trust boundary.
-
-## Advisory feature selection
-
-M3 Part 3 adds training-only feature variance, bounded redundancy, and
-univariate association evidence. Optional permutation importance requires an
-already-fitted estimator and remains diagnostic. Recommendations are
-Ledgered, lineage-aware, and advisory; they never alter approved plans or
-generated training code. See
-[feature engineering](docs/feature-engineering.md#advisory-feature-selection-m3-part-3)
-and the `glassbox features select` example in [CLI docs](docs/cli.md).
-
-M3 Part 4 connects **explicitly approved** feature transformations to generated
-training and search scripts. Transform state is fit by those scripts on each
-training subset, packaged as integrity-checked JSON with lineage, and applied
-to raw inputs during prediction. Only explicit output selection is currently
-executable; discovery and selection artifacts remain advisory. The legacy
-ungated `glassbox run DATASET --target ...` path remains available and does
-not claim approval protection. See the [approved workflow](docs/cli.md#approved-feature-engineering-m3-part-4).
-
-M3 Part 5 adds optional, approval-bound row-preserving cleaning, frozen
-transformed-data export, and a validation-only comparison between baseline and
-approved feature engineering:
-
-```text
-glassbox features export --package package/ --input scoring.parquet \
-  --output transformed/
-glassbox features evaluate --plan approved-plan.yaml \
-  --dataset registered.parquet --model logistic \
-  --output feature_utility_comparison.json
-glassbox report --experiment EXP-2026-00001 \
-  --utility-comparison feature_utility_comparison.json \
-  --feature-export transformed/ --output report.html
-```
-
-Cleaning fits only on generated training rows. Export uses frozen package state
-and excludes labels by default. The comparison shares the approved partition
-and model settings, uses validation metrics, and does not evaluate the test
-lockbox. Sparse export is bounded but assembled in memory. M3 is complete
-within the locally verified Windows fixture scope; see
-[its milestone audit](docs/milestones/M3.md).
-
-M3 Part 5.1 adds a predictor-only partition contamination audit over existing
-train/validation/test Parquet partitions. It requires explicit split and
-partition identities, excludes the target, reports exact repeated feature
-rows without exposing values, and never removes rows. See the
-[audit command](docs/cli.md#partition-contamination-audit-m3-part-51) and
-[feature engineering guide](docs/feature-engineering.md#partition-contamination-audit-m3-part-51).
+For engine, profiler, or trainer changes, run the relevant benchmark and state
+the environment and resource impact. Never claim a dataset scale that was not
+measured. Do not commit datasets, models, secrets, or `.env` files.
 
 ## License
 
-To be decided. See [STATE.md](STATE.md), open questions.
-
-## Plugins (M5)
-
-Glassbox supports installed trainer and analyzer extensions through the
-`glassbox.trainers` and `glassbox.analyzers` Python entry-point groups. Plugin
-metadata listing does not import code; inspecting, validating, selecting, or
-running a plugin does. Plugins are trusted installed Python code, not sandboxed
-extensions. The current generated trainer adapter supports CPU in-memory
-sklearn-style estimators; unsupported plugin modes and search fail closed.
-See the [plugin development guide](docs/plugins.md) and the independent
-[example distribution](examples/third_party_plugins/README.md).
-
-## Model diagnostics
-
-Approved generated training packages can contain a versioned diagnostics
-report with partition evidence, bounded classification/regression plots,
-native estimator history where the fit recorded it, and supported native
-feature importance. Open an experiment and select **Diagnostics** to inspect
-the manifest-verified report and download its JSON artifacts. Samples and
-unsupported measurements are labelled explicitly; these reports do not run a
-second fit or claim SHAP/causal explanations. See the
-[model diagnostics guide](docs/model-diagnostics.md).
+Glassbox is licensed under the **Apache License 2.0** (`Apache-2.0`). GitHub
+repository metadata on `main` identifies the project as Apache-2.0, and the
+repository's
+[`LICENSE`](https://github.com/sambaran01/Glassbox/blob/main/LICENSE) contains
+the Apache License 2.0 text. The license permits use, modification, and
+distribution subject to its terms. Third-party datasets, models, dependencies,
+and plugin packages may have separate licenses and usage terms.

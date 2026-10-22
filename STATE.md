@@ -25,6 +25,19 @@ M6 training failure. The current local M6 browser pass is recorded in
 do not treat historical failures as current evidence or local validation as
 proof of a live AWS deployment.
 
+## Root README guide (2026-10-22)
+
+Replaced the stale root README with an end-to-end project guide: setup for
+Windows and Unix-like systems, CLI and browser workflows, Compose and
+configuration, architecture, storage, tests, security boundaries, known
+limitations, and AWS deployment/teardown. The real-world benchmark summary
+records Dummy, scikit-learn, and Glassbox metrics, runtime, and sampled RSS for
+Adult Income, Bike Sharing, Bank Marketing, and Covertype; methodology and raw
+measurements remain in `docs/audits/`. The GitHub `main` license metadata and
+`LICENSE` both identify Apache-2.0. README local links and anchors were checked;
+no application code or cloud resources were changed for this documentation
+update.
+
 ## AWS lifecycle commands (2026-10-22)
 
 Added `scripts/deploy-aws.ps1` and `scripts/destroy-aws.ps1` as one-command plan, review, and confirmed apply workflows. Destroy removes the Terraform-managed EBS data volume; the external PostgreSQL password SecureString remains outside the Terraform stack.
