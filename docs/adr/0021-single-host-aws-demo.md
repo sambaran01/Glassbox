@@ -3,6 +3,10 @@
 - Status: Accepted
 - Date: 2026-10-22
 
+The single-host architecture decision remains current. The original `us-east-1`
+region, `t3a.large` instance, and cost details were superseded by
+[ADR-0022](0022-hyderabad-aws-demo-region.md).
+
 ## Context
 
 The current API, worker, PostgreSQL queue, and React frontend are deployed by a
@@ -29,8 +33,9 @@ reviewed Compose overlay in a private S3 bucket to bootstrap deployment of the
 private repository. Keep app datasets and model artifacts on the existing
 Glassbox home volume.
 
-Use a low-cost `t3a.large` default, one worker, current 2 GiB Glassbox memory
-budget, and bounded service container memory. Use an EC2 IAM role for SSM,
+The initial default was `t3a.large`; [ADR-0022](0022-hyderabad-aws-demo-region.md)
+supersedes it with Hyderabad-compatible `t3.large`. Keep one worker, the current
+2 GiB Glassbox memory budget, and bounded service container memory. Use an EC2 IAM role for SSM,
 CloudWatch logging, the exact release and overlay objects, and exact SSM
 parameters. Keep the database password in a pre-created SSM SecureString and out of Terraform
 state. Configure the Compose overlay with an internal service network,

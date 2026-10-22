@@ -28,7 +28,7 @@ controls do not make arbitrary code safe for an untrusted multi-user service.
 flowchart LR
     Operator[Operator with AWS SSM permission]
     SSM[Systems Manager Session Manager]
-    EC2[Ubuntu 24.04 EC2<br/>t3a.large, 2 vCPU / 8 GiB]
+    EC2[Ubuntu 24.04 EC2<br/>t3.large, x86_64, 2 vCPU / 8 GiB]
     Web[React static UI<br/>Compose web :4173]
     API[FastAPI<br/>Compose api :8000]
     Worker[Glassbox worker<br/>one process, 4 GiB container cap]
@@ -55,6 +55,13 @@ flowchart LR
     EC2 -->|awslogs driver| Logs
     EC2 -->|packages, SSM, Docker Hub| Internet
 ```
+
+The deployment targets `ap-south-2` (Asia Pacific, Hyderabad), using
+`ap-south-2a` / zone ID `aps2-az1` in the verified account. The account's EC2
+API reports `t3.large` available in `ap-south-2a`, `ap-south-2b`, and
+`ap-south-2c`; `t3a.large` is not offered in this region. The selected
+`t3.large` is x86_64 with 2 vCPU and 8 GiB RAM. The pinned AMI
+`ami-08ba72c10f98c925f` is Canonical Ubuntu 24.04 amd64 with an EBS root.
 
 Terraform creates one VPC and public subnet in one AZ, internet gateway and
 route, an S3 gateway endpoint, a security group with **no ingress rules**, an
@@ -119,42 +126,42 @@ unavailable until its per-container buffer fills.
 
 ## Architecture alternatives
 
-Monthly amounts below are approximate on-demand `us-east-1`, 730 hours/month,
-Linux, before taxes, support, backups, unusual logs, or transfer beyond free
-allowances.
+Monthly amounts below use the AWS Price List API rates returned for
+`ap-south-2` on 2026-10-22, 730 hours/month, Linux, before taxes, support,
+backups, unusual logs, or internet transfer. Regional prices can change.
 
 | Option | Approximate always-on baseline | Workload fit | Cost/operations tradeoff |
 |---|---:|---|---|
-| EC2 + Compose (selected) | **about $69.50/month** at 2 vCPU/8 GiB plus 130 GiB gp3, public IPv4, and 1 GB logs | Directly matches the existing one-host Compose, PostgreSQL and shared-volume behavior; one worker | Lowest service count and preserves current runtime. One AZ/host is a single point of failure; upgrades and recovery are operator-managed. |
-| ECS Fargate + RDS + EFS | Roughly **$90/month Fargate compute alone** for an always-on 0.5 vCPU/1 GiB API plus 2 vCPU/4 GiB worker; RDS, EFS, network endpoints, and optional ALB add substantial cost | Can run containers, but current SQLite coordination and local artifact home are not multi-host-safe | Better managed task replacement and independent scaling, but requires app-level shared-storage/DB changes, network design, deployment pipeline, and more services. A NAT gateway or public task addresses change cost/security. |
+| EC2 + Compose (selected) | **about $81.61/month** at 2 vCPU/8 GiB plus 130 GiB gp3, public IPv4, and 1 GB logs | Directly matches the existing one-host Compose, PostgreSQL and shared-volume behavior; one worker | Lowest service count and preserves current runtime. One AZ/host is a single point of failure; upgrades and recovery are operator-managed. |
+| ECS Fargate + RDS + EFS | Higher than the EC2 option after always-on task compute, database, shared storage, networking, and optional ALB | Can run containers, but current SQLite coordination and local artifact home are not multi-host-safe | Better managed task replacement and independent scaling, but requires app-level shared-storage/DB changes, network design, deployment pipeline, and more services. A NAT gateway or public task addresses change cost/security. |
 | ECS on EC2 | Instance compute starts near the selected EC2 cost, before storage/logs | Can schedule containers on a host, but does not solve shared metadata/storage or single-host failure | Adds ECS cluster, capacity-provider, task-definition, and rollout complexity without current application benefit. |
 
-Fargate compute estimate uses 730 hours and example rates of $0.04048 per vCPU
-hour and $0.004445 per GB-hour: API (0.5 vCPU, 1 GiB) about $18/month and
-worker (2 vCPU, 4 GiB) about $72/month. A RDS database, durable shared files,
-load balancer or public task IPs, CloudWatch, and data transfer are extra. The
-current app is not ready to move to multiple API/worker hosts until its
+An AWS regional Fargate comparison was not priced for this change. A RDS
+database, durable shared files, load balancer or public task IPs, CloudWatch,
+and data transfer would add charges. The current app is not ready to move to multiple API/worker hosts until its
 metadata and shared-artifact coordination boundaries are changed and verified.
 
 ## Estimated monthly cost
 
 | Resource | Assumption | Estimate |
 |---|---|---:|
-| EC2 | `t3a.large`, standard CPU credit mode, Linux, 730 h at about $0.0752/h | $54.90 |
-| EBS gp3 | 30 GiB root + 100 GiB persistent data at about $0.08/GiB-month; baseline IOPS/throughput | $10.40 |
+| EC2 | `t3.large`, standard CPU credit mode, Linux, 730 h at $0.0896/h | $65.41 |
+| EBS gp3 | 30 GiB root + 100 GiB persistent data at $0.0912/GiB-month; baseline IOPS/throughput | $11.86 |
 | Public IPv4 | One public address at $0.005/h, needed for low-cost outbound access without NAT | $3.65 |
-| CloudWatch Logs | 1 GB ingested at about $0.50/GB plus small 14-day retained volume | $0.53 |
+| CloudWatch Logs | 1 GB ingested at $0.67/GB plus 14-day storage at $0.03/GB-month | $0.70 |
 | Private release S3 | One ~31 MB source ZIP for the pinned commit, one small Compose overlay, a few requests, same-region EC2 download | <$0.01 |
 | SSM Parameter Store | Standard String/SecureString parameters | $0.00 |
 | S3 gateway endpoint | Gateway endpoint has no hourly endpoint charge | $0.00 |
 | Internet transfer | Small validation traffic; assumes an eligible account's global 100 GB/month allowance | $0.00 |
-| **Estimated total** | Approximate 730-hour month in `us-east-1` | **about $69.50/month** |
+| **Estimated total** | Approximate 730-hour month in `ap-south-2` | **about $81.61/month** |
 
 Actual rates vary by region, date, CPU-credit use, storage, and traffic. The
 estimate excludes EBS snapshots, extra data transfer, extra log ingestion,
-AWS support, and any optional backups. A burstable `t3a.large` has 2 vCPU and
-8 GiB but a 30% CPU baseline in standard mode; sustained high CPU can reduce
-available performance. Measure Glassbox workloads before increasing
+AWS support, and any optional backups. A burstable `t3.large` has 2 vCPU and
+8 GiB, earns 36 CPU credits/hour, and has a 30% baseline. In standard mode,
+sustained CPU above baseline can exhaust its credit balance and reduce
+available performance; there are no unlimited-mode surplus-credit charges.
+Measure Glassbox workloads before increasing
 concurrency or claiming cloud-scale capacity. The host and 100 GiB data volume
 continue billing while running. Stopping the instance reduces compute charges;
 the EBS volumes continue billing, and the automatically assigned IPv4 is
@@ -164,16 +171,22 @@ Release S3 keys are content-addressed by application SHA and overlay hash.
 That keeps rollback artifacts immutable, but old current objects remain in the
 bucket until stack teardown; the 90-day lifecycle rule only removes older
 versions of the same key. A 31 MB source archive costs well under $0.01/month
-at the documented S3 Standard rate, but repeated deployments accumulate this
+at the Hyderabad S3 Standard rate of $0.024/GB-month for the first tier, but repeated deployments accumulate this
 small storage charge while the bucket remains.
 
-Pricing references: [EC2 T3/T3a](https://aws.amazon.com/ec2/instance-types/t3/),
+For 48 hours, the same assumptions estimate approximately **$6.00**: $4.30 EC2,
+$0.78 EBS, $0.24 public IPv4, and about $0.68 CloudWatch ingestion plus retained
+storage. This assumes 1 GB of logs during that window and prorates storage using
+730 hours per month. S3 release storage and requests are below one cent for the
+small package. EBS continues to cost about
+$11.86/month while stopped. Internet transfer, snapshots, tax, and support are
+excluded. No NAT gateway, load balancer, RDS, or paid KMS key is planned.
+
+Pricing references: [EC2 T3](https://aws.amazon.com/ec2/instance-types/t3/),
 [EBS gp3](https://aws.amazon.com/ebs/pricing/), [public IPv4 and VPC](https://aws.amazon.com/vpc/pricing/),
-[EC2 data transfer](https://aws.amazon.com/ec2/pricing/on-demand/),
 [CloudWatch Logs](https://aws.amazon.com/cloudwatch/pricing/),
-[S3](https://aws.amazon.com/s3/pricing/), and
-[Fargate](https://aws.amazon.com/fargate/pricing/). Recheck these before
-provisioning.
+[S3](https://aws.amazon.com/s3/pricing/), and the regional AWS Price List API
+query. Recheck these before provisioning.
 
 ## Prerequisites and configuration
 
@@ -185,20 +198,23 @@ GitHub Actions do not receive AWS credentials.
 
 Before the first plan, create the `SecureString` parameter
 `/glassbox-demo/postgres-password` by default, with
-`scripts/create-aws-db-secret.ps1`. It
-generates a 32-byte random secret, writes a short-lived owner-only request file,
-then sends it to Parameter Store using the AWS-managed `alias/aws/ssm` KMS key.
-The infrastructure role can decrypt only this parameter through SSM. Rotate
-the secret by updating that same parameter and restarting Compose; coordinate
-the PostgreSQL password update as a database operation rather than simply
-changing the parameter for an existing database.
+`scripts/create-aws-db-secret.ps1 -Region ap-south-2 -ExpectedAccountId 876982715945`.
+The helper verifies the account, checks SSM metadata without reading a value,
+refuses an existing parameter, and sends `Overwrite=false` to close the
+check/write race. It generates a 32-byte random secret, writes a short-lived
+owner-only request file, then sends it to Parameter Store using the AWS-managed
+`alias/aws/ssm` KMS key.
+The infrastructure role can decrypt only this parameter through SSM. This
+helper is for initial creation and deliberately refuses rotation. Rotate the
+secret through a separately reviewed database operation; simply changing the
+parameter for an existing database would break PostgreSQL authentication.
 
-Package an immutable application commit with
-`scripts/package-release.ps1 -Commit <sha>` and set the same SHA as
-`app_release_ref`. The Terraform example pins the latest verified `main` SHA
-for this change. The Ubuntu SSM image lookup follows Canonical's current stable
-parameter unless `ami_id` is set. Record the resolved AMI and pin it in
-`terraform.tfvars` for repeatable instance recreation. Package source and Docker
+Package the verified main release with
+`scripts/package-release.ps1 -Commit cafe66aee9ace5465c7dc859e23e4b64ff2e2253`
+and use that SHA as `app_release_ref`. The Terraform example pins the same SHA
+and the verified Canonical Ubuntu 24.04 amd64 AMI for `ap-south-2`.
+The Terraform AMI data source follows Canonical's current stable regional
+parameter only when `ami_id` is null. Package source and Docker
 dependencies are pinned in the repository; Ubuntu host packages are installed
 from official repositories at bootstrap time and are not byte-for-byte
 reproducible.

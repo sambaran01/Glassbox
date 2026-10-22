@@ -45,6 +45,48 @@ SHA verification passed. This revision must still pass its hosted Checkov and
 CI runs. No AWS resource was applied; real AWS service restart, restore, and
 application acceptance remain unverified, so M7 remains In Progress.
 
+### Hyderabad preflight follow-up (2026-10-22)
+
+The isolated `infra/aws-hyderabad-deployment` branch is based on freshly
+fetched `origin/main` at `cafe66aee9ace5465c7dc859e23e4b64ff2e2253`; the
+user's separate checkout contains pre-existing frontend/documentation changes
+and was left untouched. The target account was verified as 876982715945 in
+`ap-south-2`. EC2 reports `t3.large` offered in all three available AZs and
+rejects `t3a.large`; the selected x86_64 2-vCPU/8-GiB host, regional Canonical
+Ubuntu 24.04 AMI, 16-vCPU quota, current usage, and absent SSM DB parameter
+were checked with read-only AWS APIs. IAM simulation allowed the 63 tested
+Terraform, secret, and Session Manager actions, subject to its wildcard
+resource/context limitation. The only authorized AWS mutation was creating
+`/glassbox-demo/postgres-password`; metadata confirms a Standard SecureString
+using `alias/aws/ssm`, and its value was never retrieved or printed.
+
+Region defaults, example tfvars, account-safe non-overwriting secret helper,
+release pin, costs, architecture documentation, and ADR-0022 were updated.
+AWS CLI v2.38.4 is installed but its directory is not on the current shell's
+PATH; Terraform 1.16.5, Docker 29.8.2 / Compose 5.5.1, PowerShell 7.6.5, and
+Git are available. The Session Manager plugin and local Checkov executable are
+not installed. The plugin's official Windows installer requires administrator
+rights. Terraform fmt, backend-free init, validate, merged Compose config,
+PowerShell parsing, release packaging, and the focused deployment-config test
+passed. The ZIP marker, Terraform release ref, and planned SSM release ref all
+match `cafe66aee9ace5465c7dc859e23e4b64ff2e2253`; the ZIP SHA-256 is
+`7221E21328C9B70C47D538262A9805F0E1431BD87E45C5545421EBA67EA2E05D`.
+
+A fresh provider-backed Hyderabad plan contains 27 creates, 0 updates, and 0
+destroys, including `t3.large`, the pinned AMI, 30 GiB encrypted root and
+100 GiB encrypted data EBS, private release S3, SSM references, and CloudWatch
+logs. The planned instance security group has no ingress and only TCP 80/443
+egress. Local plans, state, and the release ZIP are ignored by Git. The data
+volume is deleted by Terraform destroy; docs require backup and explicit
+review first. Estimated cost is about $81.61/month or $6.00 for 48 hours,
+using Hyderabad rates and 730-hour monthly proration, excluding tax, unusual
+egress, snapshots, and support.
+
+No infrastructure was applied and application acceptance was not run. Hosted
+Checkov/CI remains pending the draft PR; the existing M6 hosted browser
+training failure remains unresolved. M7 remains In Progress until the short
+AWS deployment, end-to-end acceptance, and recovery/backup tests are completed.
+
 ## Summary
 
 M5 Parts 1–3 passed their original hosted acceptance in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`. On H3-E11 revision `5c608e5828d73d345c3c1cf115ab70a48d0d7c19`, hosted CI #34 passed Linux OOC, the full PostgreSQL 16 suite, Windows publication, and standard checks; M5 T2 v2 and M6 PostgreSQL workers also passed. The M6 browser run reconnected after API recreation but training failed with `TRAINER_ERROR`. Its bounded diagnostic query found a failed metadata run and a still-created experiment, but no candidate rows; the service error remains an empty-stderr subprocess exit. **H3-E remains incomplete; M6 remains In Progress.** F1-A through F1-E are locally complete within the evidence and runtime scopes recorded below. The current F1-R release matrix is appended at the end of this file.
