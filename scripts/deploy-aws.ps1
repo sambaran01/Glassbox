@@ -26,6 +26,20 @@ $commit = (& git -C $repositoryRoot rev-parse HEAD).Trim()
 if ($LASTEXITCODE -ne 0 -or $commit -notmatch '^[0-9a-f]{40}$') {
     throw "Could not resolve HEAD to a full Git commit SHA."
 }
+$variables = [System.IO.File]::ReadAllText($variableFile)
+$updatedVariables = [regex]::Replace(
+    $variables,
+    '(?m)^app_release_ref\s*=\s*"[0-9a-f]{40}"',
+    ('app_release_ref = "' + $commit + '"')
+)
+if ($variables -eq $updatedVariables) {
+    throw "Could not update app_release_ref in $variableFile. Check that it has a full 40-character SHA value."
+}
+[System.IO.File]::WriteAllText(
+    $variableFile,
+    $updatedVariables,
+    [System.Text.UTF8Encoding]::new($false)
+)
 
 Write-Host "Packaging application commit $commit"
 & (Join-Path $repositoryRoot "scripts\package-release.ps1") -Commit $commit

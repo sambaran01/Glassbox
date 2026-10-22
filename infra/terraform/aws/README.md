@@ -39,7 +39,8 @@ apply:
 .\scripts\destroy-aws.ps1
 ```
 
-The deploy helper packages the current `main` commit and prints the public URL
+The deploy helper packages the current `main` commit, updates only the local
+ignored `app_release_ref` in tfvars to that same SHA, and prints the public URL
 after a successful apply. Both helpers use the existing
 `infra/terraform/aws/terraform.tfvars` and local Terraform state. The AWS
 provider enforces account `876982715945` and region `ap-south-2`. The destroy
