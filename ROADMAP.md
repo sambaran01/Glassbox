@@ -19,7 +19,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Done |
 | M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted PostgreSQL passed; browser training failure unresolved) |
-| M7 | Cloud and operations | 18-20 | Not started |
+| M7 | Cloud and operations | 18-20 | In progress (single-host AWS Terraform foundation; live deployment and cloud benchmark pending) |
 
 ### M0 Foundations and benchmark harness
 
@@ -314,8 +314,24 @@ See the release matrix and exact evidence in [`STATE.md`](STATE.md) and
 
 ### M7 Cloud and operations
 
-Scope: S3 and SQS adapters, ECS/Fargate, RDS, Terraform, CloudWatch, release pipeline.
-Exit criterion: one-command deploy; the 2M-row benchmark repeated on cloud with a published table.
+The first AWS deployment target is the existing same-host Compose runtime on a
+single EC2 instance. The API and worker share local SQLite metadata and a
+Glassbox home volume, so ECS/Fargate, RDS, S3 artifact storage, and SQS adapters
+are deferred until their application contracts are implemented and validated.
+The deployment remains a restricted single-user demonstration because the API
+has no authentication and generated code is not isolated by an OS sandbox. See
+[ADR-0021](docs/adr/0021-single-host-aws-demo.md) and the
+[M7 milestone record](docs/milestones/M7.md).
+
+Scope: Terraform for the current EC2 + Compose architecture, encrypted EBS,
+private release archive, SSM-only operator access, CloudWatch logs, CI static
+checks, deployment smoke/acceptance procedures, and measured cloud cost. Later
+work may add authenticated multi-host services after application support exists.
+
+Exit criterion: reviewable Terraform plan, successful approved AWS deployment,
+completed single-host application acceptance, and a cloud workload benchmark
+with published resource/cost evidence. Static validation alone does not meet
+this criterion.
 
 ## Later (not scheduled)
 

@@ -1,0 +1,107 @@
+#!/bin/bash
+set -Eeuo pipefail
+exec > >(tee -a /var/log/glassbox-bootstrap.log | logger -t glassbox-bootstrap -s 2>/dev/console) 2>&1
+
+DATA_VOLUME_ID='${data_volume_id}'
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends ca-certificates curl gnupg awscli unzip e2fsprogs
+install -m 0755 -d /etc/apt/keyrings
+curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+chmod a+r /etc/apt/keyrings/docker.asc
+. /etc/os-release
+UBUNTU_CODENAME="$${UBUNTU_CODENAME:-$VERSION_CODENAME}"
+printf 'deb [arch=%s signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/ubuntu %s stable\n' \
+  "$(dpkg --print-architecture)" "$${UBUNTU_CODENAME}" > /etc/apt/sources.list.d/docker.list
+apt-get update
+apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+systemctl enable docker.service
+
+install -d -m 0750 /opt/glassbox /usr/local/sbin /run/glassbox
+cat > /usr/local/sbin/glassbox-compose <<'SCRIPT'
+#!/bin/bash
+set -Eeuo pipefail
+AWS_REGION='${aws_region}'
+RELEASE_BUCKET='${release_bucket}'
+COMPOSE_OVERLAY_KEY='${compose_overlay_key}'
+DB_PASSWORD_PARAMETER='${db_password_parameter_name}'
+RELEASE_PARAMETER='${release_parameter_name}'
+LOG_GROUP='${log_group}'
+SOURCE_DIR=/opt/glassbox/source
+RUNTIME_ENV=/run/glassbox/.env
+mkdir -p /run/glassbox "$SOURCE_DIR"
+chmod 0700 /run/glassbox
+
+release_ref="$(aws ssm get-parameter --region "$AWS_REGION" --name "$RELEASE_PARAMETER" --query 'Parameter.Value' --output text)"
+[[ "$release_ref" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid release commit parameter' >&2; exit 1; }
+password="$(aws ssm get-parameter --region "$AWS_REGION" --name "$DB_PASSWORD_PARAMETER" --with-decryption --query 'Parameter.Value' --output text)"
+[[ "$password" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Database password must be exactly 64 hexadecimal characters' >&2; exit 1; }
+archive="/opt/glassbox/source-$release_ref.zip"
+aws s3 cp "s3://$RELEASE_BUCKET/releases/$release_ref/glassbox-source.zip" "$archive" --region "$AWS_REGION" --only-show-errors
+rm -rf "$SOURCE_DIR"
+mkdir -p "$SOURCE_DIR"
+unzip -q "$archive" -d "$SOURCE_DIR"
+rm -f "$archive"
+install -d "$SOURCE_DIR/infra/terraform/aws"
+aws s3 cp "s3://$RELEASE_BUCKET/$COMPOSE_OVERLAY_KEY" \
+  "$SOURCE_DIR/infra/terraform/aws/compose.aws.yaml" --region "$AWS_REGION" --only-show-errors
+printf 'AWS_REGION=%s\nGLASSBOX_LOG_GROUP=%s\nPOSTGRES_USER=glassbox\nPOSTGRES_DB=glassbox\nPOSTGRES_PASSWORD=%s\nGLASSBOX_DATABASE_URL=postgresql://glassbox:%s@postgres:5432/glassbox\nGLASSBOX_MEMORY_GB=2\nGLASSBOX_THREADS=1\nGLASSBOX_TIME_MINUTES=30\nGLASSBOX_API_CONTAINER_MEMORY=1g\nGLASSBOX_WORKER_CONTAINER_MEMORY=4g\n' \
+  "$AWS_REGION" "$LOG_GROUP" "$password" "$password" > "$RUNTIME_ENV"
+unset password
+chmod 0600 "$RUNTIME_ENV"
+cd "$SOURCE_DIR"
+docker compose --project-name glassbox --env-file "$RUNTIME_ENV" -f compose.yaml -f infra/terraform/aws/compose.aws.yaml up --build --detach --remove-orphans
+SCRIPT
+chmod 0750 /usr/local/sbin/glassbox-compose
+
+EXPECTED_SERIAL="$(printf '%s' "$DATA_VOLUME_ID" | tr -d '-')"
+DEVICE=""
+for attempt in $(seq 1 120); do
+  for candidate in /dev/nvme*n1; do
+    [[ -b "$candidate" ]] || continue
+    serial="$(lsblk -dn -o SERIAL "$candidate" | tr -d '-')"
+    if [[ "$serial" == "$EXPECTED_SERIAL" ]]; then
+      DEVICE="$candidate"
+      break
+    fi
+  done
+  [[ -n "$DEVICE" ]] && break
+  sleep 5
+done
+[[ -n "$DEVICE" && -b "$DEVICE" ]] || { echo "Persistent EBS volume did not appear: $DATA_VOLUME_ID" >&2; exit 1; }
+if ! blkid "$DEVICE" >/dev/null 2>&1; then
+  mkfs.ext4 -F -L glassbox-data "$DEVICE"
+fi
+DATA_UUID="$(blkid -s UUID -o value "$DEVICE")"
+install -d -m 0750 /mnt/glassbox
+if ! grep -q "^UUID=$${DATA_UUID} /mnt/glassbox " /etc/fstab; then
+  printf 'UUID=%s /mnt/glassbox ext4 defaults,nofail 0 2\n' "$DATA_UUID" >> /etc/fstab
+fi
+mount /mnt/glassbox
+install -d -o 999 -g 999 -m 0750 /mnt/glassbox/postgres-data
+install -d -o 10001 -g 10001 -m 0750 /mnt/glassbox/glassbox-home
+
+install -d -m 0755 /etc/systemd/system/glassbox-demo.service.d
+cat > /etc/systemd/system/glassbox-demo.service <<'UNIT'
+[Unit]
+Description=Glassbox restricted single-user Compose deployment
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+Requires=mnt-glassbox.mount
+After=mnt-glassbox.mount
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStartPre=/usr/bin/mountpoint -q /mnt/glassbox
+ExecStart=/usr/local/sbin/glassbox-compose
+ExecStop=/usr/bin/docker compose --project-name glassbox --env-file /run/glassbox/.env -f /opt/glassbox/source/compose.yaml -f /opt/glassbox/source/infra/terraform/aws/compose.aws.yaml down
+TimeoutStartSec=0
+TimeoutStopSec=120
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now glassbox-demo.service

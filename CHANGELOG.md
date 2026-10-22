@@ -4,6 +4,15 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- Added a restricted single-host AWS Terraform deployment using the existing
+  Compose API, PostgreSQL, worker, and React services. The deployment stores
+  Compose persistence on encrypted EBS, keeps its source release and reviewed
+  Compose overlay in a private S3 bucket, uses SSM-only operator access, and
+  includes CloudWatch logs, deployment smoke tooling, cost/security
+  documentation, and PR-only
+  Terraform checks. No AWS resources were provisioned.
+
 ### Changed
 - Applied the Precision Workstation UI direction to the React workspace:
   consolidated semantic color tokens, restored a restrained blue accent,

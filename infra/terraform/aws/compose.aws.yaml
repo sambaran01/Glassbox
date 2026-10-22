@@ -1,0 +1,95 @@
+services:
+  postgres:
+    mem_limit: 1g
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION must be set}
+        awslogs-group: ${GLASSBOX_LOG_GROUP:-/glassbox-demo}
+        awslogs-stream: postgres
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: 4m
+
+  artifact-init:
+    cap_drop:
+      - ALL
+    cap_add:
+      - CHOWN
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION must be set}
+        awslogs-group: ${GLASSBOX_LOG_GROUP:-/glassbox-demo}
+        awslogs-stream: artifact-init
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: 4m
+
+  api:
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION must be set}
+        awslogs-group: ${GLASSBOX_LOG_GROUP:-/glassbox-demo}
+        awslogs-stream: api
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: 4m
+
+  worker:
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION must be set}
+        awslogs-group: ${GLASSBOX_LOG_GROUP:-/glassbox-demo}
+        awslogs-stream: worker
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: 4m
+
+  web:
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: awslogs
+      options:
+        awslogs-region: ${AWS_REGION:?AWS_REGION must be set}
+        awslogs-group: ${GLASSBOX_LOG_GROUP:-/glassbox-demo}
+        awslogs-stream: web
+        awslogs-create-group: "false"
+        mode: non-blocking
+        max-buffer-size: 4m
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  postgres-data:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /mnt/glassbox/postgres-data
+  glassbox-home:
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: /mnt/glassbox/glassbox-home

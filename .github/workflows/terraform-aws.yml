@@ -1,0 +1,46 @@
+name: AWS Terraform
+
+on:
+  pull_request:
+    paths:
+      - "infra/terraform/aws/**"
+      - "scripts/package-release.ps1"
+      - "scripts/create-aws-db-secret.ps1"
+      - "scripts/smoke-test-aws.ps1"
+      - "compose.yaml"
+      - "docker/Dockerfile.service"
+      - "docker/Dockerfile.web"
+      - "docker/nginx.conf"
+      - "docs/deployment/aws.md"
+      - "docs/adr/0021-single-host-aws-demo.md"
+      - ".github/workflows/terraform-aws.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Terraform static validation
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: infra/terraform/aws
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.16.5
+          terraform_wrapper: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+      - name: Initialize providers without configuring remote state
+        run: terraform init -backend=false -input=false -lockfile=readonly
+      - name: Validate Terraform configuration
+        run: terraform validate -no-color
+      - name: Scan Terraform configuration with Checkov
+        run: |
+          python -m pip install --disable-pip-version-check checkov==3.3.30
+          checkov --directory . --framework terraform --quiet --compact
