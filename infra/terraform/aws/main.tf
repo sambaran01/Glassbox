@@ -378,6 +378,7 @@ resource "random_password" "invite_password" {
 }
 
 resource "aws_ssm_parameter" "origin_token" {
+  #checkov:skip=CKV_AWS_337:The AWS-managed aws/ssm key encrypts this short-lived origin token without a billed customer-managed KMS key.
   name        = local.origin_param_name
   description = "CloudFront to Glassbox origin authentication token."
   type        = "SecureString"
@@ -522,12 +523,41 @@ resource "aws_cloudfront_origin_request_policy" "viewer" {
   query_strings_config { query_string_behavior = "all" }
 }
 
+resource "aws_cloudfront_response_headers_policy" "security" {
+  #checkov:skip=CKV_AWS_259:One-year HSTS is enabled; preload is intentionally false because the AWS-generated cloudfront.net hostname is not owned or preloadable.
+  name = "${var.name_prefix}-security-headers"
+  security_headers_config {
+    content_type_options { override = true }
+    frame_options {
+      frame_option = "DENY"
+      override     = true
+    }
+    referrer_policy {
+      referrer_policy = "no-referrer"
+      override        = true
+    }
+    strict_transport_security {
+      access_control_max_age_sec = 31536000
+      include_subdomains         = false
+      override                   = true
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "demo" {
+  #checkov:skip=CKV_AWS_86:Application/container logs are in CloudWatch; CloudFront access logs add a separately managed S3 log bucket and request PII retention outside this small demo scope.
+  #checkov:skip=CKV_AWS_310:There is one EC2 origin by design; origin failover would require a second billable host and replicated state.
+  #checkov:skip=CKV_AWS_374:Invitees may be in different countries; authentication is enforced at the viewer-request edge function.
+  #checkov:skip=CKV_AWS_174:The AWS default cloudfront.net certificate is required without a custom domain; its TLS policy is AWS-managed.
+  #checkov:skip=CKV_AWS_68:AWS WAF adds fixed monthly cost; the high-entropy invite gate and bounded API policy are the chosen small-demo controls.
+  #checkov:skip=CKV2_AWS_42:The owner has no domain; the AWS default CloudFront certificate provides viewer HTTPS.
+  #checkov:skip=CKV2_AWS_47:No WAF ACL is deployed because its fixed monthly fee is outside the demo cost target.
   enabled             = true
   is_ipv6_enabled     = true
   comment             = "Glassbox invited single-workspace demo"
   price_class         = "PriceClass_200"
   wait_for_deployment = true
+  default_root_object = "index.html"
 
   origin {
     domain_name = data.aws_instance.origin.public_dns
@@ -546,13 +576,14 @@ resource "aws_cloudfront_distribution" "demo" {
   }
 
   default_cache_behavior {
-    target_origin_id         = "glassbox-ec2"
-    viewer_protocol_policy   = "redirect-to-https"
-    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
-    cached_methods           = ["GET", "HEAD"]
-    compress                 = true
-    cache_policy_id          = aws_cloudfront_cache_policy.no_cache.id
-    origin_request_policy_id = aws_cloudfront_origin_request_policy.viewer.id
+    target_origin_id           = "glassbox-ec2"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = aws_cloudfront_cache_policy.no_cache.id
+    origin_request_policy_id   = aws_cloudfront_origin_request_policy.viewer.id
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.security.id
     function_association {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.invite_gate.arn
