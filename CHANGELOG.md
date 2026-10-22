@@ -4,6 +4,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Added
+- Added separate PowerShell commands for reviewing and confirming AWS deployment and teardown plans from the repository root.
+
 ### Changed
 - Raised the invited AWS demo dataset row cap from 10,000 to 100,000 so the 45,211-row Bank Marketing CSV can be uploaded. The separate 10 MiB upload cap, one-job concurrency limit, and public training restriction remain.
 

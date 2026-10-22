@@ -1,5 +1,9 @@
 # STATE.md
 
+## AWS lifecycle commands (2026-10-22)
+
+Added `scripts/deploy-aws.ps1` and `scripts/destroy-aws.ps1` as one-command plan, review, and confirmed apply workflows. Destroy removes the Terraform-managed EBS data volume; the external PostgreSQL password SecureString remains outside the Terraform stack.
+
 ## AWS demo dataset limit (2026-10-22)
 
 The 45,211-row `bank-full.csv` was rejected with HTTP 413 by the explicit 10,000-row AWS demo cap, although its 4.6 MB size fit the 10 MiB upload limit. The AWS Compose overlay now requests a 100,000-row cap. The new pinned release must be deployed before this is effective on EC2; the upload size, column, concurrency, and public training restrictions remain in place.

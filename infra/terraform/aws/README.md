@@ -30,6 +30,24 @@ The current public API policy allows bounded uploads, ingest/profiling, EDA, pla
 
 ## Package and deploy
 
+For the short path, run exactly one command from the repository root; each
+helper shows its Terraform plan and requires a typed confirmation before the
+apply:
+
+```powershell
+.\scripts\deploy-aws.ps1
+.\scripts\destroy-aws.ps1
+```
+
+The deploy helper packages the current `main` commit and prints the public URL
+after a successful apply. Both helpers use the existing
+`infra/terraform/aws/terraform.tfvars` and local Terraform state. The AWS
+provider enforces account `876982715945` and region `ap-south-2`. The destroy
+helper permanently deletes the EBS data volume and its PostgreSQL database,
+datasets, jobs, and artifacts. Take a snapshot and/or logical database backup
+first if any of that data must be kept. The external PostgreSQL password
+SecureString is not Terraform-managed and remains in SSM.
+
 From `C:\Users\Lenovo\Desktop\Glassbox` in PowerShell, commit intended source changes and ensure `git status --short` is empty. Verify the account without printing credentials:
 
 ```powershell
