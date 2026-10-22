@@ -6,6 +6,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ### Fixed
 - Corrected the AWS Compose API and worker resource budget to the application's 2 GiB minimum. The previous 1 GiB setting caused FastAPI startup validation to fail, leaving NGINX unstarted and CloudFront returning 504.
+- Added the loopback web health port expected by the existing EC2 bootstrap, while keeping CloudFront ingress on port 8080.
+- Attached the API to the Docker edge bridge so its existing `127.0.0.1:8000` health binding works on Ubuntu; the host bind remains loopback-only and EC2 ingress remains CloudFront-only.
 
 ### AWS CloudFront demo
 - Replaced the Caddy/custom-domain edge with a Terraform-managed CloudFront default HTTPS hostname, edge invite gate, CloudFront-only EC2 ingress, and NGINX origin-token routing. Terraform now generates the invite and origin credentials, while preserving the separately managed PostgreSQL password. Public generated-code training restrictions remain in force.

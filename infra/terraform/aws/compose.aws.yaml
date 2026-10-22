@@ -50,6 +50,8 @@ services:
     networks:
       - api_db
       - api_proxy
+      # Required for Docker to publish the existing 127.0.0.1:8000 health port.
+      - edge
     environment:
       GLASSBOX_API_PUBLIC_DEMO_MODE: "true"
       GLASSBOX_API_PUBLIC_DEMO_REQUESTS_PER_MINUTE: "120"
@@ -110,6 +112,9 @@ services:
     cpus: 0.25
     mem_limit: 256m
     pids_limit: 64
+    # The bootstrap's loopback health probe uses 4173; the CloudFront origin uses 8080.
+    ports:
+      - "127.0.0.1:4173:8080"
     read_only: true
     tmpfs:
       - /tmp:rw,nosuid,nodev,noexec,size=16m

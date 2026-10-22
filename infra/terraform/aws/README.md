@@ -67,6 +67,8 @@ aws ssm start-session --region ap-south-2 --target (terraform output -raw instan
 
 On EC2: `sudo systemctl status glassbox-demo.service`, `sudo journalctl -u glassbox-demo.service -b --no-pager`, `sudo cat /var/log/glassbox-bootstrap.log`, and `sudo docker compose --profile web --project-name glassbox --env-file /run/glassbox/.env -f /opt/glassbox/source/compose.yaml -f /opt/glassbox/source/infra/terraform/aws/compose.aws.yaml ps`. Container logs are in CloudWatch log group `/glassbox-demo` with 14-day retention. `sudo systemctl restart glassbox-demo.service` retrieves the pinned release and restarts containers without formatting initialized EBS. Never use `cloud-init clean` as a repair command.
 
+For a CloudFront 504, check `glassbox-demo.service` and container health before changing CloudFront. The AWS API and worker need `GLASSBOX_MEMORY_GB >= 2`; the host bootstrap probes NGINX on loopback port 4173 and the API on loopback port 8000. The overlay publishes these health ports on `127.0.0.1` while the CloudFront origin uses port 8080. Docker requires the API to join the non-internal edge bridge for its loopback host binding to work. The worker and PostgreSQL remain on internal networks. Do not open those health ports in the EC2 security group.
+
 After a real apply, verify: 401 without invite credentials; 200 SPA with credentials; upload, profile, EDA, plan, and Decision Ledger through CloudFront; rejected >10 MiB/10,000 row/100 column inputs; rejected public training; API and frontend health; no direct access from an ordinary Internet address to port 8080 or any internal port; restart and persistence. Terraform validation and plan do **not** prove these live checks passed.
 
 ## Backup and destroy

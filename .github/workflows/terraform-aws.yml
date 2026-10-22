@@ -60,6 +60,8 @@ jobs:
         env:
           AWS_REGION: ap-south-2
           GLASSBOX_LOG_GROUP: /glassbox-demo
+          GLASSBOX_WEB_BIND_ADDRESS: 0.0.0.0
+          GLASSBOX_WEB_PORT: "8080"
           GLASSBOX_NGINX_ORIGIN_CONFIG: ${{ github.workspace }}/infra/terraform/aws/nginx-origin.conf
         run: docker compose --profile web -f ../../compose.yaml -f compose.aws.yaml config --quiet
       - name: Validate NGINX origin routing

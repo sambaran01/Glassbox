@@ -4,6 +4,12 @@
 
 The first CloudFront deployment exposed a startup mismatch: AWS Compose set `GLASSBOX_MEMORY_GB=1` for API and worker, while `Settings` requires at least 2 GiB. PostgreSQL initialized, but the API restart loop blocked worker and NGINX startup, producing a CloudFront 504. The AWS overlay now uses 2 GiB for both services. A non-destructive host recovery and reviewed release update are required for the live instance; do not replace EC2 or delete the data volume.
 
+After the API became healthy, bootstrap remained in its health loop because it checks localhost port 4173 while the public origin publishes 8080. The AWS overlay now also publishes 4173 on host loopback only, preserving the existing bootstrap contract without opening another public port.
+
+The subsequent API probe of localhost port 8000 also failed: Docker reported a configured host binding but no published port while the API had only internal Docker networks. The AWS overlay now attaches the API to the edge bridge, allowing its existing loopback host binding to work. The worker and database remain on internal-only networks.
+
+The existing EC2 was recovered through SSM without replacing the instance or formatting EBS. A temporary root-owned host helper patches the old pinned overlay after hash verification so restarts remain functional until a reviewed Terraform release update is approved. Systemd and all four long-running containers are healthy; CloudFront serves the authenticated frontend and API, synthetic upload/ingest/EDA succeeded, public training and oversize uploads were rejected, and the ingestion record survived a controlled service restart. The committed overlay still needs deployment through a reviewed Terraform plan; the temporary helper should be removed after that release is confirmed.
+
 ## AWS CloudFront demo update (2026-10-22)
 
 The active AWS deployment source uses CloudFront's default HTTPS hostname, an edge invite gate, NGINX origin-token verification, and the existing restricted public-demo API mode. It is a shared workspace. Generated-code training and dependent public workflows remain disabled pending a defensible sandbox. The origin hop is HTTP. Terraform validation is local evidence only; no new CloudFront/EC2 deployment or live acceptance has occurred. See ADR 0024 and `infra/terraform/aws/README.md`.

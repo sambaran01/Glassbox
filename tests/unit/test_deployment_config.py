@@ -129,6 +129,9 @@ def test_public_aws_edge_requires_invite_and_origin_token() -> None:
 
     assert "caddy:" not in compose_overlay
     assert "GLASSBOX_NGINX_ORIGIN_CONFIG" in compose_overlay
+    assert '"127.0.0.1:4173:8080"' in compose_overlay
+    api_section = compose_overlay.split("  api:\n", 1)[1].split("  worker:\n", 1)[0]
+    assert "      - edge" in api_section
     assert "GLASSBOX_WEB_BIND_ADDRESS=0.0.0.0" in bootstrap
     assert 'GLASSBOX_API_PUBLIC_DEMO_MODE: "true"' in compose_overlay
     assert "mem_limit: 3g" in compose_overlay
