@@ -4,6 +4,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### AWS CloudFront demo
+- Replaced the Caddy/custom-domain edge with a Terraform-managed CloudFront default HTTPS hostname, edge invite gate, CloudFront-only EC2 ingress, and NGINX origin-token routing. Terraform now generates the invite and origin credentials, while preserving the separately managed PostgreSQL password. Public generated-code training restrictions remain in force.
+
 ### Added
 - Added an invited-browser AWS deployment using the existing EC2, Docker
   Compose, PostgreSQL, API, worker, and React services behind pinned Caddy.

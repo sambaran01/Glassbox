@@ -27,8 +27,7 @@ def main() -> None:
         "compose_overlay_parameter_name": "/glassbox-demo/compose-overlay-sha256",
         "data_volume_id": "vol-0123456789abcdef0",
         "db_password_parameter_name": "/glassbox-demo/postgres-password",
-        "demo_auth_parameter_name": "/glassbox-demo/caddy-users",
-        "domain_parameter_name": "/glassbox-demo/domain-name",
+        "origin_token_parameter_name": "/glassbox-demo/origin-token",
         "log_group": "/glassbox-demo",
         "release_bucket": "glassbox-validation-only",
         "release_parameter_name": "/glassbox-demo/app-release-ref",
@@ -48,7 +47,10 @@ def main() -> None:
     if helper is None:
         raise SystemExit("Bootstrap is missing its embedded glassbox-compose helper.")
 
-    bash = os.environ.get("BASH") or shutil.which("bash")
+    git_bash = Path(r"C:\Program Files\Git\bin\bash.exe")
+    bash = os.environ.get("BASH") or (
+        str(git_bash) if os.name == "nt" and git_bash.exists() else shutil.which("bash")
+    )
     if not bash:
         raise SystemExit("Bash is required to syntax-check the EC2 bootstrap.")
 

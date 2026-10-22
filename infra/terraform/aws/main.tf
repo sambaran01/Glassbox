@@ -1,5 +1,8 @@
 data "aws_partition" "current" {}
 data "aws_caller_identity" "current" {}
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
 data "aws_ssm_parameter" "ubuntu_ami" {
   count = var.ami_id == null ? 1 : 0
   name  = "/aws/service/canonical/ubuntu/server/24.04/stable/current/amd64/hvm/ebs-gp3/ami-id"
@@ -11,7 +14,7 @@ locals {
   release_bucket         = "${var.name_prefix}-${local.account_id}-${var.aws_region}"
   release_param_name     = "/${var.name_prefix}/app-release-ref"
   overlay_param_name     = "/${var.name_prefix}/compose-overlay-sha256"
-  domain_param_name      = "/${var.name_prefix}/domain-name"
+  origin_param_name      = "/${var.name_prefix}/origin-token"
   log_group_name         = "/${var.name_prefix}"
   release_object_key     = "releases/${var.app_release_ref}/glassbox-source.zip"
   release_marker_path    = "${dirname(local.release_archive)}/GLASSBOX_RELEASE_COMMIT"
@@ -22,9 +25,8 @@ locals {
   ubuntu_ami_id          = var.ami_id == null ? data.aws_ssm_parameter.ubuntu_ami[0].value : var.ami_id
   release_ref_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.app_release_ref.name}"
   overlay_ref_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.compose_overlay_ref.name}"
-  domain_param_arn       = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.domain_name.name}"
+  origin_param_arn       = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.origin_token.name}"
   db_password_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${var.db_password_parameter_name}"
-  demo_auth_arn          = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${var.demo_auth_parameter_name}"
 }
 
 data "aws_kms_alias" "ssm" {
@@ -79,18 +81,15 @@ resource "aws_vpc_endpoint" "s3" {
 
 resource "aws_security_group" "instance" {
   name        = "${var.name_prefix}-instance"
-  description = "Only public HTTP/HTTPS when a domain is configured; all administration uses SSM."
+  description = "HTTP origin access only from the AWS CloudFront origin-facing prefix list; SSM administration."
   vpc_id      = aws_vpc.demo.id
 
-  dynamic "ingress" {
-    for_each = var.domain_name == "" ? [] : [80, 443]
-    content {
-      description = "Public Caddy HTTPS and ACME HTTP challenge."
-      from_port   = ingress.value
-      to_port     = ingress.value
-      protocol    = "tcp"
-      cidr_blocks = ["0.0.0.0/0"]
-    }
+  ingress {
+    description     = "CloudFront origin-facing network only; NGINX also verifies the distribution token."
+    from_port       = 8080
+    to_port         = 8080
+    protocol        = "tcp"
+    prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
   }
 
   egress {
@@ -152,8 +151,7 @@ resource "aws_iam_role_policy" "runtime" {
           local.db_password_arn,
           local.release_ref_arn,
           local.overlay_ref_arn,
-          local.domain_param_arn,
-          local.demo_auth_arn,
+          local.origin_param_arn,
         ]
       },
       {
@@ -168,7 +166,7 @@ resource "aws_iam_role_policy" "runtime" {
           ArnEquals = {
             "kms:EncryptionContext:PARAMETER_ARN" = [
               local.db_password_arn,
-              local.demo_auth_arn,
+              local.origin_param_arn,
             ]
           }
         }
@@ -369,14 +367,22 @@ resource "aws_ssm_parameter" "compose_overlay_ref" {
   ]
 }
 
-resource "aws_ssm_parameter" "domain_name" {
-  #checkov:skip=CKV2_AWS_34:This standard String stores a DNS hostname only, never a credential.
-  name        = local.domain_param_name
-  description = "Glassbox public hostname, or 127.0.0.1 for loopback-only SSM access."
-  type        = "String"
+resource "random_password" "origin_token" {
+  length  = 64
+  special = false
+}
+
+resource "random_password" "invite_password" {
+  length  = 40
+  special = false
+}
+
+resource "aws_ssm_parameter" "origin_token" {
+  name        = local.origin_param_name
+  description = "CloudFront to Glassbox origin authentication token."
+  type        = "SecureString"
   tier        = "Standard"
-  value       = var.domain_name == "" ? "127.0.0.1" : var.domain_name
-  overwrite   = true
+  value       = random_password.origin_token.result
 }
 
 resource "aws_cloudwatch_log_group" "containers" {
@@ -400,7 +406,7 @@ resource "aws_ebs_volume" "data" {
 }
 
 resource "aws_instance" "demo" {
-  #checkov:skip=CKV_AWS_88:A public IPv4 is required for low-cost host egress without NAT; public ingress is gated on domain_name and limited to Caddy ports 80/443.
+  #checkov:skip=CKV_AWS_88:A public IPv4 supplies low-cost host egress without NAT; ingress is restricted to CloudFront origin-facing IPs and an origin token.
   #checkov:skip=CKV_AWS_126:Detailed per-instance monitoring adds recurring charges; basic metrics, Compose health checks, and CloudWatch application logs are sufficient for this demo.
   ami                         = local.ubuntu_ami_id
   instance_type               = var.instance_type
@@ -441,8 +447,7 @@ resource "aws_instance" "demo" {
     release_bucket                 = aws_s3_bucket.release.bucket
     compose_overlay_parameter_name = aws_ssm_parameter.compose_overlay_ref.name
     db_password_parameter_name     = var.db_password_parameter_name
-    demo_auth_parameter_name       = var.demo_auth_parameter_name
-    domain_parameter_name          = aws_ssm_parameter.domain_name.name
+    origin_token_parameter_name    = aws_ssm_parameter.origin_token.name
     release_parameter_name         = aws_ssm_parameter.app_release_ref.name
     data_volume_id                 = aws_ebs_volume.data.id
     log_group                      = aws_cloudwatch_log_group.containers.name
@@ -459,6 +464,7 @@ resource "aws_instance" "demo" {
     aws_s3_object.release,
     aws_s3_object.compose_overlay,
     aws_vpc_endpoint.s3,
+    aws_ssm_parameter.origin_token,
   ]
 }
 
@@ -479,4 +485,82 @@ resource "aws_volume_attachment" "data" {
   device_name = "/dev/sdf"
   volume_id   = aws_ebs_volume.data.id
   instance_id = aws_instance.demo.id
+}
+
+data "aws_instance" "origin" {
+  instance_id = aws_instance.demo.id
+  depends_on  = [aws_eip_association.demo]
+}
+
+resource "aws_cloudfront_function" "invite_gate" {
+  name    = "${var.name_prefix}-invite-gate"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code = templatefile("${path.module}/templates/invite-gate.js.tftpl", {
+    invite_digest = sha256("Basic ${base64encode("glassbox:${random_password.invite_password.result}")}")
+  })
+}
+
+resource "aws_cloudfront_cache_policy" "no_cache" {
+  name        = "${var.name_prefix}-no-cache"
+  default_ttl = 0
+  max_ttl     = 0
+  min_ttl     = 0
+  parameters_in_cache_key_and_forwarded_to_origin {
+    cookies_config { cookie_behavior = "none" }
+    headers_config { header_behavior = "none" }
+    query_strings_config { query_string_behavior = "none" }
+    enable_accept_encoding_gzip   = true
+    enable_accept_encoding_brotli = true
+  }
+}
+
+resource "aws_cloudfront_origin_request_policy" "viewer" {
+  name = "${var.name_prefix}-viewer-request"
+  cookies_config { cookie_behavior = "all" }
+  headers_config { header_behavior = "allViewer" }
+  query_strings_config { query_string_behavior = "all" }
+}
+
+resource "aws_cloudfront_distribution" "demo" {
+  enabled             = true
+  is_ipv6_enabled     = true
+  comment             = "Glassbox invited single-workspace demo"
+  price_class         = "PriceClass_200"
+  wait_for_deployment = true
+
+  origin {
+    domain_name = data.aws_instance.origin.public_dns
+    origin_id   = "glassbox-ec2"
+    custom_header {
+      name  = "X-Glassbox-Origin-Verify"
+      value = random_password.origin_token.result
+    }
+    custom_origin_config {
+      http_port              = 8080
+      https_port             = 443
+      origin_protocol_policy = "http-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+      origin_read_timeout    = 60
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id         = "glassbox-ec2"
+    viewer_protocol_policy   = "redirect-to-https"
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    compress                 = true
+    cache_policy_id          = aws_cloudfront_cache_policy.no_cache.id
+    origin_request_policy_id = aws_cloudfront_origin_request_policy.viewer.id
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.invite_gate.arn
+    }
+  }
+
+  restrictions {
+    geo_restriction { restriction_type = "none" }
+  }
+  viewer_certificate { cloudfront_default_certificate = true }
 }

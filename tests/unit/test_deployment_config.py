@@ -99,13 +99,21 @@ def test_aws_bootstrap_recovery_checks_target_before_sending_ssm_command() -> No
     assert "--with-decryption" not in recovery
 
 
-def test_public_aws_edge_is_pinned_and_fails_closed_without_domain() -> None:
+def test_public_aws_edge_requires_invite_and_origin_token() -> None:
     repository_root = Path(__file__).resolve().parents[2]
     compose_overlay = (
         repository_root / "infra" / "terraform" / "aws" / "compose.aws.yaml"
     ).read_text(encoding="utf-8")
-    caddy_site = (
-        repository_root / "infra" / "terraform" / "aws" / "glassbox-site.caddy"
+    nginx_site = (
+        repository_root / "infra" / "terraform" / "aws" / "nginx-origin.conf"
+    ).read_text(encoding="utf-8")
+    gate = (
+        repository_root
+        / "infra"
+        / "terraform"
+        / "aws"
+        / "templates"
+        / "invite-gate.js.tftpl"
     ).read_text(encoding="utf-8")
     terraform = (repository_root / "infra" / "terraform" / "aws" / "main.tf").read_text(
         encoding="utf-8"
@@ -119,11 +127,9 @@ def test_public_aws_edge_is_pinned_and_fails_closed_without_domain() -> None:
         / "user_data.sh.tftpl"
     ).read_text(encoding="utf-8")
 
-    assert "caddy:2.11.7-alpine@sha256:" in compose_overlay
-    assert ":80:80/tcp" in compose_overlay
-    assert ":443:443/tcp" in compose_overlay
-    assert ":443:443/udp" not in compose_overlay
-    assert "caddy_bind_address='127.0.0.1'" in bootstrap
+    assert "caddy:" not in compose_overlay
+    assert "GLASSBOX_NGINX_ORIGIN_CONFIG" in compose_overlay
+    assert "GLASSBOX_WEB_BIND_ADDRESS=0.0.0.0" in bootstrap
     assert 'GLASSBOX_API_PUBLIC_DEMO_MODE: "true"' in compose_overlay
     assert "mem_limit: 3g" in compose_overlay
     assert 'GLASSBOX_API_PUBLIC_DEMO_MAX_ROWS: "10000"' in compose_overlay
@@ -131,14 +137,19 @@ def test_public_aws_edge_is_pinned_and_fails_closed_without_domain() -> None:
     assert "healthcheck:" in compose_overlay
     assert "docker.sock" not in compose_overlay
     assert "privileged:" not in compose_overlay
-    assert "header_up -X-Glassbox-Authenticated-User" in caddy_site
-    assert "header_up X-Glassbox-Authenticated-User {http.auth.user.id}" in caddy_site
+    assert "delete request.headers.authorization" in gate
+    assert "statusCode: 401" in gate
+    assert "X-Glassbox-Authenticated-User glassbox" in nginx_site
+    assert "X-Glassbox-Expected-Origin https://$host" in nginx_site
     assert (
-        "header_up X-Glassbox-Expected-Origin {http.request.scheme}://{http.request.host}"
-        in caddy_site
+        nginx_site.count('if ($http_x_glassbox_origin_verify != "__ORIGIN_TOKEN__")')
+        == 3
     )
     assert "kms:EncryptionContext:PARAMETER_ARN" in terraform
-    assert 'for_each = var.domain_name == "" ? [] : [80, 443]' in terraform
+    assert "data.aws_ec2_managed_prefix_list.cloudfront.id" in terraform
+    assert 'origin_protocol_policy = "http-only"' in terraform
+    assert "viewer_protocol_policy" in terraform
+    assert '"redirect-to-https"' in terraform
 
 
 def test_public_aws_persistent_volumes_bind_to_the_encrypted_data_disk() -> None:
@@ -152,17 +163,13 @@ def test_public_aws_persistent_volumes_bind_to_the_encrypted_data_disk() -> None
     assert "type: none" in compose_overlay
 
 
-def test_public_caddy_health_check_does_not_depend_on_tls_redirects() -> None:
+def test_public_origin_health_check_does_not_require_authentication() -> None:
     repository_root = Path(__file__).resolve().parents[2]
-    compose_overlay = (
-        repository_root / "infra" / "terraform" / "aws" / "compose.aws.yaml"
+    nginx_site = (
+        repository_root / "infra" / "terraform" / "aws" / "nginx-origin.conf"
     ).read_text(encoding="utf-8")
-    for filename in ("Caddyfile", "Caddyfile.local"):
-        caddyfile = (
-            repository_root / "infra" / "terraform" / "aws" / filename
-        ).read_text(encoding="utf-8")
-        assert "admin 127.0.0.1:2019" in caddyfile
-    assert "http://127.0.0.1:2019/config/" in compose_overlay
+    assert "location = /healthz {" in nginx_site
+    assert 'return 200 "ok\\n";' in nginx_site
 
 
 def test_release_overlay_is_packaged_from_the_exact_git_commit() -> None:
@@ -186,15 +193,15 @@ def test_release_overlay_is_packaged_from_the_exact_git_commit() -> None:
     assert "The deployment overlay must be packaged from the same commit" in terraform
 
 
-def test_demo_auth_helper_is_metadata_only_and_never_overwrites() -> None:
+def test_invite_secret_is_generated_and_only_digest_reaches_edge() -> None:
     repository_root = Path(__file__).resolve().parents[2]
-    helper = (repository_root / "scripts" / "create-aws-demo-auth.ps1").read_text(
+    terraform = (repository_root / "infra" / "terraform" / "aws" / "main.tf").read_text(
         encoding="utf-8"
     )
-
-    assert 'Read-Host "Password for $username" -AsSecureString' in helper
-    assert "hash-password --algorithm bcrypt" in helper
-    assert "Overwrite = $ReplaceExisting.IsPresent" in helper
-    assert "describe-parameters" in helper
-    assert "get-parameter" not in helper
-    assert "--output json" not in helper
+    assert 'resource "random_password" "invite_password"' in terraform
+    assert (
+        'sha256("Basic ${base64encode("glassbox:'
+        '${random_password.invite_password.result}")}")' in terraform
+    )
+    assert 'resource "aws_ssm_parameter" "origin_token"' in terraform
+    assert "custom_header {" in terraform

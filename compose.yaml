@@ -102,7 +102,7 @@ services:
       args:
         VITE_API_BASE_URL: ""
     ports:
-      - "127.0.0.1:${GLASSBOX_WEB_PORT:-4173}:8080"
+      - "${GLASSBOX_WEB_BIND_ADDRESS:-127.0.0.1}:${GLASSBOX_WEB_PORT:-4173}:8080"
     depends_on:
       api:
         condition: service_healthy

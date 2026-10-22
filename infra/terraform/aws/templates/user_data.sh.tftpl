@@ -72,33 +72,18 @@ AWS_REGION='${aws_region}'
 RELEASE_BUCKET='${release_bucket}'
 COMPOSE_OVERLAY_PARAMETER='${compose_overlay_parameter_name}'
 DB_PASSWORD_PARAMETER='${db_password_parameter_name}'
-DEMO_AUTH_PARAMETER='${demo_auth_parameter_name}'
-DOMAIN_PARAMETER='${domain_parameter_name}'
+ORIGIN_TOKEN_PARAMETER='${origin_token_parameter_name}'
 RELEASE_PARAMETER='${release_parameter_name}'
 LOG_GROUP='${log_group}'
 SOURCE_DIR=/opt/glassbox/source
 RUNTIME_DIR=/run/glassbox
 RUNTIME_ENV="$RUNTIME_DIR/.env"
-install -d -o root -g 10001 -m 0710 "$RUNTIME_DIR"
+install -d -o root -g root -m 0755 "$RUNTIME_DIR"
 
 release_ref="$(aws ssm get-parameter --region "$AWS_REGION" --name "$RELEASE_PARAMETER" --query 'Parameter.Value' --output text)"
 [[ "$release_ref" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid release commit parameter.' >&2; exit 1; }
 overlay_sha256="$(aws ssm get-parameter --region "$AWS_REGION" --name "$COMPOSE_OVERLAY_PARAMETER" --query 'Parameter.Value' --output text)"
 [[ "$overlay_sha256" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid Compose overlay SHA-256 parameter.' >&2; exit 1; }
-domain_name="$(aws ssm get-parameter --region "$AWS_REGION" --name "$DOMAIN_PARAMETER" --query 'Parameter.Value' --output text)"
-if [[ "$domain_name" == '127.0.0.1' ]]; then
-  caddy_site_address=''
-  caddy_bind_address='127.0.0.1'
-  caddyfile_path="$SOURCE_DIR/infra/terraform/aws/Caddyfile.local"
-elif [[ "$domain_name" =~ ^([A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] && [[ "$${#domain_name}" -le 253 ]]; then
-  caddy_site_address="$domain_name"
-  caddy_bind_address='0.0.0.0'
-  caddyfile_path="$SOURCE_DIR/infra/terraform/aws/Caddyfile"
-else
-  echo 'SSM domain setting is neither 127.0.0.1 nor a valid DNS hostname.' >&2
-  exit 1
-fi
-
 archive="/opt/glassbox/source-$release_ref.zip"
 aws s3 cp "s3://$RELEASE_BUCKET/releases/$release_ref/glassbox-source.zip" "$archive" --region "$AWS_REGION" --only-show-errors
 rm -rf -- "$SOURCE_DIR"
@@ -116,32 +101,15 @@ downloaded_overlay_sha256="$(sha256sum "$SOURCE_DIR/infra/terraform/aws/compose.
 
 password="$(aws ssm get-parameter --region "$AWS_REGION" --name "$DB_PASSWORD_PARAMETER" --with-decryption --query 'Parameter.Value' --output text)"
 [[ "$password" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Database password must be exactly 64 hexadecimal characters.' >&2; exit 1; }
-auth_users="$(aws ssm get-parameter --region "$AWS_REGION" --name "$DEMO_AUTH_PARAMETER" --with-decryption --query 'Parameter.Value' --output text)"
-[[ "$${#auth_users}" -le 4096 ]] || { echo 'Caddy invite allowlist exceeds 4096 bytes.' >&2; exit 1; }
-declare -A seen_users=()
-auth_line_count=0
-while IFS= read -r auth_line; do
-  [[ -n "$auth_line" ]] || continue
-  [[ "$auth_line" =~ ^([A-Za-z0-9][A-Za-z0-9_.-]{0,31})[[:space:]](\$2[aby]\$[0-9]{2}\$[./A-Za-z0-9]{53})$ ]] || {
-    echo 'Caddy invite parameter contains an invalid username or bcrypt hash line.' >&2
-    exit 1
-  }
-  user_name="$${BASH_REMATCH[1]}"
-  [[ -z "$${seen_users[$user_name]+x}" ]] || { echo 'Caddy invite parameter contains a duplicate username.' >&2; exit 1; }
-  seen_users[$user_name]=1
-  ((auth_line_count += 1))
-  ((auth_line_count <= 10)) || { echo 'Caddy invite parameter contains more than ten usernames.' >&2; exit 1; }
-done <<< "$auth_users"
-((auth_line_count > 0)) || { echo 'Caddy invite allowlist is empty.' >&2; exit 1; }
+origin_token="$(aws ssm get-parameter --region "$AWS_REGION" --name "$ORIGIN_TOKEN_PARAMETER" --with-decryption --query 'Parameter.Value' --output text)"
+[[ "$origin_token" =~ ^[A-Za-z0-9]{64}$ ]] || { echo 'Origin token is missing or malformed.' >&2; exit 1; }
+install -o root -g 101 -m 0440 /dev/null "$RUNTIME_DIR/nginx-origin.conf"
+sed "s/__ORIGIN_TOKEN__/$origin_token/g" "$SOURCE_DIR/infra/terraform/aws/nginx-origin.conf" > "$RUNTIME_DIR/nginx-origin.conf"
+unset origin_token
 
-install -o root -g 10001 -m 0440 /dev/null "$RUNTIME_DIR/caddy-users.caddy"
-printf '%s\n' "$auth_users" > "$RUNTIME_DIR/caddy-users.caddy"
-unset auth_users auth_line auth_line_count seen_users user_name
-install -d -o 10001 -g 10001 -m 0750 /mnt/glassbox/caddy/data /mnt/glassbox/caddy/config
-
-printf 'AWS_REGION=%s\nGLASSBOX_LOG_GROUP=%s\nPOSTGRES_USER=glassbox\nPOSTGRES_DB=glassbox\nPOSTGRES_PASSWORD=%s\nGLASSBOX_DATABASE_URL=postgresql://glassbox:%s@postgres:5432/glassbox\nGLASSBOX_MEMORY_GB=1\nGLASSBOX_THREADS=1\nGLASSBOX_TIME_MINUTES=30\nGLASSBOX_API_CONTAINER_MEMORY=768m\nGLASSBOX_WORKER_CONTAINER_MEMORY=3g\nGLASSBOX_CADDYFILE_PATH=%s\nGLASSBOX_SITE_CONFIG_PATH=%s/infra/terraform/aws/glassbox-site.caddy\nGLASSBOX_CADDY_USERS_PATH=%s/caddy-users.caddy\nGLASSBOX_CADDY_SITE_ADDRESS=%s\nGLASSBOX_CADDY_BIND_ADDRESS=%s\n' \
-  "$AWS_REGION" "$LOG_GROUP" "$password" "$password" "$caddyfile_path" "$SOURCE_DIR" "$RUNTIME_DIR" "$caddy_site_address" "$caddy_bind_address" > "$RUNTIME_ENV"
-unset password domain_name caddy_site_address caddy_bind_address caddyfile_path
+printf 'AWS_REGION=%s\nGLASSBOX_LOG_GROUP=%s\nPOSTGRES_USER=glassbox\nPOSTGRES_DB=glassbox\nPOSTGRES_PASSWORD=%s\nGLASSBOX_DATABASE_URL=postgresql://glassbox:%s@postgres:5432/glassbox\nGLASSBOX_MEMORY_GB=1\nGLASSBOX_THREADS=1\nGLASSBOX_TIME_MINUTES=30\nGLASSBOX_API_CONTAINER_MEMORY=768m\nGLASSBOX_WORKER_CONTAINER_MEMORY=3g\nGLASSBOX_WEB_BIND_ADDRESS=0.0.0.0\nGLASSBOX_WEB_PORT=8080\nGLASSBOX_NGINX_ORIGIN_CONFIG=%s/nginx-origin.conf\n' \
+  "$AWS_REGION" "$LOG_GROUP" "$password" "$password" "$RUNTIME_DIR" > "$RUNTIME_ENV"
+unset password
 chmod 0600 "$RUNTIME_ENV"
 cd "$SOURCE_DIR"
 compose_args=(--profile web --project-name glassbox --env-file "$RUNTIME_ENV" -f compose.yaml -f infra/terraform/aws/compose.aws.yaml)
@@ -157,7 +125,7 @@ docker compose --profile web --parallel 1 --project-name glassbox --env-file "$R
 
 for attempt in $(seq 1 720); do
   ready=1
-  for service in postgres api worker web caddy; do
+  for service in postgres api worker web; do
     container_id="$(docker compose "$${compose_args[@]}" ps -q "$service")"
     [[ -n "$container_id" ]] || { ready=0; break; }
     health_status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}none{{end}}' "$container_id")"
@@ -224,7 +192,6 @@ MOUNTED_UUID="$(findmnt -n -o UUID --target /mnt/glassbox)"
 [[ "$MOUNTED_UUID" == "$DATA_UUID" ]] || { echo 'Persistent EBS mount verification failed.' >&2; exit 1; }
 install -d -o 999 -g 999 -m 0750 /mnt/glassbox/postgres-data
 install -d -o 10001 -g 10001 -m 0750 /mnt/glassbox/glassbox-home
-install -d -o 10001 -g 10001 -m 0750 /mnt/glassbox/caddy/data /mnt/glassbox/caddy/config
 
 install -d -m 0755 /etc/systemd/system/glassbox-demo.service.d
 install -d -m 0755 /etc/systemd/system/docker.service.d

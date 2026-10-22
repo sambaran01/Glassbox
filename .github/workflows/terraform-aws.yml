@@ -53,7 +53,6 @@ jobs:
         run: |
           python ../../scripts/validate-aws-bootstrap.py
           bash -n ../../scripts/recover-aws-bootstrap.sh
-          bash -n ../../scripts/validate-aws-caddy.sh
       - name: Parse PowerShell deployment helpers without executing them
         run: |
           pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Get-ChildItem ../../scripts/*.ps1 | ForEach-Object { $tokens = $null; $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null; if ($errors) { throw ($errors | Out-String) } }'
@@ -61,18 +60,15 @@ jobs:
         env:
           AWS_REGION: ap-south-2
           GLASSBOX_LOG_GROUP: /glassbox-demo
-          GLASSBOX_CADDY_BIND_ADDRESS: 127.0.0.1
-          GLASSBOX_CADDYFILE_PATH: ${{ github.workspace }}/infra/terraform/aws/Caddyfile.local
-          GLASSBOX_SITE_CONFIG_PATH: ${{ github.workspace }}/infra/terraform/aws/glassbox-site.caddy
-          GLASSBOX_CADDY_USERS_PATH: ${{ github.workspace }}/infra/terraform/aws/glassbox-site.caddy
+          GLASSBOX_NGINX_ORIGIN_CONFIG: ${{ github.workspace }}/infra/terraform/aws/nginx-origin.conf
         run: docker compose --profile web -f ../../compose.yaml -f compose.aws.yaml config --quiet
-      - name: Validate public Caddy and loopback Caddy configurations
-        run: bash ../../scripts/validate-aws-caddy.sh
+      - name: Validate NGINX origin routing
+        run: docker run --rm -v "$PWD/nginx-origin.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine nginx -t
       - name: Test public-demo access and resource policy
         run: |
           python -m pip install --disable-pip-version-check -c ../../requirements-ci-constraints.txt -r ../../requirements-dev.txt
           python -m pip install --disable-pip-version-check -c ../../requirements-ci-constraints.txt -e ".[service]"
-          python -m pytest -q ../../tests/unit/test_api.py ../../tests/unit/test_deployment_config.py
+          python -m pytest -q ../../tests/unit/test_api.py ../../tests/unit/test_deployment_config.py ../../tests/unit/test_cloudfront_gate.py
       - name: Scan Terraform configuration with Checkov
         run: |
           python -m pip install --disable-pip-version-check checkov==3.3.30

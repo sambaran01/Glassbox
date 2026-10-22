@@ -1,5 +1,9 @@
 # STATE.md
 
+## AWS CloudFront demo update (2026-10-22)
+
+The active AWS deployment source uses CloudFront's default HTTPS hostname, an edge invite gate, NGINX origin-token verification, and the existing restricted public-demo API mode. It is a shared workspace. Generated-code training and dependent public workflows remain disabled pending a defensible sandbox. The origin hop is HTTP. Terraform validation is local evidence only; no new CloudFront/EC2 deployment or live acceptance has occurred. See ADR 0024 and `infra/terraform/aws/README.md`.
+
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
 **Last updated:** 2026-10-22

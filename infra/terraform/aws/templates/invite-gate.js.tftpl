@@ -1,0 +1,24 @@
+var crypto = require('crypto');
+var expectedDigest = '${invite_digest}';
+
+function handler(event) {
+    var request = event.request;
+    var authorization = request.headers.authorization;
+    var candidate = authorization ? authorization.value : '';
+    var digest = crypto.createHash('sha256').update(candidate).digest('hex');
+    if (digest !== expectedDigest) {
+        return {
+            statusCode: 401,
+            statusDescription: 'Unauthorized',
+            headers: {
+                'www-authenticate': { value: 'Basic realm="Glassbox invited demo"' },
+                'cache-control': { value: 'no-store' }
+            }
+        };
+    }
+    delete request.headers.authorization;
+    delete request.headers['x-glassbox-authenticated-user'];
+    delete request.headers['x-glassbox-expected-origin'];
+    delete request.headers['x-glassbox-origin-verify'];
+    return request;
+}
