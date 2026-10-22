@@ -6,6 +6,49 @@ const projectId = process.env.GLASSBOX_PROJECT_ID;
 
 test.skip(!projectId, "Set GLASSBOX_PROJECT_ID to inspect a real local Glassbox project.");
 
+test("project actions, brand spacing, and pipeline scrolling stay readable", async ({ page }) => {
+  await page.addInitScript(() => window.localStorage.setItem("glassbox-theme", "light"));
+  await page.goto(`/projects/${projectId}`);
+  await expect(page.getByTestId("project-workspace")).toBeVisible();
+
+  for (const width of [375, 768, 1536]) {
+    await page.setViewportSize({ width, height: 900 });
+    const actionStyles = await page.locator(".project-heading-actions .button").evaluateAll((elements) => elements.map((element) => {
+      const style = getComputedStyle(element);
+      return { display: style.display, alignItems: style.alignItems, whiteSpace: style.whiteSpace };
+    }));
+    expect(actionStyles).toHaveLength(2);
+    for (const style of actionStyles) {
+      expect(style).toEqual({ display: "flex", alignItems: "center", whiteSpace: "nowrap" });
+    }
+
+    const layout = await page.evaluate(() => {
+      const brand = document.querySelector<HTMLElement>(".sidebar .brand")!;
+      const quickAction = document.querySelector<HTMLElement>(".sidebar-quick-action")!;
+      const pipeline = document.querySelector<HTMLElement>(".pipeline-track")!;
+      return {
+        brandBottom: brand.getBoundingClientRect().bottom,
+        quickActionTop: quickAction.getBoundingClientRect().top,
+        scrollbarWidth: getComputedStyle(pipeline).scrollbarWidth,
+        pipelineOverflow: getComputedStyle(pipeline).overflowX,
+      };
+    });
+    expect(layout.brandBottom, `brand overlaps the quick action at ${width}px`).toBeLessThanOrEqual(layout.quickActionTop);
+    expect(layout.scrollbarWidth).toBe("none");
+    expect(layout.pipelineOverflow).toBe(width <= 680 || width > 1100 ? "auto" : "visible");
+  }
+
+  await page.setViewportSize({ width: 1536, height: 900 });
+  await page.getByRole("button", { name: "Collapse sidebar" }).click();
+  await expect(page.locator(".sidebar")).toHaveCSS("width", "64px");
+  await expect(page.locator(".sidebar-tagline")).toBeHidden();
+  const railBounds = await page.locator(".sidebar").evaluate((sidebar) => {
+    const quickAction = sidebar.querySelector<HTMLElement>(".sidebar-quick-action")!;
+    return { sidebarRight: sidebar.getBoundingClientRect().right, quickActionRight: quickAction.getBoundingClientRect().right };
+  });
+  expect(railBounds.quickActionRight).toBeLessThanOrEqual(railBounds.sidebarRight);
+});
+
 test("real project workspace remains readable across desktop, tablet, and mobile widths", async ({ page }, testInfo) => {
   test.setTimeout(180_000);
   const browserErrors: string[] = [];

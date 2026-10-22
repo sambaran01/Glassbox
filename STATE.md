@@ -8,6 +8,13 @@ rows, metrics, form controls, tables, and status badges now have clearer visual
 hierarchy and more comfortable reading sizes. Workspace eyebrow labels use
 sentence case; primary actions and panels use restrained, flat surfaces.
 
+Follow-up visual review fixed link-style buttons that rendered icons and labels
+as wrapped inline content, brand copy that crowded the New Project action, and
+the tagline card extending beyond the collapsed sidebar. The project pipeline
+keeps horizontal scrolling with smooth motion while hiding its browser scrollbar.
+The local browser review verified the project heading, brand spacing, and
+collapsed navigation at desktop size.
+
 Reviewed the Projects page and an existing Bike Sharing project in the local
 browser at desktop and mobile viewports. `npm run build` and `npm run lint`
 passed. Browser review used a database containing historical acceptance
@@ -76,7 +83,7 @@ The active AWS deployment source uses CloudFront's default HTTPS hostname, an ed
 
 Living status of the Glassbox project. Update this file at the end of every working session or task. Agents read it first.
 
-**Last updated:** 2026-10-22
+**Last updated:** 2026-10-23
 **Current milestone:** F1-E remains locally complete within its verified SQLite/API/worker/browser scope. F1-R cleanup remains on `release/glassbox-consolidation`, based on F1 commit `f483eed297b43cf21f1c253257fc0433895a0e1f`; 27,496 audited generated artifacts are removed from the release tree. Both hosted CI runs for `ca9cead46ff97a71225bffe932b307b18c8908b2` passed Ruff, format, mypy, Linux OOC, Windows publication, standard checks (819 passed, 15 skipped, 26 deselected), and PostgreSQL full suite (859 passed, 1 skipped). The M6 PostgreSQL and M5 clean-machine acceptances also passed. M6 browser run `39627771923` still fails with `TRAINER_ERROR` before candidate rows; the exception was suppressed by `--quiet`. A regression fix now preserves quiet-mode errors for the next hosted diagnostic run. The release is not merge-ready; `main` is unchanged and no branches were deleted.
 **Overall status:** M0, M1, M3, M4, and M5 are complete within their documented evidence scopes. M2 local functional requirements are verified, including per-home coordination and crash recovery; cloud/host validation, Lending Club H3, and the 33-row lineage discrepancy remain pending. M4's 2M-row Windows SGD acceptance and full-scale in-memory comparison passed under its documented watchdog configuration. The user reports Ubuntu/POSIX integration success (run 38716262384); run-specific evidence was not independently verified. LightGBM/XGBoost 2M behavior is not established, and native Dataset/histogram estimates are not hard memory guarantees.
 

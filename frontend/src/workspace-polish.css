@@ -17,8 +17,16 @@
 .sidebar .local-note,
 .sidebar .version-label,
 .sidebar .icon-attribution { font-size: 11px; line-height: 1.45; }
+.sidebar .brand { flex: 0 0 auto; min-height: 0; }
+.sidebar .brand-copy { min-width: 0; }
+.sidebar .brand-copy small { font-size: 9px; line-height: 1.4; }
+@media (min-width: 821px) {
+  .sidebar-collapsed .sidebar-tagline { display: none; }
+}
 .workspace .main-nav a { min-height: 42px; font-size: 14px; }
 .workspace .button { min-height: 40px; border-radius: 6px; box-shadow: none; font-size: 13px; }
+.pipeline-track { overscroll-behavior-x: contain; scrollbar-width: none; scroll-behavior: smooth; -ms-overflow-style: none; }
+.pipeline-track::-webkit-scrollbar { display: none; }
 .workspace input:not([type="checkbox"]):not([type="file"]),
 .workspace select,
 .workspace textarea,
