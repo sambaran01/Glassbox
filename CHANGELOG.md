@@ -46,7 +46,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
   verified as a matching release. Added Terraform state/build ignores and a
   short-lived deployment, backup, rollback, and teardown checklist.
 - Excluded tracked `.audit_tmp` test datasets and database files from Git
-  release archives so deployment packages contain no generated test-run data.
+  release archives so deployment packages contain no generated test-run data;
+  the Terraform PR workflow now runs when this archive policy changes.
 - Bound model-comparison idempotency to selected F1-B report hashes, made the
   M6 replay API base configurable, and restored the comparison transition grid.
 - Started release hardening from the published F1 implementation on a separate

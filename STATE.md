@@ -1502,6 +1502,7 @@ externally tested.
 
 Final plan review found the Git release archive included tracked `.audit_tmp`
 test datasets and local database files. Added `.gitattributes` `export-ignore`
-for that generated directory. Repackage the resulting commit and verify the
-archive omits `.audit_tmp` before planning; keep the archive and plan under the
-ignored Terraform `.build/` directory. No AWS resources were provisioned.
+for that generated directory and added it to the Terraform workflow path
+filter. Repackage the resulting commit and verify the archive omits `.audit_tmp`
+before planning; keep the archive and plan under the ignored Terraform
+`.build/` directory. No AWS resources were provisioned.

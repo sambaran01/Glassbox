@@ -19,6 +19,7 @@ on:
       - "docs/deployment/aws.md"
       - "docs/adr/0021-single-host-aws-demo.md"
       - "docs/adr/0023-public-invited-aws-demo.md"
+      - ".gitattributes"
       - "CHANGELOG.md"
       - "STATE.md"
       - ".github/workflows/terraform-aws.yml"
