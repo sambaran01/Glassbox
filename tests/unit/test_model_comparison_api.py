@@ -96,6 +96,33 @@ def test_deduplication_identity_is_stable_and_configuration_bound() -> None:
         CANDIDATE_PACKAGE,
         ModelComparisonConfig(bootstrap_seed=1742),
     )
+    failure_report_key = model_comparison_idempotency_key(
+        BASELINE_JOB,
+        CANDIDATE_JOB,
+        BASELINE_PACKAGE,
+        CANDIDATE_PACKAGE,
+        default,
+        baseline_failure_report_sha256="3" * 64,
+        candidate_failure_report_sha256="4" * 64,
+    )
+    assert failure_report_key == model_comparison_idempotency_key(
+        BASELINE_JOB,
+        CANDIDATE_JOB,
+        BASELINE_PACKAGE,
+        CANDIDATE_PACKAGE,
+        default,
+        baseline_failure_report_sha256="3" * 64,
+        candidate_failure_report_sha256="4" * 64,
+    )
+    assert failure_report_key != model_comparison_idempotency_key(
+        BASELINE_JOB,
+        CANDIDATE_JOB,
+        BASELINE_PACKAGE,
+        CANDIDATE_PACKAGE,
+        default,
+        baseline_failure_report_sha256="5" * 64,
+        candidate_failure_report_sha256="4" * 64,
+    )
     assert (
         validate_job_payload("model_comparison", _worker_payload())[
             "baseline_training_job_id"

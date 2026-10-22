@@ -1,11 +1,10 @@
-.model-diagnostics { --diagnostic-accent: #b77b21; --diagnostic-surface: var(--panel); display: grid; gap: 0; color: hsl(var(--foreground)); }
-.dark .model-diagnostics { --diagnostic-accent: #d3a251; }
+.model-diagnostics { --diagnostic-accent: var(--workspace-blue); --diagnostic-surface: var(--panel); display: grid; gap: 0; color: hsl(var(--foreground)); }
 .diagnostics-heading { display: flex; align-items: start; justify-content: space-between; gap: 18px; padding: 4px 0 18px; border-bottom: 1px solid var(--line); }
 .diagnostics-heading h2 { margin: 4px 0; color: hsl(var(--foreground)); font-size: 18px; font-weight: 620; letter-spacing: -.035em; }
 .diagnostics-heading p { margin: 0; color: hsl(var(--muted-foreground)); font-size: 11px; }
 .diagnostics-kicker { color: var(--amber); font-family: "JetBrains Mono Variable", monospace; font-size: 9px; letter-spacing: .1em; }
 .diagnostics-downloads { display: flex; flex-wrap: wrap; gap: 7px; }
-.diagnostics-downloads .button { min-height: 31px; font-size: 10px; }
+.diagnostics-downloads .button { min-height: var(--control-height-compact); padding-inline: 10px; font-size: 12px; }
 .diagnostics-provenance { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 20px; margin: 0; padding: 15px 0; border-bottom: 1px solid var(--line); }
 .diagnostics-provenance > div { min-width: 0; }
 .diagnostics-provenance dt { margin-bottom: 4px; color: hsl(var(--muted-foreground)); font-size: 9px; }
@@ -43,10 +42,10 @@
 .diagnostics-chart { display: block; width: 100%; max-height: 260px; overflow: visible; }
 .chart-axis { stroke: var(--line); stroke-width: 1; }.chart-reference { stroke: var(--diagnostic-accent); stroke-width: 1.3; stroke-dasharray: 5 5; opacity: .7; }
 .chart-label { fill: hsl(var(--muted-foreground)); font-family: "JetBrains Mono Variable", monospace; font-size: 9px; }
-.chart-line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }.chart-line-0 { stroke: var(--diagnostic-accent); }.chart-line-1 { stroke: #6f9294; }.chart-line-2 { stroke: var(--brand-cyan); }.chart-key { display: inline-block; width: 12px; height: 2px; margin-right: 6px; vertical-align: middle; }.chart-legend { display: flex; flex-wrap: wrap; gap: 7px 18px; color: hsl(var(--muted-foreground)); font-size: 9px; }
+.chart-line { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }.chart-line-0 { stroke: var(--diagnostic-accent); }.chart-line-1 { stroke: #6f9294; }.chart-line-2 { stroke: var(--brand-blue); }.chart-key { display: inline-block; width: 12px; height: 2px; margin-right: 6px; vertical-align: middle; }.chart-legend { display: flex; flex-wrap: wrap; gap: 7px 18px; color: hsl(var(--muted-foreground)); font-size: 9px; }
 .chart-point { fill: var(--diagnostic-accent); opacity: .52; }.histogram-bar { fill: var(--diagnostic-accent); opacity: .78; }.diagnostics-histogram { max-height: 220px; }
 .diagnostics-controls { display: flex; flex-wrap: wrap; justify-content: end; gap: 5px; }
-.diagnostics-toggle { min-height: 27px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; color: hsl(var(--muted-foreground)); background: transparent; cursor: pointer; font-size: 9px; }
+.diagnostics-toggle { min-height: var(--control-height-compact); padding: 0 10px; border: 1px solid var(--line); border-radius: var(--radius-control); color: hsl(var(--muted-foreground)); background: transparent; cursor: pointer; font-size: 12px; transition: color var(--motion-fast), background-color var(--motion-fast), border-color var(--motion-fast); }
 .diagnostics-toggle:hover, .diagnostics-toggle.selected { border-color: color-mix(in srgb, var(--diagnostic-accent) 50%, var(--line)); color: hsl(var(--foreground)); background: hsl(var(--accent)); }
 .confusion-table { width: auto; min-width: min(100%, 400px); text-align: center; }.confusion-table th:first-child { text-align: left; }.confusion-table td { min-width: 64px; font-family: "JetBrains Mono Variable", monospace; font-size: 9px; }
 .residual-summary { display: flex; flex-wrap: wrap; gap: 9px 22px; color: hsl(var(--muted-foreground)); font-size: 9px; }.residual-summary strong { margin-left: 5px; color: hsl(var(--foreground)); font-family: "JetBrains Mono Variable", monospace; font-weight: 520; }

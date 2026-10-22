@@ -176,6 +176,10 @@ async function stubFailureLabApi(page: Page, report: FailureAnalysisReport) {
       await route.fulfill(response([]));
     } else if (path === `/api/v1/experiments/${experimentId}/jobs`) {
       await route.fulfill(response([trainingJob]));
+    } else if (path === "/api/v1/model-comparison-runs") {
+      await route.fulfill(response({ items: [], total: 0 }));
+    } else if (path === `/api/v1/experiments/${experimentId}/improvement-advice`) {
+      await route.fulfill(response({ items: [], total: 0 }));
     } else if (path === "/api/v1/datasets") {
       await route.fulfill(response([dataset]));
     } else if (path === `/api/v1/jobs/${trainingJobId}/result`) {
@@ -292,7 +296,7 @@ test("experiment Failure Lab presents a verified report and queues bounded analy
     controls: { max_findings: 20, max_pairwise_intersections: 0 },
   });
 
-  for (const width of [375, 768, 1280, 1536]) {
+  for (const width of [390, 768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.goto(`/experiments/${experimentId}`);
     const viewportLabTab = page.getByRole("tab", { name: "Failure Lab" });
@@ -301,6 +305,18 @@ test("experiment Failure Lab presents a verified report and queues bounded analy
     await expect(viewportLabTab).toHaveAttribute("aria-selected", "true");
     await page.getByRole("button", { name: "Analyze verified predictions" }).click();
     await expect(page.getByRole("heading", { name: "Failure overview" })).toBeVisible();
+    const calibrationTable = page.locator(".failure-overview-grid > section:nth-child(2) .failure-table-scroll table");
+    await expect(calibrationTable).toBeVisible();
+    const calibrationLayout = await calibrationTable.evaluate((table) => {
+      const wrapper = table.parentElement;
+      return wrapper ? {
+        overflow: wrapper.scrollWidth - wrapper.clientWidth,
+        wrapperWidth: wrapper.clientWidth,
+        tableWidth: table.getBoundingClientRect().width,
+        tableLayout: getComputedStyle(table).tableLayout,
+      } : { overflow: Number.POSITIVE_INFINITY, wrapperWidth: 0, tableWidth: 0, tableLayout: "missing" };
+    });
+    expect(calibrationLayout.overflow, `calibration table layout at ${width}px: ${JSON.stringify(calibrationLayout)}`).toBeLessThanOrEqual(1);
     const layout = await page.evaluate(() => ({
       viewportWidth: window.innerWidth,
       documentWidth: document.documentElement.scrollWidth,

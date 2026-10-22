@@ -2,31 +2,31 @@
   {
     "width": 375,
     "scroll": 375,
-    "font": "\"Funnel Display Variable\", \"Geist Variable\", sans-serif"
+    "font": "\"Geist Variable\", \"Segoe UI\", sans-serif"
   },
   {
     "width": 768,
     "scroll": 768,
-    "font": "\"Funnel Display Variable\", \"Geist Variable\", sans-serif"
+    "font": "\"Geist Variable\", \"Segoe UI\", sans-serif"
   },
   {
     "width": 1024,
     "scroll": 1024,
-    "font": "\"Funnel Display Variable\", \"Geist Variable\", sans-serif"
+    "font": "\"Geist Variable\", \"Segoe UI\", sans-serif"
   },
   {
     "width": 1280,
     "scroll": 1280,
-    "font": "\"Funnel Display Variable\", \"Geist Variable\", sans-serif"
+    "font": "\"Geist Variable\", \"Segoe UI\", sans-serif"
   },
   {
     "width": 1536,
     "scroll": 1536,
-    "font": "\"Funnel Display Variable\", \"Geist Variable\", sans-serif"
+    "font": "\"Geist Variable\", \"Segoe UI\", sans-serif"
   },
   {
     "width": 1920,
     "scroll": 1920,
-    "font": "\"Funnel Display Variable\", \"Geist Variable\", sans-serif"
+    "font": "\"Geist Variable\", \"Segoe UI\", sans-serif"
   }
 ]

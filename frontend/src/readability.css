@@ -1,11 +1,8 @@
 /* Shared readable type scale. Technical identifiers stay monospaced without shrinking body copy. */
-:root {
-  --font-sans: "Geist Variable", "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", "Cascadia Code", monospace;
-}
-
 body { font-family: var(--font-sans); font-size: 15px; line-height: 1.5; }
 code, pre, .mono, .mono-link, .identity-code { font-family: var(--font-mono); }
+.brand strong, .brand-mark, .page-heading h1, .panel-header h2, .stat-card > strong,
+.empty-state h3, .upload-aside h3, .identity-summary h2, .result-title h3 { font-family: var(--font-heading); }
 .main-nav a { font-size: 14px; }
 .breadcrumb-nav { font-size: 13px; }
 .page-heading h1, .project-page-heading h1 { font-size: clamp(27px, 2.2vw, 32px); line-height: 1.18; }

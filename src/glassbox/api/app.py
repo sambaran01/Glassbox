@@ -3777,6 +3777,8 @@ def create_app(
             baseline_package_sha,
             candidate_package_sha,
             comparison_config,
+            baseline_failure_report_sha256=baseline_report_sha,
+            candidate_failure_report_sha256=candidate_report_sha,
         )
         job = await enqueue(
             request,

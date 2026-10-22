@@ -74,7 +74,7 @@ interface ExperimentRecord {
   status: string;
 }
 
-const API = "http://127.0.0.1:8000/api/v1";
+const API = (process.env.GLASSBOX_M6_API_BASE_URL ?? "http://127.0.0.1:8000/api/v1").replace(/\/$/, "");
 const BASE_SEED = 20261016;
 const EXPECTED_ROWS = 256;
 const JOB_TIMEOUTS: Record<string, number> = {
@@ -197,6 +197,25 @@ async function waitForApi(page: Page): Promise<void> {
       {
       timeout: 120_000,
       intervals: [500, 1000, 2000],
+      },
+    )
+    .toBe(200);
+}
+
+async function waitForWeb(page: Page): Promise<void> {
+  const origin = new URL(page.url()).origin;
+  await expect
+    .poll(
+      async () => {
+        try {
+          return (await page.request.get(origin)).status();
+        } catch {
+          return 0;
+        }
+      },
+      {
+        timeout: 120_000,
+        intervals: [500, 1000, 2000],
       },
     )
     .toBe(200);
@@ -729,7 +748,7 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.screenshot({ path: test.info().outputPath("m6-acceptance-mobile.png"), fullPage: true });
   await page.getByRole("button", { name: "Open navigation" }).click();
-  await expect(page.getByRole("navigation", { name: "Main navigation" }).getByRole("link", { name: "Datasets" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Workspace navigation" }).getByRole("link", { name: "Datasets" })).toBeVisible();
 
   const composeEnabled = process.env.GLASSBOX_M6_RESTART_COMPOSE === "1";
   if (composeEnabled) {
@@ -744,6 +763,7 @@ test("M6 v1 browser acceptance completes the real PostgreSQL-backed Glassbox wor
     compose("restart", "worker");
     compose("up", "-d", "--force-recreate", "postgres", "api", "worker", "web");
     await waitForApi(page);
+    await waitForWeb(page);
     await page.goto(`/jobs/${verificationJob.id}`);
     await expect(page.getByRole("heading", { name: "Verification result" })).toBeVisible();
     await page.goto(`/jobs/${predictionJob.id}`);

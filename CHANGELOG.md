@@ -4,7 +4,16 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Changed
+- Applied the Precision Workstation UI direction to the React workspace:
+  consolidated semantic color tokens, restored a restrained blue accent,
+  standardized shared control states, and aligned evidence presentation and
+  responsive navigation to the dark graphite-and-blue system. No backend APIs,
+  data contracts, or ML behavior changed.
+
 ### Fixed
+- Bound model-comparison idempotency to selected F1-B report hashes, made the
+  M6 replay API base configurable, and restored the comparison transition grid.
 - Started release hardening from the published F1 implementation on a separate
   `release/glassbox-consolidation` branch. Removed 27,496 verified generated
   test/run artifacts (451.1 MiB) from the release tree while retaining source,

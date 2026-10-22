@@ -5,7 +5,7 @@ import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 import * as TabsPrimitive from "@radix-ui/react-tabs";
 import * as TooltipPrimitive from "@radix-ui/react-tooltip";
 import { useQuery } from "@tanstack/react-query";
-import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, Database, FlaskConical, ListTodo, WandSparkles, Boxes, FileText, Search, Settings2, BookOpen, FolderPlus, ChevronRight } from "./icons";
+import { LoaderCircle, Menu, Moon, PanelLeftClose, PanelLeftOpen, Sun, X, Database, FlaskConical, ListTodo, WandSparkles, Boxes, FileText, Search, Settings2, BookOpen, FolderPlus, FolderKanban, Box, ChevronRight } from "./icons";
 import { Logo } from "./Logo";
 import { Link, NavLink, Outlet, useLocation, useMatch } from "react-router-dom";
 import { api, type DatasetRecord, type ExperimentRecord, type JobRecord, type JobStatus } from "../lib/api";
@@ -13,10 +13,10 @@ import { formatDate, humanize } from "../lib/format";
 import { cn } from "../lib/cn";
 
 const buttonStyles = {
-  primary: "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90",
-  secondary: "border border-input bg-background text-foreground shadow-sm hover:bg-accent hover:text-accent-foreground",
-  quiet: "text-muted-foreground hover:bg-accent hover:text-accent-foreground",
-  danger: "bg-destructive text-destructive-foreground shadow-sm hover:bg-destructive/90",
+  primary: "button-primary",
+  secondary: "button-secondary",
+  quiet: "button-quiet",
+  danger: "button-danger",
 } as const;
 
 export function Button({
@@ -28,7 +28,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "button inline-flex min-h-9 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50",
+        "button inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md px-3.5 text-sm font-medium transition-colors",
         buttonStyles[variant],
         className,
       )}
@@ -187,10 +187,10 @@ export function AlertDialogContent({ className, children, ...props }: AlertDialo
   return <AlertDialogPrimitive.Portal><AlertDialogPrimitive.Overlay className="dialog-overlay fixed inset-0 z-50 bg-black/45 backdrop-blur-[1px]" /><AlertDialogPrimitive.Content className={cn("dialog-content fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-card p-6 shadow-lg focus:outline-none", className)} {...props}>{children}</AlertDialogPrimitive.Content></AlertDialogPrimitive.Portal>;
 }
 export function AlertDialogCancel({ className, ...props }: AlertDialogPrimitive.AlertDialogCancelProps) {
-  return <AlertDialogPrimitive.Cancel className={cn("button inline-flex min-h-9 items-center justify-center rounded-md border border-input bg-background px-3.5 text-sm font-medium shadow-sm hover:bg-accent", className)} {...props} />;
+  return <AlertDialogPrimitive.Cancel className={cn("button button-secondary", className)} {...props} />;
 }
 export function AlertDialogAction({ className, ...props }: AlertDialogPrimitive.AlertDialogActionProps) {
-  return <AlertDialogPrimitive.Action className={cn("button inline-flex min-h-9 items-center justify-center rounded-md bg-destructive px-3.5 text-sm font-medium text-destructive-foreground shadow-sm hover:bg-destructive/90", className)} {...props} />;
+  return <AlertDialogPrimitive.Action className={cn("button button-danger", className)} {...props} />;
 }
 
 export function TooltipProvider({ children }: { children: ReactNode }) { return <TooltipPrimitive.Provider delayDuration={350}>{children}</TooltipPrimitive.Provider>; }
@@ -202,8 +202,13 @@ export function Breadcrumb({ items }: { items: { label: string; to?: string }[] 
   return <nav aria-label="Breadcrumb" className="breadcrumb-nav"><ol className="flex items-center gap-1.5 text-sm text-muted-foreground">{items.map((item, index) => <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-1.5">{index > 0 && <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-muted-foreground/60" />}{item.to ? <Link className="truncate transition-colors hover:text-foreground" to={item.to}>{item.label}</Link> : <span aria-current="page" className="truncate text-foreground">{item.label}</span>}</li>)}</ol></nav>;
 }
 
-const navigation = [
+const workspaceNavigation = [
+  { to: "/workspace", label: "Overview", icon: Box },
+  { to: "/projects", label: "Projects", icon: FolderKanban },
   { to: "/datasets", label: "Datasets", icon: Database },
+];
+
+const analysisNavigation = [
   { to: "/experiments", label: "Experiments", icon: FlaskConical },
   { to: "/models", label: "Model Registry", icon: Boxes },
   { to: "/reports", label: "Reports", icon: FileText },
@@ -246,6 +251,8 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
   });
   const [collapsed, setCollapsed] = React.useState(false);
   const [mobileOpen, setMobileOpen] = React.useState(false);
+  const navigationRef = React.useRef<HTMLElement>(null);
+  const wasMobileOpen = React.useRef(false);
   const segments = location.pathname.split("/").filter(Boolean);
   const crumbs: { label: string; to?: string }[] = projectMatch
     ? [
@@ -263,10 +270,31 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
   }
   const closeMobile = () => setMobileOpen(false);
 
+  React.useEffect(() => {
+    if (!mobileOpen) {
+      if (wasMobileOpen.current) {
+        wasMobileOpen.current = false;
+        document.querySelector<HTMLButtonElement>(".nav-toggle")?.focus();
+      }
+      return;
+    }
+
+    wasMobileOpen.current = true;
+    navigationRef.current?.querySelector<HTMLAnchorElement>("a[href]")?.focus();
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        setMobileOpen(false);
+      }
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [mobileOpen]);
+
   return (
     <div className={`app-frame${collapsed ? " sidebar-collapsed" : ""}`}>
       {mobileOpen && <button className="mobile-overlay" aria-label="Close navigation" onClick={closeMobile} />}
-      <aside className={`sidebar${mobileOpen ? " sidebar-mobile-open" : ""}`} aria-label="Workspace navigation">
+      <aside ref={navigationRef} id="workspace-navigation" className={`sidebar${mobileOpen ? " sidebar-mobile-open" : ""}`} aria-label="Workspace navigation">
         <Link className="brand" to="/workspace" aria-label="Glassbox workspace overview" onClick={closeMobile}>
           <Logo wordmark={false} />
           <span className="brand-copy"><strong>GLASSBOX</strong><small>See the Data. Understand the Decisions.</small></span>
@@ -275,8 +303,17 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
           <FolderPlus size={16} strokeWidth={1.8} aria-hidden="true" /><span className="nav-label">New Project</span>
         </Link>
         <div className="nav-caption">WORKSPACE</div>
-        <nav aria-label="Main navigation" className="main-nav">
-          {navigation.map(({ to, label, icon: Icon }) => (
+        <nav aria-label="Workspace navigation" className="main-nav">
+          {workspaceNavigation.map(({ to, label, icon: Icon }) => (
+            <NavLink key={to} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
+              <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+              <span className="nav-label">{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="nav-caption nav-caption-analysis">ANALYSIS</div>
+        <nav aria-label="Analysis navigation" className="main-nav main-nav-analysis">
+          {analysisNavigation.map(({ to, label, icon: Icon }) => (
             <NavLink key={to} to={to} title={collapsed ? label : undefined} onClick={closeMobile}>
               <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
               <span className="nav-label">{label}</span>
@@ -304,7 +341,7 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-leading">
-            <Button variant="quiet" className="icon-button nav-toggle" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileOpen} onClick={() => setMobileOpen((open) => !open)}>
+            <Button variant="quiet" className="icon-button nav-toggle" aria-label={mobileOpen ? "Close navigation" : "Open navigation"} aria-expanded={mobileOpen} aria-controls="workspace-navigation" onClick={() => setMobileOpen((open) => !open)}>
               {mobileOpen ? <X size={17} /> : <Menu size={17} />}
             </Button>
             <Button variant="quiet" className="icon-button collapse-toggle" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} onClick={() => setCollapsed((value) => !value)}>

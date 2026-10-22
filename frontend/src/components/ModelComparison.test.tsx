@@ -131,9 +131,10 @@ describe("ModelComparison", () => {
     });
     vi.spyOn(api, "modelComparisonSegments").mockResolvedValue({ status: "unsupported", reason: "No shared segments." });
 
-    renderComparison();
+    const { container } = renderComparison();
 
     expect(await screen.findByText("compatible paired")).toBeInTheDocument();
+    expect(container.querySelector(".comparison-transition-grid")).toHaveClass("failure-metric-grid");
     expect(screen.getByText("25.00%", { selector: "strong" })).toBeInTheDocument();
     expect(screen.getAllByText("baseline incorrect candidate correct").length).toBeGreaterThanOrEqual(1);
     expect(await screen.findByText("11")).toBeInTheDocument();

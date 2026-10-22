@@ -676,6 +676,36 @@ describe("Glassbox browser workflow", () => {
     expect(screen.getByRole("link", { name: "Glassbox workspace overview" })).toHaveFocus();
   });
 
+  it("opens mobile navigation and returns focus after Escape", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const toggle = await screen.findByRole("button", { name: "Open navigation" });
+
+    await user.click(toggle);
+    const closeToggle = screen.getAllByRole("button", { name: "Close navigation" }).find((button) => button.classList.contains("nav-toggle"));
+    expect(closeToggle).toHaveAttribute("aria-controls", "workspace-navigation");
+    expect(screen.getByRole("link", { name: "Glassbox workspace overview" })).toHaveFocus();
+
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Open navigation" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Close navigation" })).not.toBeInTheDocument();
+  });
+
+  it("groups primary navigation around the workspace workflow", async () => {
+    window.history.replaceState({}, "", "/workspace");
+    render(<App />);
+
+    const workspaceNavigation = screen.getByRole("navigation", { name: "Workspace navigation" });
+    const analysisNavigation = screen.getByRole("navigation", { name: "Analysis navigation" });
+    const executionNavigation = screen.getByRole("navigation", { name: "Execution navigation" });
+
+    expect(within(workspaceNavigation).getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+    expect(within(workspaceNavigation).getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/projects");
+    expect(within(workspaceNavigation).getByRole("link", { name: "Datasets" })).toHaveAttribute("href", "/datasets");
+    expect(within(analysisNavigation).getByRole("link", { name: "Experiments" })).toHaveAttribute("href", "/experiments");
+    expect(within(executionNavigation).getByRole("link", { name: "Jobs" })).toHaveAttribute("href", "/jobs");
+  });
+
   it("toggles and persists the dark theme", async () => {
     const user = userEvent.setup();
     render(<App />);

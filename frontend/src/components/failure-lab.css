@@ -42,6 +42,14 @@
 .failure-table-scroll th, .failure-table-scroll td { padding: 9px 10px; border-bottom: 1px solid hsl(var(--border)); text-align: left; vertical-align: top; }
 .failure-table-scroll th { color: hsl(var(--muted-foreground)); font-size: 10px; font-weight: 600; white-space: nowrap; }
 .failure-table-scroll td { font-variant-numeric: tabular-nums; }
+.failure-calibration-table { table-layout: fixed; font-size: 11px; }
+.failure-calibration-table th, .failure-calibration-table td { padding-inline: 5px; overflow-wrap: anywhere; }
+.failure-calibration-table th { white-space: normal; }
+.failure-calibration-table th:first-child, .failure-calibration-table td:first-child { width: 34%; }
+.failure-calibration-table th:nth-child(2), .failure-calibration-table td:nth-child(2) { width: 14%; }
+.failure-calibration-table th:nth-child(3), .failure-calibration-table td:nth-child(3) { width: 29%; }
+.failure-calibration-table th:last-child, .failure-calibration-table td:last-child { width: 23%; }
+.failure-calibration-table th:not(:first-child), .failure-calibration-table td:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
 .failure-matrix { margin-bottom: 16px; }
 .failure-matrix td { min-width: 52px; text-align: center; }
 .failure-class-table th:first-child { text-align: left; }
@@ -100,7 +108,7 @@
 .improvement-recommendations article { min-width: 0; overflow-wrap: anywhere; }
 .improvement-recommendations pre,
 .improvement-advisor details pre { max-width: 100%; overflow-x: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.improvement-recommendations h4 { color: var(--text-muted, #9bb1c9); font-size: .78rem; letter-spacing: .04em; margin: 1rem 0 .35rem; text-transform: uppercase; }
+.improvement-recommendations h4 { color: hsl(var(--muted-foreground)); font-size: .78rem; letter-spacing: .04em; margin: 1rem 0 .35rem; text-transform: uppercase; }
 .improvement-recommendations p,
 .improvement-recommendations ul { margin-top: .35rem; }
 .improvement-advisor .failure-safe-policy span { overflow-wrap: anywhere; }
