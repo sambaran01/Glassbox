@@ -24,6 +24,27 @@ resources to add, 0 changes, and 0 destroys; it was not applied. No AWS
 resources were provisioned. Actual deployment, application acceptance,
 backup recovery, and cloud benchmarking remain open; M7 is In Progress.
 
+### M7 readiness review follow-up (2026-10-22)
+
+The PR #3 final review found and fixed three deployment defects: the EC2
+bootstrap did not activate Compose's `web` profile; CloudWatch
+`DescribeLogStreams` used a stream ARN instead of a log-group ARN; and a
+mutable overlay S3 key could pair a new app SHA with stale Compose settings on
+restart. Bootstrap now verifies an embedded source commit and a content-hashed
+overlay referenced by standard SSM parameters. Compose builds are serialized,
+and the Windows PowerShell secret helper explicitly requests a Standard
+parameter tier. Added ignores for Terraform state/plans and documented state
+handling plus short-lived deployment/rollback/teardown steps.
+
+Final local Terraform fmt, backend-free init, and validate passed in the
+isolated fresh worktree. A provider-backed read-only plan using the configured
+shared AWS profile contains 27 creates, no changes, and no destroys. The plan confirms
+zero SG ingress and only TCP 80/443 egress. Compose configuration, Windows
+PowerShell syntax, mocked secret-request generation, and deterministic package
+SHA verification passed. This revision must still pass its hosted Checkov and
+CI runs. No AWS resource was applied; real AWS service restart, restore, and
+application acceptance remain unverified, so M7 remains In Progress.
+
 ## Summary
 
 M5 Parts 1–3 passed their original hosted acceptance in run 38878005806 on commit `27be2eeec066b70523397048cd9baf6c9efd0a1a`. On H3-E11 revision `5c608e5828d73d345c3c1cf115ab70a48d0d7c19`, hosted CI #34 passed Linux OOC, the full PostgreSQL 16 suite, Windows publication, and standard checks; M5 T2 v2 and M6 PostgreSQL workers also passed. The M6 browser run reconnected after API recreation but training failed with `TRAINER_ERROR`. Its bounded diagnostic query found a failed metadata run and a still-created experiment, but no candidate rows; the service error remains an empty-stderr subprocess exit. **H3-E remains incomplete; M6 remains In Progress.** F1-A through F1-E are locally complete within the evidence and runtime scopes recorded below. The current F1-R release matrix is appended at the end of this file.

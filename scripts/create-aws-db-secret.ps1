@@ -37,13 +37,14 @@ try {
     $request = @{
         Name      = $Name
         Type      = "SecureString"
+        Tier      = "Standard"
         KeyId     = "alias/aws/ssm"
         Overwrite = $true
         Value     = $password
     } | ConvertTo-Json -Compress
     [System.IO.File]::WriteAllText($requestPath, $request, [System.Text.UTF8Encoding]::new($false))
 
-    & aws ssm put-parameter --region $Region --cli-input-json "file://$requestPath" --query "Name" --output text
+    & aws ssm put-parameter --no-cli-pager --region $Region --cli-input-json "file://$requestPath" --query "Name" --output text
     if ($LASTEXITCODE -ne 0) {
         throw "AWS Systems Manager rejected the SecureString parameter request."
     }

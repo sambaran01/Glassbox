@@ -6,17 +6,20 @@ data "aws_ssm_parameter" "ubuntu_ami" {
 }
 
 locals {
-  az                  = var.availability_zone
-  account_id          = data.aws_caller_identity.current.account_id
-  release_bucket      = "${var.name_prefix}-${local.account_id}-${var.aws_region}"
-  release_param_name  = "/${var.name_prefix}/app-release-ref"
-  log_group_name      = "/${var.name_prefix}"
-  release_object_key  = "releases/${var.app_release_ref}/glassbox-source.zip"
-  compose_overlay_key = "deployment/compose.aws.yaml"
-  release_archive     = startswith(var.app_release_archive, "/") || can(regex("^[A-Za-z]:", var.app_release_archive)) ? var.app_release_archive : "${path.root}/${var.app_release_archive}"
-  ubuntu_ami_id       = var.ami_id == null ? data.aws_ssm_parameter.ubuntu_ami[0].value : var.ami_id
-  release_ref_arn     = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.app_release_ref.name}"
-  db_password_arn     = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${var.db_password_parameter_name}"
+  az                     = var.availability_zone
+  account_id             = data.aws_caller_identity.current.account_id
+  release_bucket         = "${var.name_prefix}-${local.account_id}-${var.aws_region}"
+  release_param_name     = "/${var.name_prefix}/app-release-ref"
+  overlay_param_name     = "/${var.name_prefix}/compose-overlay-sha256"
+  log_group_name         = "/${var.name_prefix}"
+  release_object_key     = "releases/${var.app_release_ref}/glassbox-source.zip"
+  compose_overlay_sha256 = filesha256("${path.module}/compose.aws.yaml")
+  compose_overlay_key    = "deployment/${var.app_release_ref}/${local.compose_overlay_sha256}/compose.aws.yaml"
+  release_archive        = startswith(var.app_release_archive, "/") || can(regex("^[A-Za-z]:", var.app_release_archive)) ? var.app_release_archive : "${path.root}/${var.app_release_archive}"
+  ubuntu_ami_id          = var.ami_id == null ? data.aws_ssm_parameter.ubuntu_ami[0].value : var.ami_id
+  release_ref_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.app_release_ref.name}"
+  overlay_ref_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${aws_ssm_parameter.compose_overlay_ref.name}"
+  db_password_arn        = "arn:${data.aws_partition.current.partition}:ssm:${var.aws_region}:${local.account_id}:parameter${var.db_password_parameter_name}"
 }
 
 resource "aws_vpc" "demo" {
@@ -128,13 +131,20 @@ resource "aws_iam_role_policy" "runtime" {
         Resource = [
           local.db_password_arn,
           local.release_ref_arn,
+          local.overlay_ref_arn,
         ]
       },
       {
         Sid      = "WriteContainerLogs"
         Effect   = "Allow"
-        Action   = ["logs:CreateLogStream", "logs:DescribeLogStreams", "logs:PutLogEvents"]
+        Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.containers.arn}:log-stream:*"
+      },
+      {
+        Sid      = "DescribeContainerLogStreams"
+        Effect   = "Allow"
+        Action   = ["logs:DescribeLogStreams"]
+        Resource = aws_cloudwatch_log_group.containers.arn
       },
     ]
   })
@@ -281,8 +291,29 @@ resource "aws_ssm_parameter" "app_release_ref" {
   name        = local.release_param_name
   description = "Immutable Glassbox source archive commit deployed by Terraform."
   type        = "String"
+  tier        = "Standard"
   value       = var.app_release_ref
   overwrite   = true
+
+  depends_on = [
+    aws_s3_object.release,
+    aws_s3_object.compose_overlay,
+  ]
+}
+
+resource "aws_ssm_parameter" "compose_overlay_ref" {
+  #checkov:skip=CKV2_AWS_34:This standard String contains only the reviewed Compose overlay SHA-256, not a secret.
+  name        = local.overlay_param_name
+  description = "SHA-256 of the reviewed Compose overlay for the selected app release."
+  type        = "String"
+  tier        = "Standard"
+  value       = local.compose_overlay_sha256
+  overwrite   = true
+
+  depends_on = [
+    aws_s3_object.release,
+    aws_s3_object.compose_overlay,
+  ]
 }
 
 resource "aws_cloudwatch_log_group" "containers" {
@@ -342,13 +373,13 @@ resource "aws_instance" "demo" {
   }
 
   user_data = templatefile("${path.module}/templates/user_data.sh.tftpl", {
-    aws_region                 = var.aws_region
-    release_bucket             = aws_s3_bucket.release.bucket
-    compose_overlay_key        = local.compose_overlay_key
-    db_password_parameter_name = var.db_password_parameter_name
-    release_parameter_name     = aws_ssm_parameter.app_release_ref.name
-    data_volume_id             = aws_ebs_volume.data.id
-    log_group                  = aws_cloudwatch_log_group.containers.name
+    aws_region                     = var.aws_region
+    release_bucket                 = aws_s3_bucket.release.bucket
+    compose_overlay_parameter_name = aws_ssm_parameter.compose_overlay_ref.name
+    db_password_parameter_name     = var.db_password_parameter_name
+    release_parameter_name         = aws_ssm_parameter.app_release_ref.name
+    data_volume_id                 = aws_ebs_volume.data.id
+    log_group                      = aws_cloudwatch_log_group.containers.name
   })
 
   tags = {

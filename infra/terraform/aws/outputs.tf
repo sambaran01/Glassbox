@@ -33,6 +33,11 @@ output "release_parameter_name" {
   value       = aws_ssm_parameter.app_release_ref.name
 }
 
+output "compose_overlay_parameter_name" {
+  description = "SSM String parameter with the SHA-256 of the reviewed Compose overlay."
+  value       = aws_ssm_parameter.compose_overlay_ref.name
+}
+
 output "db_password_parameter_name" {
   description = "SSM SecureString parameter name; its value is never output by Terraform."
   value       = var.db_password_parameter_name

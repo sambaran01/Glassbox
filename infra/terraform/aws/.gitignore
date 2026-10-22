@@ -1,9 +1,8 @@
 .terraform/
-.terraform.lock.hcl.tmp
-terraform.tfstate
-terraform.tfstate.*
-*.tfplan
-*.tfstate.backup
-terraform.tfvars
-!terraform.tfvars.example
 .build/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+crash.log
+crash.*.log

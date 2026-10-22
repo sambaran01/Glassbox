@@ -24,7 +24,7 @@ cat > /usr/local/sbin/glassbox-compose <<'SCRIPT'
 set -Eeuo pipefail
 AWS_REGION='${aws_region}'
 RELEASE_BUCKET='${release_bucket}'
-COMPOSE_OVERLAY_KEY='${compose_overlay_key}'
+COMPOSE_OVERLAY_PARAMETER='${compose_overlay_parameter_name}'
 DB_PASSWORD_PARAMETER='${db_password_parameter_name}'
 RELEASE_PARAMETER='${release_parameter_name}'
 LOG_GROUP='${log_group}'
@@ -35,23 +35,30 @@ chmod 0700 /run/glassbox
 
 release_ref="$(aws ssm get-parameter --region "$AWS_REGION" --name "$RELEASE_PARAMETER" --query 'Parameter.Value' --output text)"
 [[ "$release_ref" =~ ^[0-9a-f]{40}$ ]] || { echo 'Invalid release commit parameter' >&2; exit 1; }
-password="$(aws ssm get-parameter --region "$AWS_REGION" --name "$DB_PASSWORD_PARAMETER" --with-decryption --query 'Parameter.Value' --output text)"
-[[ "$password" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Database password must be exactly 64 hexadecimal characters' >&2; exit 1; }
+overlay_sha256="$(aws ssm get-parameter --region "$AWS_REGION" --name "$COMPOSE_OVERLAY_PARAMETER" --query 'Parameter.Value' --output text)"
+[[ "$overlay_sha256" =~ ^[0-9a-f]{64}$ ]] || { echo 'Invalid Compose overlay SHA-256 parameter' >&2; exit 1; }
 archive="/opt/glassbox/source-$release_ref.zip"
 aws s3 cp "s3://$RELEASE_BUCKET/releases/$release_ref/glassbox-source.zip" "$archive" --region "$AWS_REGION" --only-show-errors
 rm -rf "$SOURCE_DIR"
 mkdir -p "$SOURCE_DIR"
 unzip -q "$archive" -d "$SOURCE_DIR"
 rm -f "$archive"
+embedded_release_ref="$(cat "$SOURCE_DIR/GLASSBOX_RELEASE_COMMIT")"
+[[ "$embedded_release_ref" == "$release_ref" ]] || { echo 'Release archive commit does not match its SSM release reference' >&2; exit 1; }
 install -d "$SOURCE_DIR/infra/terraform/aws"
-aws s3 cp "s3://$RELEASE_BUCKET/$COMPOSE_OVERLAY_KEY" \
+overlay_key="deployment/$release_ref/$overlay_sha256/compose.aws.yaml"
+aws s3 cp "s3://$RELEASE_BUCKET/$overlay_key" \
   "$SOURCE_DIR/infra/terraform/aws/compose.aws.yaml" --region "$AWS_REGION" --only-show-errors
+downloaded_overlay_sha256="$(sha256sum "$SOURCE_DIR/infra/terraform/aws/compose.aws.yaml" | cut -d ' ' -f 1)"
+[[ "$downloaded_overlay_sha256" == "$overlay_sha256" ]] || { echo 'Compose overlay does not match its content-addressed S3 key' >&2; exit 1; }
+password="$(aws ssm get-parameter --region "$AWS_REGION" --name "$DB_PASSWORD_PARAMETER" --with-decryption --query 'Parameter.Value' --output text)"
+[[ "$password" =~ ^[0-9a-fA-F]{64}$ ]] || { echo 'Database password must be exactly 64 hexadecimal characters' >&2; exit 1; }
 printf 'AWS_REGION=%s\nGLASSBOX_LOG_GROUP=%s\nPOSTGRES_USER=glassbox\nPOSTGRES_DB=glassbox\nPOSTGRES_PASSWORD=%s\nGLASSBOX_DATABASE_URL=postgresql://glassbox:%s@postgres:5432/glassbox\nGLASSBOX_MEMORY_GB=2\nGLASSBOX_THREADS=1\nGLASSBOX_TIME_MINUTES=30\nGLASSBOX_API_CONTAINER_MEMORY=1g\nGLASSBOX_WORKER_CONTAINER_MEMORY=4g\n' \
   "$AWS_REGION" "$LOG_GROUP" "$password" "$password" > "$RUNTIME_ENV"
 unset password
 chmod 0600 "$RUNTIME_ENV"
 cd "$SOURCE_DIR"
-docker compose --project-name glassbox --env-file "$RUNTIME_ENV" -f compose.yaml -f infra/terraform/aws/compose.aws.yaml up --build --detach --remove-orphans
+docker compose --profile web --parallel 1 --project-name glassbox --env-file "$RUNTIME_ENV" -f compose.yaml -f infra/terraform/aws/compose.aws.yaml up --build --detach --remove-orphans
 SCRIPT
 chmod 0750 /usr/local/sbin/glassbox-compose
 
@@ -96,7 +103,7 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStartPre=/usr/bin/mountpoint -q /mnt/glassbox
 ExecStart=/usr/local/sbin/glassbox-compose
-ExecStop=/usr/bin/docker compose --project-name glassbox --env-file /run/glassbox/.env -f /opt/glassbox/source/compose.yaml -f /opt/glassbox/source/infra/terraform/aws/compose.aws.yaml down
+ExecStop=/usr/bin/docker compose --profile web --project-name glassbox --env-file /run/glassbox/.env -f /opt/glassbox/source/compose.yaml -f /opt/glassbox/source/infra/terraform/aws/compose.aws.yaml down
 TimeoutStartSec=0
 TimeoutStopSec=120
 

@@ -67,7 +67,7 @@ Compose binds application ports to host loopback.
 
 The EC2 role uses `AmazonSSMManagedInstanceCore` for Session Manager and a
 custom policy scoped to the one release ZIP, one Terraform-reviewed Compose
-overlay, two parameter ARNs, and this log group's streams. Containers receive
+overlay, three parameter ARNs, and this log group's streams. Containers receive
 no AWS credentials. IMDSv2 is required
 with hop limit 1. The static SSM DB password is fetched only at service start
 into `/run` (tmpfs); generated host environment files are mode 0600. The app
@@ -89,18 +89,33 @@ generated-script paths. Terraform does not replace application storage with
 S3, or replace the worker with SQS/Batch. The private S3 bucket stores the
 source ZIP and the Compose overlay reviewed in the Terraform plan, so bootstrap
 does not require a GitHub token and the app release commit need not contain
-unmerged deployment files.
+unmerged deployment files. The packaging helper embeds the exact Git SHA in
+the archive and bootstrap checks it against the release parameter before
+reading the database secret. The overlay object key includes both that release
+SHA and the overlay's SHA-256; a standard SSM parameter carries the active
+overlay hash, and bootstrap verifies the downloaded overlay bytes. Terraform
+publishes each object before updating its reference. Reboots and service
+restarts therefore reuse the exact app archive and overlay selected by the
+applied plan. Bootstrap-script changes replace the instance so cloud-init
+updates are not silently left unapplied; the encrypted data volume remains a
+separate resource and is reattached.
 
 The overlay puts Compose services on an internal Docker network, drops Linux
 capabilities for API/worker/web, enables `no-new-privileges`, caps PostgreSQL
 at 1 GiB and web at 256 MiB, and sends bounded non-blocking stdout/stderr to
 CloudWatch Logs. API is capped at 1 GiB and worker at 4 GiB; Glassbox's existing
 resource budget starts at 2 GiB and one thread. One worker executes one job at
-a time. No worker health signal is claimed because Compose currently lacks a
-reliable worker liveness check. CloudWatch Logs and Compose health checks are
-configured; no paging or alerting alarms are configured. The non-blocking log
-driver can drop buffered records if CloudWatch remains unavailable until its
-per-container buffer fills.
+a time. The default 2 GiB job budget is below the 4 GiB worker cgroup cap and
+is intended for small synthetic validation data. Glassbox's current admission
+check uses reported system RAM and does not derive a maximum from the worker's
+4 GiB cgroup limit; operator-supplied larger budgets can therefore be killed
+by the container memory limit before the process watchdog threshold. Keep demo
+jobs at or below the 2 GiB configured budget. No AWS workload benchmark has
+verified larger jobs. No worker health signal is claimed because Compose
+currently lacks a reliable worker liveness check. CloudWatch Logs and Compose
+health checks are configured; no paging or alerting alarms are configured.
+The non-blocking log driver can drop buffered records if CloudWatch remains
+unavailable until its per-container buffer fills.
 
 ## Architecture alternatives
 
@@ -129,10 +144,10 @@ metadata and shared-artifact coordination boundaries are changed and verified.
 | EBS gp3 | 30 GiB root + 100 GiB persistent data at about $0.08/GiB-month; baseline IOPS/throughput | $10.40 |
 | Public IPv4 | One public address at $0.005/h, needed for low-cost outbound access without NAT | $3.65 |
 | CloudWatch Logs | 1 GB ingested at about $0.50/GB plus small 14-day retained volume | $0.53 |
-| Private release S3 | One ~100 MB source ZIP, one small Compose overlay, a few requests, same-region EC2 download | <$0.01 |
+| Private release S3 | One ~31 MB source ZIP for the pinned commit, one small Compose overlay, a few requests, same-region EC2 download | <$0.01 |
 | SSM Parameter Store | Standard String/SecureString parameters | $0.00 |
 | S3 gateway endpoint | Gateway endpoint has no hourly endpoint charge | $0.00 |
-| Internet transfer | Assume within AWS's first 100 GB/month outbound allowance | $0.00 |
+| Internet transfer | Small validation traffic; assumes an eligible account's global 100 GB/month allowance | $0.00 |
 | **Estimated total** | Approximate 730-hour month in `us-east-1` | **about $69.50/month** |
 
 Actual rates vary by region, date, CPU-credit use, storage, and traffic. The
@@ -144,6 +159,13 @@ concurrency or claiming cloud-scale capacity. The host and 100 GiB data volume
 continue billing while running. Stopping the instance reduces compute charges;
 the EBS volumes continue billing, and the automatically assigned IPv4 is
 released until the instance starts again. Destroy the stack when finished.
+
+Release S3 keys are content-addressed by application SHA and overlay hash.
+That keeps rollback artifacts immutable, but old current objects remain in the
+bucket until stack teardown; the 90-day lifecycle rule only removes older
+versions of the same key. A 31 MB source archive costs well under $0.01/month
+at the documented S3 Standard rate, but repeated deployments accumulate this
+small storage charge while the bucket remains.
 
 Pricing references: [EC2 T3/T3a](https://aws.amazon.com/ec2/instance-types/t3/),
 [EBS gp3](https://aws.amazon.com/ebs/pricing/), [public IPv4 and VPC](https://aws.amazon.com/vpc/pricing/),
