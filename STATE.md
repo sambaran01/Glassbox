@@ -1,5 +1,24 @@
 # STATE.md
 
+## Current release verification (2026-10-22)
+
+Local `main` now contains real-world benchmarks and persistent artifact-trust
+history at `91acd43c`. All four UCI benchmark runs passed; the report and raw
+measurements are under `docs/audits/`. Focused Python/trust tests (91), the
+FastAPI workflow, PostgreSQL 16 integration (13), frontend checks (65 unit
+tests), Terraform static validation, and local Compose M6 browser acceptance
+passed. The local M6 flow passed upload through prediction and confirmed
+restart persistence. A local T2 replay test was skipped by the unchanged
+admission guard because only 0.72 GiB was available (1.25 GiB required).
+
+Hosted CI and clean-machine replay are pending for the pushed implementation;
+no AWS provider-backed plan, apply, destroy, or live deployment check was run.
+Historical release snapshots below may describe prior branches or the earlier
+M6 training failure. The current local M6 browser pass is recorded in
+[`docs/audits/release-verification-v1.0.md`](docs/audits/release-verification-v1.0.md);
+do not treat historical failures as current evidence or local validation as
+proof of a live AWS deployment.
+
 ## AWS lifecycle commands (2026-10-22)
 
 Added `scripts/deploy-aws.ps1` and `scripts/destroy-aws.ps1` as one-command plan, review, and confirmed apply workflows. Destroy removes the Terraform-managed EBS data volume; the external PostgreSQL password SecureString remains outside the Terraform stack.

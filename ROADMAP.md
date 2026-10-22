@@ -18,7 +18,7 @@ Milestones for Glassbox. Weeks assume part-time work and are guides, not promise
 | M3 | Data products (clean, features) | 8-9 | Done |
 | M4 | Out-of-core training | 10-12 | Done |
 | M5 | Reproducibility and plugins | 13-14 | Done |
-| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (hosted PostgreSQL passed; browser training failure unresolved) |
+| M6 | Service layer (API, jobs, UI) | 15-17 | In progress (current local Compose browser flow passed; hosted current-commit acceptance pending) |
 | M7 | Cloud and operations | 18-20 | In progress (single-host AWS Terraform foundation; live deployment and cloud benchmark pending) |
 
 ### M0 Foundations and benchmark harness

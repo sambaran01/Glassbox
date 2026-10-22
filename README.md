@@ -2,11 +2,13 @@
 
 **Transparent EDA and reproducible ML training for large tabular data.**
 
-**Current milestone:** M6 Service layer is in progress. Its local Phase 5
-acceptance passed the full browser flow through React, FastAPI, PostgreSQL 16,
-the separate worker, and the existing core. Hosted PostgreSQL and browser
-acceptance remain pending; M6 stays In progress until those workflows run. See
-the [M6 phase plan](docs/milestones/M6.md).
+**v1.0 release verification:** local real-world ML benchmarks, artifact-trust
+regressions, PostgreSQL integration, frontend checks, and the full Compose
+browser acceptance have passed on the current implementation. Hosted CI and
+clean-machine T2 replay are pending for the pushed commit; no AWS deployment
+was run. See the [release verification record](docs/audits/release-verification-v1.0.md)
+and [M6 phase plan](docs/milestones/M6.md). Older M6 failure entries below are
+historical runs on prior commits.
 
 Give Glassbox a CSV or Parquet file and a target column. It profiles the data, runs explained EDA, cleans it, engineers features, trains and compares models in memory or out of core, and ships a portable package whose `training.py` is the exact script that produced the model. M4 is Done within its documented scope: the 2M-row Windows SGD run passed against a full-scale in-memory equivalent, and the Ubuntu/POSIX integration success is user-reported. The configured watchdog is not an OS-enforced hard memory cap, and 2M-row behavior is not established for LightGBM/XGBoost. See the [M4 acceptance audit](docs/audits/m4-final-acceptance.md).
 
