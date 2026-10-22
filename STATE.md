@@ -1,5 +1,23 @@
 # STATE.md
 
+## Project detail workspace redesign (2026-10-23)
+
+Refined the project detail view around a cleaned title/date header, one compact
+dataset identity line, equal-width wrapped workflow steps with explicit states,
+an amber historical-target caution, and human-readable Decision Ledger entries
+with collapsed raw keys and confidence bars. Replaced the three narrow run,
+script, and package panels with one tabbed Latest run panel; the script tab now
+shows a copyable syntax-colored preview and the package tab uses a compact file
+table. Findings, history, and settings were simplified without changing model
+or API behavior. The attribution link now lives under Settings → About Glassbox.
+
+Validation on the local project route: 79 Vitest tests, TypeScript typecheck,
+ESLint, and production build passed. The project workspace Playwright review
+passed at 375, 768, 1024, 1280, 1440, and 1536px with no horizontal page
+overflow; it recorded 14 successful API requests and no browser or API errors.
+The browser review used the local acceptance workspace and did not change its
+stored data.
+
 ## Projects workspace refinement (2026-10-23)
 
 The project index now uses compact two-line rows with aligned status, target,

@@ -6,7 +6,7 @@ const projectId = process.env.GLASSBOX_PROJECT_ID;
 
 test.skip(!projectId, "Set GLASSBOX_PROJECT_ID to inspect a real local Glassbox project.");
 
-test("project actions, brand spacing, and pipeline scrolling stay readable", async ({ page }) => {
+test("project actions, brand spacing, and the wrapped pipeline stay readable", async ({ page }) => {
   await page.addInitScript(() => window.localStorage.setItem("glassbox-theme", "light"));
   await page.goto(`/projects/${projectId}`);
   await expect(page.getByTestId("project-workspace")).toBeVisible();
@@ -31,11 +31,13 @@ test("project actions, brand spacing, and pipeline scrolling stay readable", asy
         quickActionTop: quickAction.getBoundingClientRect().top,
         scrollbarWidth: getComputedStyle(pipeline).scrollbarWidth,
         pipelineOverflow: getComputedStyle(pipeline).overflowX,
+        pipelineColumns: getComputedStyle(pipeline).gridTemplateColumns.split(/\s+/).length,
       };
     });
     expect(layout.brandBottom, `brand overlaps the quick action at ${width}px`).toBeLessThanOrEqual(layout.quickActionTop);
     expect(layout.scrollbarWidth).toBe("none");
-    expect(layout.pipelineOverflow).toBe(width <= 680 || width > 1100 ? "auto" : "visible");
+    expect(layout.pipelineOverflow).toBe("visible");
+    expect(layout.pipelineColumns).toBe(width <= 620 ? 2 : width <= 1250 ? 4 : 7);
   }
 
   await page.setViewportSize({ width: 1536, height: 900 });
@@ -97,19 +99,22 @@ test("real project workspace remains readable across desktop, tablet, and mobile
   const ledgerIdentity = page.locator(".project-ledger-card .eda-ledger-record").filter({ hasText: "target_arithmetic_identity" }).first();
   await ledgerIdentity.locator(":scope > summary").click();
   await expect(ledgerIdentity).toContainText("cnt - registered");
+  await arithmeticEvidence.locator("summary").click();
+  await ledgerIdentity.locator(":scope > summary").click();
 
-  const layoutResults: Array<{ width: number; columns: number; viewport: number; page: number; mainLeft: number; sidebarRight: number; ledgerWidth: number; decisionLines: number; bottomGap: number; gridHeight: number; primaryHeight: number; contextHeight: number }> = [];
+  const layoutResults: Array<{ width: number; columns: number; viewport: number; page: number; mainLeft: number; sidebarRight: number; ledgerWidth: number; decisionLines: number; ledgerPosition: string; ledgerTop: string; bottomGap: number; gridHeight: number; primaryHeight: number }> = [];
   for (const width of [375, 768, 1024, 1280, 1440, 1536]) {
     await page.setViewportSize({ width, height: 1000 });
+    await page.waitForTimeout(220); // Let the responsive sidebar width transition settle before measuring geometry.
     await page.evaluate(() => window.scrollTo(0, 0));
     const layout = await page.locator(".project-dashboard-grid").evaluate((grid) => {
       const ledger = grid.querySelector<HTMLElement>(".project-ledger-card");
       const decision = grid.querySelector<HTMLElement>(".project-ledger-card .eda-ledger-decision");
       const primary = grid.querySelector<HTMLElement>(".project-primary-column");
-      const context = grid.querySelector<HTMLElement>(".project-context-column");
       const main = document.querySelector<HTMLElement>("#main-content");
       const sidebar = document.querySelector<HTMLElement>(".sidebar");
       const style = decision ? getComputedStyle(decision) : null;
+      const ledgerStyle = ledger ? getComputedStyle(ledger) : null;
       const lineHeight = style ? Number.parseFloat(style.lineHeight) : 0;
       const gridBottom = grid.getBoundingClientRect().bottom + window.scrollY;
       return {
@@ -119,11 +124,12 @@ test("real project workspace remains readable across desktop, tablet, and mobile
         mainLeft: main?.getBoundingClientRect().left ?? 0,
         sidebarRight: sidebar?.getBoundingClientRect().right ?? 0,
         ledgerWidth: ledger?.getBoundingClientRect().width ?? 0,
+        ledgerPosition: ledgerStyle?.position ?? "unknown",
+        ledgerTop: ledgerStyle?.top ?? "unknown",
         decisionLines: decision && lineHeight > 0 ? Math.ceil(decision.scrollHeight / lineHeight) : 0,
         bottomGap: Math.max(0, document.documentElement.scrollHeight - gridBottom),
         gridHeight: grid.getBoundingClientRect().height,
         primaryHeight: primary?.getBoundingClientRect().height ?? 0,
-        contextHeight: context?.getBoundingClientRect().height ?? 0,
         writingMode: style?.writingMode ?? "unknown",
         whiteSpace: style?.whiteSpace ?? "unknown",
       };
@@ -139,9 +145,12 @@ test("real project workspace remains readable across desktop, tablet, and mobile
     expect(layout.whiteSpace).toBe("nowrap");
     if (width >= 1440) {
       expect(layout.columns).toBe(12);
-      expect(layout.contextHeight - layout.primaryHeight, `evidence column leaves an unexplained gap at ${width}px`).toBeLessThanOrEqual(350);
+      expect(layout.ledgerPosition).toBe("sticky");
+      expect(layout.ledgerTop).toBe("82px");
     }
     else expect(layout.columns).toBe(1);
+    if (width > 1250) expect(layout.ledgerPosition).toBe("sticky");
+    else expect(layout.ledgerPosition).toBe("static");
     await page.screenshot({
       path: resolve(evidenceDirectory, `workspace-${width}-light.png`),
       fullPage: true,

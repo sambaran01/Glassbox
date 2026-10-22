@@ -203,7 +203,7 @@ export function Tooltip({ children, content }: { children: ReactNode; content: s
 }
 
 export function Breadcrumb({ items }: { items: { label: string; to?: string }[] }) {
-  return <nav aria-label="Breadcrumb" className="breadcrumb-nav"><ol className="flex items-center gap-1.5 text-sm text-muted-foreground">{items.map((item, index) => <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-1.5">{index > 0 && <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-muted-foreground/60" />}{item.to ? <Link className="truncate transition-colors hover:text-foreground" to={item.to}>{item.label}</Link> : <span aria-current="page" className="truncate text-foreground">{item.label}</span>}</li>)}</ol></nav>;
+  return <nav aria-label="Breadcrumb" className="breadcrumb-nav"><ol className="flex items-center gap-1.5 text-sm text-muted-foreground">{items.map((item, index) => <li key={`${item.label}-${index}`} className="flex min-w-0 items-center gap-1.5">{index > 0 && <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-muted-foreground/60" />}{item.to ? <Link className="truncate transition-colors hover:text-foreground" to={item.to}>{item.label}</Link> : <span aria-current="page" title={item.label} className="breadcrumb-current truncate text-foreground">{item.label}</span>}</li>)}</ol></nav>;
 }
 
 const workspaceNavigation = [
@@ -336,7 +336,6 @@ export function AppShell({ dark, onToggleTheme }: { dark: boolean; onToggleTheme
         <div className="sidebar-bottom">
           <NavLink to="/settings" title={collapsed ? "Settings" : undefined} onClick={closeMobile}><Settings2 size={16} aria-hidden="true" /><span className="nav-label">Settings</span></NavLink>
           <NavLink to="/documentation" title={collapsed ? "Documentation" : undefined} onClick={closeMobile}><BookOpen size={16} aria-hidden="true" /><span className="nav-label">Documentation</span></NavLink>
-          <span className="icon-attribution">Uicons by <a href="https://www.flaticon.com/uicons">Flaticon</a> · <Link to="/welcome">About Glassbox</Link></span>
           <div className="sidebar-profile">
             <span className="sidebar-avatar" aria-hidden="true">G</span>
             <span className="sidebar-profile-copy"><strong>Demo workspace</strong><small>Single-user preview</small></span>

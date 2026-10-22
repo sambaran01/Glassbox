@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, ArrowUpRight, Award, Box, Boxes, Check, Database, FileCode2, FolderKanban, ListTodo, Package, Play, Save, ShieldAlert } from "../components/icons";
+import { ArrowRight, ArrowUpRight, Award, Box, Boxes, Check, CircleAlert, Database, FileCode2, FolderKanban, ListTodo, Package, Play, Save, ShieldAlert } from "../components/icons";
 import { toast } from "sonner";
 import { EdaReport, LedgerRecords } from "../components/EdaReport";
 import { JobProgress } from "../components/JobProgress";
@@ -25,21 +25,53 @@ function parseJson(value: string | unknown): unknown {
   try { return JSON.parse(value) as unknown; } catch { return null; }
 }
 
-function Metric({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
-  return <div className="workspace-metric"><span>{label}</span><strong className={mono ? "mono" : ""}>{value}</strong></div>;
+function workspaceTitle(value: string): string {
+  return value.replace(/\s+20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?$/, "").trim();
 }
 
-function WorkspaceCard({ title, eyebrow, action, children, className = "" }: {
+function createdLabel(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return value;
+  return new Intl.DateTimeFormat("en-GB", {
+    day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC",
+  }).format(date);
+}
+
+function relativeDate(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.valueOf())) return value;
+  const seconds = Math.round((date.valueOf() - Date.now()) / 1000);
+  const intervals: [Intl.RelativeTimeFormatUnit, number][] = [["year", 31_536_000], ["month", 2_592_000], ["week", 604_800], ["day", 86_400], ["hour", 3_600], ["minute", 60]];
+  const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+  for (const [unit, length] of intervals) if (Math.abs(seconds) >= length) return formatter.format(Math.round(seconds / length), unit);
+  return formatter.format(seconds, "second");
+}
+
+async function copyValue(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success(`${label} copied`);
+  } catch {
+    toast.error(`Could not copy ${label.toLowerCase()}`);
+  }
+}
+
+function Metric({ label, value, mono = false }: { label: string; value: string; mono?: boolean }) {
+  const isZero = value === "0";
+  return <div className="workspace-metric"><span>{label}</span><strong className={`${mono ? "mono" : ""}${isZero ? " is-zero" : ""}`}>{value}</strong></div>;
+}
+
+function WorkspaceCard(props: {
   title: string;
-  eyebrow?: string;
   action?: ReactNode;
   children: ReactNode;
   className?: string;
 }) {
+  const { title, action, children, className = "" } = props;
   return <MagicBentoCard className={`project-card ${className}`}>
     <section aria-label={title}>
       <header className="project-card-header">
-        <div>{eyebrow && <span className="project-eyebrow">{eyebrow}</span>}<h2>{title}</h2></div>
+        <div><h2>{title}</h2></div>
         {action}
       </header>
       <div className="project-card-body">{children}</div>
@@ -237,6 +269,7 @@ export function ProjectWorkspacePage() {
   const [name, setName] = useState("");
   const [target, setTarget] = useState("");
   const [scriptOpen, setScriptOpen] = useState(false);
+  const [runTab, setRunTab] = useState("result");
   const update = useMutation({
     mutationFn: () => api.updateProject(projectId, { name: name.trim(), target: target.trim() || null }),
     onSuccess: (project) => {
@@ -313,7 +346,7 @@ export function ProjectWorkspacePage() {
     queryFn: ({ signal }) => api.artifactJson(successfulTraining!.id, "diagnostics", signal),
     enabled: Boolean(successfulTraining && artifactIds.has("diagnostics") && project?.target && recordedTrainingTarget === project?.target),
   });
-  const scriptQuery = useQuery({ queryKey: ["artifact-text", successfulTraining?.id, "training-script"], queryFn: ({ signal }) => api.artifactText(successfulTraining!.id, "training-script", signal), enabled: scriptOpen && Boolean(successfulTraining && artifactIds.has("training-script")), staleTime: 60_000 });
+  const scriptQuery = useQuery({ queryKey: ["artifact-text", successfulTraining?.id, "training-script"], queryFn: ({ signal }) => api.artifactText(successfulTraining!.id, "training-script", signal), enabled: runTab === "script" && Boolean(successfulTraining && artifactIds.has("training-script")), staleTime: 60_000 });
   const verificationResult = useQuery({ queryKey: ["result", "verification", verificationJob?.id], queryFn: ({ signal }) => api.result("verification", verificationJob!.id, signal), enabled: verificationJob?.status === "SUCCEEDED" });
   const predictionResult = useQuery({ queryKey: ["result", "prediction", predictionJob?.id], queryFn: ({ signal }) => api.result("prediction", predictionJob!.id, signal), enabled: predictionJob?.status === "SUCCEEDED" });
   if (projectQuery.isPending) return <Loading label="Loading project workspace…" />;
@@ -349,20 +382,30 @@ export function ProjectWorkspacePage() {
   const dataStats = summarizeEda(edaArtifact);
   const executedFeatureSchema = objectValue(preprocessingQuery.data);
   const hasExecutedFeatureSchema = Array.isArray(executedFeatureSchema?.input) && Array.isArray(executedFeatureSchema.output);
-  const packageAvailable = artifactsQuery.data?.artifacts.some((item) => item.id === "model-package" && item.available !== false) ?? false;
+  const packageArtifact = artifactsQuery.data?.artifacts.find((item) => item.id === "model-package" && item.available !== false);
+  const packageAvailable = Boolean(packageArtifact);
   const pipeline = makePipeline(Boolean(dataset), latestEda, edaMatchesTarget, hasExecutedFeatureSchema, currentTraining, trainingResult.data, packageAvailable, trainingMatchesTarget);
-  const modelJob = successfulTraining ?? trainingJob;
   const direction = typeof problem?.metric_direction === "string" ? problem.metric_direction : null;
   const bestRun = trainingMatchesTarget && primaryMetric && direction ? findBestRun(successfulRuns, primaryMetric, direction) : null;
+
+  const isHistoricalRun = Boolean(successfulTraining && !trainingMatchesTarget);
+  const currentRun = currentTraining ?? successfulTraining;
+  const findingsCount = edaArtifact ? getFindings(edaArtifact).length : 0;
+  const leakageCount = edaArtifact ? getFindings(edaArtifact).filter((finding) => {
+    const severity = String(finding.severity ?? "info").toLowerCase();
+    const category = `${String(finding.analyzer ?? "")} ${String(finding.code ?? "")}`.toLowerCase();
+    return ["critical", "error", "warning"].includes(severity) && /leak|target_arithmetic/.test(category);
+  }).length : 0;
+  const settingsDirty = name !== project.name || target !== (project.target ?? "");
 
   return <div className="project-workspace" data-testid="project-workspace">
     <div className="project-workspace-heading">
       <div className="project-title-row">
         <span className="project-cube" aria-hidden="true"><Box size={25} strokeWidth={1.5} /></span>
-        <div><span className="project-eyebrow">Workspace</span><h1>{project.name}</h1><p>{project.dataset_name} · {taskLabel}</p></div>
+        <div><div className="project-title-meta"><h1 title={project.name}>{workspaceTitle(project.name)}</h1><span>Created {createdLabel(project.created_at)}</span></div></div>
       </div>
       <div className="project-heading-actions">
-        <Link className="button button-secondary" to={`/projects/${project.id}/leakage`}><ShieldAlert size={15} />Leakage &amp; shortcuts</Link>
+        <Link className="button button-secondary" to={`/projects/${project.id}/leakage`}><span className={leakageCount > 0 ? "leakage-warning-dot is-active" : "leakage-warning-dot"} aria-hidden="true" /> <ShieldAlert size={15} />Leakage &amp; shortcuts{leakageCount > 0 && <span className="leakage-warning-count">{leakageCount}</span>}</Link>
         <Link className="button button-primary" to={currentPlanAvailable ? `/plans/${latestPlan!.id}` : datasetUrl}>
           {currentPlanAvailable ? <FileCode2 size={15} /> : <Play size={15} fill="currentColor" />}
           {currentPlanAvailable ? "Review current-target plan" : "Continue pipeline"}
@@ -370,44 +413,43 @@ export function ProjectWorkspacePage() {
       </div>
     </div>
     <div className="project-identity-strip" aria-label="Project dataset identity">
-      <span><Database size={14} /><span className="project-identity-name">{project.dataset_name}</span></span><span>{project.rows.toLocaleString()} rows</span><span>{project.columns.toLocaleString()} columns</span><span>{formatBytes(project.size_bytes)}</span><code title={project.dataset_hash}>{project.dataset_hash.slice(0, 16)}…</code>
+      <Database size={14} aria-hidden="true" /><span>Dataset <code title={project.dataset_hash}>{project.dataset_hash.slice(0, 8)}</code> · {project.rows.toLocaleString()} rows · {project.columns.toLocaleString()} cols · {formatBytes(project.size_bytes)} · {taskLabel}</span>
     </div>
     <div className="pipeline-track" aria-label="Pipeline stage status">
-      {pipeline.map((stage, index) => <Link key={stage.name} to={stage.to ?? datasetUrl} className={`pipeline-stage pipeline-${stage.status}`} title={`${stage.name}: ${stage.detail}`}>
-        <span className="pipeline-marker">{stage.status === "completed" ? <Check size={13} strokeWidth={2} /> : stage.status === "failed" ? "!" : String(index + 1)}</span><span><strong>{stage.name}</strong><small>{stage.detail}</small></span>{index < pipeline.length - 1 && <i aria-hidden="true" />}
+      {pipeline.map((stage) => <Link key={stage.name} to={stage.to ?? datasetUrl} className={`pipeline-stage pipeline-${stage.status}`} title={`${stage.name}: ${stage.detail}`}>
+        <span className="pipeline-marker" aria-hidden="true">{stage.status === "completed" ? <Check size={13} strokeWidth={2} /> : stage.status === "failed" || stage.status === "unavailable" ? <CircleAlert size={13} /> : stage.status === "running" ? "•" : "—"}</span><span><strong>{stage.name}</strong><small>{pipelineStatusLabel(stage)}</small></span>
       </Link>)}
     </div>
-    {targetContextMismatch && <aside className="project-target-warning" role="alert">
-      <div><strong>Historical results use a different target</strong><p>This workspace is currently set to <code>{project.target}</code>. Its latest EDA, approved plan, and training run use <code>{recordedTarget}</code>. Those records remain unchanged and must not be read as results for the current target. Run target-aware EDA to create a separately reviewed plan.</p></div>
-      <Link className="button button-secondary" to={datasetUrl}>Review {project.target} data</Link>
+    {targetContextMismatch && <aside className="project-target-warning" role="note" aria-label="Historical target caution">
+      <CircleAlert size={17} aria-hidden="true" /><div><strong>Historical results use a different target</strong><p>This project targets <code>{project.target}</code>; its latest saved workflow used <code>{recordedTarget}</code>. Review fresh EDA before using results for this target.</p></div>
+      <Link className="project-warning-link" to={datasetUrl}>Review {project.target} data <ArrowRight size={14} /></Link>
     </aside>}
 
     <div className="project-dashboard-grid">
       <div className="project-primary-column">
-      <WorkspaceCard title="Dataset overview" eyebrow="Registered dataset" className="project-overview-card">
+      <WorkspaceCard title="Dataset overview" className="project-overview-card" action={<div className="dataset-context-chips"><span>Target <code>{project.target ?? edaTarget ?? "Not selected"}</code></span><span>Task <strong>{taskLabel}</strong></span></div>}>
         <div className="workspace-metric-strip">
           <Metric label="Rows" value={project.rows.toLocaleString()} /><Metric label="Columns" value={String(project.columns)} /><Metric label="Numeric" value={String(dataStats.numeric ?? "Not analyzed")} /><Metric label="Categorical" value={String(dataStats.categorical ?? "Not analyzed")} /><Metric label="Missing cells" value={dataStats.missing === null ? "Not analyzed" : dataStats.missing.toLocaleString()} />
         </div>
-        <div className="dataset-summary-foot"><span>Target</span><strong>{project.target ?? edaTarget ?? "Not selected"}</strong><span>Task</span><strong>{taskLabel}</strong></div>
         {!edaArtifact && <p className="workspace-note">Column roles and missing-value totals appear after an EDA report is persisted.</p>}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Data insights" eyebrow="Exploratory analysis" className="project-eda-card" action={latestEda && <Link className="project-card-link" to={`/jobs/${latestEda.id}`}>EDA job <ArrowUpRight size={13} /></Link>}>
-        {edaTarget && <p className={`eda-target-provenance${edaMatchesTarget ? "" : " is-historical"}`}>Target-aware EDA recorded for <code>{edaTarget}</code>{edaMatchesTarget ? " · matches this project" : " · different from the current project target"}</p>}
-        {latestEda && <div className="workspace-job-state"><StatusBadge status={latestEda.status} /><span>{latestEda.progress?.stage ? humanize(latestEda.progress.stage) : "Durable job snapshot"}</span>{latestEda.status !== "SUCCEEDED" && <Link className="text-link" to={`/jobs/${latestEda.id}`}>View execution</Link>}</div>}
+      <WorkspaceCard title="Data insights" className="project-eda-card" action={latestEda && <Link className="project-card-link" to={`/jobs/${latestEda.id}`}>EDA job <ArrowUpRight size={13} /></Link>}>
+        {edaTarget && <p className="eda-target-provenance">Target-aware EDA recorded for <code>{edaTarget}</code></p>}
+        {latestEda && <div className="workspace-job-state"><StatusBadge status={latestEda.status} /><span>{latestEda.progress?.stage ? humanize(latestEda.progress.stage).replace(/\bEda\b/g, "EDA") : "Durable job snapshot"}</span>{latestEda.status !== "SUCCEEDED" && <Link className="text-link" to={`/jobs/${latestEda.id}`}>View execution</Link>}</div>}
         {edaResult.isPending && latestSuccessfulEda && <Loading label="Loading persisted EDA report…" />}
         {edaResult.error && <ErrorNotice message={edaResult.error.message} onRetry={() => void edaResult.refetch()} />}
         {edaArtifact ? <EdaDashboard artifact={edaArtifact} /> : !latestEda ? <EmptyState title="EDA has not run" description="Run an analysis from the dataset view. Target-aware EDA records target, correlation, and leakage evidence." action={<Link className="button button-secondary" to={datasetUrl}>Review dataset</Link>} /> : latestEda.status === "FAILED" ? <p className="workspace-note">The latest EDA job failed. Open its job record to inspect the stable error category.</p> : latestEda.status !== "SUCCEEDED" ? <p className="workspace-note">EDA is {latestEda.status.toLowerCase()}. This panel will load its persisted report after the worker completes.</p> : <EmptyState title="EDA completed without a structured report" description="The job is successful, but no EDA report is available from its result endpoint." />}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Model comparison" eyebrow="Experiment runs" className="project-model-card" action={relatedExperiments[0] && <Link className="project-card-link" to={`/experiments/${relatedExperiments[0].id}?tab=diagnostics`}>Diagnostics <ArrowUpRight size={13} /></Link>}>
-        {successfulTraining && !trainingMatchesTarget ? <EmptyState title="Historical runs use another target" description={`The latest completed run is for ${trainingTarget ?? "an unrecorded target"}; scores from it are not compared with ${project.target ?? "the current project"}.`} action={activeExperiment && <Link className="text-link" to={`/experiments/${activeExperiment.id}?tab=diagnostics`}>Inspect historical run →</Link>} /> : runsQuery.isPending && Boolean(activeExperiment) ? <Loading label="Loading runs for the selected experiment…" /> : runsQuery.error ? <ErrorNotice message={runsQuery.error.message} onRetry={() => void runsQuery.refetch()} /> : successfulRuns.length && primaryMetric ? <RunComparison runs={successfulRuns} metric={primaryMetric} /> : activeExperiment ? <div className="workspace-note">No comparable successful run scores are recorded for the selected experiment. {runsQuery.data?.length ? "The run records do not expose the selected primary metric." : "Complete an approved training job to add run results."}</div> : <EmptyState title="No experiment for this target" description="Training metrics appear after an approved plan for the selected target has completed." action={<Link className="text-link" to={datasetUrl}>Review data and create a plan →</Link>} />}
+      <WorkspaceCard title="Model comparison" className="project-model-card" action={relatedExperiments[0] && <Link className="project-card-link" to={`/experiments/${relatedExperiments[0].id}?tab=diagnostics`}>Diagnostics <ArrowUpRight size={13} /></Link>}>
+        {successfulTraining && !trainingMatchesTarget ? <EmptyState title="No comparable runs for this target" description={`A run for ${trainingTarget ?? "another column"} is available in history. Target-aware training is needed for this comparison.`} action={activeExperiment && <Link className="text-link" to={`/experiments/${activeExperiment.id}?tab=diagnostics`}>Inspect run →</Link>} /> : runsQuery.isPending && Boolean(activeExperiment) ? <Loading label="Loading runs for the selected experiment…" /> : runsQuery.error ? <ErrorNotice message={runsQuery.error.message} onRetry={() => void runsQuery.refetch()} /> : successfulRuns.length && primaryMetric ? <RunComparison runs={successfulRuns} metric={primaryMetric} /> : activeExperiment ? <div className="workspace-note">No comparable successful run scores are recorded for the selected experiment. {runsQuery.data?.length ? "The run records do not expose the selected primary metric." : "Complete an approved training job to add run results."}</div> : <EmptyState title="No experiment for this target" description="Training metrics appear after an approved plan for the selected target has completed." action={<Link className="text-link" to={datasetUrl}>Review data and create a plan →</Link>} />}
         {trainingMatchesTarget && typeof selectedModel === "string" && <div className="selected-model-line"><span>Configured model</span><strong>{humanize(selectedModel)}</strong><span className="workspace-evidence-tag">approved configuration</span></div>}
         {relatedExperiments.length > 0 && <div className="experiment-links">{relatedExperiments.slice(0, 4).map((experiment) => <Link key={experiment.id} to={`/experiments/${experiment.id}`}><span className="mono">{experiment.id}</span><StatusBadge status={experiment.status} /></Link>)}</div>}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Best model" eyebrow={bestRun ? "Validation result" : "Approved model"} className="project-best-model-card">
-        {successfulTraining && !trainingMatchesTarget ? <EmptyState title="No current-target model ranking" description="The available model and its metrics belong to a different target. Historical artifacts remain available in the execution record." /> : bestRun ? <>
+      <WorkspaceCard title="Best model" className="project-best-model-card">
+        {successfulTraining && !trainingMatchesTarget ? <EmptyState title="No model ranked for this target" description="The available validation metrics do not match this project target." /> : bestRun ? <>
           <div className="best-model-title"><span><Award size={19} /></span><div><strong>{humanize(bestRun.run.model)}</strong><small>Selected by recorded {humanize(primaryMetric ?? "metric")}</small></div></div>
           <div className="best-model-score"><span>{humanize(primaryMetric ?? "primary metric")}</span><strong>{bestRun.score.toPrecision(4)}</strong></div>
           {typeof selectedModel === "string" && <p className="workspace-note">Approved configuration: {humanize(selectedModel)}. Validation ranking is shown separately from approval.</p>}
@@ -417,57 +459,63 @@ export function ProjectWorkspacePage() {
         {trainingMatchesTarget && diagnosticsQuery.data !== undefined && diagnosticsQuery.data !== null && <FeatureImportanceSummary value={diagnosticsQuery.data} />}
       </WorkspaceCard>
 
-      <WorkspaceCard title="Execution console" eyebrow="Worker status" className="project-console-card" action={currentTraining && <Link className="project-card-link" to={`/jobs/${currentTraining.id}`}>Job details <ArrowUpRight size={13} /></Link>}>
-        {currentTraining ? <JobProgress job={currentTraining} live={activeJobState.streamConnected} /> : latestPlan ? <div className="workspace-job-state"><StatusBadge status={latestPlan.status} /><span>Plan generation {latestPlan.status.toLowerCase()}</span><Link className="text-link" to={`/plans/${latestPlan.id}`}>Review plan →</Link></div> : <EmptyState title="No execution recorded" description="Glassbox stores the latest worker progress snapshot; it does not reconstruct historical console output." />}
-        {successfulTraining && !trainingMatchesTarget && <p className="project-history-note">This execution used target <code>{trainingTarget ?? recordedTarget ?? "not recorded"}</code>. It is shown as history and is not a result for the current project target.</p>}
-        {trainingResult.isPending && successfulTraining && <Loading label="Loading persisted training result…" />}
-        {trainingResult.error && <ErrorNotice message={trainingResult.error.message} onRetry={() => void trainingResult.refetch()} />}
-        {trainingResult.data && <details className="project-result-details"><summary>Recorded training result{trainingTarget ? ` · ${trainingTarget}` : ""}</summary><JsonTreeSafe value={trainingResult.data.artifact} /></details>}
-        {currentPlanAvailable && <div className="project-plan-state"><div><span>Generated plan</span><strong>{planQuery.data?.approval_status ?? "Loading approval state"}</strong></div>{planQuery.data && <code title={planQuery.data.plan_identity}>{planQuery.data.plan_identity}</code>}<Link className="project-inline-action" to={`/plans/${latestPlan!.id}`}>Inspect frozen plan and approval state <ArrowUpRight size={14} /></Link></div>}
-        {preprocessingQuery.data !== undefined && <details className="project-result-details"><summary>Executed feature schema</summary><JsonTreeSafe value={preprocessingQuery.data} /></details>}
+      <WorkspaceCard title="Latest run" className="project-latest-run-card" action={currentRun && <Link className="project-card-link" to={`/jobs/${currentRun.id}#result`}>View result <ArrowUpRight size={14} /></Link>}>
+        <div className="latest-run-heading"><strong>Training</strong>{currentRun ? <StatusBadge status={currentRun.status} /> : <span className="status-badge">Not started</span>}{trainingTarget && <span className={`latest-run-target${isHistoricalRun ? " is-historical" : ""}`}>Target: <code>{trainingTarget}</code>{isHistoricalRun && <span>historical</span>}</span>}</div>
+        {currentRun && <div className="latest-run-meta" aria-label="Latest training run metadata">
+          <div><span>Job</span><strong><Link className="mono" to={`/jobs/${currentRun.id}`} title={currentRun.id}>{currentRun.id.slice(0, 8)}…</Link><button type="button" className="copy-value-button" aria-label="Copy job ID" onClick={() => void copyValue(currentRun.id, "Job ID")}>Copy</button></strong></div>
+          <div><span>Created</span><strong title={formatDate(currentRun.created_at)}>{createdLabel(currentRun.created_at)}</strong></div>
+          <div><span>Attempts</span><strong>{currentRun.progress?.attempt ?? currentRun.attempts}</strong></div>
+          <div><span>Updated</span><strong title={formatDate(currentRun.updated_at)}>{createdLabel(currentRun.updated_at)}</strong></div>
+        </div>}
+        <Tabs value={runTab} onValueChange={setRunTab} className="latest-run-tabs">
+          <TabsList aria-label="Latest run details"><TabsTrigger value="result">Result</TabsTrigger><TabsTrigger value="script">training.py</TabsTrigger><TabsTrigger value="package">Model package</TabsTrigger><TabsTrigger value="plan">Plan</TabsTrigger></TabsList>
+          <TabsContent value="result">
+            {currentTraining ? <JobProgress job={currentTraining} live={activeJobState.streamConnected} compact /> : !currentRun ? <EmptyState title="No training run recorded" description="Approve a plan and submit training to create the first run." /> : <p className="workspace-note">The latest training job is {currentRun.status.toLowerCase()}. Open the job to inspect its recorded result.</p>}
+            {trainingResult.isPending && successfulTraining && <Loading label="Loading persisted training result…" />}
+            {trainingResult.error && <ErrorNotice message={trainingResult.error.message} onRetry={() => void trainingResult.refetch()} />}
+            {trainingResult.data && <details className="project-result-details"><summary>Recorded metrics · {trainingTarget ?? "target not recorded"}</summary><JsonTreeSafe value={trainingResult.data.artifact} /></details>}
+          </TabsContent>
+          <TabsContent value="script">
+            {successfulTraining && artifactsQuery.isPending ? <Loading label="Checking the package manifest for training.py…" /> : successfulTraining && artifactsQuery.error ? <ErrorNotice message={artifactsQuery.error.message} onRetry={() => void artifactsQuery.refetch()} /> : successfulTraining && artifactIds.has("training-script") ? scriptQuery.isPending ? <Loading label="Loading manifest-verified training.py…" /> : scriptQuery.error ? <ErrorNotice message={scriptQuery.error.message} onRetry={() => void scriptQuery.refetch()} /> : <TrainingScriptPreview source={scriptQuery.data?.text ?? "The generated script is unavailable."} identity={scriptQuery.data?.identitySha256 ?? null} expanded={scriptOpen} onToggle={() => setScriptOpen((open) => !open)} onCopy={() => void copyValue(scriptQuery.data?.text ?? "", "training.py")} /> : <EmptyState title="Training script not available" description="A completed training package is required. Ingestion and EDA jobs do not produce training.py." />}
+          </TabsContent>
+          <TabsContent value="package">
+            {successfulTraining ? artifactsQuery.isPending ? <Loading label="Checking package manifest…" /> : artifactsQuery.error ? <ErrorNotice message={artifactsQuery.error.message} onRetry={() => void artifactsQuery.refetch()} /> : <>
+              <div className="package-tab-heading"><strong>Model package</strong>{trainingTarget && <span className="latest-run-target"><code>{trainingTarget}</code></span>}{artifactIds.has("model-package") && <a className="project-card-link" href={api.artifactUrl(successfulTraining.id, "model-package")} download="glassbox-model-package.zip">Download <ArrowUpRight size={14} /></a>}</div>
+              <div className="package-result"><Package size={18} /><div><strong>{packageArtifact?.filename ?? "Portable package"}</strong><small>Manifest-backed · {packageArtifact ? formatBytes(packageArtifact.size_bytes) : "Size unavailable"}</small></div></div>
+              <ArtifactLinks jobId={successfulTraining.id} artifacts={artifactsQuery.data?.artifacts ?? []} />
+              {verificationJob ? <div className="verification-result"><span>Latest verification</span><StatusBadge status={verificationJob.status} />{verificationResult.data && <div><strong>{String(verificationResult.data.achieved_tier ?? "Integrity check")}</strong><JsonTreeSafe value={verificationResult.data.artifact} /></div>}</div> : <p className="workspace-note">No verification job linked yet. <Link className="text-link" to={`/jobs/${successfulTraining.id}`}>Choose a tier</Link></p>}
+              {predictionJob && <div className="verification-result"><span>Latest prediction</span><StatusBadge status={predictionJob.status} />{predictionResult.data && <JsonTreeSafe value={predictionResult.data.artifact} />}</div>}
+              {artifactsQuery.data?.pickle_export && <p className="workspace-note">Pickle export is not created here. Use the CLI to export.</p>}
+            </> : <EmptyState title="No model package published" description="An approved training job must complete before a portable model package is available." />}
+          </TabsContent>
+          <TabsContent value="plan">
+            {currentPlanAvailable && planQuery.data ? <div className="project-plan-summary"><div><span>Approval</span><StatusBadge status={planQuery.data.approval_status} /></div><div><span>Plan identity</span><code title={planQuery.data.plan_identity}>{planQuery.data.plan_identity.slice(0, 16)}…</code></div><Link className="text-link" to={`/plans/${latestPlan!.id}`}>Inspect approved plan <ArrowUpRight size={14} /></Link></div> : latestPlan ? <div className="project-plan-summary"><span>Latest plan status</span><StatusBadge status={latestPlan.status} /><Link className="text-link" to={`/plans/${latestPlan.id}`}>Open plan <ArrowUpRight size={14} /></Link></div> : <EmptyState title="No plan recorded" description="Create a target-aware plan after reviewing EDA." action={<Link className="text-link" to={datasetUrl}>Review dataset →</Link>} />}
+            {preprocessingQuery.data !== undefined && <details className="project-result-details"><summary>Executed feature schema</summary><JsonTreeSafe value={preprocessingQuery.data} /></details>}
+          </TabsContent>
+        </Tabs>
       </WorkspaceCard>
 
-      <WorkspaceCard title="Generated training.py" eyebrow={trainingMatchesTarget ? "Executed artifact" : `Historical artifact · ${trainingTarget ?? "target not recorded"}`} className="project-script-card" action={modelJob && artifactIds.has("training-script") && <a className="project-card-link" href={api.artifactUrl(modelJob.id, "training-script")} download="training.py">Download <ArrowUpRight size={13} /></a>}>
-        {successfulTraining && artifactsQuery.isPending ? <Loading label="Checking the package manifest for training.py…" /> : successfulTraining && artifactsQuery.error ? <ErrorNotice message={artifactsQuery.error.message} onRetry={() => void artifactsQuery.refetch()} /> : successfulTraining && artifactIds.has("training-script") ? <>
-          <div className="script-toolbar"><span><FileCode2 size={14} /> training.py</span>{scriptQuery.data?.identitySha256 && <code title={scriptQuery.data.identitySha256}>{scriptQuery.data.identitySha256.slice(0, 12)}…</code>}<Button variant="quiet" className="script-toggle" onClick={() => setScriptOpen((open) => !open)}>{scriptOpen ? "Hide source" : "View source"}</Button></div>
-          {scriptOpen && (scriptQuery.isPending ? <Loading label="Loading manifest-verified script…" /> : scriptQuery.error ? <ErrorNotice message={scriptQuery.error.message} onRetry={() => void scriptQuery.refetch()} /> : <pre className="training-source"><code>{scriptQuery.data?.text ?? "The generated script is unavailable."}</code></pre>)}
-          <p className="workspace-note">Source is returned from the completed package after manifest verification; this is the stored script artifact.</p>
-        </> : <EmptyState title="Training script not available" description="A completed, verified training package is required. Ingestion and EDA jobs do not produce training.py." />}
-      </WorkspaceCard>
-
-      <WorkspaceCard title="Model package" eyebrow={trainingMatchesTarget ? "Portable artifact" : `Historical package · ${trainingTarget ?? "target not recorded"}`} className="project-package-card" action={successfulTraining && artifactIds.has("model-package") && <a className="project-card-link" href={api.artifactUrl(successfulTraining.id, "model-package")} download="glassbox-model-package.zip">Download package <ArrowUpRight size={13} /></a>}>
-        {successfulTraining ? artifactsQuery.isPending ? <Loading label="Checking package manifest…" /> : artifactsQuery.error ? <ErrorNotice message={artifactsQuery.error.message} onRetry={() => void artifactsQuery.refetch()} /> : <>
-          {!trainingMatchesTarget && <p className="project-history-note">This package is preserved from the <code>{trainingTarget ?? recordedTarget ?? "unrecorded"}</code> target run. It is not the current target’s model.</p>}
-          <div className="package-result"><Package size={18} /><div><strong>{artifactsQuery.data?.artifacts.find((item) => item.id === "model-package")?.filename ?? "Portable package"}</strong><small>Manifest-backed package · {artifactsQuery.data?.artifacts.find((item) => item.id === "model-package")?.size_bytes.toLocaleString() ?? "—"} bytes</small></div></div>
-          <ArtifactLinks jobId={successfulTraining.id} artifacts={artifactsQuery.data?.artifacts ?? []} />
-          {verificationJob && <div className="verification-result"><span>Latest verification</span><StatusBadge status={verificationJob.status} />{verificationResult.data && <div><strong>{String(verificationResult.data.achieved_tier ?? "Integrity check")}</strong><JsonTreeSafe value={verificationResult.data.artifact} /></div>}</div>}
-          {!verificationJob && <p className="workspace-note">No verification job is linked yet. Use the training job page to select an explicit verification tier.</p>}
-          {predictionJob && <div className="verification-result"><span>Latest prediction</span><StatusBadge status={predictionJob.status} />{predictionResult.data && <JsonTreeSafe value={predictionResult.data.artifact} />}</div>}
-          {artifactsQuery.data?.pickle_export && <p className="workspace-note">{artifactsQuery.data.pickle_export.message}</p>}
-        </> : <EmptyState title="No model package published" description="An approved training job must complete before a portable model package is available." />}
-      </WorkspaceCard>
-
-      <WorkspaceCard title="Project settings" eyebrow="Saved workspace" className="project-settings-card">
+      <WorkspaceCard title="Project settings" className="project-settings-card">
         <form className="project-settings-form" onSubmit={(event) => { event.preventDefault(); update.mutate(); }}>
-          <label htmlFor="edit-project-name">Project name</label><Input id="edit-project-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required />
-          <label htmlFor="edit-project-target">Target column</label><Input id="edit-project-target" value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Not selected" maxLength={256} />
-          <Button variant="secondary" disabled={update.isPending}><Save size={14} />{update.isPending ? "Saving…" : "Save project"}</Button>
+          <div><label htmlFor="edit-project-name">Project name</label><Input id="edit-project-name" title={name} value={name} onChange={(event) => setName(event.target.value)} maxLength={200} required /></div>
+          <div><label htmlFor="edit-project-target">Target column</label><Input id="edit-project-target" title={target} value={target} onChange={(event) => setTarget(event.target.value)} placeholder="Not selected" maxLength={256} /></div>
+          <Button variant="secondary" disabled={!settingsDirty || update.isPending}><Save size={14} />{update.isPending ? "Saving…" : "Save project"}</Button>
           {update.error && <span role="alert" className="form-error">{update.error.message}</span>}
         </form>
         <div className="project-provenance"><span>Created {formatDate(project.created_at)}</span><code title={project.id}>Project {project.id.slice(0, 12)}…</code></div>
       </WorkspaceCard>
 
-      <WorkspaceCard title="Execution history" eyebrow="Related jobs" className="project-history-card">
-        {jobsQuery.isPending ? <Loading label="Loading linked jobs…" /> : <DataTable headers={["Operation", "Job", "State", "Updated", ""]} rows={relatedJobs.slice(0, 8)} renderRow={(job) => <tr key={job.id}><td>{humanize(job.kind)}</td><td><Link className="mono" to={`/jobs/${job.id}`} title={job.id}>{job.id.slice(0, 12)}…</Link></td><td><StatusBadge status={job.status} /></td><td>{formatDate(job.updated_at)}</td><td><Link className="project-card-link" to={job.kind === "plan" ? `/plans/${job.id}` : `/jobs/${job.id}`}>Open</Link></td></tr>} empty={<EmptyState title="No linked jobs yet" description="EDA, plans, and approved training jobs for this dataset will appear here." />} />}
+      <WorkspaceCard title="Execution history" className="project-history-card">
+        {jobsQuery.isPending ? <Loading label="Loading linked jobs…" /> : <DataTable headers={["Operation", "Job", "State", "Updated", ""]} rows={relatedJobs.slice(0, 8)} renderRow={(job) => <tr key={job.id}><td>{humanize(job.kind).replace(/\bEda\b/g, "EDA")}</td><td><Link className="mono" to={`/jobs/${job.id}`} title={job.id}>{job.id.slice(0, 8)}…</Link></td><td><StatusBadge status={job.status} /></td><td><time title={formatDate(job.updated_at)} dateTime={job.updated_at}>{relativeDate(job.updated_at)}</time></td><td><Link className="project-card-link" to={job.kind === "plan" ? `/plans/${job.id}` : `/jobs/${job.id}`}>Open</Link></td></tr>} empty={<EmptyState title="No linked jobs yet" description="EDA, plans, and approved training jobs for this dataset will appear here." />} />}
       </WorkspaceCard>
       </div>
 
       <aside className="project-context-column" aria-label="Decision and quality evidence">
-        <WorkspaceCard title="Decision Ledger" eyebrow={edaTarget ? `EDA target · ${edaTarget}` : "Recorded evidence"} className="project-ledger-card" action={<Link className="project-card-link" to={activeExperiment ? `/experiments/${activeExperiment.id}#decisions` : datasetUrl}>Full record <ArrowUpRight size={13} /></Link>}>
-          {Array.isArray(metricsLedger) && metricsLedger.length > 0 ? <LedgerRecords value={metricsLedger} limit={6} prioritizeTarget={project.target} /> : ledgerQuery.isPending && (latestSuccessfulEda || successfulTraining) ? <Loading label="Loading persisted Decision Ledger…" /> : <EmptyState title="No ledger entries linked yet" description="Run target-aware EDA or generate a plan to record dataset and feature decisions." action={<Link className="text-link" to={datasetUrl}>Open data review →</Link>} />}
+        <WorkspaceCard title="Decision Ledger" className="project-ledger-card" action={<Link className="project-card-link" to={activeExperiment ? `/experiments/${activeExperiment.id}#decisions` : datasetUrl}>Full record <ArrowUpRight size={13} /></Link>}>
+          {Array.isArray(metricsLedger) && metricsLedger.length > 0 ? <LedgerRecords value={metricsLedger} limit={6} prioritizeTarget={project.target} humanizeDecisions /> : ledgerQuery.isPending && (latestSuccessfulEda || successfulTraining) ? <Loading label="Loading persisted Decision Ledger…" /> : <EmptyState title="No ledger entries linked yet" description="Run target-aware EDA or generate a plan to record dataset and feature decisions." action={<Link className="text-link" to={datasetUrl}>Open data review →</Link>} />}
         </WorkspaceCard>
 
-        <WorkspaceCard title="Recorded findings" eyebrow="Quality and leakage" className="project-findings-card" action={latestSuccessfulEda && <Link className="project-card-link" to={`/jobs/${latestSuccessfulEda.id}`}>Full EDA report <ArrowUpRight size={13} /></Link>}>
+        <WorkspaceCard title="Critical findings" className="project-findings-card" action={<span className="findings-header-action">{Math.min(3, findingsCount)} of {findingsCount} · {latestSuccessfulEda && <Link className="project-card-link" to={`/jobs/${latestSuccessfulEda.id}`}>View all <ArrowUpRight size={13} /></Link>}</span>}>
           {edaArtifact ? <FindingSummary artifact={edaArtifact} /> : <EmptyState title="No findings recorded" description="Data quality and leakage findings appear here after Glassbox persists an EDA report." />}
         </WorkspaceCard>
       </aside>
@@ -524,6 +572,7 @@ export function SettingsPage({ dark, onToggleTheme }: { dark: boolean; onToggleT
     <div className="settings-grid">
       <section className="settings-row"><div><strong>Appearance</strong><p>Choose the workspace color theme. Preference is saved in this browser.</p></div><Button variant="secondary" aria-pressed={dark} onClick={onToggleTheme}>{dark ? "Dark theme" : "Light theme"} · Switch</Button></section>
       <section className="settings-row"><div><strong>Job backend</strong><p>Readiness is reported by the configured Glassbox API. Database credentials are not exposed here.</p></div>{ready.isPending ? <span>Checking…</span> : ready.isSuccess ? <span className="workspace-ready">{ready.data.queue} · ready</span> : <span className="workspace-error">Unavailable</span>}</section>
+      <section className="settings-row"><div><strong>About Glassbox</strong><p>Icon set attribution: <a href="https://www.flaticon.com/uicons">Uicons by Flaticon</a>.</p></div><Link className="text-link" to="/welcome">Project overview <ArrowUpRight size={14} /></Link></section>
     </div>
   </div>;
 }
@@ -647,32 +696,19 @@ function MissingValueSummary({ columns }: { columns: Record<string, unknown> }) 
 }
 
 function FindingSummary({ artifact }: { artifact: Record<string, unknown> }) {
-  const results = Array.isArray(artifact.results) ? artifact.results : [];
-  const findings: Record<string, unknown>[] = [];
-  for (const raw of results) {
-    const analyzer = objectValue(raw);
-    if (!Array.isArray(analyzer?.findings)) continue;
-    for (const [index, rawFinding] of analyzer.findings.entries()) {
-      const finding = objectValue(rawFinding);
-      if (finding) findings.push({ ...finding, analyzer: analyzer?.analyzer ?? "analysis", key: `${String(analyzer?.analyzer ?? "analysis")}-${index}` });
-    }
-  }
-  const severityRank: Record<string, number> = { critical: 0, error: 1, warning: 2, info: 3 };
-  const priority = (finding: Record<string, unknown>) => {
-    if (String(finding.code ?? "").toLowerCase() === "target_arithmetic_identity") return -1;
-    return severityRank[String(finding.severity ?? "info").toLowerCase()] ?? 4;
-  };
-  findings.sort((first, second) => priority(first) - priority(second));
+  const findings = getFindings(artifact);
   return findings.length ? <div className="recorded-findings-list">
+    <p className="recorded-findings-note">No features are removed automatically. Use <code>--exclude</code> to apply a deliberate exclusion.</p>
     {findings.slice(0, 3).map((finding) => {
       const evidence = objectValue(finding.evidence);
+      const analyzer = String(finding.analyzer);
+      const columns = Array.isArray(finding.columns) ? finding.columns.filter((name): name is string => typeof name === "string") : [];
       return <article key={String(finding.key)}>
         <span className={`eda-severity eda-severity-${String(finding.severity ?? "info").toLowerCase()}`}>{humanize(String(finding.severity ?? "finding"))}</span>
         <div>
           <strong>{String(finding.message ?? "No finding message recorded")}</strong>
-          <small>{humanize(String(finding.analyzer))}{Array.isArray(finding.columns) && finding.columns.length ? ` · ${finding.columns.filter((name): name is string => typeof name === "string").join(", ")}` : ""}</small>
-          {typeof finding.recommendation === "string" && <p>{finding.recommendation}</p>}
-          {evidence && <details className="recorded-finding-evidence"><summary>Recorded evidence</summary><dl>
+          <small>{analyzerLabel(analyzer)}{columns.length ? ` · ${columns.join(", ")}` : ""}</small>
+          {evidence && <details className="recorded-finding-evidence"><summary>Evidence</summary><dl>
             {Object.entries(evidence).slice(0, 10).map(([key, value]) => <div key={key}><dt>{humanize(key)}</dt><dd>{typeof value === "object" && value !== null ? <code>{JSON.stringify(value)}</code> : value === null ? "Not recorded" : String(value)}</dd></div>)}
           </dl></details>}
         </div>
@@ -680,6 +716,38 @@ function FindingSummary({ artifact }: { artifact: Record<string, unknown> }) {
     })}
     {findings.length > 3 && <p className="small-note">Showing the three highest-priority findings of {findings.length} recorded findings.</p>}
   </div> : <EmptyState title="No findings recorded" description="The persisted EDA report contains no quality or leakage findings." />;
+}
+
+function getFindings(artifact: Record<string, unknown>): Record<string, unknown>[] {
+  const results = Array.isArray(artifact.results) ? artifact.results : [];
+  const findings: Record<string, unknown>[] = [];
+  for (const raw of results) {
+    const analyzer = objectValue(raw);
+    if (!Array.isArray(analyzer?.findings)) continue;
+    for (const [index, rawFinding] of analyzer.findings.entries()) {
+      const finding = objectValue(rawFinding);
+      if (finding) findings.push({ ...finding, analyzer: analyzer.analyzer ?? "analysis", key: `${String(analyzer.analyzer ?? "analysis")}-${index}` });
+    }
+  }
+  const severityRank: Record<string, number> = { critical: 0, error: 1, warning: 2, info: 3 };
+  findings.sort((first, second) => {
+    const arithmeticRisk = (finding: Record<string, unknown>) => String(finding.code ?? "").toLowerCase() === "target_arithmetic_identity" ? -1 : severityRank[String(finding.severity ?? "info").toLowerCase()] ?? 4;
+    return arithmeticRisk(first) - arithmeticRisk(second);
+  });
+  return findings;
+}
+
+function analyzerLabel(value: string): string {
+  return humanize(value).replace(/\bEda\b/g, "EDA");
+}
+
+function pipelineStatusLabel(stage: PipelineItem): string {
+  if (stage.status === "completed") return "Done";
+  if (stage.status === "failed") return "Blocked";
+  if (stage.status === "unavailable") return /different|another target|belongs to another/i.test(stage.detail) ? "Different target" : "Needs review";
+  if (stage.status === "running") return "Running";
+  if (stage.status === "waiting") return "Queued";
+  return "Not started";
 }
 
 function FeatureImportanceSummary({ value }: { value: unknown }) {
@@ -786,10 +854,40 @@ function RunComparison({ runs, metric }: { runs: ExperimentRun[]; metric: string
 }
 
 function ArtifactLinks({ jobId, artifacts }: { jobId: string; artifacts: { id: string; filename: string; size_bytes: number; identity_sha256: string | null; available?: boolean }[] }) {
+  const [showAll, setShowAll] = useState(false);
   const visible = artifacts.filter((artifact) => artifact.available !== false);
-  return <div className="artifact-link-list">{visible.slice(0, 8).map((artifact) => <a key={artifact.id} href={api.artifactUrl(jobId, artifact.id)} download={artifact.filename} title={`${artifact.filename} · ${artifact.identity_sha256 ?? "identity unavailable"}`}>
-    <span>{artifact.filename}</span><small>{artifact.size_bytes.toLocaleString()} bytes</small>
-  </a>)}{visible.length === 0 && <span className="workspace-note">No manifest-verified package files are available.</span>}</div>;
+  const shown = showAll ? visible : visible.slice(0, 5);
+  if (!visible.length) return <p className="workspace-note">No manifest-verified package files are available.</p>;
+  return <div className="artifact-file-list"><table><thead><tr><th>File</th><th>Size</th></tr></thead><tbody>{shown.map((artifact) => <tr key={artifact.id}>
+    <td><a href={api.artifactUrl(jobId, artifact.id)} download={artifact.filename} title={`${artifact.filename} · ${artifact.identity_sha256 ?? "identity unavailable"}`}>{artifact.filename}</a></td><td>{formatBytes(artifact.size_bytes)}</td>
+  </tr>)}</tbody></table>{visible.length > 5 && <button type="button" className="text-link" onClick={() => setShowAll((value) => !value)}>{showAll ? "Show fewer" : `Show all ${visible.length} files`}</button>}</div>;
+}
+
+function TrainingScriptPreview({ source, identity, expanded, onToggle, onCopy }: { source: string; identity: string | null; expanded: boolean; onToggle: () => void; onCopy: () => void }) {
+  const lines = source.split("\n");
+  const preview = expanded ? source : lines.slice(0, 10).join("\n");
+  return <div className="training-script-preview">
+    <div className="script-toolbar"><span><FileCode2 size={15} /> training.py</span>{identity && <code title={identity}>SHA-256 {identity.slice(0, 12)}…</code>}<button className="quiet-action" type="button" onClick={onCopy}>Copy</button></div>
+    <pre className="training-source training-source-preview"><code>{highlightPython(preview)}</code></pre>
+    {lines.length > 10 && <button className="text-link" type="button" onClick={onToggle}>{expanded ? "Show first 10 lines" : `Show all ${lines.length} lines`}</button>}
+  </div>;
+}
+
+function highlightPython(source: string): ReactNode[] {
+  const tokenPattern = /#.*$|"""[\s\S]*?"""|'''[\s\S]*?'''|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\b(?:and|as|assert|async|await|break|class|continue|def|del|elif|else|except|False|finally|for|from|global|if|import|in|is|lambda|None|nonlocal|not|or|pass|raise|return|True|try|while|with|yield)\b|\b\d+(?:\.\d+)?\b/gm;
+  const keywords = new Set(["and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif", "else", "except", "False", "finally", "for", "from", "global", "if", "import", "in", "is", "lambda", "None", "nonlocal", "not", "or", "pass", "raise", "return", "True", "try", "while", "with", "yield"]);
+  const rendered: ReactNode[] = [];
+  let cursor = 0;
+  for (const match of source.matchAll(tokenPattern)) {
+    const token = match[0];
+    const start = match.index ?? cursor;
+    if (start > cursor) rendered.push(source.slice(cursor, start));
+    const className = token.startsWith("#") ? "python-comment" : token.startsWith("\"") || token.startsWith("'") ? "python-string" : keywords.has(token) ? "python-keyword" : /^\d/.test(token) ? "python-number" : null;
+    rendered.push(className ? <span className={className} key={start}>{token}</span> : token);
+    cursor = start + token.length;
+  }
+  if (cursor < source.length) rendered.push(source.slice(cursor));
+  return rendered;
 }
 
 function JsonTreeSafe({ value }: { value: unknown }) {

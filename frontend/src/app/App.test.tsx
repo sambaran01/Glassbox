@@ -176,7 +176,7 @@ describe("Glassbox browser workflow", () => {
 
     expect(await screen.findByRole("heading", { name: "Acceptance workspace" })).toBeInTheDocument();
     expect(apiMock.createProject).toHaveBeenCalledWith({ name: "Customer model review", dataset_hash: sampleDataset.dataset_hash });
-    expect(screen.getByText("No execution recorded")).toBeInTheDocument();
+    expect(screen.getByText("No training run recorded")).toBeInTheDocument();
   });
 
   it("shows real EDA, run metrics, package and executed script in the project workspace", async () => {
@@ -212,6 +212,7 @@ describe("Glassbox browser workflow", () => {
     window.history.replaceState({}, "", `/projects/${sampleProject.id}`);
     render(<App />);
     expect(await screen.findByRole("heading", { name: "Acceptance workspace" })).toBeInTheDocument();
+    expect(screen.queryByText("Workflow completed. The recorded result is available.")).not.toBeInTheDocument();
     expect((await screen.findAllByText("Selected target")).length).toBeGreaterThan(0);
     expect((await screen.findAllByText("0.8750")).length).toBe(2);
     expect(screen.getByText("Decision Ledger")).toBeInTheDocument();
@@ -219,18 +220,21 @@ describe("Glassbox browser workflow", () => {
     expect(screen.getByText(/Selected by recorded Roc Auc/)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Missing values" })).toBeInTheDocument();
     expect(screen.getByRole("img", { name: /Persisted histogram for feature; 3 bins/ })).toBeInTheDocument();
-    expect(screen.getByText("No separate cleaning result persisted")).toBeInTheDocument();
-    expect(screen.getByText("Executed input/output schema")).toBeInTheDocument();
+    expect(document.querySelector('[title="Cleaning: No separate cleaning result persisted"]')).toBeInTheDocument();
+    expect(document.querySelector('[title="Feature engineering: Executed input/output schema"]')).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: "Plan" }));
     expect(screen.getByText("Executed feature schema")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Download package" })).toHaveAttribute("href", expect.stringContaining("model-package"));
+    await user.click(screen.getByRole("tab", { name: "Model package" }));
+    expect(screen.getByRole("link", { name: "Download" })).toHaveAttribute("href", expect.stringContaining("model-package"));
     expect(apiMock.artifactJson).not.toHaveBeenCalledWith(trainingJob.id, "decision-ledger", expect.any(AbortSignal));
-    await user.click(screen.getByRole("button", { name: "View source" }));
-    expect(await screen.findByText("# generated Glassbox script")).toBeInTheDocument();
-    expect(apiMock.artifactText).toHaveBeenCalledWith(trainingJob.id, "training-script", expect.any(AbortSignal));
+    await user.click(screen.getByRole("tab", { name: "training.py" }));
+    await waitFor(() => expect(apiMock.artifactText).toHaveBeenCalledWith(trainingJob.id, "training-script", expect.any(AbortSignal)));
+    expect(await screen.findByText(/generated Glassbox script/)).toBeInTheDocument();
   });
 
   it("does not attribute historical metrics or stages to a different project target", async () => {
-    const currentProject = { ...sampleProject, target: "casual" };
+    const user = userEvent.setup();
+    const currentProject = { ...sampleProject, name: "L3-D Browser Acceptance 2026-10-18T08:55:02.438Z", created_at: "2026-10-18T08:55:02.438Z", target: "casual" };
     const edaJob = job("e".repeat(32), "eda", "SUCCEEDED");
     const trainingJob = job("f".repeat(32), "training", "SUCCEEDED");
     apiMock.project.mockResolvedValue(currentProject);
@@ -250,17 +254,23 @@ describe("Glassbox browser workflow", () => {
     window.history.replaceState({}, "", `/projects/${currentProject.id}`);
     render(<App />);
 
+    expect(await screen.findByRole("heading", { name: "L3-D Browser Acceptance" })).toBeInTheDocument();
+    expect(screen.getByText("Created 18 Oct 2026, 08:55")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Result" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "training.py" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Model package" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Plan" })).toBeInTheDocument();
     expect(await screen.findByText("Historical results use a different target")).toBeInTheDocument();
-    expect(screen.getByRole("alert").textContent).toContain("casual");
-    expect(screen.getByRole("alert").textContent).toContain("weekday");
+    expect(screen.getByRole("note", { name: "Historical target caution" }).textContent).toContain("casual");
+    expect(screen.getByRole("note", { name: "Historical target caution" }).textContent).toContain("weekday");
     expect(screen.getByText("Target-aware EDA required")).toBeInTheDocument();
-    expect(screen.getByText("Metrics belong to another target")).toBeInTheDocument();
-    expect(screen.getByText("No separate cleaning result persisted")).toBeInTheDocument();
-    expect(screen.getByText("Historical runs use another target")).toBeInTheDocument();
-    expect(screen.getByText("No current-target model ranking")).toBeInTheDocument();
+    expect(document.querySelector('[title="Evaluation: Metrics belong to another target"]')).toBeInTheDocument();
+    expect(document.querySelector('[title="Cleaning: No separate cleaning result persisted"]')).toBeInTheDocument();
+    expect(screen.getByText("No comparable runs for this target")).toBeInTheDocument();
+    expect(screen.getByText("No model ranked for this target")).toBeInTheDocument();
     expect(screen.queryByText("1.0000")).not.toBeInTheDocument();
-    expect(screen.getByRole("region", { name: "Model package" })).toHaveTextContent("Historical package");
-    expect(screen.getByRole("region", { name: "Model package" })).toHaveTextContent("weekday");
+    await user.click(screen.getByRole("tab", { name: "Model package" }));
+    expect(document.querySelector(".package-tab-heading .latest-run-target code")?.textContent).toBe("weekday");
     expect(apiMock.artifactJson).not.toHaveBeenCalledWith(trainingJob.id, "diagnostics", expect.any(AbortSignal));
   });
 

@@ -55,7 +55,7 @@ function AnalyzerStatus({ analyzer }: { analyzer: ObjectValue }) {
   </span>;
 }
 
-export function LedgerRecords({ value, limit = 100, prioritizeTarget }: { value: unknown; limit?: number; prioritizeTarget?: string | null }) {
+export function LedgerRecords({ value, limit = 100, prioritizeTarget, humanizeDecisions = false }: { value: unknown; limit?: number; prioritizeTarget?: string | null; humanizeDecisions?: boolean }) {
   const records = Array.isArray(value)
     ? value.map(objectValue).filter((item): item is ObjectValue => item !== null)
     : [];
@@ -88,15 +88,19 @@ export function LedgerRecords({ value, limit = 100, prioritizeTarget }: { value:
       const evidence = objectValue(record.evidence);
       const overrides = objectValue(record.overrides);
       const sequence = numberValue(record.seq);
+      const displaySubject = humanizeDecisions ? readableLedgerSubject(subject) : humanize(subject);
+      const displayDecision = humanizeDecisions ? readableLedgerDecision(decision) : decision;
       return <details className="eda-ledger-record" key={`${String(record.run_id ?? "run")}-${sequence ?? index}`}>
         <summary>
-          <span className="eda-ledger-stage">{humanize(stage)}</span>
-          <strong className="eda-ledger-subject" title={subject}>{humanize(subject)}</strong>
-          <code className="eda-ledger-decision" title={decision}>{decision}</code>
-          {confidence !== null && <span className="eda-confidence">{Math.round(confidence * 100)}% confidence</span>}
+          <span className="eda-ledger-stage">{humanize(stage).replace(/\bEda\b/g, "EDA")}</span>
+          <strong className="eda-ledger-subject" title={subject}>{displaySubject}</strong>
+          {humanizeDecisions ? <span className="eda-ledger-decision" title={displayDecision}>{displayDecision}</span> : <code className="eda-ledger-decision" title={decision}>{decision}</code>}
+          {confidence !== null && (humanizeDecisions
+            ? <span className={`eda-confidence ${confidence >= 0.8 ? "is-high" : confidence >= 0.5 ? "is-medium" : "is-low"}`} aria-label={`${Math.round(confidence * 100)} percent confidence`}><i aria-hidden="true"><b style={{ width: `${Math.max(0, Math.min(1, confidence)) * 100}%` }} /></i><span>{Math.round(confidence * 100)}%</span></span>
+            : <span className="eda-confidence">{Math.round(confidence * 100)}% confidence</span>)}
         </summary>
         <div className="eda-ledger-body">
-          <section><h4>Recorded decision</h4><code className="eda-ledger-full-decision">{decision}</code></section>
+          <section><h4>Recorded decision</h4>{humanizeDecisions ? <><p>{displayDecision}</p><details className="eda-ledger-raw"><summary>Raw decision key</summary><code className="eda-ledger-full-decision">{decision}</code></details></> : <code className="eda-ledger-full-decision">{decision}</code>}</section>
           {reasons.length > 0 && <section><h4>Rationale</h4><ul>{reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul></section>}
           {evidence && <section><h4>Recorded evidence</h4><EvidenceFields value={evidence} /> </section>}
           {alternatives.length > 0 && <section><h4>Alternatives</h4><ul>{alternatives.map((alternative) => <li key={alternative}>{alternative}</li>)}</ul></section>}
@@ -107,6 +111,30 @@ export function LedgerRecords({ value, limit = 100, prioritizeTarget }: { value:
     })}
     {records.length > limit && <p className="small-note">Showing {Math.min(limit, records.length)} of {records.length} recorded decisions. Open the full record to review the complete ledger.</p>}
   </div>;
+}
+
+function readableLedgerSubject(value: string): string {
+  const normalized = value.toLowerCase().replaceAll(" ", "_");
+  if (normalized.includes("cnt") && normalized.includes("registered") && normalized.includes("casual")) return "Leakage risk: cnt = registered + casual";
+  return humanize(value).replace(/\bEda\b/g, "EDA");
+}
+
+function readableLedgerDecision(value: string): string {
+  const normalized = value.toLowerCase();
+  if (normalized.includes("target_arithmetic_identity")) return "Target arithmetic relationship needs review";
+  if (normalized.includes("requires_review")) return "Requires review";
+  const role = value.match(/(?:^|,\s*)role=([A-Z_]+)(?:,\s*recommend_exclude=(true|false))?/i);
+  const roleValue = role?.[1];
+  const exclusion = role?.[2];
+  if (roleValue) {
+    const roleLabels: Record<string, string> = { NUMERICAL: "Numeric column", CATEGORICAL: "Categorical column", TARGET: "Selected as the target", IDENTIFIER: "Identifier column", DATETIME: "Date/time column", TEXT: "Text column" };
+    const label = roleLabels[roleValue.toUpperCase()] ?? `${humanize(roleValue)} column`;
+    if (!exclusion) return label;
+    return `${label} · ${exclusion.toLowerCase() === "true" ? "exclusion recommended for review" : "no exclusion recommended"}`;
+  }
+  const keyValue = value.match(/^([a-z][a-z0-9_]*)=(.*)$/i);
+  if (keyValue?.[1]) return `${humanize(keyValue[1]).replace(/\bEda\b/g, "EDA")}: ${keyValue[2] ?? ""}`;
+  return value.replaceAll("_", " ").replace(/\bEda\b/g, "EDA");
 }
 
 function EvidenceFields({ value }: { value: ObjectValue }) {

@@ -158,10 +158,11 @@ describe("EDA report", () => {
       alternatives: ["CATEGORICAL"],
     }]} limit={1} />);
 
-    const details = screen.getByText("Eda Findings").closest("details");
+    const details = screen.getByText("EDA Findings").closest("details");
     expect(details).not.toBeNull();
     expect(details?.querySelector("summary code")?.textContent).toBe(technicalValue);
     expect(details?.querySelector("summary code")).toHaveClass("eda-ledger-decision");
+    expect(screen.getByText("60% confidence")).toBeInTheDocument();
     details?.setAttribute("open", "");
     expect(screen.getAllByText(technicalValue)).toHaveLength(2);
     expect(screen.getByText("The recorded numeric type is retained for review.")).toBeInTheDocument();
@@ -186,6 +187,37 @@ describe("EDA report", () => {
       "target_arithmetic_identity",
     ]);
     expect(container.textContent).toContain("Showing 3 of 6 recorded decisions.");
+  });
+
+  it("presents project Ledger decisions in plain language and keeps raw keys collapsed", () => {
+    const { container } = render(<LedgerRecords value={[{
+      stage: "eda_findings",
+      subject: "cnt_and_registered_to_casual",
+      decision: "target_arithmetic_identity_requires_review",
+      reasons: ["The target is an arithmetic combination of other columns."],
+      confidence: 0.9,
+    }]} humanizeDecisions />);
+
+    expect(container.querySelector(".eda-ledger-stage")?.textContent).toBe("EDA Findings");
+    expect(container.querySelector(".eda-ledger-subject")?.textContent).toBe("Leakage risk: cnt = registered + casual");
+    expect(container.querySelector(".eda-ledger-decision")?.textContent).toBe("Target arithmetic relationship needs review");
+    expect(container.querySelector("summary code.eda-ledger-decision")).toBeNull();
+    expect(container.querySelector(".eda-ledger-raw")?.getAttribute("open")).toBeNull();
+    expect(container.querySelector(".eda-ledger-raw")?.textContent).toContain("target_arithmetic_identity_requires_review");
+    expect(container.querySelector(".eda-confidence")?.getAttribute("aria-label")).toBe("90 percent confidence");
+    expect(container.querySelector(".eda-confidence")).toHaveClass("is-high");
+  });
+
+  it("translates column classification codes in the project Ledger", () => {
+    const { container } = render(<LedgerRecords value={[{
+      stage: "column_classification",
+      subject: "cnt",
+      decision: "role=NUMERICAL, recommend_exclude=false",
+      confidence: 0.9,
+    }]} humanizeDecisions />);
+
+    expect(container.querySelector(".eda-ledger-decision")?.textContent).toBe("Numeric column · no exclusion recommended");
+    expect(container.querySelector(".eda-ledger-raw")?.textContent).toContain("role=NUMERICAL, recommend_exclude=false");
   });
 
   it("explains the plotted range using recorded percentile values rather than quantile probabilities", () => {
