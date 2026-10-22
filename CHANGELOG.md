@@ -13,6 +13,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Hosted acceptance and CI passed on application source commit `794c17d6`: full PostgreSQL-backed Python suite (908 passed, 1 skipped), standard suite (868 passed, 15 skipped, 26 deselected), Linux out-of-core (64 passed), M5 replay/plugin, M6 PostgreSQL, and M6 browser workflows. Details and warning counts are in `docs/audits/release-verification-v1.0.md`.
 
 ### Changed
+- Reworked the public landing page around Glassbox's transparent AutoML workflow,
+  real product captures, evidence-backed benchmark context, and explicit hosted
+  demo limits. The workspace and application behavior are unchanged.
 - Replaced the stale root README with a project guide covering installation, CLI and browser workflows, configuration, architecture, real-world benchmark results, release evidence, AWS deployment, security, limitations, and the verified Apache-2.0 license.
 - Raised the invited AWS demo dataset row cap from 10,000 to 100,000 so the 45,211-row Bank Marketing CSV can be uploaded. The separate 10 MiB upload cap, one-job concurrency limit, and public training restriction remain.
 

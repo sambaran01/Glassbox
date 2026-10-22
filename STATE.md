@@ -1566,3 +1566,21 @@ for that generated directory and added it to the Terraform workflow path
 filter. Repackage the resulting commit and verify the archive omits `.audit_tmp`
 before planning; keep the archive and plan under the ignored Terraform
 `.build/` directory. No AWS resources were provisioned.
+
+## Landing page transparency redesign (2026-10-22)
+
+The public landing page now leads with the product and the core promise,
+“Every AutoML decision, in view.” It shows real Glassbox captures, describes
+the workflow from profiling through artifact verification, links to the
+real-world benchmark report, and states where leakage evidence is incomplete.
+Hosted-demo restrictions are explicit: training and generated-code execution
+remain disabled because the process watchdog is not an OS sandbox. Workspace
+screens, backend APIs, and ML behavior were not changed.
+
+Frontend validation passed: 65 unit tests, lint, typecheck, production build,
+and the responsive landing Playwright smoke. The browser smoke covered
+navigation, tabs, assets, and workspace shell; the local FastAPI service was
+unavailable, so API-backed browser workflows were not verified. Screenshots
+and viewport measurements are in `docs/design-review/`. Desktop, tablet, and
+mobile layouts have no horizontal overflow or broken images. The existing
+unrelated `infra/terraform/aws/main.tf` edit was left untouched.

@@ -162,8 +162,8 @@ describe("Glassbox browser workflow", () => {
   it("serves the public site at / while keeping the workspace at /workspace", async () => {
     window.history.replaceState({}, "", "/");
     render(<App />);
-    expect(await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 })).toHaveTextContent("Machine learning");
-    expect(screen.getByRole("link", { name: "Open Workspace" })).toHaveAttribute("href", "/workspace");
+    expect(await screen.findByRole("heading", { level: 1 }, { timeout: 10_000 })).toHaveTextContent("Every AutoML decision, in view.");
+    expect(screen.getByRole("link", { name: "Workspace" })).toHaveAttribute("href", "/workspace");
   });
   it("creates a persisted project from a registered dataset and opens its workspace", async () => {
     const user = userEvent.setup();

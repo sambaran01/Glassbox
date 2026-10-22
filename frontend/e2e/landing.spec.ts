@@ -16,19 +16,19 @@ test("public page is responsive, navigable, and loads real brand assets", async 
     await page.evaluate(() => document.fonts.ready);
     for (const section of await page.locator("[data-reveal]").all()) await section.scrollIntoViewIfNeeded();
     await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(page.locator("[data-reveal].is-revealed")).toHaveCount(5);
+    await expect(page.locator("[data-reveal].is-revealed")).toHaveCount(4);
     await page.waitForTimeout(700);
     const layout = await page.evaluate(() => ({ width: innerWidth, scroll: document.documentElement.scrollWidth, font: getComputedStyle(document.querySelector("h1")!).fontFamily }));
     expect(layout.scroll).toBeLessThanOrEqual(width);
     expect(layout.font).toContain("Geist Variable");
-    await expect(page.getByRole("link", { name: "Launch Glassbox" })).toBeVisible();
+    await expect(page.locator(".hero-copy").getByRole("link", { name: "Open workspace" })).toBeVisible();
     if ([375, 768, 1280, 1536].includes(width)) await page.screenshot({ path: resolve(output, `landing-${width}.png`), fullPage: true });
     measurements.push(layout);
     if (width === 375) {
       await page.getByRole("button", { name: "Open menu" }).click();
-      await expect(page.getByRole("link", { name: "Open Workspace" })).toBeVisible();
+      await expect(page.getByRole("link", { name: "Workspace", exact: true })).toBeVisible();
       await page.screenshot({ path: resolve(output, "mobile-menu.png") });
-      await page.getByRole("link", { name: "Capabilities", exact: true }).click();
+      await page.getByRole("link", { name: "Workflow", exact: true }).click();
       await expect(page.getByRole("button", { name: "Open menu" })).toHaveAttribute("aria-expanded", "false");
     }
   }
@@ -45,7 +45,7 @@ test("public page is responsive, navigable, and loads real brand assets", async 
   }
   const ico = await request.get("/brand/favicon-v1.ico");
   expect((await ico.body()).subarray(0, 4)).toEqual(Buffer.from([0, 0, 1, 0]));
-  await page.getByRole("link", { name: "Launch Glassbox" }).click();
+  await page.locator(".hero-copy").getByRole("link", { name: "Open workspace" }).click();
   await expect(page).toHaveURL(/\/workspace$/);
   await expect(page.locator(".sidebar .glassbox-logo img")).toBeVisible();
   await page.goto("/workspace");
