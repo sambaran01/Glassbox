@@ -6,7 +6,7 @@ import os
 import subprocess
 import tempfile
 import time
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -125,6 +125,7 @@ def measure_subprocess(
     cmd: Sequence[str],
     cwd: str | Path | None = None,
     sample_interval: float = SAMPLE_INTERVAL_SECONDS,
+    env: Mapping[str, str] | None = None,
 ) -> SubprocessResult:
     """Run and measure a command, summing resources across its process tree."""
     if not cmd:
@@ -149,6 +150,7 @@ def measure_subprocess(
         child = subprocess.Popen(
             list(cmd),
             cwd=cwd,
+            env=None if env is None else {**os.environ, **env},
             stdout=stdout_file,
             stderr=stderr_file,
             shell=False,

@@ -115,6 +115,19 @@ def test_harness_measures_sleep_and_failure() -> None:
     assert "failure" in failed.stderr_tail
 
 
+def test_harness_passes_explicit_environment() -> None:
+    result = measure_subprocess(
+        [
+            sys.executable,
+            "-c",
+            "import os; print(os.environ['GLASSBOX_BENCHMARK_SENTINEL'])",
+        ],
+        env={"GLASSBOX_BENCHMARK_SENTINEL": "isolated"},
+    )
+    assert result.exit_code == 0
+    assert result.stdout_tail.strip() == "isolated"
+
+
 @pytest.mark.parametrize("grandchild", [False, True])
 def test_harness_measures_process_tree_memory(grandchild: bool) -> None:
     require_available_memory(

@@ -2202,3 +2202,17 @@ interrupted and is unverified. No fixture was changed. No new F1-D comparison
 throughput, memory, or PostgreSQL row-query benchmark was measured. The full
 PostgreSQL release gate remains incomplete because a real F1-D comparison job
 was not exercised on PostgreSQL.
+
+## Real-world ML v1.0 benchmark (2026-10-22)
+
+The UCI Adult Income, Bike Sharing, Bank Marketing, and Covertype datasets were
+run through one Glassbox approved LogisticRegression candidate (Ridge for
+regression), a constant `Dummy` baseline, and a standard scikit-learn pipeline
+using identical recorded train/validation/test row assignments. The report
+includes test metrics, wall time, sampled process-tree RSS, leakage-screening
+results, target timing/exclusions, and stage failures. Bank `duration` and Bike
+Sharing target-derived `casual`/`registered` counts are excluded; Bike splits
+are temporal. All four recorded runs passed. This is single-run, one-host
+evidence up to 581,012 rows; it does not establish 1M/2M real-data performance
+or sustained throughput. See the [report](audits/real-world-ml-benchmarks-v1.0.md)
+and adjacent raw [JSON record](audits/real-world-ml-benchmarks-v1.0.json).
