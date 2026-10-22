@@ -9,6 +9,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added paired real-world ML benchmarks for UCI Adult Income, Bike Sharing, Bank Marketing, and Covertype. Raw measurements and the reproducible summary are in `docs/audits/real-world-ml-benchmarks-v1.0.md` and `.json`.
 - Added separate PowerShell commands for reviewing and confirming AWS deployment and teardown plans from the repository root.
 
+### Verified
+- Hosted acceptance and CI passed on application source commit `794c17d6`: full PostgreSQL-backed Python suite (908 passed, 1 skipped), standard suite (868 passed, 15 skipped, 26 deselected), Linux out-of-core (64 passed), M5 replay/plugin, M6 PostgreSQL, and M6 browser workflows. Details and warning counts are in `docs/audits/release-verification-v1.0.md`.
+
 ### Changed
 - Raised the invited AWS demo dataset row cap from 10,000 to 100,000 so the 45,211-row Bank Marketing CSV can be uploaded. The separate 10 MiB upload cap, one-job concurrency limit, and public training restriction remain.
 

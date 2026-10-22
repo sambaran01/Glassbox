@@ -2,17 +2,23 @@
 
 ## Current release verification (2026-10-22)
 
-Local `main` now contains real-world benchmarks and persistent artifact-trust
-history at `91acd43c`. All four UCI benchmark runs passed; the report and raw
-measurements are under `docs/audits/`. Focused Python/trust tests (91), the
-FastAPI workflow, PostgreSQL 16 integration (13), frontend checks (65 unit
-tests), Terraform static validation, and local Compose M6 browser acceptance
-passed. The local M6 flow passed upload through prediction and confirmed
-restart persistence. A local T2 replay test was skipped by the unchanged
-admission guard because only 0.72 GiB was available (1.25 GiB required).
+Local `main` contains real-world benchmarks and persistent artifact-trust
+history at `91acd43c`; hosted verification was recorded at `794c17d6`. All
+four UCI benchmark runs passed; the report and raw measurements are under
+`docs/audits/`. Focused Python/trust tests (91), the FastAPI workflow,
+PostgreSQL 16 integration (13), frontend checks (65 unit tests), Terraform
+static validation, and local Compose M6 browser acceptance passed. The local
+M6 flow passed upload through prediction and confirmed restart persistence. A
+local T2 replay test was skipped by the unchanged admission guard because only
+0.72 GiB was available (1.25 GiB required).
 
-Hosted CI and clean-machine replay are pending for the pushed implementation;
-no AWS provider-backed plan, apply, destroy, or live deployment check was run.
+Hosted clean-machine T2 replay, PostgreSQL workers, and M6 browser acceptance
+passed on source commit `794c17d6` (M5 #34, PostgreSQL #19, browser #34). CI
+#78 passed Windows publication, Linux POSIX/out-of-core, lint, format, mypy,
+the standard Python suite (868 passed, 15 skipped, 26 deselected), and the full
+PostgreSQL-backed Python suite (908 passed, 1 skipped). A docs-only follow-up
+records these results. No AWS provider-backed plan, apply, destroy, or live
+deployment check was run.
 Historical release snapshots below may describe prior branches or the earlier
 M6 training failure. The current local M6 browser pass is recorded in
 [`docs/audits/release-verification-v1.0.md`](docs/audits/release-verification-v1.0.md);

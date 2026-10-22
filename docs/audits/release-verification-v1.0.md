@@ -1,8 +1,11 @@
 # v1.0 release verification
 
-**Implementation commit:** `91acd43c` (local `main`, 2026-10-22). This record
-separates local acceptance from hosted CI and live AWS deployment. No AWS
-resources were created, changed, or destroyed.
+**Verified application source commit:** `794c17d6976db8a22c1c560d1522e7841c15eed3`
+(2026-10-22). Benchmark and artifact-trust implementation was added in
+`c244c60b` and `91acd43c`; source at `794c17d6` includes both. A later
+documentation-only commit records these hosted results. This record separates
+local acceptance from hosted CI and live AWS deployment. No AWS resources were
+created, changed, or destroyed.
 
 ## Local checks
 
@@ -23,19 +26,28 @@ The Compose stack used project name `glassbox-v1-release`, loopback ports 15432,
 after acceptance. No AWS call or mutation was made. The browser run is local
 acceptance, not CloudFront or EC2 validation.
 
-## Pending release gates
+## Hosted verification on current main
 
-- Hosted GitHub Actions checks for the pushed `main` implementation commit,
-  including full Python/PostgreSQL, Linux out-of-core, Windows publication,
-  M5 clean-machine T2 replay, and M6 browser acceptance.
+All runs below target application source commit
+`794c17d6976db8a22c1c560d1522e7841c15eed3`.
+
+- [M5 clean-machine acceptance #34](https://github.com/sambaran01/Glassbox/actions/runs/39817775526) passed canonical installation, generated training, T2 replay, and independent plugin trainer/analyzer acceptance.
+- [M6 PostgreSQL workers #19](https://github.com/sambaran01/Glassbox/actions/runs/39817775705) passed real PostgreSQL queue acceptance: 9 passed, 6 warnings.
+- [M6 browser acceptance #34](https://github.com/sambaran01/Glassbox/actions/runs/39817775965) passed PostgreSQL and service/worker/API regressions (24 tests), then the independent Playwright workflow (1 passed in about 2 minutes). It confirmed restart persistence.
+- [CI #78](https://github.com/sambaran01/Glassbox/actions/runs/39817776000) passed every job: Windows atomic publication; Linux POSIX/out-of-core (64 passed); Ruff, format and mypy; standard Python (868 passed, 15 skipped, 26 deselected, 49 warnings in 508.45s); and full Python with PostgreSQL (908 passed, 1 skipped, 147 warnings in 1110.25s). No CI job failed. The JUnit result artifact is attached to the run; the compact job log does not state the reason for the single full-suite skip.
+
+## Remaining release gates
+
 - Provider-backed Terraform plan and live AWS deployment checks are not part of
   this task and remain unverified. No apply or destroy was run.
 - The 581,012-row Covertype benchmark does not establish 1M/2M real-data
   performance, repeated-run variability, or production capacity.
 - The older STATE/M6 log contains prior-commit browser `TRAINER_ERROR`
-  diagnoses. Those are historical failures, not current-commit evidence; the
-  local current-code M6 browser flow above passes. The hosted current-code run
-  is needed to reconcile the remaining hosted gate.
+  diagnoses. Those are historical failures, not current-commit evidence; both
+  local and hosted current-code M6 browser acceptance now pass.
 
-Do not call v1.0 fully verified until hosted checks complete. Do not describe
-Terraform validation as a successful AWS deployment.
+The application test and acceptance gates passed on the verified source commit.
+The one full-suite skip and marked deselections remain reported above. The
+Covertype benchmark stops at 581,012 rows, so no 1M/2M real-world performance
+claim is established. Do not describe Terraform validation as a successful
+AWS deployment.

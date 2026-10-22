@@ -4,9 +4,10 @@
 
 **v1.0 release verification:** local real-world ML benchmarks, artifact-trust
 regressions, PostgreSQL integration, frontend checks, and the full Compose
-browser acceptance have passed on the current implementation. Hosted CI and
-clean-machine T2 replay are pending for the pushed commit; no AWS deployment
-was run. See the [release verification record](docs/audits/release-verification-v1.0.md)
+browser acceptance have passed. Hosted clean-machine T2 replay, PostgreSQL
+workers, M6 browser acceptance, and all CI #78 jobs passed on source commit
+`794c17d6`. This release record was updated in a docs-only follow-up. No AWS
+deployment was run. See the [release verification record](docs/audits/release-verification-v1.0.md)
 and [M6 phase plan](docs/milestones/M6.md). Older M6 failure entries below are
 historical runs on prior commits.
 
