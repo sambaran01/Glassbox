@@ -5,6 +5,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 ## [Unreleased]
 
 ### Added
+- Added durable, content-addressed `Verified`, `Superseded`, and `Invalidated` training-artifact trust history. Job history, comparison selection, Failure Lab, and package exports expose the evidence state without mutating immutable packages.
+- Added paired real-world ML benchmarks for UCI Adult Income, Bike Sharing, Bank Marketing, and Covertype. Raw measurements and the reproducible summary are in `docs/audits/real-world-ml-benchmarks-v1.0.md` and `.json`.
 - Added separate PowerShell commands for reviewing and confirming AWS deployment and teardown plans from the repository root.
 
 ### Changed

@@ -573,7 +573,10 @@ def _sha256_file(path: Path) -> str:
 
 
 def _training_jobs_for_experiment(
-    jobs: list[Job], experiment_id: str, home: Path
+    jobs: list[Job],
+    experiment_id: str,
+    home: Path,
+    metadata: MetadataStore | None = None,
 ) -> list[dict[str, object]]:
     """Find only training jobs whose verified package records this experiment."""
     from glassbox.artifacts.package import verify_manifest
@@ -605,8 +608,22 @@ def _training_jobs_for_experiment(
             continue
         if verify_manifest(package):
             continue
-        matches.append(_job_document(job))
+        document = _job_document(job)
+        if metadata is not None:
+            document["artifact_trust"] = _artifact_trust_document(metadata, job.id)
+        matches.append(document)
     return matches
+
+
+def _artifact_trust_document(
+    metadata: MetadataStore, training_job_id: str
+) -> dict[str, object]:
+    """Return current artifact trust plus its immutable evidence history."""
+    from glassbox.orchestration.artifact_trust import resolve_trust_status
+
+    return resolve_trust_status(
+        metadata.list_artifact_trust_events(training_job_id=training_job_id)
+    )
 
 
 def _ingestion_dataset_summary(
@@ -1075,9 +1092,15 @@ def create_app(
             raise HTTPException(
                 status_code=exc.status_code, detail=_error(exc.code, exc.message)
             ) from exc
+        artifact_trust = (
+            _artifact_trust_document(request.app.state.metadata, job.id)
+            if job.kind == "training"
+            else None
+        )
         return {
             "job_id": job.id,
             "artifacts": [item.document(job.id) for item in artifacts],
+            "artifact_trust": artifact_trust,
             "pickle_export": {
                 "available": False,
                 "message": (
@@ -1106,10 +1129,18 @@ def create_app(
             artifact = await run_in_threadpool(
                 get_job_artifact, job, config.home, artifact_id
             )
+            artifact_trust = (
+                _artifact_trust_document(request.app.state.metadata, job.id)
+                if job.kind == "training"
+                else None
+            )
             path = artifact.path
             if artifact.package_root is not None:
                 path = await run_in_threadpool(
-                    create_package_archive, artifact.package_root, config.home
+                    create_package_archive,
+                    artifact.package_root,
+                    config.home,
+                    trust_document=artifact_trust,
                 )
             if path is None or not path.is_file():
                 raise ArtifactAccessError(
@@ -1127,6 +1158,8 @@ def create_app(
                 ),
             ) from exc
         headers = {"Cache-Control": "no-store"}
+        if artifact_trust is not None:
+            headers["X-Glassbox-Artifact-Trust"] = str(artifact_trust["status"])
         if artifact.identity_sha256 is not None:
             headers["X-Glassbox-Artifact-Identity"] = artifact.identity_sha256
         background = (
@@ -3315,7 +3348,11 @@ def create_app(
             request.app.state.queue.list, limit=config.max_jobs_per_request
         )
         return await run_in_threadpool(
-            _training_jobs_for_experiment, jobs, experiment_id, config.home
+            _training_jobs_for_experiment,
+            jobs,
+            experiment_id,
+            config.home,
+            request.app.state.metadata,
         )
 
     def resolve_failure_analysis_context(
@@ -3333,7 +3370,9 @@ def create_app(
                 detail=_error("experiment_not_found", "Experiment was not found."),
             )
         jobs = request_queue.list(limit=config.max_jobs_per_request)
-        approved_jobs = _training_jobs_for_experiment(jobs, experiment_id, config.home)
+        approved_jobs = _training_jobs_for_experiment(
+            jobs, experiment_id, config.home, request_metadata
+        )
         if not any(item.get("id") == training_job_id for item in approved_jobs):
             raise HTTPException(
                 status_code=404,
@@ -3349,6 +3388,24 @@ def create_app(
                 detail=_error(
                     "training_evidence_unavailable",
                     "The selected training package is unavailable.",
+                ),
+            )
+        artifact_trust = _artifact_trust_document(request_metadata, training_job_id)
+        if not artifact_trust["eligible_for_analysis"]:
+            invalidated = artifact_trust["status"] == "Invalidated"
+            raise HTTPException(
+                status_code=409,
+                detail=_error(
+                    (
+                        "training_artifact_invalidated"
+                        if invalidated
+                        else "training_artifact_trust_invalid"
+                    ),
+                    (
+                        "Confirmed leakage invalidated this training artifact."
+                        if invalidated
+                        else "Artifact trust evidence failed integrity verification."
+                    ),
                 ),
             )
         raw_package = training_job.result.get("package_path")
@@ -3438,6 +3495,9 @@ def create_app(
                     "The package does not match this experiment or training job.",
                 ),
             )
+        options["artifact_trust"] = _artifact_trust_document(
+            request_metadata, training_job.id
+        )
         return options, training_job, package, dataset, expected_sha
 
     def resolve_comparison_training_context(
@@ -3559,7 +3619,13 @@ def create_app(
                 ):
                     continue
                 items.append(
-                    {**_job_document(training_job), "experiment_id": experiment_id}
+                    {
+                        **_job_document(training_job),
+                        "experiment_id": experiment_id,
+                        "artifact_trust": _artifact_trust_document(
+                            request_metadata, training_job.id
+                        ),
+                    }
                 )
             except (HTTPException, ValueError, OSError, UnicodeError):
                 # This bounded listing exposes only job/experiment identity;

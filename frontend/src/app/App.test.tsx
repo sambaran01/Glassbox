@@ -631,13 +631,17 @@ describe("Glassbox browser workflow", () => {
       created_at: "2026-10-16T10:00:00Z",
       finished_at: null,
     });
-    apiMock.experimentJobs.mockResolvedValue([job("training-job", "training", "SUCCEEDED")]);
+    apiMock.experimentJobs.mockResolvedValue([{
+      ...job("training-job", "training", "SUCCEEDED"),
+      artifact_trust: { status: "Verified", eligible_for_analysis: true, evidence_integrity: "present", events: [], evidence_sha256: ["a".repeat(64)] },
+    }]);
     render(<App />);
     expect(await screen.findByRole("heading", { name: "EXP-2026-00001" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Open dataset & EDA" })).toHaveAttribute("href", `/datasets/${sampleDataset.dataset_hash}`);
     await userEvent.setup().click(screen.getByRole("tab", { name: "History" }));
     const jobLinks = await screen.findAllByRole("link", { name: /training-job/ });
     expect(jobLinks.some((link) => link.getAttribute("href") === "/jobs/training-job")).toBe(true);
+    expect(screen.getByText("Verified")).toBeInTheDocument();
   });
 
   it("renders prediction outputs returned by the service", async () => {

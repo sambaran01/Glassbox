@@ -37,7 +37,7 @@ function comparisonReport(value: JsonValue | undefined): ModelComparisonReport |
 }
 
 function runLabel(job: ModelComparisonRun): string {
-  return `${job.id.slice(0, 12)}… · ${job.experiment_id} · ${new Date(job.updated_at).toLocaleString()}`;
+  return `${job.id.slice(0, 12)}… · ${job.artifact_trust?.status ?? "Unverified"} · ${job.experiment_id} · ${new Date(job.updated_at).toLocaleString()}`;
 }
 
 export function ModelComparison({ experimentId, trainingJobs }: { experimentId: string; trainingJobs: JobRecord[] }) {

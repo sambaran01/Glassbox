@@ -12,7 +12,7 @@ import threading
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated, Literal, TypeAlias, cast
+from typing import Annotated, Any, Literal, TypeAlias, cast
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -422,8 +422,284 @@ class WorkerRuntime:
                     )
             self._log.error("job completion rejected", job_id=job.id, error=str(exc))
             return {"job_id": job.id, "status": "ownership_lost"}
+        try:
+            self._persist_artifact_trust(job, result)
+        except Exception as exc:
+            # The completed operation remains available, but absent durable
+            # trust evidence the API reports its artifact as Unverified.
+            self._log.error(
+                "artifact trust evidence could not be persisted",
+                job_id=job.id,
+                operation=job.kind,
+                error=str(exc),
+            )
         self._log.info("job completed", job_id=job.id, operation=job.kind)
         return {"job_id": job.id, **result, "status": completed.status.value}
+
+    def _persist_artifact_trust(self, job: Job, result: dict[str, object]) -> None:
+        """Append trust evidence after successful job completion."""
+        if job.kind not in {"training", "plan_approval", "leakage_scan"}:
+            return
+        from glassbox.orchestration.artifact_trust import (
+            build_trust_event,
+            confirmed_leakage_evidence,
+            resolve_trust_status,
+        )
+        from glassbox.orchestration.metadata.factory import open_metadata_store
+
+        metadata = open_metadata_store(self.settings)
+        try:
+            if job.kind == "training":
+                self._record_verified_training(job, result, metadata, build_trust_event)
+            elif job.kind == "plan_approval":
+                self._record_superseded_training(
+                    job, result, metadata, build_trust_event, resolve_trust_status
+                )
+            else:
+                self._record_invalidated_training(
+                    job,
+                    result,
+                    metadata,
+                    build_trust_event,
+                    confirmed_leakage_evidence,
+                )
+        finally:
+            metadata.close()
+
+    @staticmethod
+    def _record_verified_training(
+        job: Job,
+        result: dict[str, object],
+        metadata: Any,
+        build_trust_event: Any,
+    ) -> None:
+        dataset = result.get("dataset_fingerprint")
+        plan = result.get("plan_identity")
+        package_sha = result.get("package_manifest_sha256")
+        if not all(isinstance(value, str) for value in (dataset, plan, package_sha)):
+            raise ValueError("successful training result lacks trust identities")
+        projects = [
+            project
+            for project in metadata.list_projects()
+            if project.get("dataset_hash") == dataset
+            and project.get("current_plan_identity") == plan
+        ]
+        project_ids: list[str | None] = [
+            str(project["id"]) for project in projects
+        ] or [None]
+        evidence = {
+            "training_job_id": job.id,
+            "package_manifest_sha256": package_sha,
+            "plan_identity": plan,
+            "dataset_fingerprint": dataset,
+            "schema_fingerprint": result.get("schema_fingerprint"),
+            "manifest_verified": True,
+            "execution_provenance_verified": True,
+        }
+        for project_id in project_ids:
+            metadata.append_artifact_trust_event(
+                build_trust_event(
+                    training_job_id=job.id,
+                    status="Verified",
+                    reason_code="execution_provenance_verified",
+                    dataset_fingerprint=dataset,
+                    plan_identity=plan,
+                    package_manifest_sha256=package_sha,
+                    evidence=evidence,
+                    project_id=project_id,
+                )
+            )
+
+    @staticmethod
+    def _record_superseded_training(
+        job: Job,
+        result: dict[str, object],
+        metadata: Any,
+        build_trust_event: Any,
+        resolve_trust_status: Any,
+    ) -> None:
+        new_identity = result.get("plan_identity")
+        plan_path = result.get("plan_path")
+        if not isinstance(new_identity, str) or not isinstance(plan_path, str):
+            raise ValueError("successful plan approval lacks plan identity")
+        plan_id = Path(plan_path).stem
+        projects = [
+            project
+            for project in metadata.list_projects()
+            if project.get("current_plan_id") == plan_id
+            and project.get("current_plan_identity") == new_identity
+        ]
+        for project in projects:
+            project_id = str(project["id"])
+            events = metadata.list_artifact_trust_events(project_id=project_id)
+            by_training: dict[str, list[dict[str, object]]] = {}
+            for event in events:
+                training_job_id = event.get("training_job_id")
+                if isinstance(training_job_id, str):
+                    by_training.setdefault(training_job_id, []).append(event)
+            for training_job_id, history in by_training.items():
+                if resolve_trust_status(history)["status"] != "Verified":
+                    continue
+                current = history[-1]
+                if current.get("plan_identity") == new_identity:
+                    continue
+                dataset = current.get("dataset_fingerprint")
+                package_sha = current.get("package_manifest_sha256")
+                old_identity = current.get("plan_identity")
+                if not all(
+                    isinstance(value, str)
+                    for value in (dataset, package_sha, old_identity)
+                ):
+                    continue
+                metadata.append_artifact_trust_event(
+                    build_trust_event(
+                        training_job_id=training_job_id,
+                        status="Superseded",
+                        reason_code="approved_plan_superseded",
+                        dataset_fingerprint=dataset,
+                        plan_identity=old_identity,
+                        package_manifest_sha256=package_sha,
+                        project_id=project_id,
+                        evidence={
+                            "superseded_by_approval_job_id": job.id,
+                            "approved_plan_id": plan_id,
+                            "approved_plan_identity": new_identity,
+                            "previous_plan_identity": old_identity,
+                        },
+                    )
+                )
+
+    def _record_invalidated_training(
+        self,
+        job: Job,
+        result: dict[str, object],
+        metadata: Any,
+        build_trust_event: Any,
+        confirmed_leakage_evidence: Any,
+    ) -> None:
+        from glassbox.artifacts.package import verify_manifest
+        from glassbox.orchestration.leakage_artifacts import verify_scan_artifact
+        from glassbox.orchestration.leakage_job import LeakageScanPayload
+
+        payload = LeakageScanPayload.model_validate(job.payload)
+        if (
+            payload.training_job_id is None
+            or payload.plan_job_id is None
+            or payload.plan_identity is None
+        ):
+            return
+        training_job = self.jobs.get(payload.training_job_id)
+        if (
+            training_job is None
+            or training_job.kind != "training"
+            or training_job.status.value != "SUCCEEDED"
+            or training_job.result is None
+        ):
+            return
+        package_value = training_job.result.get("package_path")
+        package_sha = training_job.result.get("package_manifest_sha256")
+        dataset = training_job.result.get("dataset_fingerprint")
+        schema = training_job.result.get("schema_fingerprint")
+        plan_identity = training_job.result.get("plan_identity")
+        if not all(
+            isinstance(value, str)
+            for value in (package_value, package_sha, dataset, schema, plan_identity)
+        ):
+            return
+        if (
+            training_job.id != payload.training_job_id
+            or plan_identity != payload.plan_identity
+            or dataset != payload.dataset_fingerprint
+            or schema != payload.schema_fingerprint
+        ):
+            return
+        package = self._existing_directory(package_value, "package_path")
+        failures = verify_manifest(package)
+        if failures:
+            return
+        manifest_path = package / "manifest.json"
+        actual_package_sha = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+        if actual_package_sha != package_sha:
+            return
+        package_plan = json.loads(
+            (package / "metadata" / "plan.json").read_text(encoding="utf-8")
+        )
+        experiment = json.loads(
+            (package / "metadata" / "experiment.json").read_text(encoding="utf-8")
+        )
+        if package_plan.get("plan_identity") != plan_identity:
+            return
+        package_split = json.loads(
+            (package / "metadata" / "split-provenance.json").read_text(encoding="utf-8")
+        )
+        package_split_identity = package_split.get("split_identity")
+        if (
+            not isinstance(package_split_identity, str)
+            or len(package_split_identity) != 64
+        ):
+            return
+        winner = experiment.get("winner")
+        configs = package_plan.get("resolved_configurations")
+        if not isinstance(winner, str) or not isinstance(configs, dict):
+            return
+        winner_config = configs.get(winner)
+        preprocessing = (
+            winner_config.get("preprocessing")
+            if isinstance(winner_config, dict)
+            else None
+        )
+        included = (
+            preprocessing.get("included_columns")
+            if isinstance(preprocessing, dict)
+            else None
+        )
+        if not isinstance(included, list) or not all(
+            isinstance(column, str) for column in included
+        ):
+            return
+        scan_manifest_sha = result.get("artifact_manifest_sha256")
+        if not isinstance(scan_manifest_sha, str) or len(scan_manifest_sha) != 64:
+            return
+        scan, provenance = verify_scan_artifact(
+            self.settings.home,
+            job.id,
+            expected_project_id=payload.project_id,
+            expected_dataset_fingerprint=payload.dataset_fingerprint,
+            expected_manifest_sha256=scan_manifest_sha,
+        )
+        if (
+            scan.schema_fingerprint != schema
+            or scan.target != payload.target
+            or scan.task != payload.task
+            or scan.split_identity != package_split_identity
+            or provenance.get("split_identity") != package_split_identity
+        ):
+            return
+        evidence = confirmed_leakage_evidence(
+            findings=[item.model_dump(mode="json") for item in scan.findings],
+            provenance=provenance,
+            expected_training_job_id=training_job.id,
+            expected_plan_identity=plan_identity,
+            expected_dataset_fingerprint=dataset,
+            expected_split_identity=package_split_identity,
+            expected_package_manifest_sha256=package_sha,
+            included_features=set(included),
+            scan_manifest_sha256=scan_manifest_sha,
+        )
+        if evidence is None:
+            return
+        metadata.append_artifact_trust_event(
+            build_trust_event(
+                training_job_id=training_job.id,
+                status="Invalidated",
+                reason_code="confirmed_leakage_included_predictor",
+                dataset_fingerprint=dataset,
+                plan_identity=plan_identity,
+                package_manifest_sha256=package_sha,
+                project_id=payload.project_id,
+                evidence=evidence,
+            )
+        )
 
     def _heartbeat_loop(
         self,

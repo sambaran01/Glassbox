@@ -119,6 +119,15 @@ class MetadataStore(Protocol):
         target: str | None,
     ) -> dict[str, object]: ...
 
+    def append_artifact_trust_event(self, event: dict[str, object]) -> None: ...
+
+    def list_artifact_trust_events(
+        self,
+        *,
+        training_job_id: str | None = None,
+        project_id: str | None = None,
+    ) -> list[dict[str, object]]: ...
+
 
 def utc_now() -> datetime:
     """Return a timezone-aware UTC timestamp."""

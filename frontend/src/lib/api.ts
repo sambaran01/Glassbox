@@ -40,6 +40,36 @@ export interface JobRecord {
   plan_url?: string;
   report_url?: string;
   payload?: Record<string, JsonValue>;
+  artifact_trust?: ArtifactTrustDocument;
+}
+
+export type ArtifactTrustStatus =
+  | "Verified"
+  | "Superseded"
+  | "Invalidated"
+  | "Unverified";
+
+export interface ArtifactTrustEvent {
+  event_id: string;
+  schema_version: 1;
+  training_job_id: string;
+  project_id: string | null;
+  status: Exclude<ArtifactTrustStatus, "Unverified">;
+  reason_code: string;
+  dataset_fingerprint: string;
+  plan_identity: string;
+  package_manifest_sha256: string;
+  evidence: Record<string, JsonValue>;
+  evidence_sha256: string;
+  created_at: string;
+}
+
+export interface ArtifactTrustDocument {
+  status: ArtifactTrustStatus;
+  eligible_for_analysis: boolean;
+  evidence_integrity: "absent" | "present" | "invalid";
+  events: ArtifactTrustEvent[];
+  evidence_sha256: string[];
 }
 
 export interface DatasetRecord {
@@ -386,6 +416,7 @@ export interface FailureAnalysisOptions {
   excluded_feature_count: number;
   feature_selection_limit: number;
   supported: true;
+  artifact_trust: ArtifactTrustDocument;
 }
 
 export interface FailureAnalysisClassMetric {
@@ -566,6 +597,7 @@ export interface JobArtifactList {
   job_id: string;
   artifacts: JobArtifact[];
   pickle_export: { available: boolean; message: string } | null;
+  artifact_trust?: ArtifactTrustDocument | null;
 }
 
 export type JsonArtifactId = "configuration" | "metrics" | "preprocessing" | "decision-ledger" | "diagnostics" | "feature-importance" | "manifest";

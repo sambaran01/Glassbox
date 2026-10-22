@@ -318,8 +318,13 @@ def get_job_artifact(job: Job, home: Path, artifact_id: str) -> JobArtifact:
     raise ArtifactAccessError("artifact_not_found", "Artifact was not found.")
 
 
-def create_package_archive(package: Path, home: Path) -> Path:
-    """Create a deterministic ZIP transport containing verified package bytes."""
+def create_package_archive(
+    package: Path,
+    home: Path,
+    *,
+    trust_document: dict[str, object] | None = None,
+) -> Path:
+    """Package verified bytes plus optional external trust history."""
     if verify_manifest(package):
         raise ArtifactAccessError(
             "package_integrity_failure",
@@ -395,6 +400,20 @@ def create_package_archive(package: Path, home: Path) -> Path:
                 info.compress_type = zipfile.ZIP_DEFLATED
                 with path.open("rb") as source, archive.open(info, "w") as destination:
                     shutil.copyfileobj(source, destination, length=1024 * 1024)
+            if trust_document is not None:
+                trust_bytes = json.dumps(
+                    trust_document,
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                    allow_nan=False,
+                ).encode("utf-8")
+                info = zipfile.ZipInfo(
+                    "glassbox-artifact-trust.json",
+                    date_time=(1980, 1, 1, 0, 0, 0),
+                )
+                info.compress_type = zipfile.ZIP_DEFLATED
+                archive.writestr(info, trust_bytes)
         return archive_path
     except Exception:
         if "archive_path" in locals():

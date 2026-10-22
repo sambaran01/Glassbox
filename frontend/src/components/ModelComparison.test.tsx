@@ -9,6 +9,13 @@ const experimentId = "EXP-2026-00001";
 const baselineId = "a".repeat(32);
 const candidateId = "b".repeat(32);
 const comparisonId = "c".repeat(32);
+const artifactTrust = {
+  status: "Verified" as const,
+  eligible_for_analysis: true,
+  evidence_integrity: "present" as const,
+  events: [],
+  evidence_sha256: [],
+};
 
 function trainingJob(id: string): JobRecord {
   return {
@@ -37,6 +44,7 @@ function evidence(jobId: string, runExperimentId = experimentId): FailureAnalysi
     policy_version: "glassbox.failure-feature-eligibility/1",
     experiment_id: runExperimentId,
     training_job_id: jobId,
+    artifact_trust: artifactTrust,
     package_manifest_sha256: "a".repeat(64),
     model_name: jobId === baselineId ? "logistic" : "forest",
     estimator_class: jobId === baselineId ? "LogisticRegression" : "RandomForestClassifier",

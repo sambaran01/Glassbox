@@ -11,6 +11,7 @@ import pytest
 from sqlalchemy.orm import Session
 
 from glassbox.ledger.ledger import Ledger
+from glassbox.orchestration.artifact_trust import build_trust_event
 from glassbox.orchestration.metadata.migration import (
     MetadataMigrationConflict,
     migrate_sqlite_metadata_to_postgresql,
@@ -173,6 +174,17 @@ def test_sqlite_metadata_migration_dry_run_apply_and_retry(
                 created_at=datetime.now(UTC),
             )
         )
+    trust_event = build_trust_event(
+        training_job_id="f" * 32,
+        status="Verified",
+        reason_code="execution_provenance_verified",
+        dataset_fingerprint=hashlib.sha256(b"migration-dataset").hexdigest(),
+        plan_identity="b" * 64,
+        package_manifest_sha256="e" * 64,
+        evidence={"package_manifest_verified": True},
+        project_id=str(project["id"]),
+    )
+    store.append_artifact_trust_event(trust_event)
     store.close()
     source_sha256_before = hashlib.sha256(sqlite_path.read_bytes()).hexdigest()
 
@@ -185,6 +197,7 @@ def test_sqlite_metadata_migration_dry_run_apply_and_retry(
     assert dry_run_by_table["projects"].rows_to_copy == 1
     assert dry_run_by_table["project_plan_heads"].rows_to_copy == 1
     assert dry_run_by_table["leakage_decisions"].rows_to_copy == 1
+    assert dry_run_by_table["artifact_trust_events"].rows_to_copy == 1
     empty = PostgreSQLMetadataStore.connect(postgres_url, migrate=False)
     try:
         assert empty.get_project(str(project["id"])) is None
@@ -199,6 +212,10 @@ def test_sqlite_metadata_migration_dry_run_apply_and_retry(
     reopened = PostgreSQLMetadataStore.connect(postgres_url, migrate=False)
     try:
         assert reopened.get_project(str(project["id"])) is not None
+        assert (
+            reopened.list_artifact_trust_events(training_job_id="f" * 32)[0]["status"]
+            == "Verified"
+        )
         assert len(reopened.ledger_store_for(run_id).list_for_run(run_id)) == 1
         appended = Ledger(reopened.ledger_store_for(run_id), run_id).record(
             stage="migration_check",

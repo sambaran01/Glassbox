@@ -11,6 +11,7 @@ from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import IntegrityError
 
 from glassbox.ledger import InMemoryLedgerStore, Ledger
+from glassbox.orchestration.artifact_trust import build_trust_event
 from glassbox.orchestration.metadata.models import Base
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 
@@ -266,6 +267,7 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "projects",
         "project_plan_heads",
         "leakage_decisions",
+        "artifact_trust_events",
     }
     # SQLAlchemy metadata is the same declarative metadata used as Alembic's target.
     assert set(Base.metadata.tables) == {
@@ -280,11 +282,57 @@ def test_migration_fresh_reopen_and_models_match(tmp_path: Path) -> None:
         "projects",
         "project_plan_heads",
         "leakage_decisions",
+        "artifact_trust_events",
     }
     with engine.connect() as connection:
         context = MigrationContext.configure(connection)
         assert compare_metadata(context, Base.metadata) == []
     engine.dispose()
+
+
+def test_artifact_trust_events_are_persistent_idempotent_and_immutable(
+    tmp_path: Path,
+) -> None:
+    store = _store(tmp_path / "artifact-trust.db")
+    _, version, _ = store.register_dataset(
+        name="trust",
+        dataset_hash="a" * 64,
+        schema_hash="b" * 64,
+        source_sha256="c" * 64,
+        rows=1,
+        columns=1,
+        size_bytes=1,
+        storage_uri="registered://trust",
+    )
+    project = store.create_project(name="trust project", dataset_version_id=version)
+    verified = build_trust_event(
+        training_job_id="d" * 32,
+        status="Verified",
+        reason_code="execution_provenance_verified",
+        dataset_fingerprint="a" * 64,
+        plan_identity="e" * 64,
+        package_manifest_sha256="f" * 64,
+        project_id=str(project["id"]),
+        evidence={"package_manifest_verified": True},
+    )
+
+    store.append_artifact_trust_event(verified)
+    store.append_artifact_trust_event(verified)
+    assert len(store.list_artifact_trust_events(training_job_id="d" * 32)) == 1
+
+    conflicting = {**verified, "reason_code": "changed_after_recording"}
+    with pytest.raises(ValueError, match="identity does not match"):
+        store.append_artifact_trust_event(conflicting)
+    store.close()
+
+    reopened = _store(tmp_path / "artifact-trust.db")
+    events = reopened.list_artifact_trust_events(
+        training_job_id="d" * 32,
+        project_id=str(project["id"]),
+    )
+    assert events[0]["status"] == "Verified"
+    assert events[0]["evidence"] == {"package_manifest_verified": True}
+    reopened.close()
 
 
 def test_experiment_ids_are_unique_concurrently(tmp_path: Path) -> None:

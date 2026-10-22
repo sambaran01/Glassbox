@@ -14,10 +14,12 @@ import numpy as np
 import pyarrow.parquet as pq
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 
 from glassbox.api.app import create_app
 from glassbox.api.config import ServiceConfig
 from glassbox.core.settings import Settings
+from glassbox.orchestration.artifact_trust import build_trust_event
 from glassbox.orchestration.jobs import JobStatus
 from glassbox.orchestration.metadata.sqlite_store import SQLiteMetadataStore
 from glassbox.orchestration.sqlite_jobs import SQLiteJobQueue
@@ -521,6 +523,7 @@ def test_http_upload_to_approved_training_and_prediction(
     artifacts = _request(app, "GET", f"/api/v1/jobs/{training_job['id']}/artifacts")
     assert artifacts.status_code == 200
     artifact_document = artifacts.json()
+    assert artifact_document["artifact_trust"]["status"] == "Verified"
     artifact_ids = {item["id"] for item in artifact_document["artifacts"]}
     assert {
         "training-script",
@@ -566,15 +569,82 @@ def test_http_upload_to_approved_training_and_prediction(
         script_response.headers["x-glassbox-artifact-identity"]
         == manifest["files"]["source/training.py"]["sha256"]
     )
+
+    assert training_record.result is not None
+    invalidation = build_trust_event(
+        training_job_id=training_job["id"],
+        status="Invalidated",
+        reason_code="confirmed_leakage_included_predictor",
+        dataset_fingerprint=str(training_record.result["dataset_fingerprint"]),
+        plan_identity=str(training_record.result["plan_identity"]),
+        package_manifest_sha256=str(training_record.result["package_manifest_sha256"]),
+        evidence={"confirmed_finding_ids": ["a" * 64]},
+    )
+    metadata.append_artifact_trust_event(invalidation)
+    invalidated_artifacts = _request(
+        app, "GET", f"/api/v1/jobs/{training_job['id']}/artifacts"
+    ).json()
+    assert invalidated_artifacts["artifact_trust"]["status"] == "Invalidated"
+    options_after_invalidation = _request(
+        app,
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/failure-analysis/options",
+        params={"training_job_id": training_job["id"]},
+    )
+    assert options_after_invalidation.status_code == 409
+    assert (
+        options_after_invalidation.json()["error"]["code"]
+        == "training_artifact_invalidated"
+    )
+    comparison_runs = _request(app, "GET", "/api/v1/model-comparison-runs").json()
+    assert (
+        next(
+            item
+            for item in comparison_runs["items"]
+            if item["id"] == training_job["id"]
+        )["artifact_trust"]["status"]
+        == "Invalidated"
+    )
     archive_response = _request(
         app,
         "GET",
         f"/api/v1/jobs/{training_job['id']}/artifacts/model-package",
     )
     assert archive_response.status_code == 200
+    assert archive_response.headers["x-glassbox-artifact-trust"] == "Invalidated"
     with ZipFile(BytesIO(archive_response.content)) as archive:
         assert archive.read("source/training.py") == expected_script
         assert "manifest.json" in archive.namelist()
+        assert json.loads(archive.read("glassbox-artifact-trust.json"))["status"] == (
+            "Invalidated"
+        )
+    with metadata.engine.begin() as connection:
+        connection.execute(
+            text(
+                "UPDATE artifact_trust_events SET evidence_json = :evidence "
+                "WHERE event_id = :event_id"
+            ),
+            {
+                "evidence": '{"confirmed_finding_ids":[]}',
+                "event_id": invalidation["event_id"],
+            },
+        )
+    corrupted_history = _request(
+        app, "GET", f"/api/v1/jobs/{training_job['id']}/artifacts"
+    ).json()["artifact_trust"]
+    assert corrupted_history["status"] == "Unverified"
+    assert corrupted_history["evidence_integrity"] == "invalid"
+    assert corrupted_history["eligible_for_analysis"] is False
+    corrupted_options = _request(
+        app,
+        "GET",
+        f"/api/v1/experiments/{experiment_id}/failure-analysis/options",
+        params={"training_job_id": training_job["id"]},
+    )
+    assert corrupted_options.status_code == 409
+    assert corrupted_options.json()["error"]["code"] == (
+        "training_artifact_trust_invalid"
+    )
     assert (
         _request(
             app,

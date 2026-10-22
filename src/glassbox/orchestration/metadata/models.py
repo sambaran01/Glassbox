@@ -201,6 +201,46 @@ class LeakageDecisionRecord(Base):
     )
 
 
+class ArtifactTrustEvent(Base):
+    """Append-only evidence changing the trust state of a training package."""
+
+    __tablename__ = "artifact_trust_events"
+    __table_args__ = (
+        CheckConstraint("schema_version = 1", name="ck_artifact_trust_version"),
+        CheckConstraint(
+            "status IN ('Verified', 'Superseded', 'Invalidated')",
+            name="ck_artifact_trust_status",
+        ),
+        Index(
+            "ix_artifact_trust_training_created",
+            "training_job_id",
+            "created_at",
+        ),
+        Index(
+            "ix_artifact_trust_project_created",
+            "project_id",
+            "created_at",
+        ),
+    )
+
+    event_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    schema_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    training_job_id: Mapped[str] = mapped_column(String(32), nullable=False)
+    project_id: Mapped[str | None] = mapped_column(
+        ForeignKey("projects.id", ondelete="RESTRICT")
+    )
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    reason_code: Mapped[str] = mapped_column(String(100), nullable=False)
+    dataset_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    plan_identity: Mapped[str] = mapped_column(String(64), nullable=False)
+    package_manifest_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    evidence_json: Mapped[str] = mapped_column(Text, nullable=False)
+    evidence_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
+
+
 class ExperimentRun(Base):
     __tablename__ = "experiment_runs"
     __table_args__ = (Index("ix_experiment_runs_experiment_id", "experiment_id"),)

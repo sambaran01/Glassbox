@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import uuid
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from sqlalchemy.orm import Session
 from glassbox.ledger.models import Actor, LedgerEntry
 from glassbox.ledger.store import LedgerStore
 from glassbox.orchestration.metadata.models import (
+    ArtifactTrustEvent,
     Dataset,
     DatasetVersion,
     Experiment,
@@ -624,6 +626,100 @@ class SQLAlchemyMetadataStore(MetadataStore):
                 row.updated_at = datetime.now(UTC)
                 session.flush()
                 return self._project_dict(session, row)
+
+    def append_artifact_trust_event(self, event: dict[str, object]) -> None:
+        """Append one immutable, idempotent artifact trust record."""
+        from glassbox.leakage.models import canonical_bytes
+
+        event_id = event.get("event_id")
+        if not isinstance(event_id, str) or len(event_id) != 64:
+            raise ValueError("artifact trust event identity is invalid")
+        event_body = {key: value for key, value in event.items() if key != "event_id"}
+        if hashlib.sha256(canonical_bytes(event_body)).hexdigest() != event_id:
+            raise ValueError("artifact trust event identity does not match its content")
+        event_json = json.dumps(
+            event.get("evidence"),
+            ensure_ascii=False,
+            sort_keys=True,
+            separators=(",", ":"),
+            allow_nan=False,
+        )
+        evidence_digest = hashlib.sha256(
+            canonical_bytes(json.loads(event_json))
+        ).hexdigest()
+        if evidence_digest != event.get("evidence_sha256"):
+            raise ValueError("artifact trust evidence checksum is invalid")
+        row_values = {
+            "event_id": event_id,
+            "schema_version": event.get("schema_version"),
+            "training_job_id": event.get("training_job_id"),
+            "project_id": event.get("project_id"),
+            "status": event.get("status"),
+            "reason_code": event.get("reason_code"),
+            "dataset_fingerprint": event.get("dataset_fingerprint"),
+            "plan_identity": event.get("plan_identity"),
+            "package_manifest_sha256": event.get("package_manifest_sha256"),
+            "evidence_json": event_json,
+            "evidence_sha256": event.get("evidence_sha256"),
+        }
+        with Session(self.engine) as session:
+            with session.begin():
+                current = session.get(ArtifactTrustEvent, event_id)
+                if current is not None:
+                    existing = {
+                        key: getattr(current, key)
+                        for key in row_values
+                        if key != "evidence_json"
+                    }
+                    expected = {
+                        key: value
+                        for key, value in row_values.items()
+                        if key != "evidence_json"
+                    }
+                    if existing != expected or current.evidence_json != event_json:
+                        raise ValueError("artifact trust event ID conflicts")
+                    return
+                session.add(
+                    ArtifactTrustEvent(
+                        **row_values,
+                        created_at=datetime.now(UTC),
+                    )
+                )
+
+    def list_artifact_trust_events(
+        self,
+        *,
+        training_job_id: str | None = None,
+        project_id: str | None = None,
+    ) -> list[dict[str, object]]:
+        with Session(self.engine) as session:
+            statement = select(ArtifactTrustEvent).order_by(
+                ArtifactTrustEvent.created_at,
+                ArtifactTrustEvent.event_id,
+            )
+            if training_job_id is not None:
+                statement = statement.where(
+                    ArtifactTrustEvent.training_job_id == training_job_id
+                )
+            if project_id is not None:
+                statement = statement.where(ArtifactTrustEvent.project_id == project_id)
+            return [
+                {
+                    "event_id": row.event_id,
+                    "schema_version": row.schema_version,
+                    "training_job_id": row.training_job_id,
+                    "project_id": row.project_id,
+                    "status": row.status,
+                    "reason_code": row.reason_code,
+                    "dataset_fingerprint": row.dataset_fingerprint,
+                    "plan_identity": row.plan_identity,
+                    "package_manifest_sha256": row.package_manifest_sha256,
+                    "evidence": json.loads(row.evidence_json),
+                    "evidence_sha256": row.evidence_sha256,
+                    "created_at": row.created_at,
+                }
+                for row in session.scalars(statement)
+            ]
 
 
 class SQLiteMetadataStore(SQLAlchemyMetadataStore):

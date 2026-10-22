@@ -27,8 +27,9 @@ _TABLE_ORDER = (
     "projects",
     "project_plan_heads",
     "leakage_decisions",
+    "artifact_trust_events",
 )
-_EXPECTED_SQLITE_REVISION = "0009_leakage_decisions"
+_EXPECTED_SQLITE_REVISION = "0010_artifact_trust"
 _FETCH_BATCH_SIZE = 500
 
 

@@ -119,13 +119,17 @@ export function ErrorNotice({ message, onRetry }: { message: string; onRetry?: (
   );
 }
 
-const statusClass: Record<JobStatus, string> = {
+const statusClass: Record<string, string> = {
   QUEUED: "queued",
   RUNNING: "running",
   SUCCEEDED: "succeeded",
   FAILED: "failed",
   CANCELLED: "cancelled",
   TIMED_OUT: "timed-out",
+  VERIFIED: "succeeded",
+  SUPERSEDED: "queued",
+  INVALIDATED: "failed",
+  UNVERIFIED: "unknown",
 };
 
 export function StatusBadge({ status }: { status: JobStatus | string }) {

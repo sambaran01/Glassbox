@@ -13,6 +13,13 @@ import {
 const experimentId = "EXP-2026-00001";
 const trainingJobId = "a".repeat(32);
 const analysisJobId = "b".repeat(32);
+const artifactTrust = {
+  status: "Verified" as const,
+  eligible_for_analysis: true,
+  evidence_integrity: "present" as const,
+  events: [],
+  evidence_sha256: [],
+};
 
 const trainingJob: JobRecord = {
   id: trainingJobId,
@@ -164,6 +171,7 @@ describe("FailureLab", () => {
       policy_version: "glassbox.failure-feature-eligibility/1",
       experiment_id: experimentId,
       training_job_id: trainingJobId,
+      artifact_trust: artifactTrust,
       package_manifest_sha256: "1".repeat(64),
       eligible_features: ["signal"],
       eligible_feature_count: 1,
@@ -197,6 +205,7 @@ describe("FailureLab", () => {
       policy_version: "glassbox.failure-feature-eligibility/1",
       experiment_id: experimentId,
       training_job_id: trainingJobId,
+      artifact_trust: artifactTrust,
       package_manifest_sha256: "1".repeat(64),
       eligible_features: ["signal"],
       eligible_feature_count: 1,
@@ -262,6 +271,7 @@ describe("FailureLab", () => {
       policy_version: "glassbox.failure-feature-eligibility/1",
       experiment_id: experimentId,
       training_job_id: trainingJobId,
+      artifact_trust: artifactTrust,
       package_manifest_sha256: "1".repeat(64),
       eligible_features: [],
       eligible_feature_count: 0,
