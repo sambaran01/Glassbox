@@ -1,5 +1,9 @@
 # STATE.md
 
+## AWS first-deployment incident (2026-10-22)
+
+The first CloudFront deployment exposed a startup mismatch: AWS Compose set `GLASSBOX_MEMORY_GB=1` for API and worker, while `Settings` requires at least 2 GiB. PostgreSQL initialized, but the API restart loop blocked worker and NGINX startup, producing a CloudFront 504. The AWS overlay now uses 2 GiB for both services. A non-destructive host recovery and reviewed release update are required for the live instance; do not replace EC2 or delete the data volume.
+
 ## AWS CloudFront demo update (2026-10-22)
 
 The active AWS deployment source uses CloudFront's default HTTPS hostname, an edge invite gate, NGINX origin-token verification, and the existing restricted public-demo API mode. It is a shared workspace. Generated-code training and dependent public workflows remain disabled pending a defensible sandbox. The origin hop is HTTP. Terraform validation is local evidence only; no new CloudFront/EC2 deployment or live acceptance has occurred. See ADR 0024 and `infra/terraform/aws/README.md`.

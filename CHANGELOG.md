@@ -4,6 +4,9 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 
 ## [Unreleased]
 
+### Fixed
+- Corrected the AWS Compose API and worker resource budget to the application's 2 GiB minimum. The previous 1 GiB setting caused FastAPI startup validation to fail, leaving NGINX unstarted and CloudFront returning 504.
+
 ### AWS CloudFront demo
 - Replaced the Caddy/custom-domain edge with a Terraform-managed CloudFront default HTTPS hostname, edge invite gate, CloudFront-only EC2 ingress, and NGINX origin-token routing. Terraform now generates the invite and origin credentials, while preserving the separately managed PostgreSQL password. Public generated-code training restrictions remain in force.
 

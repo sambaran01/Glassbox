@@ -134,6 +134,8 @@ def test_public_aws_edge_requires_invite_and_origin_token() -> None:
     assert "mem_limit: 3g" in compose_overlay
     assert 'GLASSBOX_API_PUBLIC_DEMO_MAX_ROWS: "10000"' in compose_overlay
     assert 'GLASSBOX_API_PUBLIC_DEMO_MAX_COLUMNS: "100"' in compose_overlay
+    assert compose_overlay.count('GLASSBOX_MEMORY_GB: "2"') == 2
+    assert 'GLASSBOX_MEMORY_GB: "1"' not in compose_overlay
     assert "healthcheck:" in compose_overlay
     assert "docker.sock" not in compose_overlay
     assert "privileged:" not in compose_overlay
