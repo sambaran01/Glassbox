@@ -1486,3 +1486,21 @@ regressions (15 passed), and browser acceptance (1 passed). The service runtime
 lock now installs Ruff 0.16.10, resolving the generated-training
 `TRAINER_ERROR`. M6 PostgreSQL workers (9 passed, 6 warnings) and M5 clean-
 machine acceptance also passed. PR #1 remains draft; no merge was performed.
+
+## Local test and benchmark artifact retention
+
+Pytest's default temporary paths are managed outside the checkout. When using
+`--basetemp`, pytest removes that directory at the start of the run, then leaves
+the new run's files in place afterward. Use a path under the system temporary
+directory for routine runs; keep a repository-local base only while diagnosing
+a failure, and preserve the needed failure report before removing the execution
+home. Do not use `.audit_tmp` as a generic scratch directory because it also
+contains indexed evidence.
+
+The benchmark harness intentionally retains its small JSON summaries and
+reuses generated datasets under `data/`. Worker scratch uses temporary
+directories, but separate benchmark homes can each store another full dataset
+copy. Keep one canonical dataset where a run can share it; before deleting a
+home copy, verify its SHA-256 against the retained dataset and keep the run's
+summary, metrics, and manifest. Git ignore rules prevent these outputs from
+being committed; they do not remove them from disk.
