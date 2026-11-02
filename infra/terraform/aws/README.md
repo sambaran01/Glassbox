@@ -49,7 +49,7 @@ datasets, jobs, and artifacts. Take a snapshot and/or logical database backup
 first if any of that data must be kept. The external PostgreSQL password
 SecureString is not Terraform-managed and remains in SSM.
 
-From `C:\Users\Lenovo\Desktop\Glassbox` in PowerShell, commit intended source changes and ensure `git status --short` is empty. Verify the account without printing credentials:
+From the repository root in PowerShell, commit intended source changes and ensure `git status --short` is empty. Verify the account without printing credentials:
 
 ```powershell
 $region = 'ap-south-2'

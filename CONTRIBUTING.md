@@ -4,15 +4,10 @@ Thanks for contributing. Read [AGENTS.md](AGENTS.md) first; its rules apply to h
 
 ## Setup
 
-```bash
-git clone https://github.com/<your-username>/Glassbox.git
-cd Glassbox
-python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-pip install -e .
-pre-commit install                 # once .pre-commit-config.yaml exists
-```
+Use the platform-specific installation steps in the
+[README quickstart](README.md#installation). For the full Python test suite,
+install the constrained service and XGBoost test dependencies listed in the
+[testing guide](README.md#testing-and-quality-checks).
 
 ## Branches and commits
 

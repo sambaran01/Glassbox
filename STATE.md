@@ -1,5 +1,30 @@
 # STATE.md
 
+## GitHub and fresh-clone audit (2026-11-02)
+
+Audited GitHub `main` and an independent clone at `81e3fe2`. The clone installed
+with Python 3.12 and the CI constraints, and the frontend passed typecheck,
+lint, production build, and 65 tests. A synthetic dataset completed ingest,
+profile, EDA, Decision Ledger, approved-plan training, and artifact packaging.
+The browser upload and EDA job completed through the separate worker. The
+Windows non-slow Python run reached a resource admission failure when host
+availability fell below the test's 0.58 GiB requirement; that test passed alone
+after availability recovered to 0.93 GiB, so the full suite is not verified on
+this host. Docker Compose built and started the API, worker, web, and PostgreSQL
+services in the clone using alternate localhost ports because port 5432 was
+unavailable; API readiness, web HTTP 200, and PostgreSQL readiness passed.
+Terraform 1.16.5 formatting, init without backend, and validation passed.
+Onboarding examples and CI triggers were corrected in the working tree, but
+hosted checks have not run for these unpushed changes. GitHub's repository is
+private. Push review is blocked because existing outgoing commits contain
+binary design-review screenshots and history rewriting is prohibited.
+
+## README architecture diagram rendering (2026-10-23)
+
+Replaced the root README's Mermaid embed with a static SVG so the GitHub page
+does not depend on Mermaid's rich-display renderer. The editable source remains
+in `docs/architecture-runtime.mmd`; the README references the checked-in SVG.
+
 ## Responsive workspace header (2026-10-23)
 
 Reserved a bounded action column in the shared workspace header so long

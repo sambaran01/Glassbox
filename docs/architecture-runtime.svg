@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1420" height="760" viewBox="0 0 1420 760" role="img" aria-labelledby="title description">
+  <title id="title">Glassbox runtime flow</title>
+  <desc id="description">CLI and browser users enter Glassbox through the CLI or React workspace. The browser reaches FastAPI through Nginx. A worker runs approved generated scripts through a monitored subprocess runner. The scripts and API use the Glassbox core, queue, metadata home, and artifact package.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 Z" fill="#52647a"/>
+    </marker>
+    <marker id="arrow-blue" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto">
+      <path d="M0,0 L9,4.5 L0,9 Z" fill="#3973c5"/>
+    </marker>
+  </defs>
+  <rect width="1420" height="760" rx="18" fill="#f7f9fc"/>
+  <text x="32" y="42" fill="#172b4d" font-family="Segoe UI, Arial, sans-serif" font-size="28" font-weight="700">Glassbox runtime flow</text>
+  <text x="32" y="68" fill="#52647a" font-family="Segoe UI, Arial, sans-serif" font-size="15">Browser and CLI workflows share the Glassbox core and artifact home.</text>
+  <text x="32" y="105" fill="#66788f" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.2">ENTRY POINTS</text>
+  <text x="270" y="95" fill="#66788f" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.2">WEB AND EXECUTION</text>
+  <text x="1050" y="235" fill="#66788f" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.2">CORE</text>
+  <text x="1040" y="440" fill="#66788f" font-family="Segoe UI, Arial, sans-serif" font-size="13" font-weight="700" letter-spacing="1.2">STATE AND ARTIFACTS</text>
+
+  <g fill="none" stroke="#718198" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)">
+    <path d="M205 345 C238 310 238 160 270 145"/>
+    <path d="M205 395 C238 430 238 525 270 540"/>
+    <path d="M465 540 H520"/>
+    <path d="M710 540 H770"/>
+    <path d="M465 145 H985 V310 H1050"/>
+    <path d="M770 315 H710"/>
+    <path d="M520 315 H465"/>
+    <path d="M465 315 H490 V405 H1020 V350 H1050" stroke="#7558b8" marker-end="url(#arrow)"/>
+    <path d="M960 520 H1010 V510 H1040" stroke="#3973c5" marker-end="url(#arrow-blue)"/>
+    <path d="M960 550 H1000 V675 H1040" stroke="#3973c5" marker-end="url(#arrow-blue)"/>
+    <path d="M865 355 V420 H1018 V510 H1040"/>
+    <path d="M960 290 H990 V675 H1040"/>
+    <path d="M465 335 H480 V610 H735 V670 H770" stroke="#7558b8" marker-end="url(#arrow)"/>
+    <path d="M960 670 H1040"/>
+    <path d="M1235 320 H1250 V198 H1260"/>
+    <path d="M1235 345 H1260"/>
+  </g>
+  <path d="M1245 510 H1260" fill="none" stroke="#718198" stroke-width="2.2" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+
+  <g font-family="Segoe UI, Arial, sans-serif" text-anchor="middle">
+    <g>
+      <rect x="30" y="310" width="175" height="110" rx="12" fill="#edf3fb" stroke="#8ba6ca" stroke-width="1.5"/>
+      <text x="117.5" y="355" fill="#203754" font-size="19" font-weight="700">Users</text>
+      <text x="117.5" y="382" fill="#52647a" font-size="15">CLI or browser</text>
+    </g>
+    <g>
+      <rect x="270" y="105" width="195" height="80" rx="12" fill="#edf3fb" stroke="#8ba6ca" stroke-width="1.5"/>
+      <text x="367.5" y="153" fill="#203754" font-size="18" font-weight="700">Glassbox CLI</text>
+    </g>
+    <g>
+      <rect x="270" y="500" width="195" height="80" rx="12" fill="#edf3fb" stroke="#8ba6ca" stroke-width="1.5"/>
+      <text x="367.5" y="534" fill="#203754" font-size="17" font-weight="700">React browser</text>
+      <text x="367.5" y="557" fill="#52647a" font-size="14">workspace</text>
+    </g>
+    <g>
+      <rect x="520" y="500" width="190" height="80" rx="12" fill="#eef2ff" stroke="#8a8bd1" stroke-width="1.5"/>
+      <text x="615" y="534" fill="#303369" font-size="17" font-weight="700">Nginx web</text>
+      <text x="615" y="557" fill="#595b88" font-size="14">same-origin API proxy</text>
+    </g>
+    <g>
+      <rect x="770" y="500" width="190" height="80" rx="12" fill="#eef2ff" stroke="#8a8bd1" stroke-width="1.5"/>
+      <text x="865" y="545" fill="#303369" font-size="18" font-weight="700">FastAPI service</text>
+    </g>
+    <g>
+      <rect x="270" y="275" width="195" height="90" rx="12" fill="#fff4e6" stroke="#d6a15d" stroke-width="1.5"/>
+      <text x="367.5" y="312" fill="#66451e" font-size="17" font-weight="700">Generated scripts</text>
+      <text x="367.5" y="338" fill="#80633d" font-size="14">training.py / search.py</text>
+    </g>
+    <g>
+      <rect x="520" y="275" width="190" height="80" rx="12" fill="#fff4e6" stroke="#d6a15d" stroke-width="1.5"/>
+      <text x="615" y="309" fill="#66451e" font-size="17" font-weight="700">Monitored runner</text>
+      <text x="615" y="332" fill="#80633d" font-size="14">subprocess</text>
+    </g>
+    <g>
+      <rect x="770" y="275" width="190" height="80" rx="12" fill="#fff4e6" stroke="#d6a15d" stroke-width="1.5"/>
+      <text x="865" y="322" fill="#66451e" font-size="17" font-weight="700">Glassbox worker</text>
+    </g>
+    <g>
+      <rect x="1050" y="290" width="185" height="100" rx="12" fill="#eaf5ef" stroke="#69a889" stroke-width="1.8"/>
+      <text x="1142.5" y="333" fill="#234d3a" font-size="17" font-weight="700">Glassbox Python core</text>
+      <text x="1142.5" y="360" fill="#47735c" font-size="14">shared algorithms</text>
+    </g>
+    <g>
+      <rect x="1260" y="160" width="125" height="76" rx="12" fill="#eaf5ef" stroke="#69a889" stroke-width="1.5"/>
+      <text x="1322.5" y="186" fill="#234d3a" font-size="15" font-weight="700">Data engine</text>
+      <text x="1322.5" y="207" fill="#47735c" font-size="12">DuckDB / PyArrow</text>
+      <text x="1322.5" y="225" fill="#47735c" font-size="12">Polars</text>
+    </g>
+    <g>
+      <rect x="1260" y="300" width="125" height="76" rx="12" fill="#eaf5ef" stroke="#69a889" stroke-width="1.5"/>
+      <text x="1322.5" y="345" fill="#234d3a" font-size="15" font-weight="700">Decision Ledger</text>
+    </g>
+    <g>
+      <rect x="1040" y="465" width="205" height="85" rx="12" fill="#f0f3f7" stroke="#9aa8b8" stroke-width="1.5"/>
+      <text x="1142.5" y="500" fill="#33445a" font-size="17" font-weight="700">Job queue</text>
+      <text x="1142.5" y="525" fill="#5f6f81" font-size="14">SQLite or PostgreSQL</text>
+    </g>
+    <g>
+      <rect x="1260" y="465" width="125" height="85" rx="12" fill="#f0f3f7" stroke="#9aa8b8" stroke-width="1.5"/>
+      <text x="1322.5" y="499" fill="#33445a" font-size="14" font-weight="700">PostgreSQL 16</text>
+      <text x="1322.5" y="523" fill="#5f6f81" font-size="13">Compose only</text>
+    </g>
+    <g>
+      <rect x="770" y="630" width="190" height="80" rx="12" fill="#f0f3f7" stroke="#9aa8b8" stroke-width="1.5"/>
+      <text x="865" y="663" fill="#33445a" font-size="16" font-weight="700">Model package</text>
+      <text x="865" y="686" fill="#5f6f81" font-size="14">SHA-256 manifest</text>
+    </g>
+    <g>
+      <rect x="1040" y="630" width="205" height="85" rx="12" fill="#f0f3f7" stroke="#9aa8b8" stroke-width="1.5"/>
+      <text x="1142.5" y="664" fill="#33445a" font-size="16" font-weight="700">GLASSBOX_HOME</text>
+      <text x="1142.5" y="689" fill="#5f6f81" font-size="13">metadata, datasets, artifacts</text>
+    </g>
+  </g>
+</svg>

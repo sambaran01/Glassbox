@@ -141,26 +141,10 @@ not establish equivalent LightGBM/XGBoost behavior or a hard memory cap.
 
 ### Runtime flow
 
-```mermaid
-flowchart LR
-    User[CLI user or browser user] --> CLI[Glassbox CLI]
-    User --> Browser[React browser workspace]
-    Browser -->|same-origin requests| Web[Nginx static web container]
-    Web -->|/api proxy| API[FastAPI service]
-    CLI --> Core[Glassbox Python core]
-    API --> Queue[Job queue: SQLite standalone, PostgreSQL in Compose]
-    API --> Home[(GLASSBOX_HOME: metadata, datasets, artifacts)]
-    Worker[Separate Glassbox worker] --> Queue
-    Worker --> Home
-    Worker --> Runner[Monitored subprocess runner]
-    Runner --> Generated[Approved generated training.py / search.py]
-    Generated --> Core
-    Core --> Engine[DuckDB / PyArrow / Polars data engine]
-    Core --> Ledger[Decision Ledger]
-    Generated --> Package[Model package + SHA-256 manifest]
-    Package --> Home
-    Queue -. local Compose service .-> Postgres[(PostgreSQL 16)]
-```
+![Glassbox runtime flow](docs/architecture-runtime.svg)
+
+The [editable Mermaid source](docs/architecture-runtime.mmd) is kept alongside
+the static image.
 
 The job queue stores job state and progress. It does not replace Glassbox's
 metadata and artifact home: dataset metadata, uploads, and model artifacts
@@ -217,8 +201,8 @@ access.
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
-python -m pip install -e .
+python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+python -m pip install -c requirements-ci-constraints.txt -e .
 glassbox version
 glassbox --help
 ```
@@ -227,8 +211,8 @@ If PowerShell blocks activation, use the Python executable directly for
 commands instead:
 
 ```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
-.\.venv\Scripts\python.exe -m pip install -e .
+.\.venv\Scripts\python.exe -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+.\.venv\Scripts\python.exe -m pip install -c requirements-ci-constraints.txt -e .
 .\.venv\Scripts\glassbox.exe --help
 ```
 
@@ -238,8 +222,8 @@ commands instead:
 python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r requirements-dev.txt
-python -m pip install -e .
+python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+python -m pip install -c requirements-ci-constraints.txt -e .
 glassbox version
 glassbox --help
 ```
@@ -250,14 +234,14 @@ Install the PostgreSQL queue and HTTP service dependencies when running the
 API outside the Compose image:
 
 ```powershell
-python -m pip install -e ".[service]"
+python -m pip install -c requirements-ci-constraints.txt -e ".[service]"
 ```
 
 Install the separately pinned optional XGBoost package for its supported
 in-memory and external-memory workflows:
 
 ```powershell
-python -m pip install -r requirements-extras.txt
+python -m pip install -c requirements-ci-constraints.txt -r requirements-extras.txt
 ```
 
 The optional packages are not needed for a basic SQLite-backed CLI workflow.
@@ -273,7 +257,15 @@ below use placeholders such as `<dataset-prefix>`; obtain the prefix from
 ### Ingest, inspect, and analyze a dataset
 
 ```powershell
-glassbox ingest .\data\customers.csv
+python -m benchmarks.generate --rows 5000 --cols 12 --out .\data\glassbox-demo.parquet --task binary
+glassbox ingest .\data\glassbox-demo.parquet
+```
+
+The generator creates a deterministic synthetic dataset; no private or
+downloaded data is required. The `data/` directory is ignored by Git.
+Alternatively, ingest your own CSV or Parquet file.
+
+```powershell
 glassbox datasets list
 glassbox profile <dataset-prefix>
 glassbox eda <dataset-prefix> --target churn --analyzers all
@@ -295,7 +287,7 @@ glassbox plan <dataset-prefix> --target churn --model lightgbm `
   --training-mode auto --memory-gb 2 --threads 1 --time-minutes 30 `
   --output-yaml .\plan.yaml
 glassbox plan-validate .\plan.yaml
-glassbox plan-approve .\plan.yaml --actor analyst
+glassbox plan-approve .\plan.yaml --actor user
 glassbox run --plan .\plan.yaml
 ```
 
@@ -305,20 +297,22 @@ the approval stale. The approval hash is an integrity binding, not a digital
 signature or identity provider. The legacy `glassbox run PATH --target ...`
 workflow still exists and is not protected by the plan approval gate.
 
-### Inspect experiments, compare, verify, and predict
+### Inspect experiments, verify, and predict
 
 ```powershell
 glassbox experiments list
 glassbox experiments show EXP-2026-00001
-glassbox compare EXP-2026-00001 EXP-2026-00002 --metric f1
-glassbox verify .\experiment\package --output .\integrity-report.json
-glassbox verify .\experiment\package --tier T2 `
+glassbox verify <package-path> --output .\integrity-report.json
+glassbox verify <package-path> --tier T2 `
   --dataset <dataset-prefix> --output .\replay-report.json
-glassbox predict .\experiment\package --input .\scoring.csv `
+glassbox predict <package-path> --input .\scoring.csv `
   --output .\predictions.csv
 glassbox report --experiment EXP-2026-00001 `
   --output .\experiment-report.html
 ```
+
+Model comparison, Failure Lab, and Improvement Advisor are available from the
+experiment workspace in the browser app. They are not standalone CLI commands.
 
 Integrity-only verification checks the package manifest without executing
 generated code or deserializing model files. T1/T2/T3 requests have stronger,
@@ -618,8 +612,19 @@ claim that a current AWS plan or live deployment was run.
 
 ## Testing and quality checks
 
-Install `requirements-dev.txt` and the frontend dependencies before running
-the corresponding checks.
+For the full Python suite, install the same constrained dependencies as CI.
+The service extra and XGBoost package are needed because the test suite imports
+their modules during collection:
+
+```powershell
+python -m pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+python -m pip install -c requirements-ci-constraints.txt -e ".[service]"
+python -m pip install -c requirements-ci-constraints.txt -r requirements-extras.txt
+```
+
+The constraints file pins the core libraries that affect deterministic
+benchmark fixtures; it is not a complete dependency lockfile. Install the
+frontend dependencies separately for frontend checks.
 
 ### Python
 

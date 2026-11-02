@@ -1,6 +1,30 @@
 name: AWS Terraform
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "infra/terraform/aws/**"
+      - "scripts/*.ps1"
+      - "scripts/*.sh"
+      - "scripts/validate-aws-bootstrap.py"
+      - "scripts/smoke-test-aws.ps1"
+      - "scripts/recover-aws-bootstrap.*"
+      - "tests/unit/test_deployment_config.py"
+      - "tests/unit/test_api.py"
+      - "src/glassbox/api/**"
+      - "compose.yaml"
+      - "docker/Dockerfile.service"
+      - "docker/Dockerfile.web"
+      - "docker/nginx.conf"
+      - "docs/deployment/aws.md"
+      - "docs/adr/0021-single-host-aws-demo.md"
+      - "docs/adr/0023-public-invited-aws-demo.md"
+      - ".gitattributes"
+      - "CHANGELOG.md"
+      - "STATE.md"
+      - ".github/workflows/terraform-aws.yml"
   pull_request:
     paths:
       - "infra/terraform/aws/**"

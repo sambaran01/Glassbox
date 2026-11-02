@@ -1,0 +1,18 @@
+graph LR
+    User["CLI user or browser user"] --> CLI["Glassbox CLI"]
+    User --> Browser["React browser workspace"]
+    Browser -->|same-origin requests| Web["Nginx static web container"]
+    Web -->|API proxy| API["FastAPI service"]
+    CLI --> Core["Glassbox Python core"]
+    API --> Queue["Job queue: SQLite standalone, PostgreSQL in Compose"]
+    API --> Home["GLASSBOX_HOME: metadata, datasets, artifacts"]
+    Worker["Separate Glassbox worker"] --> Queue
+    Worker --> Home
+    Worker --> Runner["Monitored subprocess runner"]
+    Runner --> Generated["Approved generated training.py or search.py"]
+    Generated --> Core
+    Core --> Engine["DuckDB, PyArrow, and Polars data engine"]
+    Core --> Ledger["Decision Ledger"]
+    Generated --> Package["Model package and SHA-256 manifest"]
+    Package --> Home
+    Queue -.-> Postgres["PostgreSQL 16 Compose service"]

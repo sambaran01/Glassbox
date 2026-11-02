@@ -12,6 +12,7 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Added separate PowerShell commands for reviewing and confirming AWS deployment and teardown plans from the repository root.
 
 ### Verified
+- The README architecture image is a well-formed SVG, and its editable Mermaid source passes parsing.
 - The workspace header responsive check passed at 375px, 427px, 560px, 681px, 768px, and 1536px; it verifies breadcrumb/search spacing, search/theme separation, and that the theme control remains inside the viewport. Frontend typecheck, lint, and production build passed.
 - Project-detail UI verification passed on the current source: 79 Vitest tests, TypeScript typecheck, ESLint, production build, and the project-workspace Playwright review at 375, 768, 1024, 1280, 1440, and 1536px. The browser run recorded 14 successful API requests, no browser/API errors, and no horizontal page overflow.
 - The expanded Projects browser acceptance test passed with five distinct fixtures covering Draft, EDA reviewed, Plan approved, Running, Failed, and a missing target. It also checked row height, responsive overflow at 375px, 768px, and 1280px, filters, grid/list views, keyboard project search, focus styling, and creation form controls.
@@ -20,6 +21,8 @@ All notable changes to Glassbox are documented here. Format follows [Keep a Chan
 - Hosted acceptance and CI passed on application source commit `794c17d6`: full PostgreSQL-backed Python suite (908 passed, 1 skipped), standard suite (868 passed, 15 skipped, 26 deselected), Linux out-of-core (64 passed), M5 replay/plugin, M6 PostgreSQL, and M6 browser workflows. Details and warning counts are in `docs/audits/release-verification-v1.0.md`.
 
 ### Changed
+- Aligned the clean-clone quickstart and test dependencies with the constrained CI setup, corrected invalid CLI examples, added a synthetic-data quickstart, and expanded CI with frontend checks and main-branch Terraform static validation.
+- Replaced the README's Mermaid embed with a static SVG so GitHub can display the runtime diagram without invoking its Mermaid renderer; kept the editable Mermaid source next to the image.
 - Reorganized project details around a readable timestamp-free title, compact dataset identity, state-aware wrapped workflow steps, an amber historical-target caution, human-readable Decision Ledger entries, and one tabbed latest-run card with a code preview and manifest-backed package table. Run history and settings are denser and clearer, while training and data workflow behavior is unchanged.
 - Compact project rows to a title and metadata line with aligned status, target, date, and navigation columns. Refined dark workspace surfaces to the three requested values and 6% borders; improved sidebar active state, section labels, demo identity, and collapse control. Existing project data was not edited.
 - Cleaned acceptance-run labels and generated dataset filenames in the project list, moved recorded update dates out of project names, and replaced list dividers with padded hover rows. Workspace surfaces now use a quieter three-tone palette, 8%-opacity borders, 150ms interaction transitions, clearer keyboard focus, a custom select arrow, and reduced-motion handling. Stored project records remain unchanged.

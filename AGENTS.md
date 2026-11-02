@@ -20,8 +20,9 @@ Python 3.11+, `venv`, dependencies in `requirements.txt` and `requirements-dev.t
 ```bash
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-pip install -r requirements-dev.txt
-pip install -e .
+pip install -c requirements-ci-constraints.txt -r requirements-dev.txt
+pip install -c requirements-ci-constraints.txt -e ".[service]"
+pip install -c requirements-ci-constraints.txt -r requirements-extras.txt
 
 pytest                               # all tests
 pytest tests/unit -q                 # fast loop
