@@ -75,11 +75,11 @@ jobs:
         run: terraform validate -no-color
       - name: Check bootstrap and recovery shell syntax
         run: |
-          python ../../scripts/validate-aws-bootstrap.py
-          bash -n ../../scripts/recover-aws-bootstrap.sh
+          python ../../../scripts/validate-aws-bootstrap.py
+          bash -n ../../../scripts/recover-aws-bootstrap.sh
       - name: Parse PowerShell deployment helpers without executing them
         run: |
-          pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Get-ChildItem ../../scripts/*.ps1 | ForEach-Object { $tokens = $null; $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null; if ($errors) { throw ($errors | Out-String) } }'
+          pwsh -NoProfile -Command '$ErrorActionPreference = "Stop"; Get-ChildItem ../../../scripts/*.ps1 | ForEach-Object { $tokens = $null; $errors = $null; [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null; if ($errors) { throw ($errors | Out-String) } }'
       - name: Validate merged AWS Compose configuration
         env:
           AWS_REGION: ap-south-2
@@ -87,14 +87,14 @@ jobs:
           GLASSBOX_WEB_BIND_ADDRESS: 0.0.0.0
           GLASSBOX_WEB_PORT: "8080"
           GLASSBOX_NGINX_ORIGIN_CONFIG: ${{ github.workspace }}/infra/terraform/aws/nginx-origin.conf
-        run: docker compose --profile web -f ../../compose.yaml -f compose.aws.yaml config --quiet
+        run: docker compose --profile web -f ../../../compose.yaml -f compose.aws.yaml config --quiet
       - name: Validate NGINX origin routing
         run: docker run --rm -v "$PWD/nginx-origin.conf:/etc/nginx/conf.d/default.conf:ro" nginx:stable-alpine nginx -t
       - name: Test public-demo access and resource policy
         run: |
-          python -m pip install --disable-pip-version-check -c ../../requirements-ci-constraints.txt -r ../../requirements-dev.txt
-          python -m pip install --disable-pip-version-check -c ../../requirements-ci-constraints.txt -e ".[service]"
-          python -m pytest -q ../../tests/unit/test_api.py ../../tests/unit/test_deployment_config.py ../../tests/unit/test_cloudfront_gate.py
+          python -m pip install --disable-pip-version-check -c ../../../requirements-ci-constraints.txt -r ../../../requirements-dev.txt
+          python -m pip install --disable-pip-version-check -c ../../../requirements-ci-constraints.txt -e "../../../[service]"
+          python -m pytest -q ../../../tests/unit/test_api.py ../../../tests/unit/test_deployment_config.py ../../../tests/unit/test_cloudfront_gate.py
       - name: Scan Terraform configuration with Checkov
         run: |
           python -m pip install --disable-pip-version-check checkov==3.3.30
